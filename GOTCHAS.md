@@ -11068,7 +11068,7 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Verify:** a search at 65°, −150° with radius 500 km must ask for a box that holds 65.38°, −160.68° (499.50 km away).
 
-**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). 2026-12-22, satellite-fire-search: the FIRMS request uses `sphericalCapBoxes` too, and 2026-12-22, small-river-faults: the NWPS gauge request, which still used the estimate, takes the wider of the two.
+**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). 2026-12-22, satellite-fire-search: the FIRMS request uses `sphericalCapBoxes` too, and 2026-12-22, small-river-faults: the NWPS gauge request, which still used the estimate, takes the wider of the two. 2026-12-30: the METAR search still used fixed degrees on both axes; at 79° N, 5° of longitude is 106 km.
 
 **Status:** active; lint candidate (a box built from `radius / (111 * cos(lat))`). Related: [G53], [G269].
 
@@ -13624,6 +13624,18 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Evidence:** 2026-12-30, small-faults-1231 (diff review B2), `evaluateGAirmets` rule 7 (`src/utils/aviationHazards.ts`).
 
 **Status:** active. Related: [G4]. Not lintable.
+
+## G436 — An Open-Meteo amount belongs to the interval that ends at its stamp
+
+**Trigger:** printing, adding up or choosing hourly or 15-minute values of Open-Meteo by their time.
+
+**Rule:** precipitation, its chance, snowfall and gusts at a stamp are for the hour (or 15 minutes) before it, and so is a weather code of rain or snow. Temperature, humidity, wind speed and cloud are the values at the stamp. An NWS period starts at its time. Name a row by the start of its interval, or say which values are for the time before.
+
+**Why:** the 15-minute rain table named each row by the end of its quarter, so a shower stood 15 minutes too late and the first row was over already.
+
+**Evidence:** 2026-12-30, forecast-review-1231 (Open-Meteo's documentation, read that day), `src/utils/hourEnding.ts`, `liveQuarterIndices` (`src/utils/nowcast.ts`).
+
+**Status:** active. Not lintable.
 
 ## Graveyard
 
