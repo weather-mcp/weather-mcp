@@ -13625,6 +13625,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Related: [G4]. Not lintable.
 
+## G431 — To put a warning of an earlier read back into an answer is a claim that it is in force
+
+**Trigger:** using what an earlier try of one call read, because a later try failed.
+
+**Rule:** do not merge it into the later answer. Leave that answer as it is, and say apart from it that another read listed the warning, and that it may be over.
+
+**Why:** a merge needs proof of the list, the sender, the copy, the clock, each cancellation and the display limit. A first version had eight faults in review: it could show a cancelled warning as active, or push a live one out. The block that names it needs none of that proof.
+
+**Verify:** `tests/unit/weather-summary-other-reads.test.ts` (the inputs B1 to B8 of that review).
+
+**Evidence:** 2026-12-30, summary-short-lists (dropped) and summary-earlier-line.
+
+**Status:** active. Related: [G43], [G195], [G239].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
