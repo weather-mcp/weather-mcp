@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`get_marine_conditions` printed ocean currents 3.6 times too fast.** Open-Meteo sends the speed in km/h, and the server printed the number as m/s. A current of 5.8 km/h off Miami read `5.80 m/s (11.27 knots)`; it now reads `1.61 m/s (3.13 knots)`. The server now reads the unit from the answer. If the answer names no unit that the server knows, the speed is left out and the direction stays. Wave heights, wave periods and directions were always right. The example in `examples/boating-and-marine.md` had the same error and is corrected.
 - **The air quality forecast no longer says `UV 0 (Low)` for a day whose data ends before sunrise.** The model's data often ends in the night or morning of the last day, and the heading then showed the UV of the dark hours as the peak of the day, in summer too. Such a day now reads `UV not known (data incomplete)`. When the known hours already reach 3, the number stays and says that it can be more: `UV 9 (Very High) or higher (data incomplete)`. Days with complete data are unchanged.
+- **The advice for a low UV index no longer says "You can safely stay outside."** It stood in the same answer as "Everyone should avoid all outdoor exertion" when the air was hazardous. It now speaks of the sun only: `No protection required against the sun at this hour. This is about UV only, not about the air or the weather.` This is in `get_air_quality` and `get_weather_summary`.
 
 ## [1.144.0] - 2026-12-29
 

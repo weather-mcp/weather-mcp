@@ -146,7 +146,7 @@ export function getUVIndexCategory(uvIndex: number): UVIndexCategory {
     return {
       level: 'Low',
       description: 'Minimal protection required',
-      recommendation: 'No protection required. You can safely stay outside.'
+      recommendation: 'No protection required against the sun at this hour. This is about UV only, not about the air or the weather.'
     };
   } else if (uvIndex < 6) {
     return {

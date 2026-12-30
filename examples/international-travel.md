@@ -100,7 +100,7 @@ Enjoy your usual outdoor activities.
 
 - **Level:** Low
 - **Description:** Minimal protection required
-- **Recommendation:** No protection required. You can safely stay outside.
+- **Recommendation:** No protection required against the sun at this hour. This is about UV only, not about the air or the weather.
 
 ## Pollutant Concentrations
 
