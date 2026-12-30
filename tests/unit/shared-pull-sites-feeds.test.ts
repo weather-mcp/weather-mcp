@@ -30,6 +30,8 @@ import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
+import { ArsoDailyService } from '../../src/services/arsoDaily.js';
+import { DmiDailyService } from '../../src/services/dmiDaily.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NdbcService } from '../../src/services/ndbc.js';
@@ -359,6 +361,41 @@ const SITES: Site[] = [
     make: () => new FmiDailyService(),
     call: s => (s as FmiDailyService).getDays(['100968', '100971', '100996', '101004', '105392', '852678', '874863'], '2026-12-19', '2026-12-28'),
     body: () => helsinkiDecember()
+  },
+  {
+    name: 'dmi daily getStations',
+    message: 'Danish daily station list request timed out',
+    make: () => new DmiDailyService(),
+    call: s => (s as DmiDailyService).getStations('2026-12-20', '2026-12-29'),
+    body: () => json('dmi-daily/stations-2026-12.json')
+  },
+  {
+    name: 'dmi daily getHours',
+    message: 'Danish hourly station values request timed out',
+    make: () => new DmiDailyService(),
+    call: s => (s as DmiDailyService).getHours({ stationId: '06186', country: 'DNK', element: 'high', startDate: '2026-12-20', endDate: '2026-12-29' }),
+    body: () => json('dmi-daily/hourly-high.json')
+  },
+  {
+    name: 'dmi daily getDays',
+    message: 'Danish daily station values request timed out',
+    make: () => new DmiDailyService(),
+    call: s => (s as DmiDailyService).getDays({ stationId: '06186', country: 'DNK', element: 'high', startDate: '2026-12-20', endDate: '2026-12-29' }),
+    body: () => json('dmi-daily/daily-high.json')
+  },
+  {
+    name: 'arso daily getStations',
+    message: 'Slovenian daily station list request timed out',
+    make: () => new ArsoDailyService(),
+    call: s => (s as ArsoDailyService).getStations('2026-12-28', '2026-12-29'),
+    body: () => text('arso-daily/stations-2026-12.xml')
+  },
+  {
+    name: 'arso daily getDays',
+    message: 'Slovenian daily station values request timed out',
+    make: () => new ArsoDailyService(),
+    call: s => (s as ArsoDailyService).getDays(['1895'], '2025-12-30', '2026-01-03'),
+    body: () => text('arso-daily/new-year-2026.xml')
   },
   {
     name: 'rmi daily getStations',
