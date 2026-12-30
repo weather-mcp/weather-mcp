@@ -13629,13 +13629,13 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** printing, adding up or choosing hourly or 15-minute values of Open-Meteo by their time.
 
-**Rule:** precipitation, its chance, snowfall and gusts at a stamp are for the hour (or 15 minutes) before it, and so is a weather code of precipitation or a thunderstorm. Temperature, humidity, wind speed and cloud are the values at the stamp. An NWS period starts at its time. Name a row by the start of its interval, or say which values are for the time before. Choose the rows by the clock after the last wait. The end of a printed interval can lie past a clock change that no row label reaches.
+**Rule:** precipitation, its chance, snowfall and gusts at a stamp are for the hour (or 15 minutes) before it, and so is a weather code of precipitation or a thunderstorm. Temperature, humidity, wind speed and cloud are the values at the stamp. An NWS period starts at its time. Name a row by the start of its interval, or say which values are for the time before. Choose the rows by the clock after the last wait. The end of a printed interval can lie past a clock change that no row label reaches. In a zone with a part hour the hourly label is not the stamp: put it on the clock of the place first (G354), or "the hour that ends at 5 PM" is wrong by 30 or 45 minutes.
 
 **Why:** the 15-minute rain table named each row by the end of its quarter, so a shower stood 15 minutes too late and the first row was over already.
 
 **Evidence:** 2026-12-30, forecast-review-1231 (Open-Meteo's documentation, read that day), `src/utils/hourEnding.ts`, `liveQuarterIndices` (`src/utils/nowcast.ts`).
 
-**Status:** active. Not lintable.
+**Status:** active. Related: [G354]. Not lintable.
 
 ## G440 — A wider station search can bring a different set of reports, not only more of them
 

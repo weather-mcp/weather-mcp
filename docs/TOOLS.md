@@ -171,7 +171,9 @@ row is named by the start of its 15 minutes, and the first row is the quarter of
 When the clocks change inside the two hours, the header names both zones, such
 as `local time (MST, then MDT)`, and an hourly chance across the change names
 both, such as `1:00 AM MDT–1:00 AM MST: 60%`. Quarters that end while the answer
-is on its way are left out. A series that does not begin now gives an error, not a table.
+is on its way are left out. A series that does not begin now, or whose times are not 15 minutes
+apart, gives an error, not a table. When the time zone in the answer does not fit its UTC offset, the
+times are in that offset and the header names it, such as `UTC+05:30`.
 
 - **Coverage.** Native 15-minute precipitation exists only behind two regional
   models: **HRRR** (NOAA; the contiguous US and nearby Canada and Mexico,
@@ -1262,10 +1264,9 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
 **Today.** When the range reaches a day that is not over at the location, an Open-Meteo answer stops at the
 present. The archive also has values for the hours still to come, but they are a forecast, so they are left out.
 
-- **Hourly.** The last row is the running hour at the location. In places ahead of UTC by a part hour, such as India,
-  Nepal and Adelaide, a row holds the value for 30 or 45 minutes after its time, so the running hour is shown only
-  when that moment has passed. (On the other side of a clock change, and in an answer that ends on a day that UTC has
-  not reached, the rows there have their true time, such as `12:30 AM`; see **Clock changes**.) The title is `# Historical Weather (Hourly)`, the
+- **Hourly.** The last row is the running hour at the location. In places with a part-hour offset, such as India,
+  Nepal, Adelaide and Newfoundland, the rows stand at the half hour or the quarter hour, such as `5:30 PM`, on past days too.
+  Behind UTC, as in Newfoundland, the header then has a `**Timezone:**` line. The title is `# Historical Weather (Hourly)`, the
   count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
   `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
   values, not measurements, and can still change.
@@ -1284,7 +1285,8 @@ In Aysén (Chile) the archive still uses the clock of Santiago. So from April to
 off there, and in Cochrane every date since then. Such an answer has no `Timezone` line.
 
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
-  for a range that has today's offset from end to end does not have this line. The zone is the one that the archive
+  for a range that has today's offset from end to end does not have this line, but for hourly answers behind UTC by a
+  part hour, such as in Newfoundland. The zone is the one that the archive
   names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
   An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
   the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
