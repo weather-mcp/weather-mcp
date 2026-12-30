@@ -2835,14 +2835,19 @@ async function handleNationalCapAlerts(
   const countryLevelMessages: NationalCapWarning[] = [];
   const nearMessages: NationalCapWarning[] = [];
   const undrawnMessages: NationalCapWarning[] = [];
+  const matchedByLargeDrawing = new Set<NationalCapWarning>();
   for (const warning of warnings) {
     if (
-      (warning.polygons.length > 0 &&
-        pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)) ||
-      (warning.largeOutline !== undefined &&
-        largeOutlineCovers(warning.largeOutline, resolved.latitude, resolved.longitude))
+      warning.polygons.length > 0 &&
+      pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)
     ) {
       matchedMessages.push(warning);
+    } else if (
+      warning.largeOutline !== undefined &&
+      largeOutlineCovers(warning.largeOutline, resolved.latitude, resolved.longitude)
+    ) {
+      matchedMessages.push(warning);
+      matchedByLargeDrawing.add(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
       countryLevelMessages.push(warning);
     } else if (isDrawnNear(warning.polygons, resolved.latitude, resolved.longitude)) {
@@ -3180,8 +3185,11 @@ async function handleNationalCapAlerts(
       // The display cap is combined across the blocks, so a long
       // country-level list cannot push the matched warnings off the page.
       // The naming block takes what the other two leave. The near block has a limit of its own.
-      const shownMatched = matched.slice(0, displayCap);
-      const countryLevelBudget = Math.max(0, displayCap - shownMatched.length);
+      // A warning that only a large drawing puts over the point brings its own place. Else it would push out one that
+      // stands before it at country level, and the answer would hide a warning because a drawing was read.
+      const blockCap = displayCap + matched.filter(warning => matchedByLargeDrawing.has(warning)).length;
+      const shownMatched = matched.slice(0, blockCap);
+      const countryLevelBudget = Math.max(0, blockCap - shownMatched.length);
       const shownCountryLevel = countryLevel.slice(0, countryLevelBudget);
       const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - shownCountryLevel.length));
       const remainder = [
