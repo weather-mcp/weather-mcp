@@ -24,6 +24,7 @@ import {
   hasPlausibleValidTime,
   hasRealThreshold,
   isRealValue,
+  isPlaceholderTime,
   isUnreadableValidTime,
   pickTrendWindow,
   publishedThreshold,
@@ -2216,8 +2217,7 @@ function gaugeTrend(series: StageFlowSeries | undefined): GaugeTrend | undefined
 function countPointsWithoutUnit(series: StageFlowSeries | undefined): number {
   if (!series || firstQuantity(series.primaryUnits) !== null) return 0;
   return seriesPoints(series).points.filter(point =>
-    (isRealValue(point.primary) || isRealValue(point.secondary)) &&
-    (hasPlausibleValidTime(point.validTime) || isUnreadableValidTime(point.validTime))
+    (isRealValue(point.primary) || isRealValue(point.secondary)) && !isPlaceholderTime(point.validTime)
   ).length;
 }
 
@@ -2550,7 +2550,7 @@ function formatGaugeDetails(
 /** One point of a forecast series, ready to print. */
 interface SeriesPoint {
   validTime: string;
-  /** `null` when a time was sent that names no moment: the point is counted, never placed. */
+  /** `null` when the time cannot be used: the point is counted, never placed. */
   time: number | null;
   /** The value or values, with the flood mark where there is one. */
   text: string;
@@ -2569,8 +2569,8 @@ function readForecastPoint(
   series: StageFlowSeries,
   flood: NWPSGauge['flood']
 ): SeriesPoint | undefined {
+  if (isPlaceholderTime(point.validTime)) return undefined;
   const isDated = hasPlausibleValidTime(point.validTime);
-  if (!isDated && !isUnreadableValidTime(point.validTime)) return undefined;
   const reading = readSeriesPoint(point, series);
   const { comparedAs, level } = deriveFloodLevel(reading, flood);
   const stageText = reading.stageFt === undefined ? undefined : `${reading.stageFt.toFixed(2)} ft`;
@@ -2626,15 +2626,16 @@ const levelRank = (point: SeriesPoint): number => (point.level === null ? 0 : FL
 type DatedPoint = SeriesPoint & { time: number };
 
 /**
- * The line that stands for the points whose time cannot be read. They can lie ahead, so the highest flood level
+ * The line that stands for the points whose time cannot be used: one that names no moment, or one
+ * before 2000. They can lie ahead, so the highest flood level
  * among them is named, with no value and no time.
  */
 function formatUndatedPointsNote(undated: SeriesPoint[]): string {
   if (undated.length === 0) return '';
   const one = undated.length === 1;
   const count = one
-    ? '1 forecast point has a time that this server cannot read and is not listed.'
-    : `${undated.length} forecast points have a time that this server cannot read and are not listed.`;
+    ? '1 forecast point has no time that this server can use and is not listed. That is not an all-clear.'
+    : `${undated.length} forecast points have no time that this server can use and are not listed. That is not an all-clear.`;
   const { level } = undated.reduce((highest, point) => (levelRank(point) > levelRank(highest) ? point : highest));
   const mark = level === null ? '' : ` ${one ? 'Its level' : 'The highest level among them'}: ${describeFloodCategory(level).marker} ${level.toUpperCase()}.`;
   return `*${count}${mark}*\n`;

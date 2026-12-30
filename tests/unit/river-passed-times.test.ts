@@ -159,15 +159,37 @@ describe('points whose time cannot be read', () => {
       ['2026-02-30T00:00:00Z', 15, 2], ['soon', 26, 2], ['2026-12-28T00:00:00', 9.5, 2], ['2026-12-27T00:00:00Z', 6, 2], ['2026-12-27T06:00:00Z', 7, 2]
     ])).toBe(
       '- **Dec 27, 2026, 1:00 AM:** 7.00 ft\n*1 forecast point whose time has passed is not listed.*\n' +
-        '*3 forecast points have a time that this server cannot read and are not listed. The highest level among them: 🔴🔴 MAJOR.*'
+        '*3 forecast points have no time that this server can use and are not listed. That is not an all-clear. The highest level among them: 🔴🔴 MAJOR.*'
     );
   });
 
   it('have a section of their own when no other point is there', async () => {
     expect(await rows('kcfs', [['2026-02-30T00:00:00Z', 15.4, 8]])).toBe(
-      '*1 forecast point has a time that this server cannot read and is not listed. Its level: 🟠 MINOR.*'
+      '*1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🟠 MINOR.*'
     );
-    expect(await rows('ft', [['2026-12-28T00:00:00', 5, 2]])).toBe('*1 forecast point has a time that this server cannot read and is not listed.*');
+    expect(await rows('ft', [['2026-12-28T00:00:00', 5, 2]])).toBe('*1 forecast point has no time that this server can use and is not listed. That is not an all-clear.*');
+  });
+});
+
+describe('points with a time that cannot be used', () => {
+  it.each([
+    ['1970', '1970-01-01T00:00:00Z'], ['the last second of 1999', '1999-12-31T23:59:59Z'], ['the year 0001, another day', '0001-01-02T00:00:00Z'],
+    ['1970 with no zone', '1970-01-01T00:00:00']
+  ])('are counted with their flood level: %s', async (_label, time) => {
+    expect(await rows('ft', [[time, 26, 2], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
+      '- **Dec 27, 2026, 1:00 AM:** 7.00 ft\n' +
+        '*1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🔴🔴 MAJOR.*'
+    );
+  });
+
+  it('are counted when their unit or their value cannot be read', async () => {
+    const at1970 = { validTime: '1970-01-01T00:00:00Z', generatedTime: NOW, secondary: null };
+    expect(await sectionOf('Forecast Series', { series: { primaryUnits: '', secondaryUnits: '', data: [{ ...at1970, primary: 26 }] } })).toContain(
+      '*NOAA sent 1 forecast point with a unit that this server cannot read.'
+    );
+    expect(await sectionOf('Forecast Series', { series: { primaryUnits: 'ft', secondaryUnits: '', data: [{ ...at1970, primary: '26' as unknown as number }] } })).toContain(
+      '*NOAA sent 1 forecast point that this server cannot read.'
+    );
   });
 });
 
@@ -220,7 +242,7 @@ describe('passed points of a flow-first series', () => {
 
     it('beside a point with a stage and no readable time', async () => {
       expect(await rows('kcfs', [['soon', 6, 15], listed], { categories })).toBe(
-        `${note('1 of these 2')}${row} (not compared)\n*1 forecast point has a time that this server cannot read and is not listed. Its level: 🟠 MINOR.*`
+        `${note('1 of these 2')}${row} (not compared)\n*1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🟠 MINOR.*`
       );
     });
 
@@ -233,7 +255,7 @@ describe('passed points of a flow-first series', () => {
 
     it('and says it too for a point that is only counted', async () => {
       expect(await rows('kcfs', [['soon', 30, -999], ['2026-12-27T06:00:00Z', 6, 5]], { categories })).toBe(
-        `${note('1 of these 2')}- **Dec 27, 2026, 1:00 AM:** 6000 cfs\n*1 forecast point has a time that this server cannot read and is not listed.*`
+        `${note('1 of these 2')}- **Dec 27, 2026, 1:00 AM:** 6000 cfs\n*1 forecast point has no time that this server can use and is not listed. That is not an all-clear.*`
       );
     });
 

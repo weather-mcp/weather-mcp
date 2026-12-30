@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_river_conditions` counts US forecast points with an impossible time.** A point of NOAA's forecast series with a time before the year 2000 was left out without a word, also when its value was at a flood level. The line for points without a usable time now counts it and names the highest flood level: `1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🔴🔴 MAJOR.` The same line stands for times that cannot be read, which had no "not an all-clear" before. Not seen in real data so far.
+
 ## [1.146.0] - 2026-12-30
 
 ### Added

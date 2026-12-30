@@ -83,6 +83,16 @@ export function isUnreadableValidTime(validTime: unknown): boolean {
   return year === null || Number(year[1]) >= 2000;
 }
 
+/**
+ * True for the time of a series point that is NOAA's "nothing here": absent, empty, or the first moment of the year
+ * 0001. A point with a value and any other time before 2000 is a finding: it cannot be placed in time, so it is
+ * counted and never dropped without a word.
+ */
+export function isPlaceholderTime(validTime: unknown): boolean {
+  if (typeof validTime !== 'string') return validTime === undefined || validTime === null;
+  return /^(?:0001-01-01T00:00:00(?:Z|\+00:00)?)?$/.test(validTime.trim());
+}
+
 /** Over this age a reading is old: the limit of the English gauges too, and this server's own number. */
 const OLD_READING_MS = 6 * 3600_000;
 
@@ -184,11 +194,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** True for a point with a time that has nothing to show, because a value of it was sent and is no number. */
+/** True for a point, not NOAA's row for "nothing here", that has nothing to show, because a value of it was sent and is no number. */
 function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): boolean {
   const values: unknown[] = [point.primary, point.secondary];
   if (values.every(value => value === undefined || value === null || typeof value === 'number')) return false;
-  if (!hasPlausibleValidTime(point.validTime) && !isUnreadableValidTime(point.validTime)) return false;
+  if (isPlaceholderTime(point.validTime)) return false;
   const { first, stageFt, flowKcfs } = readSeriesPoint(point, series);
   return (first === 'flow' ? flowKcfs ?? stageFt : stageFt) === undefined;
 }
