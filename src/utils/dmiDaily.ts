@@ -333,30 +333,41 @@ export function dmiDailyParser(request: DmiDailyRequest): (body: unknown) => Dmi
 }
 
 /**
+ * The sum of amounts with one decimal, half up. Some gauges give hundredths (05735), so the sum is made of whole
+ * hundredths: a sum of fractions depends on their order, and at a half that decides the rounding.
+ */
+function sumInTenths(amounts: readonly number[]): number {
+  return Math.round(amounts.reduce((sum, mm) => sum + Math.round(mm * 100), 0) / 10) / 10;
+}
+
+/**
  * The parser of the hourly values: what they make of each day, by date, for the days on which every hour has one
- * value. The time is looked up as text among the hours that are wanted, so a row at another minute is passed over.
+ * value. The hours are compared as instants, so two values of one hour are seen however its time is written. A row at
+ * another minute is passed over, and a time that cannot be read refuses the answer.
  */
 export function dmiHourlyParser(request: DmiDailyRequest): (body: unknown) => DmiDayValues {
   const { stationId, element } = request;
   const windows = dmiDayWindows(request);
-  const hourText = new Map<string, number>();
+  const dayOfHour = new Map<number, number>();
   windows.forEach(({ startMs, endMs }, day) => {
-    for (let ms = startMs + HOUR_MS; ms <= endMs; ms += HOUR_MS) hourText.set(stampOf(ms), day);
+    for (let ms = startMs + HOUR_MS; ms <= endMs; ms += HOUR_MS) dayOfHour.set(ms, day);
   });
   return (body) => {
-    const hours = new Map<string, DmiDayValue | null>();
+    const hours = new Map<number, DmiDayValue | null>();
     const rows = rowsOf(body, HOURS_LIMIT, DMI_HOURLY_UNUSABLE_MESSAGE, stationId, PARAMETERS[element].hourly);
     for (const { observed, value } of rows) {
-      if (typeof observed !== 'string' || !hourText.has(observed)) continue;
+      const endMs = dmiInstantMs(observed);
+      if (endMs === undefined) throw new Error(DMI_HOURLY_UNUSABLE_MESSAGE);
+      if (!dayOfHour.has(endMs)) continue;
       const read = dayValue(element, value);
-      const held = hours.get(observed);
+      const held = hours.get(endMs);
       const isSame = held === undefined || (held?.value === read?.value && held?.trace === read?.trace);
-      hours.set(observed, isSame ? read : null);
+      hours.set(endMs, isSame ? read : null);
     }
     if (rows.length > 0 && hours.size === 0) throw new Error(DMI_HOURLY_UNUSABLE_MESSAGE);
 
     const byDay = windows.map((): DmiDayValue[] => []);
-    for (const [text, read] of hours) if (read !== null) byDay[hourText.get(text)!].push(read);
+    for (const [endMs, read] of hours) if (read !== null) byDay[dayOfHour.get(endMs)!].push(read);
     const days = new Map<string, DmiDayValue>();
     windows.forEach(({ date, startMs, endMs }, day) => {
       const own = byDay[day];
@@ -365,7 +376,7 @@ export function dmiHourlyParser(request: DmiDailyRequest): (body: unknown) => Dm
       const value =
         element === 'high' ? Math.max(...values)
         : element === 'low' ? Math.min(...values)
-        : Math.round(values.reduce((sum, mm) => sum + mm, 0) * 10) / 10;
+        : sumInTenths(values);
       days.set(date, { value, trace: value === 0 && own.some(({ trace }) => trace) });
     });
     return days;

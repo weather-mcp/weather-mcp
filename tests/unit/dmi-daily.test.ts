@@ -174,6 +174,21 @@ describe('the parser of the hourly values', () => {
     expect(of('precip', () => 0.1)[0]).toEqual(['2025-06-01', { value: 2.4, trace: false }]);
   });
 
+  it('adds hundredths in any order, and rounds the sum once, half up', () => {
+    const asked = { ...R, element: 'precip' as const };
+    const sums = (first: number[]): Array<DmiDayValue | undefined> => {
+      const body = madeHours(asked, (_, hour) => first[hour] ?? 0);
+      return [body, collection([...body.features].reverse())].map((one) => dmiHourlyParser(asked)(one).get('2025-06-01'));
+    };
+    const both = (value: number): DmiDayValue[] => Array.from({ length: 2 }, () => ({ value, trace: false }));
+    expect(sums([0.05, 0.29, 0.21])).toEqual(both(0.6));
+    expect(sums([0.05, 0.29, 0.2])).toEqual(both(0.5));
+    expect(sums([0.05, 0.29, 0.22])).toEqual(both(0.6));
+    expect(sums([0.02, 0.02])).toEqual(both(0));
+    // Half a tenth, and the product of each amount and 100 is not always whole.
+    expect(sums([0.13, 0.05, 0.29, 0.29, 0.29])).toEqual(both(1.1));
+  });
+
   it('has no day with an hour missing, at either end or in the middle', () => {
     for (const gap of [0, 12, 23]) expect(of('high', (date, hour) => (date === '2025-06-01' && hour === gap ? undefined : 1)).map(([date]) => date)).toEqual(['2025-06-02']);
     expect(of('precip', (date, hour) => (date === '2025-06-01' && hour === 3 ? -1 : 0)).map(([date]) => date)).toEqual(['2025-06-02']);
@@ -191,6 +206,14 @@ describe('the parser of the hourly values', () => {
       values(dmiHourlyParser(R)(collection([...body.features, { properties: { ...body.features[0]!.properties, ...over } }])));
     expect(plus({})).toHaveLength(2);
     expect(plus({ value: 2 }).map(([date]) => date)).toEqual(['2025-06-02']);
+    // The first row is the hour that ends at 23:00 UTC. Another spelling of that instant is the same hour, in both orders.
+    for (const observed of ['2025-05-31T23:00:00.000Z', '2025-06-01T01:00:00+02:00']) {
+      expect(plus({ observed })).toHaveLength(2);
+      expect(plus({ value: 2, observed }).map(([date]) => date)).toEqual(['2025-06-02']);
+      const first = { properties: { ...body.features[0]!.properties, value: 2, observed } };
+      expect(values(dmiHourlyParser(R)(collection([first, ...body.features]))).map(([date]) => date)).toEqual(['2025-06-02']);
+    }
+    expect(() => plus({ observed: '2025-06-01 10:00' })).toThrow(DMI_HOURLY_UNUSABLE_MESSAGE);
     expect(plus({ value: 30, observed: '2025-06-01T10:10:00Z' })).toEqual([['2025-06-01', 1], ['2025-06-02', 1]]);
   });
 
@@ -199,7 +222,7 @@ describe('the parser of the hourly values', () => {
     for (const over of [{ stationId: '1' }, { parameterId: 'temp_min_past1h' }]) {
       expect(() => dmiHourlyParser({ ...R, ...(over.stationId ? over : { element: 'low' }) })(body)).toThrow(DMI_HOURLY_UNUSABLE_MESSAGE);
     }
-    const shifted = collection(body.features.map(({ properties }) => ({ properties: { ...properties, observed: `${String(properties.observed).slice(0, -1)}.000Z` } })));
+    const shifted = collection(body.features.map(({ properties }) => ({ properties: { ...properties, observed: String(properties.observed).replace(':00:00Z', ':30:00Z') } })));
     expect(() => dmiHourlyParser(R)(shifted)).toThrow(DMI_HOURLY_UNUSABLE_MESSAGE);
     expect(dmiHourlyParser(R)(collection([])).size).toBe(0);
   });
