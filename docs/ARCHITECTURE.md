@@ -87,7 +87,7 @@ src/
 │   │                                #   not-published lines, never rejects; unreadable rows of a day are counted in a line, and the empty sentence
 │   │                                #   then speaks only for the rows that could be read; a file over the row limit has one line and lists nothing;
 │   │                                #   each day has a wait of its own, 12 s, and a late day is a failed one; the files are asked for at once, but local dates and times
-│   │                                #   are on the clock of the main answer (`mainZone`), which can differ from ours near a border (G400); the file of the day
+│   │                                #   are on the clock of the main answer's rows (`mainZone`, a zone or the one offset of the rows), which can differ from ours near a border (G400); the file of the day
 │   │                                #   before the first one is read too, for the reports whose local date is in the range (a block of its own,
 │   │                                #   first, only with a report or a reason why one may be missing)
 │   ├── observedDaysSection.ts       # get_historical_weather's RCC ACIS observed station-days section (isInUS and an NWS country code or none):
@@ -184,7 +184,7 @@ src/
 │   ├── ecccCityForecast.ts  # ECCC city forecast (GeoMet OGC API `citypageweather-realtime`) — the places in a box around one 2 dp point, one request (request shape and parse in utils/cityForecast.ts), read through utils/garnishJsonReader.ts; garnish: no retry, a 429 included, fixed messages, logs { service, operation, status, code }; parsed places cached per 2 dp point on `ttl.cityForecast`, `[]` included, no clock or day count stored, age and choice at read time, parse before the cache write, failures never; 5 s cap; keyless; one circuit breaker per instance (`CIRCUIT_BREAKER`), for this product and not the host
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
-│   │                        #   coordinate sent — containment is tested locally); never retried; a report file with unreadable rows is kept 15 minutes at most
+│   │                        #   coordinate sent — containment is tested locally); never retried; a report file with unreadable rows or over the row limit is kept 15 minutes at most
 │   ├── nhc.ts               # NOAA National Hurricane Center — CurrentStorms.json and 5-day cone KMZs (allowlisted path,
 │   │                        #   no coordinate sent; whole parsed feed cached); never retried; unwired
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast; ended local days cut at read, counted from the local date in the last 200's `Date` header, not from its first sample (a 304 does not move it), never an early request;
