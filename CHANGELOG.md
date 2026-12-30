@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.144.1] - 2026-12-30
+
 ### Fixed
 
 - **A damaged area file can no longer hide an Indian warning.** India's SACHET publishes the area of each warning as a separate file. When a number in such a file was cut in two by certain XML marks, the server joined the parts, and the result could be a closed area in a wrong place. A person inside the real area could then read "no active warnings". The same could happen when a file had a second area in a place where the server did not look. Now such a file never leaves a warning out: the warning stays in the list at country level. It is always shown there and does not count against the limit of 10 or 25 warnings, so no other warning loses its place. None of the 15 files recorded on 30 December 2026 has this damage, and the answers from them are unchanged.
@@ -5663,7 +5665,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.1...HEAD
+[1.144.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...v1.144.1
 [1.144.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.144.0
 [1.143.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...v1.143.7
 [1.143.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.143.6
