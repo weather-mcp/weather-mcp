@@ -379,7 +379,9 @@ describe('the station list', () => {
     expect(lost('2024-10-29', '2024-11-05')).toEqual([]);
     expect(lost('2024-12-01', '2024-12-10')).toEqual([]);
     // With a number, the entry concerns that station only.
-    expect(lost('2024-10-20', '2024-10-29', [{ properties: { stationId: '06186' } }])).toEqual(['06186']);
+    for (const dates of [{}, { validFrom: '2024-10-25T00:00:00Z', validTo: null }, { validFrom: '2024-10-25T00:00:00Z', validTo: '2024-10-24T00:00:00Z' }]) {
+      expect(lost('2024-10-20', '2024-10-29', [{ properties: { stationId: '06186', ...dates } }])).toEqual(['06186']);
+    }
   });
 
   it('is whole in both recordings, although DMI puts a link to a next page on every answer', () => {
