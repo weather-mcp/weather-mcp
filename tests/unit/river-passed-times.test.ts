@@ -272,8 +272,24 @@ describe('the category of a forecast with a flood level that cannot be placed in
 
   it('is said beside a lower flood word only', async () => {
     expect(await category([['soon', 26, 2]], 'standard', 'minor')).toBe(`🟠 MINOR ${clause('🔴🔴 MAJOR')}`);
-    expect(await category([['soon', 15, 2]], 'standard', 'minor')).toBe('🟠 MINOR');
-    expect(await category([['soon', 15, 2]], 'standard', 'major')).toBe('🔴🔴 MAJOR');
+  });
+
+  it('is only counted beside a flood word as high or higher', async () => {
+    const count = ' (1 forecast point has no time that can be used; not an all-clear)';
+    for (const [detail, text] of [['summary', count], ['standard', count], ['full', '']] as const) {
+      expect(await category([['soon', 15, 2]], detail, 'minor')).toBe(`🟠 MINOR${text}`);
+      expect(await category([['soon', 15, 2]], detail, 'major')).toBe(`🔴🔴 MAJOR${text}`);
+    }
+  });
+
+  it('does not hide a point that could not be compared', async () => {
+    const over = { categories: { minor: { stage: 14, flow: -9999 }, major: { stage: 25, flow: -9999 } }, series: series('ft', [['soon', 14, 2], ['soon', null, 30]]) };
+    expect((await sectionOf('Forecast', { ...over, detail: 'standard', forecast: forecast('minor') }))!.split('**Forecasted Category:** ')[1]).toBe(
+      '🟠 MINOR (2 forecast points have no time that can be used; not an all-clear)'
+    );
+    expect(await sectionOf('Forecast Series', over)).toContain(
+      '*2 forecast points have no time that this server can use and are not listed. That is not an all-clear. The highest level among those that could be compared: 🟠 MINOR.*'
+    );
   });
 
   it('is said beside a category that has passed, has no usable time or has no value', async () => {

@@ -2469,12 +2469,14 @@ function formatGaugeDetails(
   // A level is said at every `detail`; a bare count only where the section of the series, which has it too, is not shown.
   const undated = readUndatedPoints(stageflow?.forecast, gauge.flood);
   const undatedLevel = undated.level;
+  const undatedCount = undated.count === 0 || showForecastSeries
+    ? ''
+    : `${undated.count === 1 ? '1 forecast point has' : `${undated.count} forecast points have`} no time that can be used; not an all-clear`;
   const undatedText = undatedLevel === null
-    ? undated.count === 0 || showForecastSeries
-      ? ''
-      : `${undated.count === 1 ? '1 forecast point has' : `${undated.count} forecast points have`} no time that can be used; not an all-clear`
+    ? undatedCount
     : `a forecast point whose time cannot be used has the level ${describeFloodCategory(undatedLevel).marker} ${undatedLevel.toUpperCase()}; not an all-clear`;
-  const undatedClause = undatedText === '' ? '' : ` (${undatedText})`;
+  const inBrackets = (text: string): string => (text === '' ? '' : ` (${text})`);
+  const undatedClause = inBrackets(undatedText);
   if (gauge.status.forecast && forecastReading) {
     const forecast = gauge.status.forecast;
     output += `### Forecast\n`;
@@ -2502,7 +2504,7 @@ function formatGaugeDetails(
     const scope = hasPassed && forecastCategory.published ? PASSED_CATEGORY_SCOPE : '';
     // Only a category that lies ahead and is as high already says what the point would add.
     const categoryRank = hasPassed ? 0 : FLOOD_WORDS.indexOf(normalizeFloodCategory(forecast.floodCategory)) + 1;
-    const clause = undatedLevel === null || FLOOD_LEVEL_RANK[undatedLevel] > categoryRank ? undatedClause : '';
+    const clause = undatedLevel === null || FLOOD_LEVEL_RANK[undatedLevel] > categoryRank ? undatedClause : inBrackets(undatedCount);
     output += `**Forecasted Category:** ${marker} ${forecastCategory.text}${scope}${clause}\n\n`;
   } else if (hasUnreadableTime(gauge.status.forecast)) {
     const forecastCategory = describeFloodCategory(gauge.status.forecast.floodCategory);
@@ -2677,13 +2679,14 @@ type DatedPoint = SeriesPoint & { time: number };
  * before 2000. They can lie ahead, so the highest flood level
  * among them is named, with no value and no time.
  */
-function formatUndatedPointsNote({ count: total, level }: UndatedPoints): string {
+function formatUndatedPointsNote({ count: total, level, isCompared }: UndatedPoints): string {
   if (total === 0) return '';
   const one = total === 1;
   const count = one
     ? '1 forecast point has no time that this server can use and is not listed. That is not an all-clear.'
     : `${total} forecast points have no time that this server can use and are not listed. That is not an all-clear.`;
-  const mark = level === null ? '' : ` ${one ? 'Its level' : 'The highest level among them'}: ${describeFloodCategory(level).marker} ${level.toUpperCase()}.`;
+  const whose = one ? 'Its level' : isCompared ? 'The highest level among them' : 'The highest level among those that could be compared';
+  const mark = level === null ? '' : ` ${whose}: ${describeFloodCategory(level).marker} ${level.toUpperCase()}.`;
   return `*${count}${mark}*\n`;
 }
 
