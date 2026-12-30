@@ -132,6 +132,21 @@ function headerItem(line: string): string {
   return line === '' ? '' : `- ${line}`;
 }
 
+/**
+ * How many of the shown hours have no precipitation value, or '' with none. A dry hour has no precipitation line
+ * either, so without this the two look the same.
+ */
+function missingPrecipitationHeader(values: (number | null)[] | undefined, shown: number): string {
+  // Open-Meteo always sends the series it was asked for; the fault seen is single hours without a value.
+  if (!Array.isArray(values)) return '';
+  let missing = 0;
+  for (let i = 0; i < shown; i++) {
+    if (finiteSampleAt(values, i) === undefined) missing++;
+  }
+  if (missing === 0) return '';
+  return `**Precipitation not known:** no value for ${missing} of the ${shown} hours shown. An hour with no precipitation line is dry only if it has a value.\n`;
+}
+
 /** The degree-day header line for the given per-day extremes, or '' when no day is usable. */
 function degreeDaysHeader(days: readonly DegreeDayInput[], unit: TemperatureUnit): string {
   return formatDegreeDaysLine(computeDegreeDays(days, DEGREE_DAY_BASE[unit]), unit) ?? '';
@@ -522,6 +537,7 @@ export async function handleGetHistoricalWeather(
             const at = (index: number): string => hourText(hourlyTimes[index]);
             output += `- **Rows cover:** ${at(0)} to ${at(maxObservations - 1)}\n`;
           }
+          output += headerItem(missingPrecipitationHeader(weatherData.hourly.precipitation, maxObservations));
           // From 11 PM on the present day has all its 24 hours, and it is still not over: its
           // temperatures are blanked, so that it counts as a day of the range and never as a complete one.
           // A UTC row is labelled with its local time and offset, so that the two 1 AM hours of autumn differ.

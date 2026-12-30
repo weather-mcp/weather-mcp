@@ -215,7 +215,9 @@ describe('by hour', () => {
     });
     const text = await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
     expect(rows(text)).toHaveLength(24);
-    expect(text).not.toContain('Precipitation');
+    // No row has an amount, and the header says that the hours are not known to be dry.
+    expect(text).not.toContain('- **Precipitation:**');
+    expect(text).toContain('- **Precipitation not known:** no value for 24 of the 24 hours shown.');
     expect(text).not.toContain('Cloud');
     expect(text).not.toMatch(/NaN|undefined|null/);
     expect(text).toContain('- **Wind:** 0 km/h');
