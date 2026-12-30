@@ -458,9 +458,10 @@ NOAA. Check your connection, then the planned-outages page: https://weather-gov.
 
 `include_fire_weather` on `get_current_conditions` is an optional section. If its
 gridpoint fetch fails, the section reads `Fire weather data could not be retrieved
-right now; try again later.` and the rest of the response is unaffected. A
-station that publishes no fire-weather indices says `No atmospheric monitoring
-data available for this location.` instead.
+right now; try again later.` and the rest of the response is unaffected. When NWS
+gives none of the three fire indices, the section says that, and that it says nothing
+about the fire risk. With no mixing height and no transport wind either, it also says
+`No atmospheric monitoring data available for this location.`
 
 On the Open-Meteo path, the section's dryness context (vapour-pressure deficit
 and topsoil moisture) is best-effort. If Open-Meteo rejects the fire-weather
@@ -677,8 +678,7 @@ note says `Nearest station (<id>) gave no readable observation time; showing
 dated reading, the undated one is shown with `**Time:** not readable in the
 station's report` and the warning `This observation has no readable time, so its
 age is unknown. It may be old.`
-Parts that need the date, such as climate normals and the seasonal fire rating,
-are left out.
+Parts that need the date, such as climate normals, are left out.
 
 When the report shown is dated more than five minutes later than the computer's
 clock, the time line says how far ahead it is, for example `(20 minutes ahead of

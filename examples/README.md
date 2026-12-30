@@ -2,7 +2,7 @@
 
 Each file in this folder is a realistic session: a user prompt, the answer **Claude Code** gave, and — in collapsible blocks — the exact tool call and the **verbatim server output** behind it.
 
-**How to read these honestly:** the conversational answers were written by Claude Code from this server's data (that's the product working as intended — an AI assistant turning tool output into a friendly reply). The raw server output in each `<details>` block is captured byte-for-byte over the real MCP protocol from `dist/index.js` and can be regenerated any time with `npm run build && npm run examples`. Weather is live data, so numbers reflect the capture date stamped at the bottom of each file. On 2026-12-25 the line spacing and list marks of the stored captures were updated offline to the server's current form; words and numbers are as captured.
+**How to read these honestly:** the conversational answers were written by Claude Code from this server's data (that's the product working as intended — an AI assistant turning tool output into a friendly reply). The raw server output in each `<details>` block is captured byte-for-byte over the real MCP protocol from `dist/index.js` and can be regenerated any time with `npm run build && npm run examples`. Weather is live data, so numbers reflect the capture date stamped at the bottom of each file. On 2026-12-25 the line spacing and list marks of the stored captures were updated offline to the server's current form; words and numbers are as captured. On 2026-12-30 the fire index lines of the Denver capture were replaced in the same way with the server's current text, because the old text rated the fire risk without a measurement.
 
 ## The scenarios
 

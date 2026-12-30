@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A dry river bed that floods is no longer called "minor local drainage".** Outside the US, Great Britain and Canada, `get_river_conditions` chose the place on the river by the mean of the past 31 days. A wadi with 300 m³/s today and 450 tomorrow stood under the words `minor local drainage — no significant river within ~8 km`, or was not shown at all because a trickle beside it had a higher mean. When no river ran near by in the past 31 days, the highest value from today on now decides, and a line gives that value and its day. Where a real river is near, it is still the one shown, and one line names a second channel that rises sharply. These are model values, not flood levels.
+- **River answers measure the distance to the channel from your point.** It was measured from the center of the model cell, some km away, but the text said "of requested point". A 31-day mean with missing days now says how many days it has.
+- **No more fire risk rating without a measurement.** Where the National Weather Service gives no fire index, `get_current_conditions` with `include_fire_weather` printed a "Seasonal Fire Risk" that came only from the month, the region and the humidity: `Low` in Los Angeles in January at 8 % humidity. It now says that NWS gives no index there, and that this says nothing about the fire risk.
+- **Current precipitation outside the US names its period.** The amount stood as `Current: 0.02 in`. It is the total of the last 15 minutes, and the line now says so. When the answer states no period, none is named.
+- **A difference of 0 from the climate normal reads `near normal`,** not `+0°F (warmer than normal)`.
+- **A calm at a weather buoy reads `calm`,** not a wind from the north at 0.0 knots.
+- **Hourly past weather says when precipitation is not known.** An hour with no value looked like a dry hour. The header now counts such hours.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added

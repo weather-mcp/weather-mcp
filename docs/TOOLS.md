@@ -611,7 +611,9 @@ What's the weather right now in Tokyo?
 - Fire weather indices (when `include_fire_weather=true`) — Haines Index, Grassland Fire Danger, Red Flag Threat, mixing height, transport winds, as published by NOAA
   (the category beside each figure — Red Flag Threat, and on the international
   path vapour-pressure deficit and topsoil moisture — is keyed on the value **as
-  displayed**, so the number and its label can never disagree), then the
+  displayed**, so the number and its label can never disagree). When NWS gives none of the three
+  indices, one line says so, and that this says nothing about the fire risk; the server makes no rating
+  of its own from the season or the region. Then come the
   [US Drought Monitor line](#us-drought-monitor-line) for the county (or county-equivalent) and the
   [drought outlook](#drought-outlook) at the point. Both still appear when the NOAA indices could not be
   retrieved
@@ -624,7 +626,7 @@ What's the weather right now in Tokyo?
 - Current temperature and feels-like (when it diverges meaningfully from actual)
 - Today's high/low range
 - Dewpoint, humidity, wind with gusts, pressure, cloud cover percentage
-- Recent precipitation (broken out into rain/showers/snowfall when present)
+- Recent precipitation (broken out into rain/showers/snowfall when present). The first line names the period that the model's answer states, normally `Last 15 minutes`; when it states none, the line reads `Amount (period not stated)`
 - Climate normals comparison (when `include_normals=true`)
 - Fire weather (when `include_fire_weather=true`) — a **Fosberg Fire Weather
   Index computed by this server** from the current temperature, humidity, and
@@ -1239,6 +1241,7 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
   - ✓ Hourly data for ranges up to 31 days, both dates included
   - ✓ Daily summaries from 32 days
   - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
+  - When hours have no precipitation value, the header of an hourly answer says how many: `**Precipitation not known:** no value for 2 of the 24 hours shown.` A dry hour has no precipitation line either
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
@@ -2424,7 +2427,7 @@ There is no parameter. The section comes after the marine report on both source 
 - **`### Tide predictions`**: the nearest CO-OPS tide-prediction station within 25 km. It lists the predicted high and low tides over the next 48 hours, in the point's local time, in feet and metres above MLLW (mean lower low water). The Great Lakes have no tide predictions, so a Great Lakes point gets no tide part.
 - **`### Water level now`**: the nearest CO-OPS water-level station within 25 km. It shows the newest reading, its time and its age. The datum is MLLW, or LWD (low water datum) for a Great Lakes station. A preliminary reading says `(preliminary, not quality-controlled)`. A reading older than 3 hours is not shown, and neither is one when the station has two different heights at its newest time.
 - **`### Water temperature`**: the nearest CO-OPS station within 25 km whose water-temperature sensor is active. CO-OPS lists the state of each sensor. A station whose sensor CO-OPS marks inactive, or which lists no water-temperature sensor, is skipped, and the next nearest station is used. A station whose sensor state cannot be read is kept. The part shows the station, the newest reading in °F and °C (for example `**Water temperature:** 81.1°F (27.3°C)`), its time and its age. Only the newest reading counts. It is not shown when it is older than 3 hours, more than 5 minutes in the future, outside −5 to 50 °C, or flagged by CO-OPS (any quality flag that is not `0`), nor when two readings share the newest time and differ or include a flagged one. An older reading is never shown in its place. The part makes one request, and no farther station is tried.
-- **`### Buoy observation`**: the nearest NDBC station within 50 km whose latest observation is no more than 3 hours old and carries a wave height, a wind speed, a water temperature or a pressure. A fresh station farther away wins over a stale one nearer. The part shows only what the station published: waves, wind, water and air temperature, pressure.
+- **`### Buoy observation`**: the nearest NDBC station within 50 km whose latest observation is no more than 3 hours old and carries a wave height, a wind speed, a water temperature or a pressure. A fresh station farther away wins over a stale one nearer. The part shows only what the station published: waves, wind, water and air temperature, pressure. A calm (direction 0 with speed 0) reads `calm`.
 - **`### Wave buoy (Australia)`**: the nearest Australian wave buoy within 50 km whose newest reading has a usable wave height and is no more than 6 hours old. The data comes from the Australian Ocean Data Network (AODN), which collates the readings of several buoy operators, among them the Integrated Marine Observing System (IMOS). The part shows the station, the operator, the time and age of the reading, and the significant wave height with the peak period and direction where the buoy publishes them. For example, at Sydney on 2026-12-12:
 
   ```
@@ -2740,7 +2743,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 
 *Canada (ECCC hydrometric stations):* Finds the nearest active real-time stations of Environment and Climate Change Canada's hydrometric network and reports each one's latest **observed** water level and discharge, published every 5 minutes. The network includes river, lake and coastal stations, and a few stations just outside Canada. There is no forecast and there are no flood categories — see **Returns** below.
 
-*Everywhere else (Open-Meteo Flood API, GloFAS v4):* Returns modeled river discharge in m³/s (with ft³/s under imperial units) on a ~5km grid. Because a grid cell that misses the river channel reports local runoff rather than the river, each request probes a 3×3 neighborhood in one call and selects the cell with the highest mean discharge over the past 31 days; when the selected cell is not the requested point, the output discloses it ("Nearest modeled river channel: ~5 km W of requested point"). GloFAS publishes no flood-stage thresholds, so discharge is presented against its own recent history and the forecast ensemble instead of flood categories. Points with no modeled channel — open ocean, arid regions — return a plain "no river data" result rather than an error. For a place in Germany on `source: "auto"`, a section of measured gauges on the federal waterways follows this answer, for a place in France a section of measured river stations, for a place in Sweden a section of measured river flow, and for a place in Czechia a section of measured river gauges — see **Returns** below.
+*Everywhere else (Open-Meteo Flood API, GloFAS v4):* Returns modeled river discharge in m³/s (with ft³/s under imperial units) on a ~5km grid. Because a grid cell that misses the river channel reports local runoff rather than the river, each request probes a 3×3 neighborhood in one call and selects the cell with the highest mean discharge over the past 31 days; when the selected cell is not the requested point, the output discloses it ("Nearest modeled river channel: ~5 km W of requested point"; the distance is measured from your point). When no cell has had a river in those 31 days (all means under 0.1 m³/s), the highest value from today on decides, so a dry bed that floods is found. GloFAS publishes no flood-stage thresholds, so discharge is presented against its own recent history and the forecast ensemble instead of flood categories. Points with no modeled channel — open ocean, arid regions — return a plain "no river data" result rather than an error. For a place in Germany on `source: "auto"`, a section of measured gauges on the federal waterways follows this answer, for a place in France a section of measured river stations, for a place in Sweden a section of measured river flow, and for a place in Czechia a section of measured river gauges — see **Returns** below.
 
 **Examples:**
 ```
@@ -2835,10 +2838,11 @@ An empty NOAA list has its own text about the failed lookup. There is no note wh
 
 **Returns (global model path):**
 - Current modeled discharge with a rise/fall trend over the past 7 days (relative ±10% threshold)
-- Context against the past-31-day mean ("~2.1× the recent average" / "near the recent average" / "well below the recent average")
+- Context against the past-31-day mean ("~2.1× the recent average" / "near the recent average" / "well below the recent average"). When some of the 31 days have no value, the line says how many the mean has: `mean of 12 of the last 31 days`
 - Snap disclosure when the reported channel is not the requested point
 - Ensemble forecast: daily median with the p25–p75 band, plus the min/max envelope at `detail="full"`
-- A "minor local drainage" label when the best cell is under 0.1 m³/s
+- A "minor local drainage" label when the best cell is under 0.1 m³/s, in the past 31 days and in every value from today on. If only the past is under it, a line gives the highest value ahead and its day in its place: `⚠️ **The model has less than 0.10 m³/s here on average over the past 31 days, but its values from today on reach 450 m³/s on 2026-12-31.** Modeled values, not a flood level and not a warning.` The values are the daily run, the ensemble median and the p75
+- One line, `Another channel nearby rises sharply in the model`, when a cell that is not shown reaches 1 m³/s or more from today on, and at least ten times its own mean of the past 31 days, and the cell shown has no greater rise of that kind. The limits are this server's, not flood levels. No such line does not mean that there is no flood risk
 
 **Returns (Germany — measured gauges, below the model answer):**
 
