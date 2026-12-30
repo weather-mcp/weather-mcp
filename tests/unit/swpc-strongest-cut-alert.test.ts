@@ -122,6 +122,49 @@ describe('the strongest alert behind the ten newest', () => {
     expect(last(...ten(), message('ALTK08', 1, '0400', headline))).toBe('- and 1 more');
   });
 
+  describe('the measured peak of a summary', () => {
+    const xray = (threshold: string, measured: string, serial: number, hhmm: string) =>
+      message('SUMX01', serial, hhmm, `SUMMARY: X-ray Event exceeded ${threshold}`, `X-ray Class: ${measured}`);
+    const flux = (measured: string, serial: number, hhmm: string) =>
+      message('SUMPX1', serial, hhmm, 'SUMMARY: Proton Event 10MeV Integral Flux exceeded 10pfu', `Maximum 10MeV Flux: ${measured}`);
+    const nine = ten().slice(1);
+
+    it('decides between two that passed the same threshold, in both orders', () => {
+      expect(last(...nine, xray('X1', 'X1.2', 2, '0900'), xray('X1', 'X9.0', 1, '0100'))).toBe(
+        '- and 1 more: SUMMARY: X-ray Event exceeded X1, measured X9.0 (issued 2026-11-30 01:00Z)'
+      );
+      expect(last(...nine, xray('X1', 'X9.0', 2, '0900'), xray('X1', 'X1.2', 1, '0100'))).toBe('- and 1 more');
+      expect(last(...nine, flux('12 pfu', 2, '0900'), flux('1,097 pfu', 1, '0100'))).toBe(
+        '- and 1 more: SUMMARY: Proton Event 10MeV Integral Flux exceeded 10pfu, measured 1,097 pfu (issued 2026-11-30 01:00Z)'
+      );
+      expect(last(...nine, flux('97 pfu', 2, '0900'), flux('12 pfu', 1, '0100'))).toBe('- and 1 more');
+    });
+
+    it('is not printed in the list itself', () => {
+      expect(rows(xray('X1', 'X9.0', 2, '0900'))[0]).toBe('- 2026-11-30 09:00Z: SUMMARY: X-ray Event exceeded X1');
+    });
+
+    it.each(['', 'soon', 'X', 'X9.0 (estimated)', 'M2.0'])('the threshold decides when the class is "%s"', measured => {
+      expect(last(...nine, flare('M5', 2, '0900'), xray('X1', measured, 1, '0100'))).toBe(
+        '- and 1 more: SUMMARY: X-ray Event exceeded X1 (issued 2026-11-30 01:00Z)'
+      );
+      expect(last(...nine, flare('X1', 2, '0900'), xray('X1', measured, 1, '0100'))).toBe('- and 1 more');
+    });
+
+    it('the flux of another energy does not count', () => {
+      const other = message('SUMPX1', 1, '0100', 'SUMMARY: Proton Event 10MeV Integral Flux exceeded 10pfu', 'Maximum 100MeV Flux: 97 pfu');
+      expect(last(...nine, flux('12 pfu', 2, '0900'), other)).toBe('- and 1 more');
+    });
+  });
+
+  it.each(['10,00', '1,0000', ',', '1,', ',100', '1.000.000'])('a flux of "%s" is no number: not ranked, still listed', value => {
+    const damaged = (serial: number, hhmm: string) => proton('10MeV', value, serial, hhmm);
+    const list = rows(...ten().slice(1), damaged(2, '0900'), proton('10MeV', '100', 1, '0100'));
+    expect(list[9]).toContain(`exceeded ${value}pfu`);
+    expect(list[10]).toContain('- and 1 more: ALERT: Proton Event 10MeV Integral Flux exceeded 100pfu');
+    expect(last(...ten(), damaged(1, '0100'))).toBe('- and 1 more');
+  });
+
   it('ranks a continued alert', () => {
     const headline = 'CONTINUED ALERT: Proton Event 10MeV Integral Flux exceeded 100pfu';
     expect(last(...ten(), message('ALTPX2', 1, '0400', headline))).toContain(`- and 1 more: ${headline}`);

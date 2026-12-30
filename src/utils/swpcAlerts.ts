@@ -146,9 +146,18 @@ export interface SwpcEventDetail {
   ms: number;
 }
 
+export interface SwpcStrength {
+  /** Only values of one scale can be compared. */
+  scale: string;
+  value: number;
+  /** The measured peak as SWPC wrote it (`X9.0`, `97 pfu`), when `value` is that peak and not the threshold. */
+  measured?: string;
+}
+
 export interface SwpcEvent extends SwpcRecordBase {
   kind: 'alert' | 'summary';
   headline: string;
+  strength?: SwpcStrength;
   detail?: SwpcEventDetail;
 }
 
@@ -328,6 +337,7 @@ function readEntry(lines: string[], header: Header & { serial: number; issueMs: 
       const text = (marker === -1 ? undefined : singleLineText(headline.slice(marker + 1))) ?? headline;
       return { type: 'message', message: { kind: 'cancel', family: kind, ...base, cancelSerial, text } };
     }
+    const strength = eventStrength(headline, lines);
     let detail: SwpcEventDetail | undefined;
     if (lineIndex(lines, THRESHOLD_LINE) !== -1) {
       const ms = timeValue(lines, THRESHOLD_LINE);
@@ -336,7 +346,7 @@ function readEntry(lines: string[], header: Header & { serial: number; issueMs: 
       const ms = timeValue(lines, BEGIN_LINE);
       if (ms !== undefined) detail = { label: 'begin time', ms };
     }
-    return { type: 'message', message: { kind, ...base, headline, ...(detail === undefined ? {} : { detail }) } };
+    return { type: 'message', message: { kind, ...base, headline, ...(strength && { strength }), ...(detail && { detail }) } };
   }
 
   const family: SwpcMessageFamily = prefix === 'WAT' ? 'watch' : 'warning';
@@ -609,37 +619,58 @@ function capped(items: string[], extraRows = 0): string[] {
 /** The start of a headline that reports an event. `CANCEL ALERT:`, with a serial number or without, does not. */
 const EVENT = '^(?:CONTINUED )?(?:ALERT|SUMMARY): ';
 const K_INDEX = new RegExp(`${EVENT}Geomagnetic K-index of (\\d)`);
-const PROTON = new RegExp(`${EVENT}Proton Event (\\d+) ?MeV .*exceeded ([\\d,]+) ?pfu`);
-const FLARE = new RegExp(`${EVENT}X-[Rr]ay .*exceeded ([MX])(\\d+(?:\\.\\d+)?)`);
+/** Digits, or thousands in correct groups: `10,00` is no number. */
+const FLUX = '(\\d{1,3}(?:,\\d{3})+|\\d{1,9}) ?pfu';
+const CLASS = '([MX])(\\d{1,3}(?:\\.\\d+)?)';
+const PROTON = new RegExp(`${EVENT}Proton Event (\\d+) ?MeV .*exceeded ${FLUX}`);
+const FLARE = new RegExp(`${EVENT}X-[Rr]ay .*exceeded ${CLASS}`);
+const ONLY_FLUX = new RegExp(`^${FLUX}$`);
+const ONLY_CLASS = new RegExp(`^${CLASS}$`);
+
+const fluxOf = (digits: string): number => Number(digits.replaceAll(',', ''));
+/** M5 is 5, X1 is 10. */
+const flareOf = (letter: string, size: string): number => Number(size) * (letter === 'X' ? 10 : 1);
 
 /**
- * The scale and the strength of an alert or summary, by its headline: K-index, proton flux at one
- * energy, or X-ray flare (M5 is 5, X1 is 10). Undefined for every other message.
+ * The scale and the strength of an alert or summary: K-index, proton flux at one energy, or X-ray flare. The headline
+ * gives the threshold that was passed. A summary also gives the measured peak in `lines`, which then decides and is
+ * returned as `measured`; one below the threshold contradicts it and is not used. Undefined for every other message.
  */
-function eventStrength({ headline }: SwpcEvent): { scale: string; strength: number } | undefined {
+function eventStrength(headline: string, lines: string[]): SwpcStrength | undefined {
   const kp = K_INDEX.exec(headline);
-  if (kp) return { scale: 'K', strength: Number(kp[1]) };
+  if (kp) return { scale: 'K', value: Number(kp[1]) };
   const proton = PROTON.exec(headline);
-  if (proton) return { scale: `proton ${proton[1]}`, strength: Number(proton[2].replaceAll(',', '')) };
+  if (proton) {
+    const peak = ONLY_FLUX.exec(lineValue(lines, `Maximum ${proton[1]}MeV Flux:`) ?? '');
+    return stronger(`proton ${proton[1]}`, fluxOf(proton[2]), peak && { value: fluxOf(peak[1]), measured: peak[0] });
+  }
   const flare = FLARE.exec(headline);
-  return flare ? { scale: 'X-ray', strength: Number(flare[2]) * (flare[1] === 'X' ? 10 : 1) } : undefined;
+  if (!flare) return undefined;
+  const peak = ONLY_CLASS.exec(lineValue(lines, 'X-ray Class:') ?? '');
+  return stronger('X-ray', flareOf(flare[1], flare[2]), peak && { value: flareOf(peak[1], peak[2]), measured: peak[0] });
+}
+
+function stronger(scale: string, threshold: number, peak: { value: number; measured: string } | null): SwpcStrength {
+  return peak && peak.value >= threshold ? { scale, ...peak } : { scale, value: threshold };
 }
 
 /** Of the messages the list leaves out, the strongest of each scale when no listed one is as strong. */
 function strongestCut(recent: Array<SwpcEvent | SwpcCancel>): SwpcEvent[] {
-  const best = new Map<string, { strength: number; cut?: SwpcEvent }>();
+  const best = new Map<string, { value: number; cut?: SwpcEvent }>();
   recent.forEach((e, i) => {
-    if (e.kind === 'cancel') return;
-    const s = eventStrength(e);
-    if (s === undefined || s.strength <= (best.get(s.scale)?.strength ?? -1)) return;
-    best.set(s.scale, { strength: s.strength, ...(i < SWPC_ALERTS_MAX_LIST_ROWS ? {} : { cut: e }) });
+    if (e.kind === 'cancel' || !e.strength) return;
+    const { scale, value } = e.strength;
+    if (value <= (best.get(scale)?.value ?? -1)) return;
+    best.set(scale, { value, ...(i < SWPC_ALERTS_MAX_LIST_ROWS ? {} : { cut: e }) });
   });
   return [...best.values()].flatMap(({ cut }) => cut ?? []);
 }
 
-function eventText(e: SwpcEvent, withIssueTime = false): string {
-  if (e.detail !== undefined) return `${e.headline} (${e.detail.label} ${zulu(e.detail.ms)})`;
-  return withIssueTime ? `${e.headline} (issued ${zulu(e.issueMs)})` : e.headline;
+/** `isAlone`: not in a row of the list, which has the issue time and stands for no other message. */
+function eventText(e: SwpcEvent, isAlone = false): string {
+  const text = isAlone && e.strength?.measured ? `${e.headline}, measured ${e.strength.measured}` : e.headline;
+  if (e.detail !== undefined) return `${text} (${e.detail.label} ${zulu(e.detail.ms)})`;
+  return isAlone ? `${text} (issued ${zulu(e.issueMs)})` : text;
 }
 
 function watchDayText(day: SwpcWatchDay): string {
