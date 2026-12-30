@@ -44,4 +44,40 @@ describe('search_location', () => {
     const text = await search([], [row('PCLI'), row('ADM1'), row('PPLC')]);
     expect(text.match(/\*\*Type:\*\* .*/g)).toEqual(['**Type:** Country', '**Type:** State, province or region', '**Type:** National capital']);
   });
+
+  const GOOD = { lat: '48.85', lon: '2.35', name: 'Paris', display_name: 'Paris, France' };
+  const FALLBACK = { name: 'Paris', latitude: 48.5, longitude: 2.5, country: 'France', country_code: 'fr', feature_code: 'PPLC' };
+
+  it.each([
+    ['no coordinates', { display_name: 'Paris' }], ['nothing', {}], ['null', null], ['a text', 'Paris'],
+    ['no name', { lat: '1', lon: '2' }], ['a blank name', { ...GOOD, name: '', display_name: ' ' }],
+    ['a latitude out of range', { ...GOOD, lat: '91' }], ['a longitude out of range', { ...GOOD, lon: '-181' }], ['no number', { ...GOOD, lat: 'x' }]
+  ])('a Nominatim row with %s: the next source is asked, and a good row beside it answers', async (_name, row) => {
+    expect(await search([row], [FALLBACK])).toContain('48.5000°, 2.5000°');
+    const beside = await search([row, GOOD], [FALLBACK]);
+    expect(beside).toContain('48.8500°, 2.3500°');
+    expect(beside).not.toContain('NaN');
+    expect(beside).not.toContain('## 2.');
+  });
+
+  it('a Nominatim row without a kind still answers, with no type line', async () => {
+    const text = await search([GOOD], [FALLBACK]);
+    expect(text).toContain('48.8500°, 2.3500°');
+    expect(text).not.toContain('**Type:**');
+  });
+
+  it('the other two sources leave such rows out too, and a list of them is a failure, not "no match"', async () => {
+    const service = new GeocodingService();
+    const internals = service as unknown as Record<string, { client: { get: unknown } }>;
+    const reply = (name: string, data: unknown): void => { internals[name].client.get = () => Promise.resolve({ data }); };
+    const census = (...matches: unknown[]): void => reply('census', { result: { addressMatches: matches } });
+    census({ matchedAddress: 'A' }, null, { matchedAddress: 'A', coordinates: { x: null, y: 40 } });
+    reply('nominatim', []);
+    reply('openmeteo', { results: [null, { name: 'Zed' }, { ...FALLBACK, latitude: 91 }] });
+    await expect(service.geocode('Zed one')).rejects.toThrow(/Census\.gov is unavailable.*Open-Meteo is unavailable/s);
+    reply('openmeteo', { results: [{ name: 'Zed' }, FALLBACK] });
+    expect(await service.geocode('Zed two')).toMatchObject([{ latitude: 48.5 }]);
+    census({ matchedAddress: 'A' }, { matchedAddress: 'B', coordinates: { x: -75, y: 40 } });
+    expect(await service.geocode('Zed three')).toMatchObject([{ name: 'B', latitude: 40, longitude: -75, source: 'census' }]);
+  });
 });
