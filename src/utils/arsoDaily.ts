@@ -152,11 +152,15 @@ function archiveObject(body: unknown): Fields | undefined {
   if (match === null) return undefined;
   let names = 0;
   // A text in quotes is matched first and kept as it is, so a name inside a text stays text.
-  const json = match[1].replace(/"(?:[^"\\]|\\.)*"|([A-Za-z_]\w*)(?=\s*:)/g, (whole: string, name: string | undefined) => {
+  // The archive writes no name in quotes. One would escape the count, so it refuses the answer.
+  let hasQuotedName = false;
+  const json = match[1].replace(/"(?:[^"\\]|\\.)*"(\s*:)?|([A-Za-z_]\w*)(?=\s*:)/g, (whole: string, colon: string | undefined, name: string | undefined) => {
+    if (colon !== undefined) hasQuotedName = true;
     if (name === undefined) return whole;
     names++;
     return `"${name}"`;
   });
+  if (hasQuotedName) return undefined;
   try {
     const parsed: unknown = JSON.parse(json);
     // `JSON.parse` keeps the last of two equal names. Then one is lost, and nothing says which one was right.
@@ -166,8 +170,8 @@ function archiveObject(body: unknown): Fields | undefined {
   }
 }
 
-/** The number in a name such as `_1895`. */
-const numberOf = (name: string): string | undefined => /^_(\d+)$/.exec(name)?.[1];
+/** The number in a name such as `_1895`. A leading zero is refused: `_01895` would be a second name of one station or day. */
+const numberOf = (name: string): string | undefined => /^_(0|[1-9]\d*)$/.exec(name)?.[1];
 
 function stationOf(name: string, entry: unknown): ArsoDailyStation | undefined {
   const stationId = numberOf(name);
@@ -215,7 +219,7 @@ function columnsOf(params: unknown): Record<Quantity, string> | undefined {
 
 /**
  * The parser of the values: the days of each station by number, ascending. A station that is not in the answer has no
- * entry. Refused: a column that is missing, a station or a day that was not asked for, and the form for one day.
+ * entry. Refused: an answer that does not say that its values are daily, a column that is missing, a station or a day that was not asked for, and the form for one day.
  */
 export function arsoDaysParser(request: ArsoDailyRequest): (body: unknown) => Map<string, StationHistoryDay[]> {
   const unusable = (): Error => new Error(ARSO_DAILY_UNUSABLE_MESSAGE);
@@ -225,7 +229,7 @@ export function arsoDaysParser(request: ArsoDailyRequest): (body: unknown) => Ma
     const root = archiveObject(body);
     const columns = columnsOf(root?.params);
     const points = root?.points;
-    if (startDay === undefined || endDay === undefined || columns === undefined || !isFields(points)) throw unusable();
+    if (startDay === undefined || endDay === undefined || root?.datatype !== 'daily' || columns === undefined || !isFields(points)) throw unusable();
     const stations = new Map<string, StationHistoryDay[]>();
     for (const [name, rows] of Object.entries(points)) {
       const stationId = numberOf(name);
