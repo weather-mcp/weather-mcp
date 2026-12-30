@@ -2091,6 +2091,53 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   [Error handling](ERROR_HANDLING.md#slovenian-station-history-section-failures).
 - **Licence.** ARSO allows reuse with its credit, which is the last line of the section.
 
+**Measured station history (automatic, Canada):** For a place in Canada that is not close to the US border, the
+response ends with daily values measured at climate stations, from the archive of Environment and Climate Change
+Canada (ECCC). The section needs no parameter and no key. For Toronto it looks like this:
+
+```
+## Measured at climate stations (Environment Canada)
+
+*High, low and precipitation: TORONTO CITY, 1.6 km from the point, elevation 113m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-23 | 13°C | 7°C | 23.1 mm |
+| 2026-12-24 | 15°C | -1°C | 1.6 mm |
+| 2026-12-25 | 1°C | -2°C | 0.0 mm |
+
+**Totals:** precipitation 24.7 mm · warmest high 15°C (Dec 24) · coldest low -2°C (Dec 25)
+
+*High, low and precipitation cover 06:00 UTC on the date to 06:00 UTC on the next day, as ECCC states for stations that work around the clock. These are not local calendar days.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/. This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Where.** Places close to the US border have no section, among them Windsor, Sarnia, Niagara Falls and Sault
+  Ste. Marie. See [Coverage](COVERAGE.md#measured-values-in-canada).
+- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
+  precipitation. Automatic airport stations give no precipitation, because they can miss it.
+- **Hours.** For automatic and airport stations, a day runs from 06:00 UTC on the date to 06:00 UTC on the next
+  day. For other stations, the data does not give the hours, and the section says so. Days before 1 July 1961 had
+  other hours, which the section names.
+- **`trace`.** Less than 0.2 mm. It counts as zero in the total.
+- **`no value` on a wet day.** ECCC marks some amounts as uncertain, and some as one sum for several days. They
+  read `no value`, and a line counts them. The total leaves them out.
+- **`†`.** ECCC estimated the value.
+- **Recent days.** Yesterday (UTC) counts against the 80 % from 18:00 UTC on.
+- **What is sent.** ECCC receives a station number and dates, and no coordinate. For raw coordinates in that
+  region, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
+  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#canadian-station-history-section-failures).
+- **Licence.** ECCC's Data Server End-use Licence. Its credit is the last line of the section.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

@@ -11,6 +11,8 @@ import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
+import { EcccDailyService } from '../../src/services/ecccDaily.js';
+import { ecccStationList } from '../helpers/ecccDailyFixture.js';
 import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
@@ -211,6 +213,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new ArsoDailyService({ baseUrl }).getStations('2026-12-28', '2026-12-29')],
   ['Slovenian daily values', 'the Slovenian station history service', () => fixture('arso-daily/new-year-2026.xml'),
     async baseUrl => [...await new ArsoDailyService({ baseUrl }).getDays(['1895'], '2025-12-30', '2026-01-03')]],
+  ['Canadian daily stations', 'the Canadian station history service', () => Buffer.from(JSON.stringify(ecccStationList())),
+    baseUrl => new EcccDailyService({ baseUrl }).getStations()],
+  ['Canadian daily values', 'the Canadian station history service', () => fixture('eccc-daily/halifax-1960-01.json'),
+    baseUrl => new EcccDailyService({ baseUrl }).getDays({ stationId: '8202200', startDate: '1960-01-01', endDate: '1960-01-31' })],
   ['Belgian daily stations', 'the Belgian station history service', () => fixture('rmi-observations/stations.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiDailyService({ baseUrl }).getStations())],
   ['Belgian daily values', 'the Belgian station history service', () => fixture('rmi-daily/week.json'),

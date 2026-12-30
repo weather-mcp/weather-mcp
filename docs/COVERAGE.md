@@ -11,7 +11,7 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland and Slovenia, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland, Slovenia and Canada, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, lightning | ✅ | — |
 | Radar | Partial: only where RainViewer receives a weather radar, so not the open ocean and hardly any polar region. A blank place has no precipitation or no radar; the picture cannot tell which | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
@@ -229,7 +229,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland and ARSO in Slovenia, and the measured rain of the Environment Agency in England (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland, ARSO in Slovenia and Environment and Climate Change Canada (ECCC) in Canada, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -330,6 +330,20 @@ Values go back to 1961 in the larger towns, and to 1955 in Ljubljana and Maribor
 **ARSO has no mark for a trace.** An amount too small to measure cannot be told from a dry day, so both read `0.0 mm`.
 
 The values are from the archive on ARSO's website. It has no documented interface for programs, so it can change without notice, and the section would then be absent.
+
+It is left out silently in the same cases as the German one.
+
+### Measured values in Canada
+
+The measured Canadian values on historical weather come from **climate stations in the archive of Environment and Climate Change Canada (ECCC), not the requested point**, with the same limits of 25 km and 200 m. Some of the stations belong to other operators. Much of the country has no station within 25 km: about 1,000 stations sent values in December 2026.
+
+**Places close to the US border have no section.** The area in which the server asks lies wholly inside Canada, so that a place in the US never causes a request. Windsor, Sarnia, Niagara Falls, Sault Ste. Marie and Cornwall are outside it; Toronto, Vancouver, Victoria, Hamilton, Kingston and Thunder Bay are inside.
+
+**The hours of a day depend on the station.** At stations that work around the clock, ECCC's day runs from 06:00 UTC on the date to 06:00 UTC on the next day, since 1 July 1961. The section gives these hours only for automatic and airport stations with an hourly record over the days shown. At other stations an observer read the instruments once or twice a day, and the section says that the hours are not known.
+
+**A wet day must not read as dry.** ECCC sends the amount 0 with a mark for days on which it rained or snowed but the amount is uncertain, and one sum for several days with another mark. Both read `no value`, and a line counts them. Automatic airport stations are not used for precipitation: in 4 of 38 cases in our check they gave 0 while the four nearest gauges all had 1 mm or more. The same happened in 8 of 645 cases at the other stations, so a `0.0 mm` is not proof of a dry day.
+
+Values go back to 1940 where a station has them, which is as far as the tool goes. Yesterday's values usually arrive in the course of the next day. Several stations at one place, or a station whose number changed, are never joined, so a range around such a change can have no section.
 
 It is left out silently in the same cases as the German one.
 

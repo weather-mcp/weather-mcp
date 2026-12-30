@@ -32,6 +32,7 @@ import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
+import { EcccDailyService } from '../../src/services/ecccDaily.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NdbcService } from '../../src/services/ndbc.js';
@@ -76,6 +77,7 @@ import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 import { helsinkiDecember, nationalDay } from '../helpers/fmiDailyFixture.js';
 import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
+import { ecccDays, ecccStationList } from '../helpers/ecccDailyFixture.js';
 import { chmiPlaces, libusCsv, libusMonth, monthPage, precipitationPage, temperaturePage } from '../helpers/chmiDailyFixture.js';
 import { rmiDecember, rmiStationList } from '../helpers/rmiDailyFixture.js';
 
@@ -397,6 +399,20 @@ const SITES: Site[] = [
     make: () => new ArsoDailyService(),
     call: s => (s as ArsoDailyService).getDays(['1895'], '2025-12-30', '2026-01-03'),
     body: () => text('arso-daily/new-year-2026.xml')
+  },
+  {
+    name: 'eccc daily getStations',
+    message: 'Canadian daily station list request timed out',
+    make: () => new EcccDailyService(),
+    call: s => (s as EcccDailyService).getStations(),
+    body: () => ecccStationList()
+  },
+  {
+    name: 'eccc daily getDays',
+    message: 'Canadian daily station values request timed out',
+    make: () => new EcccDailyService(),
+    call: s => (s as EcccDailyService).getDays({ stationId: '8202200', startDate: '1960-01-01', endDate: '1960-01-31' }),
+    body: () => ecccDays('halifax-1960-01')
   },
   {
     name: 'rmi daily getStations',

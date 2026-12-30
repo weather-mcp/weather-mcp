@@ -1,6 +1,6 @@
 /**
  * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria,
- * Belgium, Czechia, Finland, Denmark with Greenland, and Slovenia: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * Belgium, Czechia, Finland, Denmark with Greenland, Slovenia and Canada: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -16,6 +16,7 @@
  * 1. The provider's box, a supplied country code of another country, and a range with a day before
  *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53). A part of the
  *    provider's area with no section (`except`, the Faroe Islands) ends here too, by its box; by its code in step 2.
+ *    Canada has no such provider and hands in its own area: boxes inside the country, off the border.
  * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
  *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
  *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
@@ -49,6 +50,7 @@ import type { ArsoDailyService } from '../services/arsoDaily.js';
 import type { ChmiDailyService } from '../services/chmiDaily.js';
 import type { DmiDailyService } from '../services/dmiDaily.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
+import type { EcccDailyService } from '../services/ecccDaily.js';
 import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
@@ -103,6 +105,15 @@ import {
   type DwdStationFiles
 } from '../utils/dwdDaily.js';
 import {
+  ECCC_DAILY_AREA,
+  ecccProduct,
+  formatEcccHistory,
+  limitEcccCandidates,
+  listEcccCandidates,
+  type EcccDailyCandidate,
+  type EcccProduct
+} from '../utils/ecccDaily.js';
+import {
   fmiNationalDate,
   fmiPresentDate,
   formatFmiHistory,
@@ -123,7 +134,6 @@ import { wasLogged } from '../utils/loggedFailure.js';
 import {
   FAROE_BOX,
   isCodeOfProvider,
-  isCodeOutside,
   isInRequestBox,
   measuredProvidersAt,
   type RequestBox
@@ -157,10 +167,17 @@ export interface StationHistoryContext {
   once<T>(key: string, read: () => Promise<T>): Promise<T | null>;
 }
 
+/** Where a country is asked that has no provider in `measuredNearby.ts`. */
+export interface StationHistoryArea {
+  readonly boxes: readonly RequestBox[];
+  /** Lower case. */
+  readonly countryCodes: ReadonlySet<string>;
+}
+
 /** One country: where it is asked, and its two steps. */
 export interface StationHistoryCountry<P> {
   /** Gives the box and the country codes. */
-  readonly provider: MeasuredProvider;
+  readonly provider: MeasuredProvider | StationHistoryArea;
   /** A part of the provider's area that has no section: its country code, lower case, and its box. */
   readonly except?: { readonly code: string; readonly box: RequestBox };
   /** The `service` log field. */
@@ -192,6 +209,23 @@ export interface StationHistoryHandle {
   finish(elevationM: unknown): Promise<string>;
   /** Stops the section: no further request, lookup or log line of its own. */
   abandon(): void;
+}
+
+function isInArea(area: MeasuredProvider | StationHistoryArea, latitude: number, longitude: number): boolean {
+  return typeof area === 'string'
+    ? measuredProvidersAt(latitude, longitude).includes(area)
+    : area.boxes.some((box) => isInRequestBox(box, latitude, longitude));
+}
+
+/** The positive test (G99). Never throws (G261). */
+function isCodeOfArea(code: unknown, area: MeasuredProvider | StationHistoryArea): boolean {
+  if (typeof area === 'string') return isCodeOfProvider(code, area);
+  return typeof code === 'string' && area.countryCodes.has(code.toLowerCase());
+}
+
+/** True only for a code that names another country: an empty one is no code. */
+function isCodeOutsideArea(code: unknown, area: MeasuredProvider | StationHistoryArea): boolean {
+  return typeof code === 'string' && code !== '' && !isCodeOfArea(code, area);
 }
 
 const NO_SECTION: StationHistoryHandle = { finish: () => Promise.resolve(''), abandon: () => undefined };
@@ -317,8 +351,8 @@ export function startStationHistory<P>(
   const isExcepted = (code: unknown): boolean =>
     except !== undefined && typeof code === 'string' && code.toLowerCase() === except.code;
   // 1. The gates. None may throw: the code is tested by type (G261), and the dates have a catch.
-  if (!measuredProvidersAt(place.latitude, place.longitude).includes(provider)) return NO_SECTION;
-  if (isCodeOutside(place.countryCode, provider)) return NO_SECTION;
+  if (!isInArea(provider, place.latitude, place.longitude)) return NO_SECTION;
+  if (isCodeOutsideArea(place.countryCode, provider)) return NO_SECTION;
   if (except !== undefined && isInRequestBox(except.box, place.latitude, place.longitude)) return NO_SECTION;
   const wait = new SectionWait(country.service, country.label);
   let context: StationHistoryContext;
@@ -334,7 +368,7 @@ export function startStationHistory<P>(
   // 2-3. The rejection handler is attached here, so a caller that never finishes leaves none unhandled.
   const prepare = async (): Promise<P | undefined> => {
     const { countryCode } = await lookupCountry();
-    if (wait.isStopped() || !isCodeOfProvider(countryCode, provider) || isExcepted(countryCode)) return undefined;
+    if (wait.isStopped() || !isCodeOfArea(countryCode, provider) || isExcepted(countryCode)) return undefined;
     return await country.prepare(context);
   };
   const preparation = prepare().catch((error: unknown) => {
@@ -758,6 +792,42 @@ export function slovenianStationHistory(source: SlovenianHistorySource): Station
       const temperature = await nearestWith('temperature');
       const precip = await nearestWith('precip');
       return formatArsoHistory(temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Canadian section needs of its service. */
+export type CanadianHistorySource = Pick<EcccDailyService, 'getStations' | 'getDays'>;
+
+/**
+ * Canada: the national list, then up to four stations for each product, one request for each station with all three
+ * values. A station that high and low have read is not asked for again. A section sends 9 requests at most.
+ */
+export function canadianStationHistory(source: CanadianHistorySource): StationHistoryCountry<EcccDailyCandidate[]> {
+  return {
+    provider: ECCC_DAILY_AREA,
+    service: 'EcccDaily',
+    label: 'Canadian station history section',
+    async prepare(context) {
+      const stations = await context.once('stations', () => source.getStations());
+      if (stations === null) return undefined;
+      const candidates = listEcccCandidates(stations, context.latitude, context.longitude, context);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const { startDate, lastDate: endDate } = context;
+      const nearestWith = async (product: StationHistoryProductName): Promise<EcccProduct | undefined> => {
+        for (const candidate of limitEcccCandidates(candidates, product, elevationM)) {
+          const { stationId } = candidate.station;
+          const days = await context.once(`days-${stationId}`, () => source.getDays({ stationId, startDate, endDate }));
+          const found = days === null ? undefined : ecccProduct(product, candidate, days, context);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatEcccHistory(temperature, precip, context, context.prefs);
     }
   };
 }

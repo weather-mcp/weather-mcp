@@ -35,6 +35,7 @@ import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
+import { EcccDailyService } from '../../src/services/ecccDaily.js';
 import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
@@ -603,6 +604,8 @@ describe('upstream response bounds on the real transport', () => {
     ['Danish hourly station values', 20_971_520, baseUrl => new DmiDailyService({ baseUrl }).getHours(DANISH_HIGHS)],
     ['Slovenian daily station list', 524_288, baseUrl => new ArsoDailyService({ baseUrl }).getStations('2026-12-20', '2026-12-29')],
     ['Slovenian daily station values', 524_288, baseUrl => new ArsoDailyService({ baseUrl }).getDays(['1895'], '2026-12-20', '2026-12-29')],
+    ['Canadian daily station list', 25_165_824, baseUrl => new EcccDailyService({ baseUrl }).getStations()],
+    ['Canadian daily station values', 2_097_152, baseUrl => new EcccDailyService({ baseUrl }).getDays({ stationId: '6158355', startDate: '2026-11-01', endDate: '2026-11-30' })],
     ['Belgian daily station list', 131_072, baseUrl => new RmiDailyService({ baseUrl }).getStations()],
     ['Belgian daily station values', 33_554_432, baseUrl => new RmiDailyService({ baseUrl }).getDays('2026-12-22', '2026-12-27')],
     ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],

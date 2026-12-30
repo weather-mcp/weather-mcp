@@ -1867,11 +1867,12 @@ section, an oversize list or folder page leaves the section out, and an oversize
 server try the next station
 (see [Czech Station History Section Failures](#czech-station-history-section-failures)). For the Finnish
 section, an oversize answer leaves the section out
-(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). For the Danish
-and Slovenian sections, an oversize station list leaves the section out, and oversize values only make the
+(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). For the Danish,
+Slovenian and Canadian sections, an oversize station list leaves the section out, and oversize values only make the
 server try the next station
-(see [Danish Station History Section Failures](#danish-station-history-section-failures) and
-[Slovenian Station History Section Failures](#slovenian-station-history-section-failures)). The Environment
+(see [Danish Station History Section Failures](#danish-station-history-section-failures),
+[Slovenian Station History Section Failures](#slovenian-station-history-section-failures) and
+[Canadian Station History Section Failures](#canadian-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2388,6 +2389,22 @@ then kept for 10 minutes only.
 The log lines are `Slovenian daily station list request failed`, `Slovenian daily station values request
 failed`, `Slovenian station history section omitted` and `Slovenian station history section omitted: wait
 expired`, with the same content as the German ones.
+
+### Canadian Station History Section Failures
+
+`get_historical_weather`'s `## Measured at climate stations (Environment Canada)` section follows the same rules
+as the German one, with two requests as a rule and nine at most: the station list and the values of one station
+at a time (10 seconds at most for each). When the list fails, the section is left out. When a request for values
+fails, the next station is tried, four for each product at most.
+
+An answer that is not whole is refused, never read as "no value": the server compares the number of rows with the
+number that the source states, and a link to a next page counts as cut. So is an answer with a day or station that
+was not asked for, or with a day that stands twice. A station whose entry in the list cannot be read is left out,
+and the list is then kept for 10 minutes only. A list with fewer than 5,000 usable stations is refused.
+
+The log lines are `Canadian daily station list request failed`, `Canadian daily station values request failed`,
+`Canadian station history section omitted` and `Canadian station history section omitted: wait expired`, with the
+same content as the German ones.
 
 ### English Rain Section Failures
 

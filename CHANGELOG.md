@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Measured past weather from stations in Canada, with no key.** For a place in Canada, `get_historical_weather` now ends with the daily high, low and precipitation measured at climate stations, from Environment and Climate Change Canada (ECCC), below the model values. It works for dates from 1940 to yesterday, where a suitable station is near.
+  - The station is at most 25 km away and within 200 m of the elevation of your point. The answer shows its name, distance and elevation. Precipitation can come from another station than the high and low.
+  - The days are ECCC's climate days. At automatic and airport stations they run from 06:00 UTC to 06:00 UTC on the next day, and the answer says so. For other stations it says that the hours are not known.
+  - A trace of precipitation reads `trace`. A missing value reads `no value`, and so does an amount that ECCC marks as uncertain or gives as one sum for several days. The answer counts the days of that second kind, so that they are not taken for dry ones.
+  - **Places close to the US border have no such section,** among them Windsor, Sarnia, Niagara Falls and Sault Ste. Marie. Their answers are unchanged, and so are those for the US.
+  - ECCC receives a station number and dates, never your place.
+
 ## [1.146.0] - 2026-12-30
 
 ### Added
