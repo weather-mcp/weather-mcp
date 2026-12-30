@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_marine_conditions` says that an ocean current's direction is the way the water flows.** Waves and wind are named by where they come from, and a current by where it goes. The answer printed both alike, so `Direction: N` under the Gulf Stream could be read as a current from the north. It now reads `**Direction:** N (356°), the way the water flows`. The number is the same as before.
+
 ## [1.146.0] - 2026-12-30
 
 ### Added

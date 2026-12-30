@@ -101,6 +101,14 @@ describe('get_marine_conditions: ocean current speed', () => {
     }
   );
 
+  // Open-Meteo: the direction of a current is where it is heading, that of waves where they come from.
+  it('says that the direction of the current is the way the water flows, and of nothing else', async () => {
+    const text = await renderBody(body('km/h', { ocean_current_direction: 356, wave_direction: 90 }));
+    expect(text).toContain('**Direction:** N (356°), the way the water flows\n');
+    expect(text).toContain('**Wave Direction:** E (90°)\n');
+    expect(text.split('the way the water flows')).toHaveLength(2);
+  });
+
   it('leaves the section out when the speed has no unit and there is no direction', async () => {
     const text = await renderBody(body(undefined, { ocean_current_direction: null }));
     expect(text).not.toContain('Ocean Currents');

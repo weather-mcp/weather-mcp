@@ -441,7 +441,8 @@ function formatOpenMeteoMarineConditions(
     }
 
     if (current.ocean_current_direction != null) {
-      output += `**Direction:** ${formatDirection(current.ocean_current_direction)}\n`;
+      // Waves and wind are named by where they come from. A current is named by where it goes, so the line says it.
+      output += `**Direction:** ${formatDirection(current.ocean_current_direction)}, the way the water flows\n`;
     }
 
     output += `\n`;
