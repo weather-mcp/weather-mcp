@@ -1429,6 +1429,13 @@ local storm reports (tornado, damaging wind, hail) near the point:
   day, so a late-evening local event can belong to the previous date's block. Each row shows the
   time in UTC and in the point's local zone. When the local date is not the date of the block, the row
   names it: `09:59 UTC (3:59 AM CST on Dec 13)`.
+- The first hours of your first date, in local time, are in the file of the day before. That file is read too, and
+  its reports from after local midnight stand first, under
+  `### 2026-12-12 (only reports from after midnight local time on 2026-12-13)`. The block is there only when it has
+  such a report near the point, or when the file could not be read whole. Then a first date with nothing nearby says
+  `No storm reports within 25 miles from 12:00 UTC on; for the hours before it, see 2026-12-12 above.`
+  For a range that starts on 2011-10-01 the block says that the night before is not covered. At the other end,
+  reports up to 12:00 UTC of the day after your last date are listed, as the block of a day has them.
 - Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
   the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
   or "no rating in the rating field" / "speed not measured" / "size not reported"), the place and distance, and

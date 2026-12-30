@@ -126,9 +126,9 @@ describe('get_historical_weather SPC storm-report section', () => {
   });
 
   it('lists the Nevada, MO reports of 2025-04-02 nearest first, with the heading and caveat', async () => {
-    const spc = spcWith(published(FIXTURE));
+    const spc = spcWith((day) => published(day === '2025-04-02' ? FIXTURE : { ...FIXTURE, reports: [] })());
     const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-02' }, spc);
-    expect(spc.getStormReports).toHaveBeenCalledTimes(1);
+    expect(spc.getStormReports.mock.calls).toEqual([['2025-04-01'], ['2025-04-02']]);
     expect(text).toContain('\n## Storm Reports (NOAA SPC, preliminary)\n');
     expect(text).toContain(CAVEAT);
     expect(text).toContain('\n### 2025-04-02\n');
@@ -240,8 +240,7 @@ describe('get_historical_weather SPC storm-report section', () => {
     try {
       const spc = spcWith(published(FIXTURE));
       const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-03' }, spc);
-      expect(spc.getStormReports).toHaveBeenCalledTimes(1);
-      expect(spc.getStormReports).toHaveBeenCalledWith('2025-04-02');
+      expect(spc.getStormReports.mock.calls).toEqual([['2025-04-01'], ['2025-04-02']]);
       expect(text).toContain('The SPC report day for 2025-04-03 has not started yet; it begins at 12:00 UTC on 2025-04-03.');
       expect(text).not.toContain('SPC published no storm report file for 2025-04-03');
     } finally {

@@ -120,8 +120,8 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
   it('a US point in the gate calls the service once per day and renders the section (positive control)', async () => {
     const text = await call({ ...NEVADA_MO, start_date: DAY, end_date: DAY });
 
-    expect(reportsSpy).toHaveBeenCalledTimes(1);
-    expect(reportsSpy.mock.calls[0]?.[0]).toBe(DAY);
+    // The day before too: its file has the first hours of the date in local time.
+    expect(reportsSpy.mock.calls.map((call: unknown[]) => call[0])).toEqual(['2025-04-01', DAY]);
     expect(text).toContain(SECTION);
     expect(text).toContain(`### ${DAY}`);
     expect(text).toContain('Nevada');
@@ -139,7 +139,7 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
   it('calls the service once per day of a multi-day range', async () => {
     const text = await call({ ...NEVADA_MO, start_date: DAY, end_date: '2025-04-04' });
 
-    expect(reportsSpy).toHaveBeenCalledTimes(3);
+    expect(reportsSpy).toHaveBeenCalledTimes(4);
     expect(text).toContain(SECTION);
   });
 

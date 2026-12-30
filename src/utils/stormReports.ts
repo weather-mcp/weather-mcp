@@ -224,6 +224,16 @@ export function stormReportDays(startDate: string, endDate: string): string[] | 
   return days;
 }
 
+/**
+ * The SPC report day before `day`. Its file runs to 12:00 UTC on `day`, so it holds the reports from the
+ * first hours of `day` in local time.
+ */
+export function previousReportDay(day: string): string {
+  const t = parseDay(day);
+  if (t === undefined) throw new SpcStormReportShapeError();
+  return formatDay(t - 86_400_000);
+}
+
 /** The instant of a report: `HHMM >= 1200` is on `reportDay`, earlier is on the next UTC date. */
 export function reportInstantUtc(reportDay: string, hhmm: string): Date {
   const day = parseDay(reportDay);
