@@ -251,7 +251,6 @@ export class RainViewerService {
       return [];
     }
 
-
     // If animated, return all past frames plus any forecast (nowcast) frames.
     // Missing/empty nowcast is the normal case — yields exactly today's behavior.
     if (animated) {

@@ -13629,7 +13629,7 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** a word such as "Good", "High", "none" or "dry" that rests on a count of zero or on an empty picture.
 
-**Rule:** count first who answered (`enoughToCompare`), and name the basis when a part is missing. Where the source cannot tell "nothing" from "not observed", the text says so (`RADAR_BLANK_SENTENCE`).
+**Rule:** count first who answered (`enoughToCompare`), and name the basis when a part is missing. A member or model whose series is missing for one value is a missing value, not a smaller set: find the set once over all values, and use it for the headline and for every count. Where the source cannot tell "nothing" from "not observed", the text says so (`RADAR_BLANK_SENTENCE`).
 
 **Why:** `wetCount === 0` is true when all models are dry and also when no model gave an amount, so the comparison said "Good" and the ensemble "High". A radar tile is transparent where it is dry and also where there is no radar.
 
