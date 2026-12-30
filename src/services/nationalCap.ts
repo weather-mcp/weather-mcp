@@ -2523,7 +2523,8 @@ export class NationalCapService {
             });
           }
           // The others leave the cache first. A new one would else push out one that the list still holds.
-          this.largeOutlines?.retain(new Set(chosen.map(warning => polygonKey(countryCode, versionOf(warning)?.token ?? ''))));
+          const chosenKeys = new Set(chosen.map(warning => polygonKey(countryCode, versionOf(warning)?.token ?? '')));
+          this.largeOutlines?.deleteWhere(key => !chosenKeys.has(key));
           for (const warning of chosen) {
             warning.largeOutline = keptOf(warning);
           }
@@ -2851,12 +2852,9 @@ export class NationalCapService {
   private dropOtherDrawings(record: NationalCapWarning, token: string, countryCode: string, feed: NationalCapFeed): void {
     const key = polygonKey(countryCode, token);
     const url = record.linkedPolygonUrl === undefined ? undefined : upgradeFeedLink(record.linkedPolygonUrl, feed);
-    for (const drawings of [this.documentCacheFor(countryCode, feed) as Cache<FetchedFrom<unknown>>, this.largeOutlines]) {
-      const kept = drawings?.get(key);
-      if (kept && kept.url !== url) {
-        drawings?.delete(key);
-      }
-    }
+    const isOther = (name: string, kept: unknown): boolean => name === key && (kept as FetchedFrom<unknown>).url !== url;
+    this.documentCacheFor(countryCode, feed).deleteWhere(isOther);
+    this.largeOutlines?.deleteWhere(isOther);
   }
 
   /** The kept large drawing of this version, read under the same link. */

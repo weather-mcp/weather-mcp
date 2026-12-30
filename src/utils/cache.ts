@@ -135,10 +135,10 @@ export class Cache<T = unknown> {
     return removed;
   }
 
-  /** Remove every entry whose key is not in `keys`. Not counted in `stats.evictions`, as with `delete`. */
-  retain(keys: ReadonlySet<string>): void {
-    for (const key of this.cache.keys()) {
-      if (!keys.has(key)) {
+  /** Remove every entry for which `test` holds. It counts nothing in the statistics but the size, as with `delete`. */
+  deleteWhere(test: (key: string, value: T) => boolean): void {
+    for (const [key, { value }] of this.cache) {
+      if (test(key, value)) {
         this.delete(key);
       }
     }
