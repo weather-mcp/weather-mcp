@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The agency corrects some amounts early in the next month and keeps the first one beside it. This server shows the later one. The agency's own web page can still show the first.
   - No coordinate is sent, only station codes, years and months.
 
+## [1.147.0] - 2026-12-30
+
 ### Fixed
 
 - **`get_historical_weather` says when a US station is read in the morning.** Many volunteer stations are read once a day, often at 7 or 8 AM, so the high at a date is most often that of the day before. The official daily record showed such values with no word about it. A line now gives the hour of the reading: `This station is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning reading is most often that of the day before the date.` When the high and the low are read at different hours, or an amount covers several days, the line is worded for that. The values are unchanged, and a station that is read at midnight has no such line.
@@ -5772,7 +5774,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.0...HEAD
+[1.147.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.0
 [1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0
 [1.145.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.2...v1.145.0
 [1.144.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.1...v1.144.2
