@@ -107,7 +107,7 @@ describe('SIGMETs that are issued and not valid yet', () => {
 
   describe('with a readable start after now and an end that is no number', () => {
     const BAD_ENDS = [null, undefined, '2026-12-29T16:00:00Z', Number.NaN];
-    const badEnd = (id: string, to: unknown = null): SigmetAdvisory => ({ ...sigmet(id, 600, 0), validTimeTo: to }) as unknown as SigmetAdvisory;
+    const badEnd = (id: string, to: unknown): SigmetAdvisory => ({ ...sigmet(id, 600, 0), validTimeTo: to }) as unknown as SigmetAdvisory;
     const near = [{ lat: 40, lon: -105 }];
     const series = (rows: SigmetAdvisory[]): string[] => (render(rows).match(/series \w+/g) ?? []).map(name => name.slice(7));
 
@@ -119,13 +119,19 @@ describe('SIGMETs that are issued and not valid yet', () => {
       ].join('\n\n'));
     });
 
+    it('says so too when the end is left out', () => {
+      const row = { ...sigmet('X', 600, 0) } as Partial<SigmetAdvisory>;
+      delete row.validTimeTo;
+      expect(render([row as SigmetAdvisory])).toContain('series X, not valid yet, starts 2026-12-29 12:10Z and has no readable end\n');
+    });
+
     it('keeps one with a start before now among the current names', () => {
       const text = render([{ ...sigmet('X', -600, 0), validTimeTo: null } as unknown as SigmetAdvisory]);
       expect(text).toContain('\n- KZDV DENVER, TURB, series X\n');
     });
 
     it('goes before the other later ones and has as many names as the current ones', () => {
-      const bad = Array.from({ length: 12 }, (_, i) => badEnd(`B${i}`));
+      const bad = Array.from({ length: 12 }, (_, i) => badEnd(`B${i}`, null));
       const others = Array.from({ length: 6 }, (_, i) => sigmet(`F${i}`, 600, 7200, near));
       const prior = sigmet('PRIOR', -60, 3600, []);
       expect(series([...others, ...bad, prior])).toEqual(['PRIOR', ...bad.slice(0, 10).map(({ seriesId }) => seriesId)]);
