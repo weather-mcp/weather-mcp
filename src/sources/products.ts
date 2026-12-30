@@ -501,6 +501,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'ecccHydrometric.ts', state: 'none' },
   { file: 'effis.ts', state: 'none' },
   { file: 'environmentAgency.ts', state: 'none' },
+  { file: 'estonianDaily.ts', state: 'none' },
   { file: 'firms.ts', state: 'none' },
   { file: 'fmiDaily.ts', state: 'none' },
   { file: 'fmiObservations.ts', state: 'none' },

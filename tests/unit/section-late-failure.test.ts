@@ -25,7 +25,7 @@ import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildCzechGaugeSection } from '../../src/handlers/czechGaugeSection.js';
 import { buildSwedishFlowSection } from '../../src/handlers/swedishFlowSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
-import { austrianStationHistory, belgianStationHistory, czechStationHistory, danishStationHistory, finnishStationHistory, germanStationHistory, slovenianStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
+import { austrianStationHistory, belgianStationHistory, czechStationHistory, danishStationHistory, estonianStationHistory, finnishStationHistory, germanStationHistory, slovenianStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
 import { startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
@@ -172,6 +172,13 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
       slovenianStationHistory(source), { latitude: 46.05, longitude: 14.51, countryCode: 'si' },
       { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'si', lookupFailed: false }), prefs
     ).finish(300);
+  }],
+  ['estonian station history', 'Estonian station history section', 'Keskkonnaagentuur', 1, read => {
+    const source = { getStations: () => Promise.resolve().then(read), getDays: read };
+    return startStationHistory(
+      estonianStationHistory(source), { latitude: 58.38, longitude: 26.73, countryCode: 'ee' },
+      { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'ee', lookupFailed: false }), prefs
+    ).finish(60);
   }],
   // The maps fail, not the county: the county line owns that warning.
   ['drought outlook', 'Drought outlook line', 'CpcDroughtOutlook', 2, read =>

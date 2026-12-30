@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
+import { EstonianDailyService } from '../../src/services/estonianDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
 import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
@@ -211,6 +212,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new ArsoDailyService({ baseUrl }).getStations('2026-12-28', '2026-12-29')],
   ['Slovenian daily values', 'the Slovenian station history service', () => fixture('arso-daily/new-year-2026.xml'),
     async baseUrl => [...await new ArsoDailyService({ baseUrl }).getDays(['1895'], '2025-12-30', '2026-01-03')]],
+  ['Estonian daily stations', 'the Estonian station history service', () => fixture('estonian-daily/stations.json'),
+    baseUrl => new EstonianDailyService({ baseUrl }).getStations()],
+  ['Estonian daily values', 'the Estonian station history service', () => fixture('estonian-daily/voru-precip-2026-11-to-12.json'),
+    baseUrl => new EstonianDailyService({ baseUrl }).getDays({ stationId: 'AJVORU01', product: 'precip', startDate: '2026-11-01', endDate: '2026-12-29' })],
   ['Belgian daily stations', 'the Belgian station history service', () => fixture('rmi-observations/stations.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiDailyService({ baseUrl }).getStations())],
   ['Belgian daily values', 'the Belgian station history service', () => fixture('rmi-daily/week.json'),
