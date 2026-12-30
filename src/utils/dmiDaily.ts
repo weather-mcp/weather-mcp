@@ -439,6 +439,15 @@ export function hasDmiCoverage(product: StationHistoryProductName, values: DmiDa
   return hasStationHistoryCoverage(days, product, tableDates, lastDueDate(nowMs, DMI_DAILY_DUE_UTC_HOUR));
 }
 
+/** Whether a product has enough days left as it would be shown. A high below its low is no value there. */
+export function hasDmiProductCoverage(
+  product: StationHistoryProductName,
+  { days }: StationHistoryProduct,
+  { tableDates, nowMs }: DmiHistoryRange
+): boolean {
+  return hasStationHistoryCoverage(days, product, tableDates, lastDueDate(nowMs, DMI_DAILY_DUE_UTC_HOUR));
+}
+
 const NONE: DmiDayValues = new Map();
 
 /** One product from the confirmed values of a station. */

@@ -255,6 +255,62 @@ describe('Denmark', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  describe('a station whose lows contradict its highs', () => {
+    const dates = expectedDates(DECEMBER.start_date, DECEMBER.end_date);
+    /** High 5 and amount 1 everywhere, low 1, but low 6 on the first days at some stations. */
+    const at = (contradictions: Record<string, number>, rain = 1): Fake<DmiDailyService> => {
+      const valueOf = ({ stationId, element }: DmiDailyRequest, date: string): number =>
+        element === 'high' ? 5 : element === 'precip' ? rain : dates.indexOf(date) < (contradictions[stationId] ?? 0) ? 6 : 1;
+      return danish(
+        (request) => madeHours(request, (date, hour) => (request.element === 'precip' ? (hour === 0 ? valueOf(request, date) : 0) : valueOf(request, date))),
+        (request) => madeDays(request, (date) => (request.element === 'precip' ? 1 : valueOf(request, date)))
+      );
+    };
+    const triesOf = (dmi: Fake<DmiDailyService>, element: string): string[] => [
+      ...new Set(dmi.calls.filter((call) => call.split(' ')[2] === element).map((call) => call.split(' ')[1]!))
+    ];
+
+    it('gives way to the next one when too few days are left', async () => {
+      const few = await sectionOf(COPENHAGEN, DECEMBER, { dmi: at({ '06186': 2 }) });
+      expect(few).toContain('Landbohøjskolen');
+      expect(rowsOf(few).slice(1, 3)).toEqual(['| 2026-12-21 | no value | no value | 1.0 mm |', '| 2026-12-22 | 5°C | 1°C | 1.0 mm |']);
+      const dmi = at({ '06186': 3 });
+      const section = await sectionOf(COPENHAGEN, DECEMBER, { dmi });
+      expect(section).not.toContain('Landbohøjskolen');
+      expect(rowsOf(section)[0]).toBe('| 2026-12-20 | 5°C | 1°C | 1.0 mm |');
+      expect(triesOf(dmi, 'low')).toHaveLength(2);
+    });
+
+    it('never takes more than 15 requests, and precipitation keeps its own', async () => {
+      const [, second] = triesOf(danishTries, 'high');
+      const both = { '06186': 10, [second!]: 10 };
+      const dry = at(both, 2);
+      expect(await sectionOf(COPENHAGEN, DECEMBER, { dmi: dry })).toBe('');
+      expect(dry.calls).toHaveLength(15);
+      expect(triesOf(dry, 'precip')).toHaveLength(3);
+      // With no gauge near, there is room for the third station.
+      const body = dmiStationList('2026-12');
+      for (const { geometry, properties } of body.features) {
+        const [longitude, latitude] = (geometry as { coordinates: number[] }).coordinates;
+        const isNear = Math.abs(longitude! - COPENHAGEN.longitude) < 1 && Math.abs(latitude! - COPENHAGEN.latitude) < 1;
+        if (isNear) properties.parameterId = (properties.parameterId as string[]).filter((id) => id !== 'acc_precip');
+      }
+      const alone = at(both);
+      const list = danish(undefined, undefined, () => body);
+      alone.service.getStations = list.service.getStations;
+      const section = await sectionOf(COPENHAGEN, DECEMBER, { dmi: alone });
+      expect(rowsOf(section)[0]).toBe('| 2026-12-20 | 5°C | 1°C |');
+      expect(triesOf(alone, 'low')).toHaveLength(3);
+    });
+
+    /** The three stations that are tried for the high. */
+    let danishTries: Fake<DmiDailyService>;
+    beforeEach(async () => {
+      danishTries = danish(() => collection([]));
+      await run(COPENHAGEN, DECEMBER, { dmi: danishTries });
+    });
+  });
+
   it('Greenland has its own heading and hours, over New Year', async () => {
     const range = { start_date: '2025-12-29', end_date: '2026-01-03' };
     // Highs from the recordings only.

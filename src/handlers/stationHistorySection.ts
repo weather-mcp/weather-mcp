@@ -83,6 +83,7 @@ import {
   dmiProduct,
   formatDmiHistory,
   hasDmiCoverage,
+  hasDmiProductCoverage,
   limitDmiCandidates,
   listDmiCandidates,
   type DmiDailyCandidate,
@@ -633,6 +634,11 @@ export function finnishStationHistory(source: FinnishHistorySource): StationHist
   };
 }
 
+/** Most requests of one Danish or Greenlandic section, the station list included. */
+const DMI_DAILY_MAX_REQUESTS = 15;
+/** The hourly values and the daily ones. */
+const DMI_REQUESTS_PER_ELEMENT = 2;
+
 /** What the Danish and Greenlandic section needs of its service. */
 export type DanishHistorySource = Pick<DmiDailyService, 'getStations' | 'getDays' | 'getHours'>;
 
@@ -640,7 +646,9 @@ export type DanishHistorySource = Pick<DmiDailyService, 'getStations' | 'getDays
  * Denmark and Greenland: the stations of the range, then up to three stations for each product, one request at a time. DMI
  * does not mark its estimates, so each element takes two requests: the station's hourly values, then the daily ones that
  * they must confirm. The hours come first, because a station without them needs no second request. A failed request uses
- * up the station's try. Usually 7 requests in all. The Faroe Islands have no section: see `src/utils/dmiDaily.ts`.
+ * up the station's try. A station whose lows contradict too many of its highs gives way to the next one. Usually 7
+ * requests in all and never more than 15: those that precipitation can need are kept for it, and a station for high and
+ * low is begun only when all four of its requests are left. The Faroe Islands have no section: see `src/utils/dmiDaily.ts`.
  */
 export function danishStationHistory(source: DanishHistorySource): StationHistoryCountry<DmiDailyCandidate[]> {
   return {
@@ -656,6 +664,8 @@ export function danishStationHistory(source: DanishHistorySource): StationHistor
     },
     async read(context, candidates, elevationM) {
       const { startDate, lastDate, once } = context;
+      /** Requests of this section so far. The first was the station list. */
+      let sent = 1;
       /** The confirmed values of one element, or undefined when a request failed or, for a product, too few days are left. */
       const confirmed = async (
         { station: { stationId, country } }: DmiDailyCandidate,
@@ -663,23 +673,30 @@ export function danishStationHistory(source: DanishHistorySource): StationHistor
         product?: StationHistoryProductName
       ): Promise<Map<string, DmiDayValue> | undefined> => {
         const request = { stationId, country, element, startDate, endDate: lastDate };
+        sent++;
         const hours = await once(`hours-${stationId}-${element}`, () => source.getHours(request));
         if (hours === null || (product && !hasDmiCoverage(product, hours, context))) return undefined;
+        sent++;
         const days = await once(`days-${stationId}-${element}`, () => source.getDays(request));
         if (days === null) return undefined;
         const values = confirmedDmiDays(days, hours);
         return product && !hasDmiCoverage(product, values, context) ? undefined : values;
       };
+      const forPrecip = limitDmiCandidates(candidates, 'precip', elevationM);
+      const forTemperature = DMI_DAILY_MAX_REQUESTS - forPrecip.length * DMI_REQUESTS_PER_ELEMENT;
       let temperature: StationHistoryProduct | undefined;
       for (const candidate of limitDmiCandidates(candidates, 'temperature', elevationM)) {
+        if (sent + 2 * DMI_REQUESTS_PER_ELEMENT > forTemperature) break;
         const high = await confirmed(candidate, 'high', 'temperature');
         if (high === undefined) continue;
         const low = await confirmed(candidate, 'low');
-        temperature = dmiProduct(candidate, { high, ...(low && { low }) }, context);
+        const found = dmiProduct(candidate, { high, ...(low && { low }) }, context);
+        if (!hasDmiProductCoverage('temperature', found, context)) continue;
+        temperature = found;
         break;
       }
       let precip: StationHistoryProduct | undefined;
-      for (const candidate of limitDmiCandidates(candidates, 'precip', elevationM)) {
+      for (const candidate of forPrecip) {
         const amounts = await confirmed(candidate, 'precip', 'precip');
         if (amounts === undefined) continue;
         precip = dmiProduct(candidate, { precip: amounts }, context);
