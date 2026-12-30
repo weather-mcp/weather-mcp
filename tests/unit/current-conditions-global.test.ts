@@ -426,12 +426,13 @@ describe('handleGetCurrentConditions — Open-Meteo formatter', () => {
       [3600, 'Last hour'],
       [10800, 'Last 3 hours'],
       [5400, 'Last 90 minutes'],
+      [86400, 'Last 24 hours'],
     ])('an interval of %s seconds reads "%s"', async (interval, expected) => {
       expect(await label(interval, 'seconds')).toBe(expected);
       expect(await label(interval)).toBe(expected);
     });
 
-    it.each([undefined, null, 0, -900, 100, NaN, Infinity, 90000, '900'])('names no period for %s', async interval => {
+    it.each([undefined, null, 0, -900, 100, NaN, Infinity, 86460, 90000, '900'])('names no period for %s', async interval => {
       expect(await label(interval, 'seconds')).toBe('Amount (period not stated)');
     });
 

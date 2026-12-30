@@ -102,12 +102,19 @@ describe('get_current_conditions fire weather with no NWS index', () => {
     expect(text).not.toMatch(OWN_RATING);
   });
 
-  for (const key of ['hainesIndex', 'grasslandFireDangerIndex', 'redFlagThreatIndex']) {
-    it(`leaves the line out when NWS gives ${key}, a 0 included`, async () => {
-      const place = PLACES['Phoenix, 20 June, 5 %'];
-      for (const value of [0, 3]) {
-        expect(await render(place, { [key]: series(place, value) })).not.toContain(NO_NWS_FIRE_INDEX_LINE);
-      }
-    });
-  }
+  // The whole section, so that an index of 0 can neither bring the line back nor vanish itself.
+  it.each([
+    ['hainesIndex', 0, '**🟢 Haines Index:** 0 (Low)'],
+    ['hainesIndex', 3, '**🟢 Haines Index:** 3 (Low)'],
+    ['grasslandFireDangerIndex', 0, '**🟢 Grassland Fire Danger:** 0 (Low)'],
+    ['grasslandFireDangerIndex', 3, '**🟠 Grassland Fire Danger:** 3 (High)'],
+    ['redFlagThreatIndex', 0, '**🟢 Red Flag Threat:** 0 (Low)'],
+    ['redFlagThreatIndex', 3, '**🟢 Red Flag Threat:** 3 (Low)'],
+  ])('%s of %s is printed, and the line is left out', async (key, value, line) => {
+    const place = PLACES['Phoenix, 20 June, 5 %'];
+    const lines = section(await render(place, { [key]: series(place, value) })).split('\n').filter(Boolean);
+    expect(lines.slice(0, 2)).toEqual(['## Fire Weather', line]);
+    expect(lines).toHaveLength(3); // the index's own description, and nothing else
+    expect(lines.join('\n')).not.toContain(NO_NWS_FIRE_INDEX_LINE);
+  });
 });
