@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts` and `get_weather_summary` now match large Indian warnings to your location.** India's SACHET publishes the area of each warning as a separate file, and the files for large states are over our 2 MB limit: 3 of 15 on 30 December 2026. These warnings were shown, but only as "country-level", with the note that they may not affect your location. So a person in Lucknow read that about a severe fog warning that names Lucknow. Files of up to 12 MB are now read, and a warning whose area covers your point is in the first group. No warning is left out because of such a file: when its area does not cover your point, the warning stays in the list, and the answer says so. The first call can take some seconds longer.
+
+### Documentation
+
+- The documents said that Indian warnings are not compared with your location. They have been since SACHET began to serve the area files in December 2026.
+
 ## [1.143.5] - 2026-12-29
 
 ### Fixed
