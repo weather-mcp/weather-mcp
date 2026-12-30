@@ -38,7 +38,9 @@ export interface DayAstronomy {
   astroDawn: DateTime | null;
   astroDusk: DateTime | null;
   /**
-   * Sun altitude (degrees) at local solar noon (approximated as clock noon).
+   * Geometric sun altitude (degrees) at local solar noon (approximated as
+   * clock noon). No refraction, as in the search for the twilight events: near
+   * a threshold it would put the sun on the other side of it.
    * Used by the formatter when a twilight event is missing: the sun never
    * descends to the threshold, or never ascends to it ("polar night").
    */
@@ -159,10 +161,6 @@ export function computeDayAstronomy(
     direction => Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, direction, startTime, dayLength) !== null
   );
 
-  // Sun altitude at local noon — lets the formatter tell too light from too dark
-  const sunEquator = Astronomy.Equator(Astronomy.Body.Sun, noonTime, observer, true, true);
-  const sunHorizon = Astronomy.Horizon(noonTime, observer, sunEquator.ra, sunEquator.dec, 'normal');
-
   return {
     phaseName: moonPhaseName(phaseAngle),
     illuminationPct: illumination.phase_fraction * 100,
@@ -174,7 +172,7 @@ export function computeDayAstronomy(
     nauticalDusk: toZoned(nautical.dusk, zone),
     astroDawn: toZoned(astro.dawn, zone),
     astroDusk: toZoned(astro.dusk, zone),
-    sunNoonAltitude: sunHorizon.altitude,
+    sunNoonAltitude: sunAltitudeDegrees(latitude, longitude, noon.toJSDate()),
     sunStaysUp: !sunRiseOrSet && isSunUp(latitude, longitude, noon.toJSDate()),
   };
 }

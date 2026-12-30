@@ -38,6 +38,24 @@ describe('a twilight that does not come', () => {
     expect(twilightOf(78.22, 15.65, 'Arctic/Longyearbyen', '2026-12-21')).toEqual(['none (polar night)', TIMES, TIMES]);
   });
 
+  it.each([
+    // The highest sun of the day is 0.04 degrees below -6, -12 and -18. Refraction would lift it over them.
+    [72.6, ['none (polar night)', TIMES, TIMES]],
+    [78.6, ['none (polar night)', 'none (polar night)', TIMES]],
+    [84.6, ['none (polar night)', 'none (polar night)', 'none (polar night)']],
+  ])('at %s N in December the sky is too dark, not too light', (latitude, words) => {
+    expect(twilightOf(latitude, 0, 'UTC', '2026-12-21')).toEqual(words);
+  });
+
+  it.each([
+    // The lowest sun of the day is just above -18, -12 and -6.
+    [48.6, [TIMES, TIMES, NOT_DARK]],
+    [54.6, [TIMES, NOT_DARK, NOT_DARK]],
+    [60.6, [NOT_DARK, NOT_DARK, NOT_DARK]],
+  ])('at %s N in June the sky is too light', (latitude, words) => {
+    expect(twilightOf(latitude, 0, 'UTC', '2026-06-21')).toEqual(words);
+  });
+
   it('the sun is just below the horizon all day: neither a polar day nor dark', () => {
     // The South Pole, some days after its one sunset of the year.
     expect(twilightOf(-90, 0, 'Antarctica/McMurdo', '2026-03-28')).toEqual([NOT_DARK, NOT_DARK, NOT_DARK]);
