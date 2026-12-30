@@ -2340,7 +2340,10 @@ column is left out.
 
 A daily value that the hourly measurements do not confirm is not a failure: the day reads `no value`. An answer
 that is cut, that has a time that cannot be read, or in which no row fits the request, is refused. A station with
-an entry in the list that cannot be read is left out, and the list is then kept for 10 minutes only.
+an entry in the list that cannot be read, or whose period ends before it starts, is left out. When such an entry
+has no station number, each station whose last known period ends in the range is left out. The list is then kept
+for 10 minutes only. An hourly amount with a third decimal is no value, and a
+row with a time a part of a second after the hour is not used for that hour.
 
 The log lines are `Danish daily station list request failed`, `Danish hourly station values request failed`,
 `Danish daily station values request failed`, `Danish station history section omitted` and
