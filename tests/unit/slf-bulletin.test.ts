@@ -100,7 +100,7 @@ describe('the region of a point', () => {
     ['has a level word that is not known', row => { row.properties.dangerRatings = [{ mainValue: 'extreme' }]; }, true],
     ['has a lower level and one that is not known', row => { row.properties.dangerRatings = [{ mainValue: 'low' }, { mainValue: 'extreme' }]; }, true],
     ['has a lower level alone', row => { row.properties.dangerRatings = [{ mainValue: 'low' }]; }, false],
-    ['has neither a level nor a validity', row => { Object.assign(row.properties, rowOf(recordedSlf(), PLATEAU_ID).properties); }, false]
+    ['has neither a level nor a validity', row => { delete row.properties.validTime; }, false]
   ])('on a shared edge, when the neighbour %s, says whether the danger may be higher', (_name, change, mayBeHigher) => {
     const body = recordedSlf();
     const { properties } = rowOf(body, TOGGENBURG_ID);
