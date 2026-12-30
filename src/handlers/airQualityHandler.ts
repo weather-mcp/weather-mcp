@@ -37,7 +37,7 @@ import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAi
 import { fetchSmokeForecast, smokeSectionText, type SmokeForecastSource } from './smokeSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
-import { firstHourNotOver, hoursOnPlaceClock, type PlaceHours } from '../utils/answerClock.js';
+import { firstHourNotOver, hoursOnPlaceClock, isWholeHourlyAxis, type PlaceHours } from '../utils/answerClock.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { clockZoneOfAnswer, formatWallClockDateTime } from '../utils/timezone.js';
@@ -127,15 +127,15 @@ interface UvDaylight {
 /**
  * `entries` are the day's hours (first shown index to the last of that date in the whole array);
  * `present(i)` says whether the hour has a UV value that the AQI trim has not dropped. The sun is
- * known when there is no hole before the end, the end is the day's last hour or a 0 from noon on
- * (before noon a 0 is the night before sunrise), and no hour of the forecast was left out.
+ * known when the list is whole, there is no hole before the end, and the end is the day's last hour or a 0 from
+ * noon on (before noon a 0 is the night before sunrise).
  */
 function uvDaylight(
   times: string[],
   entries: number[],
   uvOf: (i: number) => number | undefined,
   present: (i: number) => boolean,
-  hoursOmitted: boolean
+  isWhole: boolean
 ): UvDaylight {
   let n = 0;
   while (n < entries.length && present(entries[n])) {
@@ -145,7 +145,7 @@ function uvDaylight(
   const lastValue = n > 0 ? uvOf(entries[n - 1]) : undefined;
   const lastHour = n > 0 ? times[entries[n - 1]].slice(11, 13) : '';
   const reachesEnd = n === entries.length && lastHour === '23';
-  return { count: n, known: !hoursOmitted && noneAfter && (reachesEnd || (lastValue === 0 && lastHour >= '12')) };
+  return { count: n, known: isWhole && noneAfter && (reachesEnd || (lastValue === 0 && lastHour >= '12')) };
 }
 
 /**
@@ -634,22 +634,18 @@ function formatAirQuality(
   if (includeForecast && data.hourly && data.hourly.time && data.hourly.time.length > 0) {
     output += `---\n\n`;
     output += `## Air Quality Forecast\n\n`;
-    const { block, omitted } = readableHours(data.hourly);
-    if (omitted > 0) {
-      output += omitted === 1
-        ? '*1 hour of this forecast has no readable time and is left out, so a peak below can be too low.*\n\n'
-        : `*${omitted} hours of this forecast have no readable time and are left out, so a peak below can be too low.*\n\n`;
-    }
+    const isWhole = isWholeHourlyAxis(data.hourly.time);
+    if (!isWhole) output += '*Hours are missing from this forecast, so a peak below can be too low.*\n\n';
     output += formatHourlyForecast(
-      hoursOnPlaceClock(withMissingHours(block), data.utc_offset_seconds, data.timezone, process.versions.tz),
+      hoursOnPlaceClock(isWhole ? data.hourly : readableHours(data.hourly), data.utc_offset_seconds, data.timezone, process.versions.tz),
       useUSAQI,
       current.time,
       nowMs,
       data.utc_offset_seconds,
       data.timezone,
       primaryIsUs,
-      data.pastDaysDropped,
-      omitted
+      isWhole,
+      data.pastDaysDropped
     );
   }
 
@@ -736,68 +732,20 @@ function midnightNote(times: string[], shown: number, pastDaysDropped: number | 
   return pastMidnightLine(pastDaysDropped, left, days);
 }
 
-const HOUR_MS = 3_600_000;
-
-/** From the hour of one local label to that of another, by the clock face. NaN with no first label. */
-function hoursBetween(from: string | undefined, to: string): number {
-  return (Date.parse(`${to.slice(0, 13)}:00Z`) - Date.parse(`${from?.slice(0, 13)}:00Z`)) / HOUR_MS;
-}
+const DAY_MS = 24 * 3_600_000;
 
 /**
- * The hours whose time can be read, cut from every series at once, and how many were left out. A time is never
- * guessed from the position of its row. The input, which can be the stored answer, is never written to, and it
- * comes back as it is when nothing is left out.
+ * The rows of a damaged list whose time can be read, in the order of time. A time is never guessed from the position
+ * of its row. The input is never written to.
  */
-function readableHours(
-  hourly: OpenMeteoAirQualityHourlyData
-): { block: OpenMeteoAirQualityHourlyData; omitted: number } {
-  const keep = hourly.time.map((time: unknown) => isReadable(time, 'YYYY-MM-DDTHH:MM'));
-  const omitted = keep.filter(readable => !readable).length;
-  if (omitted === 0) return { block: hourly, omitted };
-  const kept = <V>(list: readonly V[]): V[] => list.filter((_, i) => keep[i]);
-  const block: OpenMeteoAirQualityHourlyData = {
-    ...hourly,
-    ...Object.fromEntries(Object.entries(hourly).map(([key, value]) => [key, Array.isArray(value) ? kept(value) : value]))
-  };
-  return { block, omitted };
-}
-
-/** `absent`: which rows `withMissingHours` put in. */
-type HourlyWithGaps = OpenMeteoAirQualityHourlyData & { absent?: boolean[] };
-
-/** The most hours that `withMissingHours` puts in: the longest forecast of this tool. A longer gap is a damaged time and stays as it is. */
-const MAX_MISSING_HOURS = 7 * 24;
-
-/**
- * The hours with a row for each one that is missing between two others, with no value in any series, so that a reader
- * sees the gap. It works on the labels of the source, which keep one UTC offset: there a clock change is no gap.
- * Nothing is added before the first row or after the last. The input comes back as it is when no row is missing.
- */
-function withMissingHours(hourly: OpenMeteoAirQualityHourlyData): HourlyWithGaps {
-  const time: string[] = [];
-  /** For each row of the result, its row in the input, or -1. */
-  const from: number[] = [];
-  let added = 0;
-  hourly.time.forEach((label, i) => {
-    const previous = Date.parse(`${hourly.time[i - 1] ?? label}Z`);
-    const gap = Math.ceil((Date.parse(`${label}Z`) - previous) / HOUR_MS) - 1;
-    if (gap > 0 && added + gap <= MAX_MISSING_HOURS) {
-      for (let hour = 1; hour <= gap; hour++) {
-        time.push(new Date(previous + hour * HOUR_MS).toISOString().slice(0, 16));
-        from.push(-1);
-      }
-      added += gap;
-    }
-    time.push(label);
-    from.push(i);
-  });
-  if (added === 0) return hourly;
-  const spread = <V>(list: readonly V[]): (V | null)[] => from.map((i) => (i === -1 ? null : list[i]));
+function readableHours(hourly: OpenMeteoAirQualityHourlyData): OpenMeteoAirQualityHourlyData {
+  const rows = hourly.time.map((_, i) => i)
+    .filter((i) => isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM'))
+    .sort((a, b) => Date.parse(`${hourly.time[a]}Z`) - Date.parse(`${hourly.time[b]}Z`));
+  const read = <V>(list: readonly V[]): V[] => rows.map((i) => list[i]);
   return {
     ...hourly,
-    ...Object.fromEntries(Object.entries(hourly).map(([key, value]) => [key, Array.isArray(value) ? spread(value) : value])),
-    time,
-    absent: from.map((i) => i === -1)
+    ...Object.fromEntries(Object.entries(hourly).map(([key, value]) => [key, Array.isArray(value) ? read(value) : value]))
   };
 }
 
@@ -820,20 +768,20 @@ const NO_AQI_FORECAST = '*No AQI forecast data available for this location.*\n';
  * When that scale differs from the current block's (`primaryIsUs`), one italic
  * note line directly under the heading says which part fell back.
  *
- * `hoursOmitted`: rows with an unreadable time are gone from the series (`readableHours`). The running hour can be
- * one of them, so the list then starts at the first row at or after it, and is empty when it was one of the last: a
- * past hour is never shown as forecast. The hours of strong sun of a day are then not known.
+ * `isWhole` is false for a damaged list (`isWholeHourlyAxis`). The running hour can be missing from it, so it starts at
+ * the first row at or after that hour, and is empty with none left: a past hour is never shown as forecast. Every
+ * peak of it can be too low and says so, and the hours of strong sun of a day are not known.
  */
 function formatHourlyForecast(
-  placeHours: PlaceHours<HourlyWithGaps>,
+  placeHours: PlaceHours<OpenMeteoAirQualityHourlyData>,
   useUSAQI: boolean,
   currentTime: string,
   nowMs: number,
   offsetSeconds: unknown,
   timezone: unknown,
   primaryIsUs: boolean,
-  pastDaysDropped?: number,
-  hoursOmitted = 0
+  isWhole: boolean,
+  pastDaysDropped?: number
 ): string {
   const hourly = placeHours.block;
   const times = hourly.time;
@@ -846,29 +794,22 @@ function formatHourlyForecast(
   const readable = isReadable(currentTime, 'YYYY-MM-DDTHH:MM');
   const nowHour = readable ? currentTime.slice(0, 13) : clockHour ?? '';
   const readingMs = readable && typeof offsetSeconds === 'number' ? Date.parse(`${currentTime}Z`) - offsetSeconds * 1000 : NaN;
-  const firstAtOrAfter = (hour: string): number => times.findIndex((t) => t.slice(0, 13) >= hour);
+  const firstAtOrAfter = (hour: string): number => {
+    const index = times.findIndex((t) => t.slice(0, 13) >= hour);
+    return index === -1 && !isWhole ? times.length : index;
+  };
   let startIdx = firstHourNotOver(placeHours, readingMs, localHourOf(readingMs, timezone)) ?? firstAtOrAfter(nowHour);
-  if (startIdx === -1) startIdx = hoursOmitted > 0 ? times.length : 0;
+  if (startIdx === -1) startIdx = 0;
   // The body can be an hour old, and so can its reading: skip the hours that ended since.
   // Never back: a slow clock, or an hour the series does not hold, leaves the reading's hour.
   const notOver = firstHourNotOver(placeHours, nowMs, clockHour);
   if (notOver !== undefined) {
     startIdx = Math.max(startIdx, notOver);
   } else if (clockHour !== undefined && clockHour > nowHour) {
-    let clockIdx = times.findIndex((t) => t.slice(0, 13) === clockHour);
-    if (hoursOmitted === 0 && hourly.absent?.[clockIdx]) clockIdx = -1;
-    if (clockIdx === -1 && hoursOmitted > 0) {
-      clockIdx = firstAtOrAfter(clockHour);
-      // Past the last row: the hour can be one of those left out there, or the clock is far off and the reading decides.
-      // One hour more, because the clock can go forward in between.
-      const past = hoursBetween(times[times.length - 1], clockHour);
-      if (clockIdx === -1 && past <= hoursOmitted + 1) clockIdx = times.length;
-    }
-    startIdx = Math.max(startIdx, clockIdx);
+    if (isWhole) startIdx = Math.max(startIdx, times.findIndex((t) => t.slice(0, 13) === clockHour));
+    // A damaged list is never stored, so its reading is new: a clock over a day ahead of it is wrong.
+    else if (Date.parse(`${clockHour}:00Z`) - Date.parse(`${nowHour}:00Z`) <= DAY_MS) startIdx = Math.max(startIdx, firstAtOrAfter(clockHour));
   }
-  // The list starts at the first row that came. The sun of the hours before it is then not known.
-  const firstWanted = startIdx;
-  while (hourly.absent?.[startIdx]) startIdx++;
 
   const scaleIsUs = resolveForecastScaleIsUs(hourly, useUSAQI, startIdx);
 
@@ -951,12 +892,10 @@ function formatHourlyForecast(
     // The day's own hours run to its last entry in the whole array, so hours
     // the AQI trim dropped count as missing, as the heading's peak sees them.
     const dayEntries: number[] = [];
-    let first = indices[0];
-    while (first > firstWanted && times[first - 1].slice(0, 10) === date) first--;
-    for (let i = first; i < times.length && times[i]?.slice(0, 10) === date; i++) {
+    for (let i = indices[0]; i < times.length && times[i]?.slice(0, 10) === date; i++) {
       dayEntries.push(i);
     }
-    const daylight = uvDaylight(times, dayEntries, uvAt, (i) => i <= lastIdx && uvAt(i) !== undefined, hoursOmitted > 0);
+    const daylight = uvDaylight(times, dayEntries, uvAt, (i) => i <= lastIdx && uvAt(i) !== undefined, isWhole);
 
     // A day with no real UV data omits the UV clause entirely — never "UV 0 (Low)".
     // With hours missing the peak is a lower bound: a low one would mislead, a strong one stays.
@@ -971,7 +910,7 @@ function formatHourlyForecast(
     }
 
     const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
-    output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${uvClause}\n\n`;
+    output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${isWhole ? '' : ' or higher (data incomplete)'}${uvClause}\n\n`;
 
     const uvLine = uvStrongHoursLine(times, dayEntries, uvAt, daylight, dayPeakUvShown);
     if (uvLine) {
@@ -1021,7 +960,7 @@ function formatHourlyForecast(
         : `${Math.round(minAQI)}-${shown}`;
 
       const gap = missing === 0 ? '' : `; ${missing} of ${periodIndices.length} hours missing`;
-      output += `${label} ${aqiScale} AQI ${range} (${category.level})${gap}\n`;
+      output += `${label} ${aqiScale} AQI ${range} (${category.level})${isWhole ? '' : ' or higher'}${gap}\n`;
     }
 
     output += `\n`;

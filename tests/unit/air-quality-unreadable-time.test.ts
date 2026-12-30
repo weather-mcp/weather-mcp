@@ -1,6 +1,6 @@
 /**
  * The air quality forecast when hours of the answer have no readable time. Such an hour is left out with its values
- * and counted in one line. The list never goes back to a past hour because the running one is missing.
+ * and one line says that hours are missing. The list never goes back to a past hour because the running one is missing.
  * The AQI of a row is its row number, or the UTC hour in the Denver rows, so a moved value shows. Only `Date` is faked.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -11,7 +11,7 @@ import { textOf } from '../helpers/toolResult.js';
 const NONE = {} as never;
 /** A US point, so that the US index is the scale. The answer names its own zone. */
 const POINT = { latitude: 39.74, longitude: -104.99 };
-const ONE_LEFT_OUT = '*1 hour of this forecast has no readable time and is left out, so a peak below can be too low.*';
+const HOURS_MISSING = '*Hours are missing from this forecast, so a peak below can be too low.*';
 const NO_FORECAST = '*No AQI forecast data available for this location.*';
 const HEADING = '## Air Quality Forecast\n\n';
 const BAD: unknown[] = [null, 1799999, 'soon', '2027-02-30T00:00', undefined, ''];
@@ -55,14 +55,14 @@ describe('an hour with no readable time', () => {
     'Monday, Jan 11 ^47', '12 AM – 5 AM = 24-29', '6 AM – 11 AM = 30-35', '12 PM – 5 PM = 36-41', '6 PM – 11 PM = 42-47'
   ];
 
-  it.each(BAD)('%j in the first, a middle and the last row: counted, and no value moves', async bad => {
+  it.each(BAD)('%j in the first, a middle and the last row: said, and no value moves', async bad => {
     for (const [row, days] of [
       [0, [...FIRST_DAY, ...SECOND_DAY]],
       [20, [...FIRST_DAY, ...SECOND_DAY]],
       [47, [...FIRST_DAY, 'Monday, Jan 11 ^46', ...SECOND_DAY.slice(1, 4), '6 PM – 10 PM = 42-46']]
     ] as const) {
       const text = await render(body(UTC, { [row]: bad }), at);
-      expect(text.startsWith(`${HEADING}${ONE_LEFT_OUT}\n\n### Sunday, Jan 10`)).toBe(true);
+      expect(text.startsWith(`${HEADING}${HOURS_MISSING}\n\n### Sunday, Jan 10`)).toBe(true);
       expect(lines(text)).toEqual(days);
       expect(text).toContain(`Forecast covers ${row === 0 ? 40 : 39} hours across 2 day(s).`);
       expect(text).not.toMatch(/Invalid|NaN|Mar 2/);
@@ -75,18 +75,9 @@ describe('an hour with no readable time', () => {
     expect(lines(await render(answer, at))).toEqual([...FIRST_DAY, ...SECOND_DAY]);
   });
 
-  it('two hours: the plural line', async () => {
-    const text = await render(body(UTC, { 20: null, 30: 'soon' }), at);
-    expect(text).toContain(
-      `${HEADING}*2 hours of this forecast have no readable time and are left out, so a peak below can be too low.*\n\n### `
-    );
-  });
-
   it('every hour: the line, then the present no-data line', async () => {
     const all = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [i, null]));
-    expect(await render(body(UTC, all), at)).toContain(
-      `${HEADING}*48 hours of this forecast have no readable time and are left out, so a peak below can be too low.*\n\n${NO_FORECAST}\n`
-    );
+    expect(await render(body(UTC, all), at)).toContain(`${HEADING}${HOURS_MISSING}\n\n${NO_FORECAST}\n`);
   });
 
   it('no such hour: no line, and the answer is not written to', async () => {
@@ -104,13 +95,13 @@ describe('the start of the list when the running hour is missing', () => {
 
   it('the last hour of the only day: no data, and no past hour', async () => {
     const text = await render(body(ONE_DAY, { 23: null }), '2027-01-10T23:05:00Z');
-    expect(text).toContain(`${HEADING}${ONE_LEFT_OUT}\n\n${NO_FORECAST}\n`);
+    expect(text).toContain(`${HEADING}${HOURS_MISSING}\n\n${NO_FORECAST}\n`);
     expect(text).not.toContain('###');
   });
 
   it('a reading of the hour before, and the running last hour is missing: no data', async () => {
     const text = await render(body({ ...ONE_DAY, reading: '2027-01-10T22:00' }, { 23: null }), '2027-01-10T23:05:00Z');
-    expect(text).toContain(`${ONE_LEFT_OUT}\n\n${NO_FORECAST}\n`);
+    expect(text).toContain(`${HOURS_MISSING}\n\n${NO_FORECAST}\n`);
   });
 
   it('a running hour in the middle: the next hour that is left', async () => {
@@ -130,11 +121,10 @@ describe('the start of the list when the running hour is missing', () => {
     expect(lines(text)[1]).toBe('8 AM – 11 AM = 8-11');
   });
 
-  it('two hours past the last row, with one left out, is no longer its hour: the reading decides', async () => {
-    // One hour more than was left out still counts, because the clock can go forward in between.
+  it('a clock up to a day past the reading: the last row has ended and is not shown', async () => {
     const answer = body({ ...ONE_DAY, reading: '2027-01-10T22:00' }, { 23: null });
     expect(await render(answer, '2027-01-11T00:05:00Z')).toContain(NO_FORECAST);
-    expect(lines(await render(answer, '2027-01-11T01:05:00Z'))).toEqual(['Sunday, Jan 10 ^22', '10 PM – 10 PM = 22']);
+    expect(await render(answer, '2027-01-11T01:05:00Z')).toContain(NO_FORECAST);
   });
 
   it('with an unreadable zone the reading alone decides, and still never goes back', async () => {

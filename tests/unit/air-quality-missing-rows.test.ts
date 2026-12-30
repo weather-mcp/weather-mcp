@@ -1,143 +1,176 @@
 /**
- * An hour that is missing from the air quality answer as a whole row, in every series. Without a row there was no
- * index to look at, so the day read as complete. The rows keep one UTC offset, so a clock change is no gap there.
+ * An air quality answer whose hour list is damaged. Open-Meteo sends every hour of whole days in one UTC offset, so
+ * any other list has lost something. It is not stored, no row is made up, no peak reads as complete, and an hour
+ * that has ended is not shown.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { isWholeHourlyAxis } from '../../src/utils/answerClock.js';
+import { hourlyLabels } from '../helpers/oneOffsetAnswer.js';
 
 interface Place { zone: string; offsetHours: number; from: string; days: number }
-const DETROIT: Place = { zone: 'America/Detroit', offsetHours: -5, from: '2026-12-22', days: 1 };
+const DETROIT: Place = { zone: 'America/Detroit', offsetHours: -5, from: '2026-12-22', days: 2 };
+const POINT = { latitude: 43.8195, longitude: -84.7686 };
+const HOUR = 3_600_000;
 
-/** The forecast's lines. AQI 40; UV `peak` from noon to 4 PM of the source's clock. `gone` are the rows cut out. */
-async function lines(
-  gone: number[],
-  { place = DETROIT, peak = 0, now, reading = 0, edit }: {
-    place?: Place; peak?: number; now?: number; reading?: number;
-    edit?: (hourly: { time: string[]; us_aqi: Array<number | null>; uv_index: number[] }) => void;
-  } = {}
-): Promise<string[]> {
-  const midnight = Date.parse(`${place.from}T00:00Z`);
-  const label = (row: number): string => new Date(midnight + row * 3_600_000).toISOString().slice(0, 16);
-  const rows = Array.from({ length: place.days * 24 }, (_, i) => i).filter(i => !gone.includes(i));
-  const hourly = {
-    time: rows.map(label),
-    us_aqi: rows.map((): number | null => 40),
-    uv_index: rows.map(i => (i % 24 >= 12 && i % 24 <= 16 ? peak : 0))
-  };
-  edit?.(hourly);
-  const before = structuredClone(hourly);
-  vi.setSystemTime(midnight + ((now ?? 0) - place.offsetHours) * 3_600_000);
-  const service = {
-    getAirQuality: vi.fn().mockResolvedValue({
-      latitude: 43.8195, longitude: -84.7686, elevation: 258,
-      timezone: place.zone, utc_offset_seconds: place.offsetHours * 3600,
-      current: { time: label(reading), interval: 3600, us_aqi: 40 },
-      hourly
-    })
-  };
-  const args = { latitude: 43.8195, longitude: -84.7686, forecast: true };
-  const result = await handleGetAirQuality(args, service as never, {} as never, {} as never);
-  expect(hourly).toEqual(before);
-  return result.content[0].text.split('## Air Quality Forecast\n')[1].split('\n')
-    .filter(line => /^(### |- |\*Forecast|\*No AQI)/.test(line))
-    .map(line => line.replace(/ Each period's.*/, ''));
+interface Row { time: string; aqi: number; uv: number }
+interface Options {
+  /** Hours from midnight of the first day: the reading and the clock of each call. */
+  reading?: number;
+  clock?: number[];
+  place?: Place;
+  change?: (rows: Row[]) => Row[];
 }
 
 const range = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const DAY = '### Tuesday, Dec 22 — peak US AQI 40 (Good)';
+const without = (...gone: number[]) => (rows: Row[]): Row[] => rows.filter((_, i) => !gone.includes(i));
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
-afterEach(() => vi.useRealTimers());
+/** The forecast of each call through the real service, and the number of requests. AQI 40 and UV 0 unless changed. */
+async function forecasts({ reading = 0, clock = [reading], place = DETROIT, change = rows => rows }: Options) {
+  const labels = hourlyLabels(place);
+  const rows = change(labels.map(time => ({ time, aqi: 40, uv: 0 })));
+  const body = {
+    ...POINT, elevation: 258, timezone: place.zone, utc_offset_seconds: place.offsetHours * 3600,
+    current: { time: labels[Math.floor(reading)], interval: 3600, us_aqi: 40 },
+    hourly: { time: rows.map(r => r.time), us_aqi: rows.map(r => r.aqi), uv_index: rows.map(r => r.uv) }
+  };
+  const service = new OpenMeteoService();
+  const request = vi.spyOn(service as unknown as { makeRequestToAirQuality: () => Promise<unknown> }, 'makeRequestToAirQuality')
+    .mockImplementation(() => Promise.resolve(structuredClone(body)));
+  const texts: string[] = [];
+  for (const hour of clock) {
+    vi.setSystemTime(Date.parse(`${place.from}T00:00Z`) + (hour - place.offsetHours) * HOUR);
+    const result = await handleGetAirQuality({ ...POINT, forecast: true, forecast_days: place.days }, service, {} as never, {} as never);
+    texts.push(result.content[0].text.split('## Air Quality Forecast\n\n')[1]);
+  }
+  return { texts, requests: request.mock.calls.length };
+}
 
-describe('get_air_quality: a missing row', () => {
-  it('one hour: the UV is not known and its period counts the gap', async () => {
-    expect(await lines([14])).toEqual([
-      `${DAY} · UV not known (data incomplete)`,
-      '- **12 AM – 5 AM:** US AQI 40 (Good)',
-      '- **6 AM – 11 AM:** US AQI 40 (Good)',
-      '- **12 PM – 5 PM:** US AQI 40 (Good); 1 of 6 hours missing',
-      '- **6 PM – 11 PM:** US AQI 40 (Good)',
-      '*Forecast covers 23 hours across 1 day(s).'
+/** The note, the headings and the periods. */
+const linesOf = (text: string): string[] => text.split('\n').filter(line => /^(### |- |\*Hours are|\*No AQI)/.test(line));
+
+const NOTE = '*Hours are missing from this forecast, so a peak below can be too low.*';
+const TODAY = '### Tuesday, Dec 22 — peak US AQI';
+const TOMORROW = '### Wednesday, Dec 23 — peak US AQI';
+const LOW = '40 (Good) or higher (data incomplete) · UV not known (data incomplete)';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('a damaged hour list', () => {
+  it('one hour is missing: the note, and every peak of the answer is a lower bound', async () => {
+    const { texts: [text] } = await forecasts({ change: without(14) });
+    expect(linesOf(text)).toEqual([
+      NOTE,
+      `${TODAY} ${LOW}`,
+      '- **12 AM – 5 AM:** US AQI 40 (Good) or higher',
+      '- **6 AM – 11 AM:** US AQI 40 (Good) or higher',
+      '- **12 PM – 5 PM:** US AQI 40 (Good) or higher',
+      '- **6 PM – 11 PM:** US AQI 40 (Good) or higher',
+      `${TOMORROW} ${LOW}`,
+      '- **12 AM – 5 AM:** US AQI 40 (Good) or higher',
+      '- **6 AM – 11 AM:** US AQI 40 (Good) or higher',
+      '- **12 PM – 5 PM:** US AQI 40 (Good) or higher',
+      '- **6 PM – 11 PM:** US AQI 40 (Good) or higher'
+    ]);
+    expect(text).toContain('*Forecast covers 47 hours across 2 day(s).');
+  });
+
+  it('a high AQI and a strong UV that came stay', async () => {
+    const { texts: [text] } = await forecasts({
+      change: rows => without(14)(rows.map((r, i) => (i === 13 ? { ...r, aqi: 320, uv: 9 } : r)))
+    });
+    expect(linesOf(text).slice(1, 3)).toEqual([
+      `${TODAY} 320 (Hazardous) or higher (data incomplete) · UV 9 (Very High) or higher (data incomplete)`,
+      '- **UV 3 or higher:** hours not known (the UV data for this day is incomplete)'
+    ]);
+    expect(text).toContain('- **12 PM – 5 PM:** US AQI 40-320 (Hazardous) or higher\n');
+  });
+
+  it('the first hours of tomorrow are missing: a call after midnight asks again and still says so', async () => {
+    const { texts, requests } = await forecasts({ reading: 23, clock: [23.9, 24.1], change: without(...range(24, 40)) });
+    expect(requests).toBe(2);
+    expect(linesOf(texts[1])).toEqual([
+      NOTE,
+      `${TOMORROW} ${LOW}`,
+      '- **5 PM – 5 PM:** US AQI 40 (Good) or higher',
+      '- **6 PM – 11 PM:** US AQI 40 (Good) or higher'
     ]);
   });
 
-  it('strong sun beside it: the peak is a lower bound and no range bridges the hour', async () => {
-    const [heading, uv] = await lines([14], { peak: 7 });
-    expect(heading).toBe(`${DAY} · UV 7 (High) or higher (data incomplete)`);
-    expect(uv).toBe('- **UV 3 or higher:** hours not known (the UV data for this day is incomplete)');
+  it('the running hours are missing: the list starts at the next one that came, under the note', async () => {
+    const { texts: [text] } = await forecasts({ reading: 6, change: without(...range(6, 11)) });
+    expect(linesOf(text).slice(0, 3)).toEqual([NOTE, `${TODAY} ${LOW}`, '- **12 PM – 5 PM:** US AQI 40 (Good) or higher']);
   });
 
-  it('a whole period is named', async () => {
-    expect((await lines(range(12, 17))).slice(3)).toEqual([
-      '- **12 PM – 5 PM:** not known (hours missing)',
-      '- **6 PM – 11 PM:** US AQI 40 (Good)',
-      '*Forecast covers 18 hours across 1 day(s).'
-    ]);
+  it('the running hour is missing: the hour before it has ended and sets no peak', async () => {
+    const change = (rows: Row[]): Row[] => without(14)(rows.map((r, i) => (i === 13 ? { ...r, aqi: 320, uv: 9 } : r)));
+    const { texts, requests } = await forecasts({ reading: 13, clock: [13.9, 14.1], change });
+    expect(requests).toBe(2);
+    expect(linesOf(texts[0])[1]).toContain('320 (Hazardous)');
+    expect(linesOf(texts[1]).slice(1, 3)).toEqual([`${TODAY} ${LOW}`, '- **3 PM – 5 PM:** US AQI 40 (Good) or higher']);
   });
 
-  it('a whole day is named', async () => {
-    const found = await lines(range(24, 47), { place: { ...DETROIT, days: 3 } });
-    expect(found.filter(line => line.startsWith('###'))).toEqual([
-      `${DAY} · UV 0 (Low)`,
-      '### Wednesday, Dec 23',
-      '### Thursday, Dec 24 — peak US AQI 40 (Good) · UV 0 (Low)'
-    ]);
-    expect(found.at(-1)).toBe('*Forecast covers 48 hours across 3 day(s).');
+  it('the list does not start at midnight', async () => {
+    const { texts: [text], requests } = await forecasts({ reading: 17, clock: [17, 17.1], change: rows => rows.slice(17) });
+    expect(linesOf(text).slice(0, 2)).toEqual([NOTE, `${TODAY} ${LOW}`]);
+    expect(requests).toBe(2);
   });
 
-  it('missing hours at the start: the list begins at the first row that came, and the UV is not known', async () => {
-    expect(await lines(range(9, 13), { now: 9, reading: 9 })).toEqual([
-      `${DAY} · UV not known (data incomplete)`,
-      '- **2 PM – 5 PM:** US AQI 40 (Good)',
-      '- **6 PM – 11 PM:** US AQI 40 (Good)',
-      '*Forecast covers 10 hours across 1 day(s).'
-    ]);
+  it('a time off the hour adds no hour', async () => {
+    const { texts: [text] } = await forecasts({ change: rows => rows.map((r, i) => (i === 14 ? { ...r, time: '2026-12-22T14:01' } : r)) });
+    expect(linesOf(text).slice(0, 2)).toEqual([NOTE, `${TODAY} ${LOW}`]);
+    expect(text).toContain('- **12 PM – 5 PM:** US AQI 40 (Good) or higher\n');
+    expect(text).toContain('*Forecast covers 48 hours across 2 day(s).');
   });
 
-  it('the rest of today is missing: tomorrow is still a whole day', async () => {
-    const found = await lines(range(20, 23), { place: { ...DETROIT, days: 2 }, now: 20, reading: 20 });
-    expect(found[0]).toBe('### Wednesday, Dec 23 — peak US AQI 40 (Good) · UV 0 (Low)');
-  });
-
-  it('rows missing before the first hour shown change nothing', async () => {
-    const at = { now: 12, reading: 12 };
-    expect(await lines([5], at)).toEqual(await lines([], at));
-  });
-
-  it('rows missing after the last are the end of the data, as before', async () => {
-    const found = await lines(range(20, 23));
-    expect(found[0]).toBe(`${DAY} · UV 0 (Low)`);
-    expect(found.slice(-2)).toEqual(['- **6 PM – 7 PM:** US AQI 40 (Good)', '*Forecast covers 20 hours across 1 day(s).']);
-  });
-
-  it('a time that is years ahead does not fill the answer', async () => {
-    const found = await lines([], { edit: hourly => { hourly.time[23] = '2099-01-01T00:00'; } });
-    expect(found.filter(line => line.startsWith('###'))).toHaveLength(2);
+  it('rows out of order are read in the order of time, and an ended one is not shown', async () => {
+    const { texts: [text] } = await forecasts({
+      reading: 12,
+      change: rows => [...rows.slice(24), ...rows.slice(0, 24).map((r, i) => (i === 3 ? { ...r, aqi: 320 } : r))]
+    });
+    expect(linesOf(text).slice(0, 3)).toEqual([NOTE, `${TODAY} ${LOW}`, '- **12 PM – 5 PM:** US AQI 40 (Good) or higher']);
+    expect(text).not.toContain('Hazardous');
   });
 });
 
-describe.each([
-  ['23', { zone: 'America/Detroit', offsetHours: -5, from: '2027-03-13', days: 3 }, 'Sunday, Mar 14'],
-  ['25', { zone: 'America/Detroit', offsetHours: -4, from: '2026-10-31', days: 3 }, 'Sunday, Nov 1']
-])('a day of %s hours', (_hours, place, label) => {
-  const blockOf = (found: string[]): string[] => {
-    const start = found.findIndex(line => line.startsWith(`### ${label}`));
-    return found.slice(start, start + 6);
-  };
-
-  it('is whole with all its rows', async () => {
-    const block = blockOf(await lines([], { place, peak: 7 }));
-    expect(block[0]).toBe(`### ${label} — peak US AQI 40 (Good) · UV 7 (High)`);
-    expect(block[1]).toMatch(/^- \*\*UV 3 or higher:\*\* \d+ [AP]M through \d+ PM$/);
-    expect(block.join()).not.toContain('missing');
+describe('a whole hour list', () => {
+  it('is stored, has no note, and may claim a low peak', async () => {
+    const { texts, requests } = await forecasts({ reading: 23, clock: [23.9, 24.1] });
+    expect(requests).toBe(1);
+    expect(linesOf(texts[1])[0]).toBe(`${TOMORROW} 40 (Good) · UV 0 (Low)`);
   });
 
-  it('shows a row that is missing after the change', async () => {
-    const block = blockOf(await lines([24 + 14], { place, peak: 7 }));
-    expect(block[0]).toContain('UV 7 (High) or higher (data incomplete)');
-    expect(block.filter(line => line.includes('hours missing'))).toEqual([
-      '- **12 PM – 5 PM:** US AQI 40 (Good); 1 of 6 hours missing'
-    ]);
+  it.each([
+    ['23', { zone: 'America/Detroit', offsetHours: -5, from: '2027-03-13', days: 3 }, 'Sunday, Mar 14'],
+    ['25', { zone: 'America/Detroit', offsetHours: -4, from: '2026-10-31', days: 3 }, 'Sunday, Nov 1']
+  ])('a day of %s hours is whole', async (_hours, place, label) => {
+    const { texts: [text], requests } = await forecasts({ place, clock: [0, 0.5] });
+    expect(requests).toBe(1);
+    expect(text).toContain(`### ${label} — peak US AQI 40 (Good) · UV 0 (Low)\n`);
+    expect(text).not.toMatch(/missing|or higher/);
   });
+});
+
+it.each([
+  [[], false],
+  [['2026-12-22T00:00'], true],
+  [['2026-12-22T00:00', '2026-12-22T01:00', '2026-12-22T02:00'], true],
+  [['2026-12-22T23:00', '2026-12-23T00:00'], false],
+  [['2026-12-22T00:30', '2026-12-22T01:30'], false],
+  [['2026-12-22T00:00', '2026-12-22T00:00'], false],
+  [['2026-12-22T00:00', '2026-12-22T02:00'], false],
+  [['2026-12-22T00:00', '2026-12-22T01:01'], false],
+  [['2026-12-22T00:00', null], false],
+  [[null, '2026-12-22T01:00'], false]
+])('isWholeHourlyAxis(%j) is %s', (time, whole) => {
+  expect(isWholeHourlyAxis(time)).toBe(whole);
 });
