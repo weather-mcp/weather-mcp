@@ -13629,7 +13629,7 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** using what an earlier try of one call read, because a later try failed.
 
-**Rule:** do not merge it into the later answer. Leave that answer as it is, and say apart from it that another read listed the warning, and that it may be over.
+**Rule:** do not merge it into the later answer. Leave that answer as it is, and say apart from it that another read listed the warning, and that it may be over. Leave a warning out only on proof about that very message (identifier, sender, time of issue) that no read of the same or a later try contradicts; in doubt name it. Take the place of the block from the renderer, never from a search in the text.
 
 **Why:** a merge needs proof of the list, the sender, the copy, the clock, each cancellation and the display limit. A first version had eight faults in review: it could show a cancelled warning as active, or push a live one out. The block that names it needs none of that proof.
 
