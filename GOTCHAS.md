@@ -13625,6 +13625,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Related: [G4]. Not lintable.
 
+## G439 — A value that nobody gave must not count as agreement, and a blank picture must not count as dry
+
+**Trigger:** a word such as "Good", "High", "none" or "dry" that rests on a count of zero or on an empty picture.
+
+**Rule:** count first who answered (`enoughToCompare`), and name the basis when a part is missing. Where the source cannot tell "nothing" from "not observed", the text says so (`RADAR_BLANK_SENTENCE`).
+
+**Why:** `wetCount === 0` is true when all models are dry and also when no model gave an amount, so the comparison said "Good" and the ensemble "High". A radar tile is transparent where it is dry and also where there is no radar.
+
+**Verify:** `tests/unit/forecast-spread-missing-values.test.ts`, `tests/unit/imagery-radar-honesty.test.ts`.
+
+**Evidence:** 2026-12-30, other-tools-review-1231.
+
+**Status:** active.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
