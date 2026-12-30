@@ -151,11 +151,62 @@ describe('a valid time on a day that the calendar does not have', () => {
   it('on every item: the feed is not current, and the advisories are named', () => {
     const part = renderGAirmetPart([
       ok([gairmet('2026-02-29T03:00:00Z', 0, here, { product: 'ZULU', hazard: 'ICE' })]),
-      ok([gairmet('2026-02-29T06:00:00Z', 3, here, { product: 'ZULU', hazard: 'ICE' })]),
+      ok([gairmet('2026-02-29T06:00:00Z', 3, here, { product: 'TANGO', hazard: 'TURB-LO' })]),
       ok([])
     ], 45, -120, now);
-    expect(part).toContain('no snapshot has a usable valid time. This is not an all-clear.');
-    for (const line of NAMED) expect(part).toContain(line);
-    expect(part).not.toContain('No G-AIRMET contains this point');
+    expect(part).toBe(
+      [
+        'The G-AIRMET feed is not current: no snapshot has a usable valid time. This is not an all-clear.',
+        '- G-AIRMET ZULU, ICE\n- G-AIRMET TANGO, TURB-LO',
+        NAMED[1],
+        COVERAGE
+      ].join('\n\n')
+    );
+  });
+
+  const TANGO = [
+    '**TURB-HI (turbulence at or above FL180)** — G-AIRMET TANGO',
+    '**Snapshot valid:** 2026-03-01 06:00Z',
+    '**Due to:** CIG BLW 010/VIS BLW 3SM BR'
+  ].join('\n');
+  const UNCONFIRMED =
+    'Some G-AIRMET advisories have a valid time that does not exist, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
+  const tango = gairmet('2026-03-01T06:00:00Z', 3, here, { product: 'TANGO', hazard: 'TURB-HI' });
+  const bad = (day: string, geometryType: string): GAirmetAdvisory =>
+    gairmet(day, 0, here, { product: 'ZULU', hazard: 'ICE', geometryType });
+
+  it.each(['2026-02-29T00:00:00Z', '2026-02-29T03:00:00Z', '2026-02-32T00:00:00Z'])(
+    'in a mixed pull (%s): the area of the next snapshot is still shown', day => {
+      const good = gairmet('2026-03-01T03:00:00Z', 0, AREA);
+      for (const first of [[good, bad(day, 'AREA')], [bad(day, 'AREA'), good]]) {
+        const part = renderGAirmetPart([ok(first), ok([tango]), ok([gairmet('2026-03-01T09:00:00Z', 6, AREA)])], 45, -120, now);
+        expect(part).toBe([TANGO, ...NAMED, UNCONFIRMED].join('\n\n'));
+      }
+    });
+
+  it('on a contour line, which is not named: the area of the next snapshot is still shown', () => {
+    const part = renderGAirmetPart([
+      ok([gairmet('2026-03-01T03:00:00Z', 0, AREA), bad('2026-02-29T00:00:00Z', 'LINE')]),
+      ok([tango]),
+      ok([gairmet('2026-03-01T09:00:00Z', 6, AREA)])
+    ], 45, -120, now);
+    expect(part).toBe([TANGO, UNCONFIRMED].join('\n\n'));
+  });
+
+  it('beside a snapshot that is too old: the next area is shown, and the feed is still called not current', () => {
+    // The 00:00Z cycle: the 03:00Z snapshot, the one in force, has the damaged times.
+    const part = renderGAirmetPart([
+      ok([gairmet('2026-03-01T00:00:00Z', 0, AREA)]),
+      ok([bad('2026-02-29T03:00:00Z', 'AREA')]),
+      ok([{ ...tango, forecastHour: 6 }])
+    ], 45, -120, now);
+    expect(part).toBe(
+      [
+        'The G-AIRMET feed is not current: its latest snapshot is valid 2026-03-01 06:00Z. This is not an all-clear.',
+        TANGO,
+        ...NAMED,
+        UNCONFIRMED
+      ].join('\n\n')
+    );
   });
 });

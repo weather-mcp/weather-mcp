@@ -73,6 +73,14 @@ export function zonedInstantMs(value: unknown): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
+/**
+ * True for a text in the form with a zone that names no instant, because its day or hour does not
+ * exist. Different from a text in another form: this one was meant as a time of the feed.
+ */
+export function isImpossibleInstant(value: unknown): boolean {
+  return typeof value === 'string' && ZONED_ISO_INSTANT.test(value) && zonedInstantMs(value) === undefined;
+}
+
 /** True when the start time of the entry is a time. */
 export function hasPeriodStart(period: ForecastPeriod): boolean {
   return isCalendarDate(period.startTime);
