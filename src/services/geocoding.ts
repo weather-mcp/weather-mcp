@@ -234,8 +234,8 @@ class CensusGovProvider implements GeocodingProvider {
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- no Census item type exists in src/types/; `usablePlaces` tests what the mapping reads
       const results = usablePlaces(this.name, matches, (match: any) => ({
-        name: match.matchedAddress || query,
-        display_name: match.matchedAddress || query,
+        name: match.matchedAddress,
+        display_name: match.matchedAddress,
         // Census.gov uses longitude, latitude (x, y) order
         latitude: match.coordinates?.y,
         longitude: match.coordinates?.x,
@@ -264,9 +264,10 @@ function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-/** True for a coordinate that is a finite number within `limit` degrees of 0. */
-function isDegrees(value: unknown, limit: number): boolean {
-  return typeof value === 'number' && Math.abs(value) <= limit;
+/** A coordinate: a number, or a text that is a decimal number as a whole (Nominatim sends text). Else NaN. */
+function toDegrees(value: unknown): number {
+  if (typeof value === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(value)) return Number(value);
+  return typeof value === 'number' ? value : NaN;
 }
 
 /**
@@ -281,9 +282,10 @@ function usablePlaces(
   const places = rows
     .filter(isRecord)
     .map(read)
+    .map(place => ({ ...place, latitude: toDegrees(place.latitude), longitude: toDegrees(place.longitude) }))
     .filter(place =>
       hasText(place.name) && hasText(place.display_name) &&
-      isDegrees(place.latitude, 90) && isDegrees(place.longitude, 180)
+      Math.abs(place.latitude) <= 90 && Math.abs(place.longitude) <= 180
     );
   if (places.length === 0) {
     throw new GeocodingProviderFailure(`${provider} is unavailable`);
@@ -357,10 +359,10 @@ class NominatimProvider implements GeocodingProvider {
         else if (item.importance < 0.3) confidence = 'low';
 
         return {
-          name: item.name || item.display_name,
+          name: hasText(item.name) ? item.name : item.display_name,
           display_name: item.display_name,
-          latitude: parseFloat(item.lat),
-          longitude: parseFloat(item.lon),
+          latitude: item.lat,
+          longitude: item.lon,
           country: address.country,
           country_code: typeof address.country_code === 'string' ? address.country_code.toUpperCase() : undefined,
           admin1: address.state || address.region,

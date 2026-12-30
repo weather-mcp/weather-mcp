@@ -19,7 +19,7 @@ function tagWord(value: unknown): string | undefined {
 export function placeKind(item: { class?: unknown; type?: unknown; addresstype?: unknown }): string | undefined {
   const type = tagWord(item.type);
   const level = tagWord(item.addresstype);
-  if (type === 'administrative' && level === undefined) return 'Administrative area';
+  if (type === 'administrative' && (level === undefined || VAGUE_TYPES.has(level))) return 'Administrative area';
   // The type of a road is its rank (`primary`, `service`), which names nothing alone.
   const word = type === undefined || VAGUE_TYPES.has(type) || item.class === 'highway' ? level : type;
   if (word === undefined || VAGUE_TYPES.has(word)) return undefined;

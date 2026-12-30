@@ -10,6 +10,7 @@ describe('placeKind', () => {
     [{ class: 'boundary', type: 'administrative', addresstype: 'state' }, 'State'],
     [{ class: 'boundary', type: 'administrative', addresstype: 'city' }, 'City'],
     [{ class: 'boundary', type: 'administrative' }, 'Administrative area'],
+    [{ class: 'boundary', type: 'administrative', addresstype: 'administrative' }, 'Administrative area'],
     [{ class: 'place', type: 'town', addresstype: 'town' }, 'Town'],
     [{ class: 'waterway', type: 'river', addresstype: 'river' }, 'River'],
     [{ class: 'highway', type: 'primary', addresstype: 'road' }, 'Road'],
@@ -51,13 +52,25 @@ describe('search_location', () => {
   it.each([
     ['no coordinates', { display_name: 'Paris' }], ['nothing', {}], ['null', null], ['a text', 'Paris'],
     ['no name', { lat: '1', lon: '2' }], ['a blank name', { ...GOOD, name: '', display_name: ' ' }],
-    ['a latitude out of range', { ...GOOD, lat: '91' }], ['a longitude out of range', { ...GOOD, lon: '-181' }], ['no number', { ...GOOD, lat: 'x' }]
+    ['a latitude out of range', { ...GOOD, lat: '91' }], ['a longitude out of range', { ...GOOD, lon: '-181' }], ['no number', { ...GOOD, lat: 'x' }],
+    ['a number with letters', { ...GOOD, lat: '12oops' }], ['a list as longitude', { ...GOOD, lon: [2, 3] }], ['a blank coordinate', { ...GOOD, lon: ' ' }]
   ])('a Nominatim row with %s: the next source is asked, and a good row beside it answers', async (_name, row) => {
     expect(await search([row], [FALLBACK])).toContain('48.5000°, 2.5000°');
     const beside = await search([row, GOOD], [FALLBACK]);
     expect(beside).toContain('48.8500°, 2.3500°');
     expect(beside).not.toContain('NaN');
     expect(beside).not.toContain('## 2.');
+  });
+
+  it.each([
+    ['text', {}, '48.8500°, 2.3500°'], ['numbers', { lat: 48.85, lon: 2.35 }, '48.8500°, 2.3500°'],
+    ['whole and signed text', { lat: '-33', lon: '+151.0' }, '-33.0000°, 151.0000°'], ['zero', { lat: '0', lon: '-0.0' }, '0.0000°, '],
+    ['a power of ten', { lat: '5e-05', lon: '2.35' }, '0.0001°, 2.3500°'],
+    ['an empty name', { name: '' }, '48.8500°, 2.3500°'], ['a blank name', { name: ' ' }, '48.8500°, 2.3500°'], ['no name', { name: undefined }, '48.8500°, 2.3500°']
+  ])('a good Nominatim row is never lost: %s', async (_name, row, place) => {
+    const text = await search([{ ...GOOD, ...row }], [FALLBACK]);
+    expect(text).toContain(place);
+    expect(text).toContain('**Full Name:** Paris, France');
   });
 
   it('a Nominatim row without a kind still answers, with no type line', async () => {
@@ -71,13 +84,13 @@ describe('search_location', () => {
     const internals = service as unknown as Record<string, { client: { get: unknown } }>;
     const reply = (name: string, data: unknown): void => { internals[name].client.get = () => Promise.resolve({ data }); };
     const census = (...matches: unknown[]): void => reply('census', { result: { addressMatches: matches } });
-    census({ matchedAddress: 'A' }, null, { matchedAddress: 'A', coordinates: { x: null, y: 40 } });
     reply('nominatim', []);
+    census({ coordinates: { x: -100, y: 40 } }, { matchedAddress: 'A' }, null, { matchedAddress: 'A', coordinates: { x: null, y: 40 } });
     reply('openmeteo', { results: [null, { name: 'Zed' }, { ...FALLBACK, latitude: 91 }] });
     await expect(service.geocode('Zed one')).rejects.toThrow(/Census\.gov is unavailable.*Open-Meteo is unavailable/s);
     reply('openmeteo', { results: [{ name: 'Zed' }, FALLBACK] });
     expect(await service.geocode('Zed two')).toMatchObject([{ latitude: 48.5 }]);
-    census({ matchedAddress: 'A' }, { matchedAddress: 'B', coordinates: { x: -75, y: 40 } });
+    census({ coordinates: { x: -100, y: 40 } }, { matchedAddress: 'B', coordinates: { x: -75, y: 40 } });
     expect(await service.geocode('Zed three')).toMatchObject([{ name: 'B', latitude: 40, longitude: -75, source: 'census' }]);
   });
 });
