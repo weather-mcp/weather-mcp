@@ -564,10 +564,10 @@ export const CacheConfig = {
     // MeteoSwiss daily files, earlier years: rewritten once a year. A failure is never written.
     meteoSwissHistorical: 24 * HOUR,
     // Daily station values that still change: one DWD `recent` file (rewritten once a day), a GeoSphere Austria
-    // answer whose range ends in the last 183 days (its check takes up to 6 months), an RMI, FMI, DMI, ARSO, Estonian or ECCC answer whose range ends in
+    // answer whose range ends in the last 183 days (its check takes up to 6 months), an RMI, FMI, DMI, ARSO, Estonian or ECCC answer, or a JMA month page, whose range ends in
     // the last 60 days, and a CHMI month file of the running or the last month. RMI's parser drops the days that are not over at receipt. A failure is never written.
     stationHistoryRecent: 1 * HOUR,
-    // Daily station values that are settled: one DWD `historical` file, a GeoSphere Austria, RMI, FMI, DMI, ARSO, Estonian or ECCC answer for an
+    // Daily station values that are settled: one DWD `historical` file, a GeoSphere Austria, RMI, FMI, DMI, ARSO, Estonian or ECCC answer or a JMA month page for an
     // older range, and a CHMI CSV file or month file of an older month. A day and not longer, so that a yearly rewrite is seen within a day. A failure is never written.
     stationHistoryClosed: 24 * HOUR,
   },

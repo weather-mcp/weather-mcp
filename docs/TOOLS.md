@@ -2186,6 +2186,54 @@ It works like the German section above, with the same limits of 25 km and 200 m,
 - **Licence.** The data is from the Estonian Environment Agency under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the credit.
 
+**Measured station history (automatic, Japan):** For a place in Japan, the response ends with daily values measured
+at stations of the Japan Meteorological Agency (JMA). The section needs no parameter and no key. For example,
+Sapporo from 26 to 30 December 2026, in metric units:
+
+```
+## Measured by JMA stations (Japan)
+
+*High, low and precipitation: Sapporo (札幌), 2.2 km from the point, elevation 17m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-26 | -1°C | -10°C | 26.5 mm |
+| 2026-12-27 | -5°C | -11°C | trace |
+| 2026-12-28 | -2°C | -6°C | trace |
+| 2026-12-29 | -1°C | -8°C | trace |
+| 2026-12-30 | -4°C | -8°C | 4.0 mm |
+
+**Totals:** precipitation 30.5 mm · warmest high -1°C (Dec 26) · coldest low -11°C (Dec 27)
+
+*Each value covers 00:00 to 24:00 Japan time on the date.*
+
+*trace: less than 0.5 mm.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Japan Meteorological Agency website (https://www.data.jma.go.jp/stats/etrn/index.php), Public Data License (Version 1.0). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Which dates.** Three calendar months at most, from 1 January 1991 at main stations and from 1 January 2010 at
+  the others. A longer or older range has no section. See [Coverage](COVERAGE.md#measured-values-in-japan).
+- **Yesterday** is yesterday in Japan. Its values are usually there from about 01:00 Japan time.
+- **Stations.** The server tries the nearest two stations for the high and low, and the nearest two for
+  precipitation. A station that moved 0.5 km or more within the range is left out.
+- **`trace` and zero.** A main station has `trace` for less than 0.5 mm. The other stations write the same zero for
+  that and for a dry day, and a line below the table says so.
+- **`†`.** A small part of the day's readings is missing, and JMA uses the value as a normal one. When too many are
+  missing, or the value is doubtful, it reads `no value`, and a line counts such days for precipitation.
+- **What is sent.** JMA receives the numbers of a station and its area, a year and a month, and no coordinate. For
+  raw coordinates near a Japanese station, the server looks the country up with Nominatim first.
+- **Caching.** The page of a month that ended in the last 60 days, or still runs, is kept for 1 hour, an older one
+  for 24 hours.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#japanese-station-history-section-failures).
+- **Licence.** Public Data License (Version 1.0). The last line of the section is the credit.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

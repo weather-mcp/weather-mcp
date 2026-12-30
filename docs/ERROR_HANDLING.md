@@ -1873,7 +1873,9 @@ server try the next station
 (see [Danish Station History Section Failures](#danish-station-history-section-failures),
 [Slovenian Station History Section Failures](#slovenian-station-history-section-failures),
 [Estonian Station History Section Failures](#estonian-station-history-section-failures) and
-[Canadian Station History Section Failures](#canadian-station-history-section-failures)). The Environment
+[Canadian Station History Section Failures](#canadian-station-history-section-failures)). For the Japanese
+section, an oversize page only makes the server try the next station
+(see [Japanese Station History Section Failures](#japanese-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2424,6 +2426,21 @@ then kept for 10 minutes only.
 The log lines are `Estonian daily station list request failed`, `Estonian daily station values request failed`,
 `Estonian station history section omitted` and `Estonian station history section omitted: wait expired`, with the
 same content as the German ones.
+
+### Japanese Station History Section Failures
+
+`get_historical_weather`'s `## Measured by JMA stations (Japan)` section follows the same rules as the German
+one, with one to three requests as a rule and six at most: one page for each station and month (6 seconds at most
+for each). Two requests start at least one second apart, whichever call asks. There is no station list to ask for,
+because it is part of the server. When a page fails, the next station is tried, two for each product at most. A
+range that touches more than three calendar months, or starts before 1991, sends no request.
+
+A page is read by the names of its columns. It is refused, never read as "no value", when it is about another
+station or month, when a column is missing or stands twice, when a row has another number of cells, or when a day of
+the month is missing. If JMA changes the form of its pages, the section is therefore left out.
+
+The log lines are `Japanese daily station values request failed`, `Japanese station history section omitted` and
+`Japanese station history section omitted: wait expired`, with the same content as the German ones.
 
 ### English Rain Section Failures
 

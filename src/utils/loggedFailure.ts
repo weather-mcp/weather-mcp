@@ -16,7 +16,7 @@
  * historical storm-report section, the historical observed station-days section,
  * the historical Swedish station section, the historical Swiss station section,
  * the historical English rain section, the historical station history sections of Germany, Austria, Belgium, Czechia, Finland,
- * Denmark with Greenland, Slovenia, Estonia and Canada,
+ * Denmark with Greenland, Slovenia, Estonia, Canada and Japan,
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the forecast MET Malaysia district section,
  * the forecast Environment Canada city section,

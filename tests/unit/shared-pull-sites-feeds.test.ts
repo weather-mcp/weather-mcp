@@ -32,6 +32,7 @@ import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
 import { EstonianDailyService } from '../../src/services/estonianDaily.js';
+import { JmaDailyService } from '../../src/services/jmaDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
 import { EcccDailyService } from '../../src/services/ecccDaily.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
@@ -414,6 +415,13 @@ const SITES: Site[] = [
     make: () => new EcccDailyService(),
     call: s => (s as EcccDailyService).getDays({ stationId: '8202200', startDate: '1960-01-01', endDate: '1960-01-31' }),
     body: () => ecccDays('halifax-1960-01')
+  },
+  {
+    name: 'jma daily getMonth',
+    message: 'Japanese daily station values request timed out',
+    make: () => new JmaDailyService({ minIntervalMs: 0 }),
+    call: s => (s as JmaDailyService).getMonth({ stationId: '47772', area: '62', month: '2026-12' }),
+    body: () => text('jma-daily/osaka-2026-12.html')
   },
   {
     name: 'estonian daily getStations',

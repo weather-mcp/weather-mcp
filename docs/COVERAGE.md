@@ -11,7 +11,7 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland, Slovenia, Estonia and Canada, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland, Slovenia, Estonia, Canada and Japan, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, lightning | ✅ | — |
 | Radar | Partial: only where RainViewer receives a weather radar, so not the open ocean and hardly any polar region. A blank place has no precipitation or no radar; the picture cannot tell which | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
@@ -229,7 +229,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland, ARSO in Slovenia, the Estonian Environment Agency in Estonia and Environment and Climate Change Canada (ECCC) in Canada, and the measured rain of the Environment Agency in England (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland, ARSO in Slovenia, the Estonian Environment Agency in Estonia, Environment and Climate Change Canada (ECCC) in Canada and the Japan Meteorological Agency (JMA) in Japan, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -356,6 +356,20 @@ The measured Estonian values on historical weather come from **stations of the E
 **Recent amounts can change.** On 7 December 2026 the agency published many amounts of November again. Its data then has two values for one day, and this server shows the later one, which agrees with the hourly measurements. The agency's web page still showed the first one on 30 December.
 
 **The agency has no mark for a trace.** An amount too small to measure cannot be told from a dry day, so both read `0.0 mm`.
+
+It is left out silently in the same cases as the German one.
+
+### Measured values in Japan
+
+The measured Japanese values on historical weather come from **stations of the Japan Meteorological Agency (JMA), not the requested point**, with the same limits of 25 km and 200 m. The server's list has 1,349 stations: 158 main ones, and the automatic stations of the AMeDAS network, of which many measure precipitation alone. Each value covers 00:00 to 24:00 Japan time on the date.
+
+**The dates must lie in three calendar months at most.** JMA offers these values as one web page for each station and month, and no other source goes back more than a week. To keep the load small, the server asks for six pages at most for one answer, one a second. A longer range has no section: ask for a part of it.
+
+**Main stations start on 1 January 1991, the others on 1 January 2010.** Precipitation of 1990 and earlier can cover other hours of the day. The AMeDAS stations took their high and low from hourly readings until 2002 and from 10-minute ones after that; the last of them changed to today's way in October 2009.
+
+**A zero does not mean the same everywhere.** A main station tells a dry day (`0.0 mm`) from one with less than 0.5 mm (`trace`). An AMeDAS station has one mark for both, so a zero there can be a day with a few drops. The answer then says so.
+
+**Some stations moved.** The page of a station does not say it. The server's own list, made on 30 December 2026 from JMA's station history, holds the places with their dates. A station that moved 0.5 km or more within your dates is not used. A move or a new station after that day is not in the list until it is made again.
 
 It is left out silently in the same cases as the German one.
 
