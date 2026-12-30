@@ -57,6 +57,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { roundBoxOutward } from '../utils/tafForecast.js';
+import { isUsableReport } from '../utils/metarStation.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { ApiError, ServiceUnavailableError } from '../errors/ApiError.js';
 
@@ -156,28 +157,6 @@ function sanitizedErrorDetail(status: number, data: unknown, contentType?: strin
     }
   }
   return `AviationWeather API returned status ${status}`;
-}
-
-/** Parse a METAR bbox response body into observations. Never throws on an empty/whitespace body — that's zero rows, not a parse error. */
-function parseMetarResponseBody(data: unknown): MetarObservation[] {
-  if (typeof data === 'string') {
-    if (data.trim().length === 0) {
-      // HTTP 204 (and any other empty-body success) — zero rows, never parsed.
-      return [];
-    }
-    // Defensive: axios normally auto-parses JSON bodies, but fall back to
-    // parsing manually if a string somehow reaches here.
-    try {
-      const parsed: unknown = JSON.parse(data);
-      return Array.isArray(parsed) ? (parsed as MetarObservation[]) : [];
-    } catch {
-      return [];
-    }
-  }
-  if (Array.isArray(data)) {
-    return data as MetarObservation[];
-  }
-  return [];
 }
 
 /**
@@ -312,23 +291,15 @@ export class AviationWeatherService {
 
   /**
    * Fetch decoded METAR observations for every station within a bounding
-   * box. The box is clamped (never inverted), then rounded outward to 4
-   * decimals (`roundBoxOutward`, G184) for the request: the AWC answers
-   * HTTP 400 to an edge with more than 6. The clamped box, rounded to 2
-   * decimals, is the cache key. Returns `[]` for an empty bbox result
+   * box. The box is clamped (never inverted), then rounded outward to 2
+   * decimals (`roundBoxOutward`): the AWC answers HTTP 400 to an edge with more
+   * than 6 (G184). That one box is both the request and the cache key, so a
+   * stored answer holds the whole box of every call that reads it. Returns `[]` for an empty bbox result
    * (HTTP 204) rather than throwing. `retry` is false where an answer is at hand already.
    */
   async getMetarsInBoundingBox(bbox: BoundingBox, retry = true): Promise<MetarObservation[]> {
-    const clamped = clampBoundingBox(bbox);
-    const requestBox = roundBoxOutward(clamped);
-
-    const cacheKey = Cache.generateKey(
-      'metar-bbox',
-      clamped.minLat.toFixed(2),
-      clamped.minLon.toFixed(2),
-      clamped.maxLat.toFixed(2),
-      clamped.maxLon.toFixed(2)
-    );
+    const requestBox = roundBoxOutward(clampBoundingBox(bbox), 2);
+    const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox));
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey) as MetarObservation[] | undefined;
@@ -346,9 +317,10 @@ export class AviationWeatherService {
       },
       retry
     );
-    const observations = parseMetarResponseBody(data);
+    const observations = parseRows<MetarObservation>(data);
 
-    if (CacheConfig.enabled) {
+    // An answer with a row that cannot be read is not kept, so that the next call sees a repaired one.
+    if (CacheConfig.enabled && observations.every(isUsableReport)) {
       this.cache.set(cacheKey, observations, CacheConfig.ttl.metarObservations);
     }
 
@@ -410,17 +382,14 @@ export class AviationWeatherService {
 
   /**
    * Every TAF issued for an airport inside a bounding box. The box is clamped (never inverted)
-   * before the request and used, rounded, as the cache key. Contract: retried. `[]` for an empty
+   * before the request and is the cache key too. Contract: retried. `[]` for an empty
    * box (the API's 204).
    */
   async getTafsInBoundingBox(bbox: BoundingBox): Promise<TafForecast[]> {
     const clamped = clampBoundingBox(bbox);
     const cacheKey = Cache.generateKey(
       'avwx-taf-bbox',
-      clamped.minLat.toFixed(2),
-      clamped.minLon.toFixed(2),
-      clamped.maxLat.toFixed(2),
-      clamped.maxLon.toFixed(2)
+      bboxParam(clamped)
     );
 
     if (CacheConfig.enabled) {
@@ -469,17 +438,14 @@ export class AviationWeatherService {
 
   /**
    * Pilot reports inside a bounding box, at most `ageHours` old. Garnish: never retried (G132).
-   * The box is clamped and used, rounded, with the age as the cache key; cached for `alerts`.
+   * The box is clamped and is, with the age, the cache key; cached for `alerts`.
    * `[]` for an empty box (the API's 204).
    */
   async getPirepsInBoundingBox(bbox: BoundingBox, ageHours: number): Promise<PilotReport[]> {
     const clamped = clampBoundingBox(bbox);
     const cacheKey = Cache.generateKey(
       'avwx-pirep-bbox',
-      clamped.minLat.toFixed(2),
-      clamped.minLon.toFixed(2),
-      clamped.maxLat.toFixed(2),
-      clamped.maxLon.toFixed(2),
+      bboxParam(clamped),
       ageHours
     );
 

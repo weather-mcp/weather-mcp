@@ -49,9 +49,9 @@ import {
 import { isInUS } from '../utils/geography.js';
 import {
   FRESH_MAX_AGE_MINUTES,
-  NEAR_MAX_KM,
   SEARCH_TIERS,
-  pickNearbyStation,
+  isSearchDone,
+  isUsableReport,
   pickNearestStation,
   parseVisibilityMiles,
   parseWindDirection,
@@ -2247,47 +2247,55 @@ function joinFieldNames(names: string[]): string {
 }
 
 /**
- * The station that answers for a point, searched only as widely as it has to be. The picker stays pure and this
- * supplies the I/O (assumption A9).
+ * The station that answers for a point, searched only as widely as it has to be. `pickNearestStation` makes one
+ * choice from every usable report seen so far, and `isSearchDone` says when a wider circle cannot change it; this
+ * supplies the I/O (assumption A9). Each tier's boxes hold its whole circle (`sphericalCapBoxes`).
  *
- * Each tier's boxes hold its whole circle (`sphericalCapBoxes`; two of them at the date line). A fresh station
- * within `NEAR_MAX_KM` ends the search. One further away does when it lies in the circle; the answer calls it the
- * nearest, and beyond the circle a nearer one can stand outside the box. A stale one from a circle smaller than `NEAR_MAX_KM` costs one tier more: a fresh
- * report within that distance is taken in its place, else the stale one stays. That second look has no retry, and
- * when it fails the station at hand answers, with `unchecked`.
+ * A request that fails, and a row that cannot be read, leave the search incomplete. The report at hand is then still
+ * the answer, and the text claims nothing about other stations. With no report at hand it is an error, never "no
+ * station". Once there is a report at hand, a wider request has no retry. The clock is read after each wait.
  */
 async function findMetarStation(
   aviationWeatherService: AviationWeatherService,
   latitude: number,
-  longitude: number,
-  now: Date
-): Promise<{ pick: StationPick | null; unchecked: boolean }> {
-  let held: StationPick | null = null;
+  longitude: number
+): Promise<{ pick: StationPick | null; complete: boolean; now: Date }> {
+  const seen = new Map<string, MetarObservation>();
+  let pick: StationPick | null = null;
+  let complete = true;
+  let now = new Date();
   for (const tier of SEARCH_TIERS) {
-    const stations: MetarObservation[] = [];
+    let failure: unknown;
     try {
       for (const box of sphericalCapBoxes(latitude, longitude, tier)) {
-        stations.push(...await (held
+        const rows = await (pick
           ? aviationWeatherService.getMetarsInBoundingBox(box, false)
-          : aviationWeatherService.getMetarsInBoundingBox(box)));
+          : aviationWeatherService.getMetarsInBoundingBox(box));
+        for (const row of rows) {
+          if (!isUsableReport(row)) {
+            complete = false;
+          } else if (!(row.obsTime <= (seen.get(row.icaoId)?.obsTime ?? -Infinity))) {
+            seen.set(row.icaoId, row);
+          }
+        }
       }
     } catch (error) {
-      if (!held) throw error;
-      logger.info('Second METAR search failed; the station at hand answers', { ...describeErrorForLogging(error) });
-      return { pick: held, unchecked: true };
+      failure = error ?? new Error('METAR search failed');
+      complete = false;
     }
-
-    const radiusKm = tier * KM_PER_ARC_DEGREE;
-    if (held && !held.far) {
-      return { pick: pickNearbyStation(stations, latitude, longitude, now, tier) ?? held, unchecked: false };
+    now = new Date();
+    pick = pickNearestStation([...seen.values()], latitude, longitude, now, tier);
+    if (failure !== undefined) {
+      if (!pick) throw failure;
+      logger.info('METAR search not complete; the station at hand answers', { ...describeErrorForLogging(failure) });
+      break;
     }
-    const found: StationPick | null = pickNearestStation(stations, latitude, longitude, now, tier) ?? held;
-    if (!found) continue;
-    const isSettled = found.far ? found.distanceKm <= radiusKm : !found.stale || radiusKm >= NEAR_MAX_KM;
-    if (isSettled) return { pick: found, unchecked: false };
-    held = found;
+    if (pick && isSearchDone(pick, tier * KM_PER_ARC_DEGREE)) break;
   }
-  return { pick: held, unchecked: false };
+  if (!pick && !complete) {
+    throw new ServiceUnavailableError('AviationWeather', 'AviationWeather API returned station reports that could not be read');
+  }
+  return { pick, complete, now };
 }
 
 /**
@@ -2313,8 +2321,7 @@ async function formatMetarCurrentConditions(
   droughtLine?: Promise<string>,
   countryCode?: string
 ): Promise<string> {
-  const now = new Date();
-  const { pick, unchecked } = await findMetarStation(aviationWeatherService, latitude, longitude, now);
+  const { pick, complete, now } = await findMetarStation(aviationWeatherService, latitude, longitude);
 
   if (!pick) {
     logger.info('No usable METAR station within any search tier', {
@@ -2357,14 +2364,21 @@ async function formatMetarCurrentConditions(
   // Caveats, each only when it applies. These are the difference between a
   // number a reader can trust and one they cannot.
   if (pick.far) {
-    output += `\n⚠️ **Nearest station is ${distance} away** — conditions at your `;
-    output += `exact location may differ substantially.\n`;
+    const differ = 'conditions at your exact location may differ substantially';
+    if (complete) {
+      const nearest = pick.nearerOlder
+        ? `Nearest station with a report of the last ${pick.stale ? '6 hours' : `${FRESH_MAX_AGE_MINUTES} minutes`}`
+        : 'Nearest station';
+      output += `\n⚠️ **${nearest} is ${distance} away** — ${differ}.\n`;
+    } else {
+      output += `\n⚠️ **This station is ${distance} away** — the search for a nearer one was not complete, and ${differ}.\n`;
+    }
   }
   if (aheadText !== null) {
     output += AHEAD_OF_CLOCK_WARNING;
   } else if (pick.stale) {
-    const others = unchecked
-      ? 'the search for a more recent report nearby failed'
+    const others = !complete
+      ? 'the search for a more recent report nearby was not complete'
       : pick.newerNearby
         ? `no station nearby has reported in the last ${FRESH_MAX_AGE_MINUTES} minutes`
         : 'no station nearby has reported more recently';

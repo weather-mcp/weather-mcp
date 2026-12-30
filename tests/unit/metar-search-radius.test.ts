@@ -26,7 +26,7 @@ function service(stations: MetarObservation[], failFrom = Infinity) {
   };
 }
 
-async function ask(latitude: number, longitude: number, fake: ReturnType<typeof service>): Promise<string> {
+async function ask(latitude: number, longitude: number, fake: { getMetarsInBoundingBox: unknown }): Promise<string> {
   return textOf(await handleGetCurrentConditions(
     { latitude, longitude, source: 'metar', units: 'imperial' },
     NONE, NONE, NONE, NONE, NONE, undefined, fake as never
@@ -102,7 +102,7 @@ describe('a stale report near by', () => {
   it('stays, with a line that is true, when the second look fails', async () => {
     const text = await ask(...HERE, service([stale], 2));
     expect(shown(text)).toBe('OLDD (OLDD)');
-    expect(text).toContain('**Observation is 4 hours ago** — the search for a more recent report nearby failed.');
+    expect(text).toContain('**Observation is 4 hours ago** — the search for a more recent report nearby was not complete.');
   });
 
   it('does not say that no report is newer when one is', async () => {
@@ -116,5 +116,68 @@ describe('a stale report near by', () => {
     const fake = service([station('NEWW', 52.31, 5.05, 20), stale]);
     expect(shown(await ask(...HERE, fake))).toBe('NEWW (NEWW)');
     expect(requests(fake)).toBe(1);
+  });
+});
+
+describe('one choice from every report seen', () => {
+  const near = station('NEAR', 0.6, 0, 180);
+  const from = (...answers: (MetarObservation[] | Error)[]) => ({
+    getMetarsInBoundingBox: vi.fn<(box: BoundingBox, retry?: boolean) => Promise<MetarObservation[]>>(async () => {
+      const answer = answers.shift() ?? [];
+      if (answer instanceof Error) throw answer;
+      return answer;
+    })
+  });
+
+  it('a fresh report out of reach, or over 100 km away, does not hide a usable one near by', async () => {
+    for (const other of [station('OUTS', 1.9, 1.9, 20), station('OUTS', 1.2, 0, 20)]) {
+      const text = await ask(0, 0, service([near, other]));
+      expect(shown(text)).toBe('NEAR (NEAR)');
+      expect(text).toContain('**Observation is 3 hours ago** — no station nearby has reported more recently.');
+      expect(text).not.toContain('away**');
+    }
+  });
+
+  it('a wider answer without the report at hand does not lose it, and a newer report of the same station is taken', async () => {
+    const held = station('HELD', 0.01, 0, 120);
+    const text = await ask(0, 0, from([held], [station('SLOW', 0.7, 0, 210)]));
+    expect(shown(text)).toBe('HELD (HELD)');
+    expect(text).toContain('**Observation is 2 hours ago** — no station nearby has reported more recently.');
+    expect(await ask(0, 0, from([held], [station('HELD', 0.01, 0, 20)]))).toContain('(20 minutes ago)');
+    expect(await ask(0, 0, from([held], [station('HELD', 0.01, 0, 150)]))).toContain('**Observation is 2 hours ago**');
+  });
+
+  it('a row that cannot be read is no complete search, and with no other report it is an error', async () => {
+    const bad = { ...station('BADD', 0.1, 0, 20), lat: null } as unknown as MetarObservation;
+    const text = await ask(0, 0, from([station('HELD', 0.01, 0, 120)], [bad]));
+    expect(shown(text)).toBe('HELD (HELD)');
+    expect(text).toContain('— the search for a more recent report nearby was not complete.');
+    await expect(ask(0, 0, from([], [bad], []))).rejects.toThrow('currently unavailable');
+  });
+
+  it('a failed wider search is not a proof of the nearest station', async () => {
+    const [corner, nearer] = [station('CRNR', 1.55, 1.5, 20), station('TRUE', 2.02, 0, 20)];
+    const text = await ask(0, 0, service([corner, nearer], 3));
+    expect(shown(text)).toBe('CRNR (CRNR)');
+    expect(text).toContain('⚠️ **This station is 149 mi away** — the search for a nearer one was not complete, and conditions at your exact location may differ substantially.');
+    expect(text).not.toContain('Nearest');
+  });
+
+  it('a nearer station with an older report is not passed over in silence', async () => {
+    const text = await ask(0, 0, service([station('OLDR', 1.0, 0, 200), station('FRSH', 1.5, 0, 20)]));
+    expect(shown(text)).toBe('FRSH (FRSH)');
+    expect(text).toContain('⚠️ **Nearest station with a report of the last 90 minutes is 104 mi away** — conditions');
+    expect(await ask(0, 0, service([station('DEAD', 1.0, 0, 2000), station('OLDR', 1.5, 0, 200)])))
+      .toContain('⚠️ **Nearest station with a report of the last 6 hours is 104 mi away** — conditions');
+  });
+
+  it('the age is that of the moment of the answer', async () => {
+    const text = await ask(0, 0, {
+      getMetarsInBoundingBox: vi.fn(async () => {
+        vi.setSystemTime(NOW + 40_000);
+        return [station('EDGE', 0.01, 0, 90)];
+      })
+    });
+    expect(text).toContain('**Observation is 1.5 hours ago**');
   });
 });

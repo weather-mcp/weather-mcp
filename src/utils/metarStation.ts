@@ -69,8 +69,10 @@ export interface StationPick {
   stale: boolean;
   /** True when the station is 100-250 km away and warrants a distance caveat. */
   far: boolean;
-  /** True when this stale report is not the newest one within `NEAR_MAX_KM`. */
+  /** True when this stale report is not the newest one near by (for a far station: in reach). */
   newerNearby?: true;
+  /** True when a nearer station was seen whose last report is older than this one's group allows. */
+  nearerOlder?: true;
   /** Radius in degrees of the search tier that produced this station, when the caller supplied it. */
   tierDegrees?: number;
 }
@@ -87,31 +89,32 @@ function ageInMinutes(observation: MetarObservation, now: Date): number {
   return (now.getTime() - observation.obsTime * 1000) / 60000;
 }
 
+/** Whether a row has what the choice and the heading need. A row without it leaves the search incomplete. */
+export function isUsableReport(row: MetarObservation): boolean {
+  return (
+    typeof row.icaoId === 'string' && row.icaoId !== '' &&
+    Number.isFinite(row.lat) && Math.abs(row.lat) <= 90 &&
+    Number.isFinite(row.lon) && Math.abs(row.lon) <= 180 &&
+    Number.isFinite(row.obsTime) && Number.isFinite(new Date(row.obsTime * 1000).getTime())
+  );
+}
+
 /**
- * Choose the station that best answers "what is the weather at this point".
+ * Choose the station that best answers "what is the weather at this point", from every report seen so far.
  *
- * Freshness gates, then distance decides:
+ * Only reports at most 6 hours old from at most `FAR_MAX_KM` away count. Of those, the nearest one from the first of
+ * these groups that is not empty:
  *
- * 1. **Freshness** — stations reporting within 90 minutes are preferred
- *    outright (METARs are issued hourly near :53; the live sample's oldest was
- *    49 minutes, so 90 covers the cycle plus reporting lag). Only if *no*
- *    station is fresh does the search widen to 6 hours, and those results are
- *    flagged `stale`. Older than 6 hours is not a station.
- * 2. **Distance** — within the chosen freshness pool, nearest wins. A fresher
- *    but farther station does not beat a nearer one; the age is disclosed in
- *    the output either way, and proximity is what makes the reading relevant.
- * 3. **Banding** — at or under 100 km renders normally, 100-250 km renders
- *    with a distance caveat (`far`), and beyond 250 km there is no usable
- *    station and this returns `null`.
+ * 1. fresh (at most 90 minutes: METARs are issued hourly near :53, plus reporting lag) and at most `NEAR_MAX_KM` away
+ * 2. stale and at most `NEAR_MAX_KM` away
+ * 3. fresh and further away
+ * 4. stale and further away
  *
- * Ties in distance resolve to the first station in input order, so identical
- * input always produces identical output.
+ * So a fresh report replaces an older one from a nearer station only near by, and a fresher but farther station does
+ * not beat a nearer fresh one. Ties in distance resolve to the first station in input order. A future-dated report
+ * (clock skew) counts as current. The input must hold only rows that pass `isUsableReport`.
  *
- * @param stations - Candidate observations, in any order
- * @param latitude - Requested point latitude
- * @param longitude - Requested point longitude
- * @param now - Injectable clock, for deterministic tests
- * @param tierDegrees - Radius of the search tier these stations came from, recorded on the result
+ * @param tierDegrees - Radius of the widest search tier asked for so far, recorded on the result
  * @returns The chosen station, or null when none qualifies
  */
 export function pickNearestStation(
@@ -121,67 +124,50 @@ export function pickNearestStation(
   now: Date = new Date(),
   tierDegrees?: number
 ): StationPick | null {
-  if (stations.length === 0) {
-    return null;
+  const all = stations.map(observation => ({
+    observation,
+    ageMinutes: ageInMinutes(observation, now),
+    distanceKm: calculateDistance(latitude, longitude, observation.lat, observation.lon)
+  }));
+  const group = ({ ageMinutes, distanceKm }: { ageMinutes: number; distanceKm: number }): number =>
+    (distanceKm > NEAR_MAX_KM ? 2 : 0) + (ageMinutes > FRESH_MAX_AGE_MINUTES ? 1 : 0);
+
+  let best: (typeof all)[number] | undefined;
+  const eligible = all.filter(c => c.ageMinutes <= STALE_MAX_AGE_MINUTES && c.distanceKm <= FAR_MAX_KM);
+  for (const candidate of eligible) {
+    const order = best ? group(candidate) - group(best) || candidate.distanceKm - best.distanceKm : -1;
+    if (order < 0) best = candidate;
   }
+  if (!best) return null;
 
-  const scored = stations
-    .map(observation => ({
-      observation,
-      ageMinutes: ageInMinutes(observation, now),
-      distanceKm: calculateDistance(latitude, longitude, observation.lat, observation.lon)
-    }))
-    // Future-dated observations (clock skew) are treated as current, not discarded.
-    .filter(candidate => candidate.ageMinutes <= STALE_MAX_AGE_MINUTES);
-
-  if (scored.length === 0) {
-    return null;
-  }
-
-  // Prefer the fresh pool outright; fall back to the stale pool only when
-  // nothing is fresh, so a 20-minute observation is never passed over.
-  const fresh = scored.filter(candidate => candidate.ageMinutes <= FRESH_MAX_AGE_MINUTES);
-  const pool = fresh.length > 0 ? fresh : scored;
-  const stale = fresh.length === 0;
-
-  let best = pool[0];
-  for (const candidate of pool) {
-    if (candidate.distanceKm < best.distanceKm) {
-      best = candidate;
-    }
-  }
-
-  if (best.distanceKm > FAR_MAX_KM) {
-    return null;
-  }
-  const newerNearby = stale && pool.some(
-    candidate => candidate.distanceKm <= NEAR_MAX_KM && candidate.ageMinutes < best.ageMinutes
-  );
-
+  const chosen = best;
+  const stale = chosen.ageMinutes > FRESH_MAX_AGE_MINUTES;
+  const far = chosen.distanceKm > NEAR_MAX_KM;
+  const newerNearby = stale && eligible.some(c => (far || c.distanceKm <= NEAR_MAX_KM) && c.ageMinutes < chosen.ageMinutes);
+  const nearerOlder = all.some(c => c.distanceKm < chosen.distanceKm);
   return {
-    observation: best.observation,
-    distanceKm: best.distanceKm,
+    observation: chosen.observation,
+    distanceKm: chosen.distanceKm,
     bearing: windDirectionFromDegrees(
-      bearingDegrees(latitude, longitude, best.observation.lat, best.observation.lon)
+      bearingDegrees(latitude, longitude, chosen.observation.lat, chosen.observation.lon)
     ),
-    ageMinutes: Math.max(0, Math.round(best.ageMinutes)),
+    ageMinutes: Math.max(0, Math.round(chosen.ageMinutes)),
     stale,
-    far: best.distanceKm > NEAR_MAX_KM,
+    far,
     ...(newerNearby ? { newerNearby } : {}),
+    ...(nearerOlder ? { nearerOlder } : {}),
     ...(tierDegrees === undefined ? {} : { tierDegrees })
   };
 }
 
-/** `pickNearestStation` among the stations at most `NEAR_MAX_KM` away. */
-export function pickNearbyStation(
-  stations: MetarObservation[],
-  latitude: number,
-  longitude: number,
-  now: Date,
-  tierDegrees?: number
-): StationPick | null {
-  const nearby = stations.filter(s => calculateDistance(latitude, longitude, s.lat, s.lon) <= NEAR_MAX_KM);
-  return pickNearestStation(nearby, latitude, longitude, now, tierDegrees);
+/**
+ * Whether a wider search can still change the choice or what the answer says of it, when every place within
+ * `coveredKm` has been asked for. A fresh station near by is enough: the answer makes no claim about others. A stale
+ * one near by needs all of `NEAR_MAX_KM`, and one further away, which the answer calls the nearest, all up to itself.
+ */
+export function isSearchDone(pick: StationPick, coveredKm: number): boolean {
+  if (pick.far) return pick.distanceKm <= coveredKm;
+  return !pick.stale || coveredKm >= NEAR_MAX_KM;
 }
 
 /** Visibility in statute miles, with the `"10+"` qualifier preserved rather than flattened to a bare 10. */
