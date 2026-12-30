@@ -55,9 +55,17 @@ const FRESH = `**Status:** ✅ Active
 
 **Current stage is 50% of action stage**`;
 
-describe('a reading of 6 hours or less, or ahead of the clock', () => {
-  it.each([['at once', READ_AT], ['6 hours', '2026-12-26T07:00:00Z'], ['ahead of the clock', '2026-12-25T01:00:00Z']])('%s: nothing changes', async (_label, clock) => {
+describe('a reading of 6 hours or less', () => {
+  it.each([['at once', READ_AT], ['6 hours', '2026-12-26T07:00:00Z']])('%s: nothing changes', async (_label, clock) => {
     expect(await blockAt(clock, observed())).toBe(FRESH);
+  });
+});
+
+describe('a reading with a time that is still ahead', () => {
+  it.each([['one second', '2026-12-26T00:59:59Z'], ['a day', '2026-12-25T01:00:00Z']])('is never called current, and "no flooding" has no check (%s)', async (_label, clock) => {
+    expect(await blockAt(clock, observed())).toBe(FRESH
+      .replace('✅ NO FLOODING', '⚪ NO FLOODING (in a reading with a time that is still ahead)')
+      .replace('Current stage is', 'The stage of this reading is'));
   });
 });
 

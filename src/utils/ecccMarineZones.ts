@@ -135,16 +135,17 @@ export function readPolygons(geometry: unknown): ZonePolygon[] {
   return [];
 }
 
+/** Whether one of the polygons holds the point. A hole is outside. */
+export function polygonsContain(latitude: number, longitude: number, polygons: readonly ZonePolygon[]): boolean {
+  return polygons.some(({ outer, holes }) =>
+    pointInRing(latitude, longitude, outer) && !holes.some((hole) => pointInRing(latitude, longitude, hole)));
+}
+
 /** Kilometres from the point to the zone: 0 inside (a hole is outside), else the nearest outer edge. */
 function distanceToZoneKm(latitude: number, longitude: number, polygons: readonly ZonePolygon[]): number {
+  if (polygonsContain(latitude, longitude, polygons)) return 0;
   let best = Infinity;
   for (const polygon of polygons) {
-    if (
-      pointInRing(latitude, longitude, polygon.outer) &&
-      !polygon.holes.some((hole) => pointInRing(latitude, longitude, hole))
-    ) {
-      return 0;
-    }
     best = Math.min(best, distanceToRingKm(latitude, longitude, polygon.outer));
   }
   return best;

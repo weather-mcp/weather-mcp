@@ -376,8 +376,8 @@ describe('a second block in the chosen language', () => {
     await germanView(one(RAIN, FLOOD));
     expect(warn.mock.calls).toEqual([
       [
-        'National CAP alerts with a second text in one language not shown',
-        { country: 'ph', count: 1, reason: 'second-info-block', securityEvent: true }
+        'National CAP alerts with another text that is not shown',
+        { country: 'ph', count: 1, reason: 'other-info-block', securityEvent: true }
       ],
       [
         'MeteoAlarm alerts with a second text in one language not shown',

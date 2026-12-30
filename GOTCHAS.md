@@ -13664,6 +13664,31 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Verify:** `tests/unit/air-quality-uv-incomplete-day.test.ts`, `tests/unit/air-quality-missing-rows.test.ts`.
 
 **Evidence:** 2026-12-30, safety-review-2 (N1).
+## G432 — A display limit on safety data hides by its sort key
+
+**Trigger:** showing the first N of a list of warnings, gauges or fires.
+
+**Rule:** sort by severity before the cut, or say above the list what the cut left out, with its severity. A bare count is not enough. A new order must not take away the text or the name of an entry that was shown before: print both groups, or give the new kind a list of its own.
+
+**Why:** US river gauges are sorted by distance, so five gauges with a ✅ stood above "2 additional gauges found" while one of the two was in major flood. Canadian warnings were sorted by time, so a Red one for the point's own zone stood behind ten newer Yellow ones.
+
+**Verify:** `tests/unit/river-unshown-floods.test.ts`, `tests/unit/geomet-alert-order.test.ts`.
+
+**Evidence:** 2026-12-29, safety-review-1231 (S1, S2).
+
+**Status:** active. Related: [G8].
+
+## G433 — NWS `expires` is the end of the message, `ends` is the end of the hazard
+
+**Trigger:** telling a reader until when an NWS alert is in effect.
+
+**Rule:** use the later of the two, and the other one when one is missing or names no certain moment.
+
+**Why:** NWS writes a new message before `expires` while the hazard goes on. On 2026-12-29, 555 of 704 live messages had a later `ends`, by up to 148 hours.
+
+**Verify:** `tests/unit/critical-alert-end.test.ts`.
+
+**Evidence:** 2026-12-29, safety-review-1231 (S5).
 
 **Status:** active. Related: [G4].
 

@@ -234,7 +234,7 @@ describe('evaluateSigmets — validity', () => {
     const expired = sigmet({ validTimeFrom: FROM_S - 7200, validTimeTo: FROM_S });
     const future = sigmet({ validTimeFrom: TO_S, validTimeTo: TO_S + 7200 });
     const result = evaluateSigmets([expired, future], 40, -104, SIG_NOW);
-    expect(result).toEqual({ status: 'ok', matches: [], currentCount: 0, untestable: [] });
+    expect(result).toEqual({ status: 'ok', matches: [], upcoming: [future], currentCount: 0, untestable: [] });
   });
 
   it('is valid exactly at validTimeFrom (literal epoch)', () => {

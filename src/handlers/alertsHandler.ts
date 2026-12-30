@@ -113,7 +113,7 @@ import {
 } from '../services/meteoalarm.js';
 import type { MeteoAlarmCountryFeed, MeteoAlarmWarning, MeteoAlarmWarningList } from '../types/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
-import type { GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
+import type { GeoMetAlertFeature, GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherKeyRejectedError, GoogleWeatherService, type PublicAlertsResult } from '../services/googleWeather.js';
 import {
@@ -129,6 +129,7 @@ import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
+import { geoMetAlertType, geoMetColourCounts, geoMetLeftOut, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -4114,24 +4115,8 @@ function renderNationalCapWarning(
   return output + `\n`;
 }
 
-/** GeoMet alert_type display rank: warning > watch > advisory > statement. */
-const GEOMET_TYPE_ORDER: Record<string, number> = {
-  'warning': 0,
-  'watch': 1,
-  'advisory': 2,
-  'statement': 3
-};
-
-// `alert_type` arrives from a 200 body with whatever JSON type the upstream sent (G197):
-// a non-string reads as absent (rank 4, the default emoji), and the alert still renders.
-// Own-key lookup (G117): `constructor` or `__proto__` would otherwise read an inherited member.
-function geoMetTypeRank(alertType: unknown): number {
-  const key = typeof alertType === 'string' ? alertType.toLowerCase() : '';
-  return Object.hasOwn(GEOMET_TYPE_ORDER, key) ? GEOMET_TYPE_ORDER[key] : 4;
-}
-
-function geoMetTypeEmoji(alertType: unknown): string {
-  switch (typeof alertType === 'string' ? alertType.toLowerCase() : '') {
+function geoMetTypeEmoji(alert: GeoMetAlertFeature): string {
+  switch (geoMetAlertType(alert)) {
     case 'warning':
       return '🔶';
     case 'watch':
@@ -4173,6 +4158,58 @@ function geoMetIncompleteNoteText(incomplete: GeoMetIncompleteRead): string {
     return `*Note: GeoMet lists ${m} alerts for this area and only ${n} could be read; ${unread} more ${unread === 1 ? 'was' : 'were'} not read, so more alerts may be in force.*\n\n`;
   }
   return `*Note: GeoMet has more alerts for this area than the ${n} that could be read, so more alerts may be in force.*\n\n`;
+}
+
+/** One Canadian public alert: its name, area, colour, times and the text of Environment Canada, unaltered. */
+function renderGeoMetAlert(alert: GeoMetAlertFeature): string {
+  let output = '';
+  const props = alert.properties;
+  const name =
+    singleLineText(props.alert_name_en) ??
+    singleLineText(props.alert_short_name_en) ??
+    'Weather alert';
+  const alertTypeText = singleLineText(props.alert_type);
+  const typeSuffix = alertTypeText ? ` (${alertTypeText})` : '';
+  output += `${geoMetTypeEmoji(alert)} **${name}**${typeSuffix}\n`;
+  output += `\n---\n`;
+
+  const featureName = singleLineText(props.feature_name_en);
+  const province = singleLineText(props.province);
+  if (featureName) {
+    output += `**Area:** ${featureName}${province ? `, ${province}` : ''}\n`;
+  }
+  const riskParts: string[] = [];
+  const riskColour = singleLineText(props.risk_colour_en);
+  if (riskColour) {
+    riskParts.push(`**Risk:** ${riskColour}`);
+  }
+  const confidence = singleLineText(props.confidence_en);
+  if (confidence) {
+    riskParts.push(`**Confidence:** ${confidence}`);
+  }
+  if (riskParts.length > 0) {
+    output += `${riskParts.join(' | ')}\n`;
+  }
+  const timeParts: string[] = [];
+  const issued = formatPublishedTime(props.publication_datetime);
+  const ends = formatPublishedTime(props.event_end_datetime);
+  if (issued) {
+    timeParts.push(`**Issued:** ${issued}`);
+  }
+  if (ends) {
+    timeParts.push(`**Ends:** ${ends}`);
+  }
+  if (timeParts.length > 0) {
+    output += `${timeParts.join(' | ')}\n`;
+  }
+
+  // The alert body renders verbatim at standard and full (ECCC terms:
+  // content unaltered).
+  if (hasText(props.alert_text_en)) {
+    output += `\n${fenceRawText(props.alert_text_en)}\n`;
+  }
+  output += `\n`;
+  return output;
 }
 
 /**
@@ -4249,88 +4286,34 @@ async function handleGeoMetAlerts(
       output += geoMetIncompleteNoteText(incomplete);
     }
 
-    // Sort by alert_type rank (warning > watch > advisory > statement), then recency.
-    const sorted = [...alerts].sort((a, b) => {
-      const byType = geoMetTypeRank(a.properties.alert_type) - geoMetTypeRank(b.properties.alert_type);
-      if (byType !== 0) {
-        return byType;
-      }
-      const aPublished = a.properties.publication_datetime
-        ? new Date(a.properties.publication_datetime).getTime()
-        : 0;
-      const bPublished = b.properties.publication_datetime
-        ? new Date(b.properties.publication_datetime).getTime()
-        : 0;
-      return bPublished - aPublished;
-    });
-
     if (detail === 'summary') {
+      const { shown: sorted } = selectGeoMetAlerts(alerts, resolved.latitude, resolved.longitude, Infinity);
       const byType = new Map<string, number>();
       for (const alert of sorted) {
-        const alertType = (singleLineText(alert.properties.alert_type) ?? 'other').toLowerCase();
+        const alertType = geoMetAlertType(alert) || 'other';
         byType.set(alertType, (byType.get(alertType) ?? 0) + 1);
       }
       output += `**By type:** ${[...byType.entries()]
         .map(([alertType, count]) => `${capitalize(alertType)}: ${count}`)
         .join(' | ')}\n`;
+      const colours = geoMetColourCounts(sorted);
+      if (colours.length > 0) {
+        output += `\n**By colour:** ${colours.map(({ colour, count }) => `${capitalize(colour)}: ${count}`).join(' | ')}\n`;
+      }
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const shown = sorted.slice(0, cap);
-      const remainder = sorted.length - shown.length;
+      const { shown, kept, leftOut } = selectGeoMetAlerts(alerts, resolved.latitude, resolved.longitude, cap);
 
-      for (const alert of shown) {
-        const props = alert.properties;
-        const name =
-          singleLineText(props.alert_name_en) ??
-          singleLineText(props.alert_short_name_en) ??
-          'Weather alert';
-        const alertTypeText = singleLineText(props.alert_type);
-        const typeSuffix = alertTypeText ? ` (${alertTypeText})` : '';
-        output += `${geoMetTypeEmoji(props.alert_type)} **${name}**${typeSuffix}\n`;
-        output += `\n---\n`;
-
-        const featureName = singleLineText(props.feature_name_en);
-        const province = singleLineText(props.province);
-        if (featureName) {
-          output += `**Area:** ${featureName}${province ? `, ${province}` : ''}\n`;
-        }
-        const riskParts: string[] = [];
-        const riskColour = singleLineText(props.risk_colour_en);
-        if (riskColour) {
-          riskParts.push(`**Risk:** ${riskColour}`);
-        }
-        const confidence = singleLineText(props.confidence_en);
-        if (confidence) {
-          riskParts.push(`**Confidence:** ${confidence}`);
-        }
-        if (riskParts.length > 0) {
-          output += `${riskParts.join(' | ')}\n`;
-        }
-        const timeParts: string[] = [];
-        const issued = formatPublishedTime(props.publication_datetime);
-        const ends = formatPublishedTime(props.event_end_datetime);
-        if (issued) {
-          timeParts.push(`**Issued:** ${issued}`);
-        }
-        if (ends) {
-          timeParts.push(`**Ends:** ${ends}`);
-        }
-        if (timeParts.length > 0) {
-          output += `${timeParts.join(' | ')}\n`;
-        }
-
-        // The alert body renders verbatim at standard and full (ECCC terms:
-        // content unaltered).
-        if (hasText(props.alert_text_en)) {
-          output += `\n${fenceRawText(props.alert_text_en)}\n`;
-        }
-        output += `\n`;
+      output += shown.map(renderGeoMetAlert).join('');
+      if (kept.length > 0) {
+        output += `**More alerts:**\n\n${kept.map(renderGeoMetAlert).join('')}`;
       }
 
-      if (remainder > 0) {
+      if (leftOut.length > 0) {
         const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-        output += `*…and ${remainder} more alert${remainder > 1 ? 's' : ''}.${hint}*\n\n`;
+        const what = geoMetLeftOut(leftOut, resolved.latitude, resolved.longitude);
+        output += `*…and ${leftOut.length} more alert${leftOut.length > 1 ? 's' : ''}${what}.${hint}*\n\n`;
       }
     }
   }

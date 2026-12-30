@@ -62,4 +62,12 @@ describe('zuluTime', () => {
     expect(formatZuluRange(NaN, 0)).toBeUndefined();
     expect(formatZuluRange(0, NaN)).toBeUndefined();
   });
+
+  it('adds the seconds only when they are asked for and are not 0', () => {
+    const at = Date.UTC(2026, 11, 29, 12, 0, 5);
+    expect(formatZulu(at)).toBe('2026-12-29 12:00Z');
+    expect(formatZulu(at, true)).toBe('2026-12-29 12:00:05Z');
+    expect(formatZulu(at - 5000, true)).toBe('2026-12-29 12:00Z');
+    expect(formatZuluRange(at, at + 86_400_000, true)).toBe('2026-12-29 12:00:05Z to 2026-12-30 12:00:05Z');
+  });
 });

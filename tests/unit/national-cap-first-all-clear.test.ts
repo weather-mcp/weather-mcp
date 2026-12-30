@@ -410,7 +410,7 @@ describe('a first national message marked AllClear', () => {
   it('after a passed-over empty text: one count', async () => {
     serve('ph', { a: { ...FIRST, emptyFirst: true } });
     expectOnlyCounted(await alerts(service()));
-    expect(warnsFor('second-info-block')).toHaveLength(1);
+    expect(warnsFor('other-info-block')).toHaveLength(1);
     expect(warnsFor('first-all-clear')).toEqual([]);
   });
 

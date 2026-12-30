@@ -277,6 +277,9 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     indexKind: 'rss',
     polygonSource: 'linked-parameter',
     preferLanguage: 'en',
+    // The same warning in English and a language of India for each document. No recorded one has two ends (2026-12-30), and one that had would hide
+    // the later end behind an all-clear.
+    countLongerTranslation: true,
     publisher: 'NDMA SACHET',
     attribution:
       'NDMA SACHET (National Disaster Management Authority, Government of India) — public domain',
@@ -365,6 +368,9 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     indexKind: 'atom',
     polygonSource: 'inline',
     preferLanguage: 'en',
+    // The same warning in English and Spanish for each document. No recorded one has two ends (2026-12-30), and one that had would hide
+    // the later end behind an all-clear.
+    countLongerTranslation: true,
     publisher: 'IDEAM',
     attribution:
       'IDEAM (Instituto de Hidrología, Meteorología y Estudios Ambientales), via its public CAP feed (CC BY 4.0)',
@@ -2218,10 +2224,10 @@ export class NationalCapService {
       });
     }
     if (withheld.otherBlocks > 0) {
-      logger.warn('National CAP alerts with a second text in one language not shown', {
+      logger.warn('National CAP alerts with another text that is not shown', {
         country: countryCode,
         count: withheld.otherBlocks,
-        reason: 'second-info-block',
+        reason: 'other-info-block',
         securityEvent: true
       });
     }
