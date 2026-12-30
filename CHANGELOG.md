@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_air_quality` no longer shows yesterday's pollen as today's.** With a Google pollen key, an answer is kept for up to six hours. When you asked in the evening and again after midnight, the second answer still had the value of the day before, with the words "for today". The server now asks Google again after midnight at the place, so that evening and the next morning use two lookups of your free allowance instead of one.
+- **`get_forecast` no longer speaks of a polar day in London, Paris, Berlin or Vancouver.** With `include_astronomy`, summer days on which it never gets fully dark said "none (polar day)" for that twilight, although the sun sets there. They now say "none (it does not get dark enough)". The words "polar day" stay for days on which the sun does not set.
+- **Usage analytics, which are off unless you switch them on:**
+  - The hour in an event is now a full hour in UTC. On a computer in a zone such as India or Nepal it ended in 30 or 15 minutes, which showed the time zone.
+  - An answer that is an error because every source failed now counts as a failed call. No text of the answer is sent.
+  - The log no longer warns about too many sends in an hour when there were not too many.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added
