@@ -98,11 +98,11 @@ function hashSessionId(sessionId: string, salt?: string): string {
 }
 
 /**
- * Round timestamp to nearest hour for privacy
- * Prevents precise user tracking
+ * The start of the UTC hour that holds this time. In UTC, because the hour of this computer's own clock starts at 15,
+ * 30 or 45 minutes past in some zones, and the event would show the zone.
  */
 export function roundToHour(date: Date): string {
   const rounded = new Date(date);
-  rounded.setMinutes(0, 0, 0);
+  rounded.setUTCMinutes(0, 0, 0);
   return rounded.toISOString();
 }

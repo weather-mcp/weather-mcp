@@ -47,6 +47,9 @@ export class AnalyticsCollector {
   // Rate limiting for event collection
   private lastFlushTime = 0;
   private flushCount = 0;
+  /** When the hour of `flushCount` began. */
+  private flushHourStart = 0;
+  private readonly FLUSH_HOUR_MS = 60 * 60 * 1000;
   private readonly MIN_FLUSH_INTERVAL_MS = 30000; // 30 seconds minimum between flushes
   private readonly MAX_FLUSHES_PER_HOUR = 20;
   private readonly MAX_EVENTS_PER_MINUTE = 60;
@@ -232,9 +235,12 @@ export class AnalyticsCollector {
     // Track flush for rate limiting (M-3)
     const now = Date.now();
     this.lastFlushTime = now;
+    if (now - this.flushHourStart >= this.FLUSH_HOUR_MS) {
+      this.flushHourStart = now;
+      this.flushCount = 0;
+    }
     this.flushCount++;
 
-    // Reset counter every hour
     if (this.flushCount > this.MAX_FLUSHES_PER_HOUR) {
       logger.warn('Analytics flush count exceeded hourly limit', {
         flushCount: this.flushCount,

@@ -7,6 +7,11 @@ import { logger } from '../utils/logger.js';
 import { analytics } from './config.js';
 import { ToolExecutionMetadata } from './types.js';
 
+/** Whether a tool gave an error as its answer, in place of throwing one. Only the flag is read, never the text. */
+function isErrorAnswer(result: unknown): boolean {
+  return typeof result === 'object' && result !== null && (result as { isError?: unknown }).isError === true;
+}
+
 /**
  * Wrapper function that adds analytics tracking to tool handlers
  * Captures execution time, errors, and custom metadata
@@ -58,8 +63,12 @@ export async function withAnalytics<T>(
       }
     }
 
-    // Track successful execution
-    await analytics.trackToolCall(toolName, 'success', metadata);
+    if (isErrorAnswer(result)) {
+      // A tool sets the flag when every source that the answer needed failed.
+      await analytics.trackToolCall(toolName, 'error', { ...metadata, error_type: 'service_error' });
+    } else {
+      await analytics.trackToolCall(toolName, 'success', metadata);
+    }
 
     return result;
   } catch (error) {
