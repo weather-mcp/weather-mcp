@@ -2091,9 +2091,9 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   [Error handling](ERROR_HANDLING.md#slovenian-station-history-section-failures).
 - **Licence.** ARSO allows reuse with its credit, which is the last line of the section.
 
-**Measured station history (automatic, Canada):** For a place in Canada that is not close to the US border, the
-response ends with daily values measured at climate stations, from the archive of Environment and Climate Change
-Canada (ECCC). The section needs no parameter and no key. For Toronto it looks like this:
+**Measured station history (automatic, Canada):** For a place in Canada, the response ends with daily
+values measured at climate stations, from the archive of Environment and Climate Change Canada (ECCC). The
+section needs no parameter and no key. For Toronto it looks like this:
 
 ```
 ## Measured at climate stations (Environment Canada)
@@ -2118,8 +2118,8 @@ Canada (ECCC). The section needs no parameter and no key. For Toronto it looks l
 It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
 `no value`. These points are different:
 
-- **Where.** Places close to the US border have no section, among them Windsor, Sarnia, Niagara Falls and Sault
-  Ste. Marie. See [Coverage](COVERAGE.md#measured-values-in-canada).
+- **Where.** Close to the US border, as in Windsor, Sarnia, Niagara Falls and Sault Ste. Marie, plain coordinates
+  give no section. A city name or a saved place with the country code `CA` does. See [Coverage](COVERAGE.md#measured-values-in-canada).
 - **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
   precipitation. Automatic airport stations give no precipitation, because they can miss it.
 - **Hours.** For automatic and airport stations, a day runs from 06:00 UTC on the date to 06:00 UTC on the next
@@ -2130,8 +2130,8 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   read `no value`, and a line counts them. The total leaves them out.
 - **`†`.** ECCC estimated the value.
 - **Recent days.** Yesterday (UTC) counts against the 80 % from 18:00 UTC on.
-- **What is sent.** ECCC receives a station number and dates, and no coordinate. For raw coordinates in that
-  region, the server looks the country up with Nominatim first.
+- **What is sent.** ECCC receives a station number and dates, and no coordinate. For raw coordinates away from
+  the border, the server looks the country up with Nominatim first.
 - **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
   Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
 - **When it is absent.** As for Germany. See

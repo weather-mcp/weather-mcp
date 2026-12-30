@@ -337,7 +337,7 @@ It is left out silently in the same cases as the German one.
 
 The measured Canadian values on historical weather come from **climate stations in the archive of Environment and Climate Change Canada (ECCC), not the requested point**, with the same limits of 25 km and 200 m. Some of the stations belong to other operators. Much of the country has no station within 25 km: about 1,000 stations sent values in December 2026.
 
-**Places close to the US border have no section.** The area in which the server asks lies wholly inside Canada, so that a place in the US never causes a request. Windsor, Sarnia, Niagara Falls, Sault Ste. Marie and Cornwall are outside it; Toronto, Vancouver, Victoria, Hamilton, Kingston and Thunder Bay are inside.
+**Close to the US border, plain coordinates give no section.** Without a country code the server asks only in an area that lies wholly inside Canada, so that a place in the US never causes a request. Windsor, Sarnia, Niagara Falls, Sault Ste. Marie and Cornwall are outside it; Toronto, Vancouver, Victoria, Hamilton, Kingston and Thunder Bay are inside. A city name or a saved place that carries the country code `CA` has the section everywhere in Canada.
 
 **The hours of a day depend on the station.** At stations that work around the clock, ECCC's day runs from 06:00 UTC on the date to 06:00 UTC on the next day, since 1 July 1961. The section gives these hours only for automatic and airport stations with an hourly record over the days shown. At other stations an observer read the instruments once or twice a day, and the section says that the hours are not known.
 

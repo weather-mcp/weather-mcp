@@ -16,7 +16,8 @@
  * 1. The provider's box, a supplied country code of another country, and a range with a day before
  *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53). A part of the
  *    provider's area with no section (`except`, the Faroe Islands) ends here too, by its box; by its code in step 2.
- *    Estonia and Canada have no such provider and hand in an area of their own. Canada's boxes lie inside the country, off the border.
+ *    Estonia and Canada have no such provider and hand in an area of their own. Canada's boxes lie inside the country, off the
+ *    border; a place that brings the code `ca` itself is tested against one wide box instead (`boxWithCode`).
  * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
  *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
  *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
@@ -182,6 +183,8 @@ export interface StationHistoryArea {
   readonly boxes: readonly RequestBox[];
   /** Lower case. */
   readonly countryCodes: ReadonlySet<string>;
+  /** Used in place of the boxes when the place itself brings one of the codes. It can hold land of other countries. */
+  readonly boxWithCode?: RequestBox;
 }
 
 /** One country: where it is asked, and its two steps. */
@@ -221,10 +224,10 @@ export interface StationHistoryHandle {
   abandon(): void;
 }
 
-function isInArea(area: MeasuredProvider | StationHistoryArea, latitude: number, longitude: number): boolean {
-  return typeof area === 'string'
-    ? measuredProvidersAt(latitude, longitude).includes(area)
-    : area.boxes.some((box) => isInRequestBox(box, latitude, longitude));
+function isInArea(area: MeasuredProvider | StationHistoryArea, { latitude, longitude, countryCode }: StationHistoryPlace): boolean {
+  if (typeof area === 'string') return measuredProvidersAt(latitude, longitude).includes(area);
+  const boxes = area.boxWithCode && isCodeOfArea(countryCode, area) ? [area.boxWithCode] : area.boxes;
+  return boxes.some((box) => isInRequestBox(box, latitude, longitude));
 }
 
 /** The positive test (G99). Never throws (G261). */
@@ -361,7 +364,7 @@ export function startStationHistory<P>(
   const isExcepted = (code: unknown): boolean =>
     except !== undefined && typeof code === 'string' && code.toLowerCase() === except.code;
   // 1. The gates. None may throw: the code is tested by type (G261), and the dates have a catch.
-  if (!isInArea(provider, place.latitude, place.longitude)) return NO_SECTION;
+  if (!isInArea(provider, place)) return NO_SECTION;
   if (isCodeOutsideArea(place.countryCode, provider)) return NO_SECTION;
   if (except !== undefined && isInRequestBox(except.box, place.latitude, place.longitude)) return NO_SECTION;
   const wait = new SectionWait(country.service, country.label);

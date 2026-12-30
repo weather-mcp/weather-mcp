@@ -5,7 +5,8 @@
  *
  * Posture (G4, G5, G8, G53, G99, G162, G238, G262, G272, G274, G281):
  * - **The boxes lie inside Canada, off the border.** They hold no US land, so a US point sends nothing, not even a country
- *   lookup. The price is a strip along the border with no section (Windsor, Sarnia, Sault Ste. Marie, Niagara Falls).
+ *   lookup. The price is a strip along the border where a point without a country code has no section (Windsor, Sarnia,
+ *   Sault Ste. Marie, Niagara Falls). A place that brings the code `ca` is tested against one wide box instead.
  *   Measured on 2026-12-30 against the polygons of `geo-tz` 8.1.10, at 0.01 degrees near the border. Measure again before an edge moves.
  * - **An answer is whole or refused:** `numberMatched` must equal the rows, and there must be no `next` link. GeoMet sends
  *   that link whenever the rows equal `limit`, so the limit is one more than the days asked for.
@@ -67,6 +68,8 @@ const box = (minLat: number, maxLat: number, minLon: number, maxLon: number): Re
 /** Where the section is asked for: see the module comment. */
 export const ECCC_DAILY_AREA = {
   countryCodes: new Set(['ca']),
+  // All of Canada, and much of the US: only for a place that brings the code itself.
+  boxWithCode: box(41.6, 83.2, -141.1, -52.5),
   boxes: [
     // The territories and the far north. The Alaska Panhandle ends at 60.4 N.
     box(60.5, 83.2, -140.5, -52.6),

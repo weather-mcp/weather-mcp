@@ -266,12 +266,25 @@ describe('who is asked', () => {
     expect(seen).toHaveLength(lookups);
   };
 
-  it('nobody for Windsor, Detroit and Denver, with no lookup, whatever the code says', async () => {
+  it('nobody for Windsor, Detroit and Denver without a code or with that of the US, and no lookup', async () => {
     for (const place of [WINDSOR, DETROIT, DENVER]) {
       await quiet(place, {}, 0);
-      await quiet(place, { savedCode: 'CA' }, 0);
+      await quiet(place, { savedCode: '' }, 0);
+      await quiet(place, { savedCode: 7 }, 0);
       await quiet(place, { savedCode: 'US' }, 0);
     }
+    // Outside the wide box too.
+    await quiet(DENVER, { savedCode: 'CA' }, 0);
+  });
+
+  it.each(['CA', 'ca'])('Windsor with the code %s has the section, with no lookup', async (savedCode) => {
+    const lookups: string[] = [];
+    const eccc = canadian(({ stationId, startDate, endDate }) => madeDays(stationId, startDate, endDate));
+    const section = await sectionOf(WINDSOR, NOVEMBER, { eccc, savedCode, lookups });
+    // The airport of Windsor is an automatic aviation station: no precipitation.
+    expect(section).toContain('*High and low: WINDSOR, 7.9 km from the point, elevation 190m.*');
+    expect(eccc.calls).toEqual(['stations', 'days 6139530 2026-11-01 2026-11-30']);
+    expect(lookups).toEqual([]);
   });
 
   it('nobody for a known other country, nor when the lookup says another one or none', async () => {
