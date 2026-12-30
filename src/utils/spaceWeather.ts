@@ -91,8 +91,11 @@ export interface SwpcScales {
 
 export interface OutlookDay {
   date: string;
-  maxKp: number;
-  maxRow: KpRow;
+  /** The highest Kp of the day's rows and its row; both absent when the file has none for the day. */
+  maxKp?: number;
+  maxRow?: KpRow;
+  /** How many of the eight periods the file gives; only on a day where it does not give all of them. */
+  periodsGiven?: number;
 }
 
 /** The 3-hour periods of the current UTC day that are not over and that the "now" line does not show. */
@@ -317,53 +320,43 @@ function isKpBlockStart(ms: number): boolean {
 }
 
 /**
- * The UTC dates today+1 .. today+3 (the "3-Day" heading) that hold all eight predicted
- * blocks, each on the 3-hour grid. A partial day is not a day: the maximum of one block
- * is not a day's maximum, and a day holding an off-schedule row is not complete (SW-1).
- * Per day, the maximum Kp and the earliest block that holds it. Today is `restOfTodayKp`.
+ * The UTC dates today+1 .. today+3 (the "3-Day" heading), as far as the file goes. A day with all
+ * eight periods has the maximum Kp, with the earliest row that holds it. A day with fewer has the
+ * highest known value, which is a lower bound, and `periodsGiven`; a day with none that stands before
+ * a day with rows has only its date. So a gap in the file never hides a storm and never reads as quiet.
+ *
+ * NOAA's file always ends with the 00:00Z period of one more day (all recorded files). That is the end
+ * of the forecast and no gap, so such a day is listed only when the period is a storm.
+ *
+ * Any kind of row counts, a repeated or off-schedule row raises the maximum and fills no period, as in
+ * `restOfTodayKp`, which has today.
  */
 export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
   const todayStart = Date.parse(`${utcDateKey(nowMs)}T00:00:00Z`);
-  const outlookDates = new Set<string>();
-  for (let n = 1; n <= OUTLOOK_DAY_COUNT; n += 1) {
-    outlookDates.add(utcDateKey(todayStart + n * DAY_MS));
-  }
-  const byDate = new Map<string, KpRow[]>();
-  const offSchedule = new Set<string>();
-  for (const row of rows) {
-    if (row.kind !== 'predicted') {
-      continue;
-    }
-    const key = utcDateKey(row.startMs);
-    if (!outlookDates.has(key)) {
-      continue;
-    }
-    if (!isKpBlockStart(row.startMs)) {
-      offSchedule.add(key);
-    }
-    const list = byDate.get(key);
-    if (list === undefined) {
-      byDate.set(key, [row]);
-    } else {
-      list.push(row);
-    }
-  }
   const days: OutlookDay[] = [];
-  for (const [date, list] of byDate) {
-    const hours = new Set(list.map((r) => new Date(r.startMs).getUTCHours()));
-    if (offSchedule.has(date) || list.length !== KP_BLOCKS_PER_DAY || hours.size !== KP_BLOCKS_PER_DAY) {
+  let blank: OutlookDay[] = [];
+  for (let n = 1; n <= OUTLOOK_DAY_COUNT; n += 1) {
+    const dayStart = todayStart + n * DAY_MS;
+    const date = utcDateKey(dayStart);
+    const own = rows.filter((row) => row.startMs >= dayStart && row.startMs < dayStart + DAY_MS);
+    if (own.length === 0) {
+      blank.push({ date, periodsGiven: 0 });
       continue;
     }
-    const ordered = [...list].sort((a, b) => a.startMs - b.startMs);
-    let maxRow = ordered[0];
-    for (const row of ordered) {
-      if (row.kp > maxRow.kp) {
-        maxRow = row; // strict: the earliest block wins a tie
-      }
+    days.push(...blank);
+    blank = [];
+    // The earliest row wins a tie.
+    const maxRow = own.reduce((best, row) =>
+      row.kp > best.kp || (row.kp === best.kp && row.startMs < best.startMs) ? row : best
+    );
+    const periodsGiven = new Set(own.map((row) => row.startMs).filter(isKpBlockStart)).size;
+    const isEndOfFile =
+      own.every((row) => row.startMs === dayStart) && !rows.some((row) => row.startMs >= dayStart + DAY_MS);
+    if (isEndOfFile && gWordsForRow(maxRow) === undefined) {
+      continue;
     }
-    days.push({ date, maxKp: maxRow.kp, maxRow });
+    days.push({ date, maxKp: maxRow.kp, maxRow, ...(periodsGiven < KP_BLOCKS_PER_DAY ? { periodsGiven } : {}) });
   }
-  days.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return days;
 }
 
@@ -682,10 +675,26 @@ export function formatGeomagneticSection(
   return `## ${GEOMAGNETIC_HEADING}\n\n${lines.join('\n')}`;
 }
 
+const NO_PREDICTED_KP = "no predicted Kp in NOAA's file — not an all-clear";
+
+/** The Kp half of the line of a later day. A day with missing periods has a lower bound, never a maximum. */
+function outlookDayKpText({ maxRow, periodsGiven }: OutlookDay): string {
+  if (maxRow === undefined) {
+    return NO_PREDICTED_KP;
+  }
+  const words = gWordsForRow(maxRow);
+  const kp = `Kp ${maxRow.kp.toFixed(2)}${words === undefined ? '' : ` — ${words}`}`;
+  if (periodsGiven === undefined) {
+    return `max ${kp}`;
+  }
+  const others = KP_BLOCKS_PER_DAY - periodsGiven === 1 ? 'the other is' : 'the others are';
+  return `at least ${kp} (incomplete day: NOAA's file gives ${periodsGiven} of its ${KP_BLOCKS_PER_DAY} periods; ${others} not known)`;
+}
+
 /** The Kp half of the rest-of-today line. A period that the file does not give is stated (G4). */
 function restOfTodayKpText(rest: RestOfToday): string {
   if (rest.maxRow === undefined) {
-    return "no predicted Kp in NOAA's file — not an all-clear";
+    return NO_PREDICTED_KP;
   }
   const words = gWordsForRow(rest.maxRow);
   const text = `max Kp ${rest.maxRow.kp.toFixed(2)}${words === undefined ? '' : ` — ${words}`}`;
@@ -727,12 +736,10 @@ export function formatOutlookSection(
     return `## ${OUTLOOK_HEADING}\n\n${before}NOAA's file holds no complete predicted UTC day right now.`;
   }
   const lines = days.value.map((day) => {
-    const words = gWordsForRow(day.maxRow);
-    const suffix = words === undefined ? '' : ` — ${words}`;
     const entry = scales.ok ? scales.value.forecastByDate.get(day.date) : undefined;
     const scaleText = scales.ok ? formatPublishedG(entry) : failureLine(scales.reason);
     const chances = formatChances(entry) ?? '';
-    return `- **${formatDayLabel(day.date)}:** max Kp ${day.maxKp.toFixed(2)}${suffix} · NOAA forecast scale: ${scaleText}${chances}`;
+    return `- **${formatDayLabel(day.date)}:** ${outlookDayKpText(day)} · NOAA forecast scale: ${scaleText}${chances}`;
   });
   if (today !== undefined) {
     lines.unshift(today);

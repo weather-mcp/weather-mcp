@@ -266,22 +266,22 @@ describe('Kp rows', () => {
       ...day('2026-12-03', [0.33, 6, 1, 1, 1, 1, 1, 1])
     ];
     const days = kpOutlookDays(rows, NOW);
-    expect(days.map((d) => [d.date, d.maxKp, new Date(d.maxRow.startMs).getUTCHours()])).toEqual([
+    expect(days.map((d) => [d.date, d.maxKp, new Date(d.maxRow!.startMs).getUTCHours()])).toEqual([
       ['2026-12-01', 5.33, 6],
       ['2026-12-02', 3, 0],
       ['2026-12-03', 6, 3]
     ]);
   });
 
-  it('a day with seven predicted blocks is not a day; neither is one with a repeated block', () => {
+  it('a day with seven periods is incomplete, and so is one with a repeated row in place of a period', () => {
     const seven = day('2026-12-01', [1, 1, 1, 1, 1, 1, 1, 1]).slice(0, 7);
-    expect(kpOutlookDays(seven, NOW)).toEqual([]);
+    expect(kpOutlookDays(seven, NOW)).toEqual([{ date: '2026-12-01', maxKp: 1, maxRow: seven[0], periodsGiven: 7 }]);
     const dup = day('2026-12-01', [1, 1, 1, 1, 1, 1, 1, 1]);
     dup[7] = { ...dup[6] };
-    expect(kpOutlookDays(dup, NOW)).toEqual([]);
+    expect(kpOutlookDays(dup, NOW)).toEqual([{ date: '2026-12-01', maxKp: 1, maxRow: dup[0], periodsGiven: 7 }]);
   });
 
-  it('a day of off-schedule predicted rows is not a day (SW-1)', () => {
+  it('off-schedule rows raise the highest value and fill no period (SW-1)', () => {
     // The reviewer's fixture: eight rows 00:15 .. 07:15, Kp 1 .. 8, eight distinct hours.
     const offSchedule = parseKpRows(
       Array.from({ length: 8 }, (_, i) => ({
@@ -291,13 +291,13 @@ describe('Kp rows', () => {
         noaa_scale: null
       }))
     );
-    expect(kpOutlookDays(offSchedule, NOW)).toEqual([]);
+    expect(kpOutlookDays(offSchedule, NOW)).toMatchObject([{ maxKp: 8, periodsGiven: 0 }]);
     // On the hour but not on the 3-hour grid: 00:00 .. 07:00.
     const offGrid = Array.from({ length: 8 }, (_, i) => row(`2026-12-01T0${i}:00:00`, i + 1, 'predicted'));
-    expect(kpOutlookDays(offGrid, NOW)).toEqual([]);
-    // One off-schedule row beside eight on-grid rows spoils the day too.
+    expect(kpOutlookDays(offGrid, NOW)).toMatchObject([{ maxKp: 8, periodsGiven: 3 }]);
+    // Beside all eight periods the higher value counts, and the day is complete.
     const mixed = [...day('2026-12-01', [1, 1, 1, 1, 1, 1, 1, 1]), row('2026-12-01T04:30:00', 8, 'predicted')];
-    expect(kpOutlookDays(mixed, NOW)).toEqual([]);
+    expect(kpOutlookDays(mixed, NOW)).toEqual([{ date: '2026-12-01', maxKp: 8, maxRow: mixed[8] }]);
   });
 
   it('lists only today+1 .. today+3, matching the 3-Day heading (SW-1)', () => {
@@ -314,7 +314,10 @@ describe('Kp rows', () => {
     // Across a month end, from 23:59:59Z on the last day.
     const lateNow = Date.UTC(2026, 10, 30, 23, 59, 59);
     expect(kpOutlookDays(day('2026-12-04', [1, 1, 1, 1, 1, 1, 1, 1]), lateNow)).toEqual([]);
-    expect(kpOutlookDays(day('2026-12-03', [1, 1, 1, 1, 1, 1, 1, 1]), lateNow).map((d) => d.date)).toEqual(['2026-12-03']);
+    // The two days before it have no row at all; each has its place and no value.
+    expect(kpOutlookDays(day('2026-12-03', [1, 1, 1, 1, 1, 1, 1, 1]), lateNow)).toMatchObject([
+      { date: '2026-12-01', periodsGiven: 0 }, { date: '2026-12-02', periodsGiven: 0 }, { date: '2026-12-03', maxKp: 1 }
+    ]);
   });
 
   it('today is never an outlook day', () => {
@@ -1052,7 +1055,7 @@ describe('the rest of today (RF-59)', () => {
     }
   });
 
-  it('00:00Z on 1 January is the new day; the rows of 31 December and of 2 January do not count', () => {
+  it('00:00Z on 1 January is the new day; the rows of 31 December and of 2 January do not count for it', () => {
     const rows = [
       row('2026-12-31T18:00:00', 9, 'estimated'),
       row('2026-12-31T21:00:00', 9, 'estimated'),
@@ -1060,8 +1063,36 @@ describe('the rest of today (RF-59)', () => {
       row('2027-01-02T00:00:00', 9, 'predicted')
     ];
     expect(outlook(rows, Date.UTC(2027, 0, 1, 0, 0, 0))).toBe(
-      `${H}- **Rest of today (Fri Jan 1, from 00:00Z):** max Kp 2.00 · NOAA forecast scale for the whole day: not published\n\n${NO_DAY}`
+      `${H}- **Rest of today (Fri Jan 1, from 00:00Z):** max Kp 2.00 · NOAA forecast scale for the whole day: not published\n` +
+        "- **Sat Jan 2:** at least Kp 9.00 — G5 (Extreme) (incomplete day: NOAA's file gives 1 of its 8 periods; the others are not known) · NOAA forecast scale: not published"
     );
+  });
+
+  it('a later day with missing periods has its highest known value as a lower bound', () => {
+    const friday = (h: string, kp: number): KpRow => row(`2026-12-25T${h}:00:00`, kp, 'predicted');
+    const saturday = KP_FULL.filter((r) => r.startMs >= Date.UTC(2026, 11, 26));
+    const line = (own: KpRow[]): string | undefined =>
+      outlook([...own, ...saturday], at(21)).split('\n').find((text) => text.includes('Fri Dec 25'));
+    const tail = ` · NOAA forecast scale: below G1 (none)${CHANCES}`;
+    expect(line([friday('03', 2), friday('06', 7.999), friday('09', 3)])).toBe(
+      `- **Fri Dec 25:** at least Kp 8.00 — G4 (Severe) (incomplete day: NOAA's file gives 3 of its 8 periods; the others are not known)${tail}`
+    );
+    expect(line(['00', '03', '06', '09', '12', '15', '18'].map((h) => friday(h, 1)))).toBe(
+      `- **Fri Dec 25:** at least Kp 1.00 (incomplete day: NOAA's file gives 7 of its 8 periods; the other is not known)${tail}`
+    );
+    expect(line([])).toBe(`- **Fri Dec 25:** no predicted Kp in NOAA's file — not an all-clear${tail}`);
+  });
+
+  it("the one period at the end of NOAA's file is no gap, and is shown only when it is a storm", () => {
+    // Every recorded file ends with 00:00Z of the day after its last complete one.
+    expect(KP_FULL.at(-1)).toMatchObject({ startMs: Date.UTC(2026, 11, 27), kp: 2.67 });
+    expect(kpOutlookDays(KP_FULL, at(21)).map((d) => d.date)).toEqual(['2026-12-25', '2026-12-26']);
+    const ending = (kp: number): string =>
+      outlook([...KP_FULL.slice(0, -1), row('2026-12-27T00:00:00', kp, 'predicted')], at(21));
+    expect(ending(4.99)).toBe(`${H}${LATER}`);
+    expect(ending(5)).toContain('\n- **Sun Dec 27:** at least Kp 5.00 — G1 (Minor) (incomplete day: ');
+    // Two periods are a day that has begun.
+    expect(outlook([...KP_FULL, row('2026-12-27T03:00:00', 1, 'predicted')], at(21))).toContain('**Sun Dec 27:** at least Kp 2.67 (');
   });
 
   it('no scales entry for today, and only an observed one, both read "not published" with no chances', () => {
