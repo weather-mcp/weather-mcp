@@ -926,7 +926,7 @@ async function formatNIFCWildfire(
       const perimeterKm = distanceToPerimeterKm(latitude, longitude, feature.geometry?.rings);
       let fireDistance: number | null;
       let distanceBasis: WildfireInfo['distanceBasis'];
-      let isPlacedByReport = false;
+      let containment = parseContainment(attrs.attr_PercentContained);
       if (perimeterKm !== null) {
         fireDistance = perimeterKm;
         distanceBasis = 'perimeter';
@@ -935,11 +935,16 @@ async function formatNIFCWildfire(
         distanceBasis = 'origin';
       } else {
         // The incident list can have the place that this row lacks.
-        const reported = reportedPointOfOutline(irwinIds, incidentRows, latitude, longitude, radius);
+        // The lowest containment of the two lists goes with it. A fire that both leave at 100% stays
+        // without a place: with one, the line that its distance is unknown, and that the section is
+        // no all-clear, would go.
+        const listed = irwinIds.flatMap(id => incidentFacts.get(id) ?? []).map(facts => facts.containment);
+        const lowest = containment === null ? null : Math.min(containment, ...listed.filter(value => value !== null));
+        const reported = lowest === 100 ? null : reportedPointOfOutline(irwinIds, incidentRows, latitude, longitude, radius);
         origin = reported;
+        if (reported !== null) containment = lowest;
         fireDistance = reported === null ? null : reported.distance;
         distanceBasis = reported === null ? 'unlocated' : 'origin';
-        isPlacedByReport = reported !== null;
       }
 
       // Keep a located fire within the radius, and every unlocated fire:
@@ -950,26 +955,16 @@ async function formatNIFCWildfire(
             incident: attrs.poly_IncidentName
           });
         }
-        // Parsed before the literal so the warn can be guarded on the result.
         // Warn only when the value is present but unusable — a plain
         // null/undefined is the normal wire shape for a quarter of live rows,
         // and warning on it would emit ~50 lines per request on a healthy
         // feed. This is a data-quality event, not a security one, so no
         // securityEvent flag (unlike the FIRMS row cap below).
-        let containment = parseContainment(attrs.attr_PercentContained);
         if (attrs.attr_PercentContained != null && containment === null) {
           logger.warn('NIFC published an unusable containment value', {
             incident: attrs.poly_IncidentName,
             value: attrs.attr_PercentContained
           });
-        }
-
-        // A fire that has its place from the incident list has its lowest containment too: with a
-        // place, a figure of 100% that the list contradicts could end in "all contained".
-        if (isPlacedByReport && containment !== null) {
-          for (const facts of irwinIds.flatMap(id => incidentFacts.get(id) ?? [])) {
-            if (facts.containment !== null) containment = Math.min(containment, facts.containment);
-          }
         }
 
         // An incident complex (CX) is several wildfires managed as one, so it

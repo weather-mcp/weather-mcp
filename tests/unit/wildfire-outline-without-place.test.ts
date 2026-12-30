@@ -72,6 +72,13 @@ describe('an outline with no usable place', () => {
     expect(text).not.toContain('100% contained');
   });
 
+  it.each([[100], [null]])('stays without a place at 100% that the incident list does not contradict (%s)', async listed => {
+    const text = await ask([outline(100)], [report(4.1, listed)]);
+    expect(text).toContain('**Distance:** not reported');
+    expect(text).toContain(UNKNOWN_PLACE);
+    expect(text).toContain('Do not read this section as an all-clear');
+  });
+
   it('is not called contained when only the incident list says so', async () => {
     const text = await ask([outline(null)], [report(4.1, 100)]);
     expect(text).toContain('**Containment:** not reported');
