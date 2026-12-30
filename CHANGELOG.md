@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The storm outlook line for the US (SPC) no longer loses the minutes of its start.** The outlook of 1630 UTC starts at 11:30 AM in Dallas, and the line said `11 AM`. The 24-hour clock was right.
 - **A very small amount of rain or snow no longer reads as none.** An hour or a day with 0.1 mm printed `Precipitation: 0.00 in`. It now reads `under 0.01 in`, in the forecasts from Open-Meteo and MET Norway and in past weather. Snowfall in past weather has the same cure (`under 0.1 in`).
 - **A calm no longer has a wind direction.** A weather station reports calm as direction 0 with speed 0, and current conditions printed `N (0°) at 0 mph` or `0 mph from 0°`. The line now reads `calm`.
+- **Growing degree days are no longer 0 when nothing is known.** When the model or the archive gave no usable day, the total read `0 °F-days (0 of 7 days)`. It now reads `not available (0 of 7 days)`, the total in the table is a dash, and the projected total is left out when one of its two parts has no usable day.
 
 ## [1.144.0] - 2026-12-29
 

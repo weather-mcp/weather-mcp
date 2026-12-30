@@ -566,7 +566,7 @@ function dailySection(input: AgriculturalReportInput): string {
 
   const days = forecast.dates.length;
   const cell = (total: number, used: number, fmt: (v: number) => string): string =>
-    used === days ? fmt(total) : `${fmt(total)} (${used} of ${days} days)`;
+    used === days ? fmt(total) : `${used === 0 ? DASH : fmt(total)} (${used} of ${days} days)`;
   const g = sumUsable(gdd);
   const e = sumUsable(et0);
   const p = sumUsable(precip);
@@ -593,7 +593,9 @@ function gddSection(input: AgriculturalReportInput): string {
     forecast.dates.map((_, i) => ({ max: forecast.tMaxC[i], min: forecast.tMinC[i] })),
     rule
   );
-  const whole = (v: number): string => displayValue(v * factor, 0).toFixed(0);
+  // A total of no day is not 0: nothing is known.
+  const total = (result: DegreeDayResult): string =>
+    result.usedDays === 0 ? 'not available' : `${displayValue(result.cooling * factor, 0).toFixed(0)} ${unit}`;
   const disclosure = rule.custom
     ? ''
     : ' Crop bases and caps are project heuristics from common published conventions, not an official rating.';
@@ -601,7 +603,7 @@ function gddSection(input: AgriculturalReportInput): string {
     '## Growing Degree Days',
     '',
     `**Base:** ${base}${capText} (${label}).${disclosure}`,
-    `**Next ${forecast.dates.length} days:** ${whole(week.cooling)} ${unit} (${week.usedDays} of ${week.totalDays} days).`
+    `**Next ${forecast.dates.length} days:** ${total(week)} (${week.usedDays} of ${week.totalDays} days).`
   ];
   const lastDate = forecast.dates[forecast.dates.length - 1];
   switch (season.kind) {
@@ -612,21 +614,24 @@ function gddSection(input: AgriculturalReportInput): string {
       const slice = from === -1 ? [] : forecast.dates.map((_, i) => i).filter(i => i >= from);
       const result = gddDays(slice.map(i => ({ max: forecast.tMaxC[i], min: forecast.tMinC[i] })), rule);
       // The day count is part of the line: a null day is named, never read as 0 (G56).
-      const total = result.usedDays === 0 ? 'not available' : `${whole(result.cooling)} ${unit}`;
       lines.push(
-        `**Since ${monthDay(season.startDate)} (forecast days only):** ${total} through ${monthDay(lastDate)} (${result.usedDays} of ${result.totalDays} days).`
+        `**Since ${monthDay(season.startDate)} (forecast days only):** ${total(result)} through ${monthDay(lastDate)} (${result.usedDays} of ${result.totalDays} days).`
       );
       break;
     }
     case 'ok':
       lines.push(
-        `**Since ${monthDay(season.startDate)} (through ${monthDay(season.endDate)}, Open-Meteo archive):** ${whole(season.result.cooling)} ${unit} (${season.result.usedDays} of ${season.result.totalDays} days).`
+        `**Since ${monthDay(season.startDate)} (through ${monthDay(season.endDate)}, Open-Meteo archive):** ${total(season.result)} (${season.result.usedDays} of ${season.result.totalDays} days).`
       );
-      lines.push(`**Projected through ${monthDay(lastDate)}:** ${whole(season.result.cooling + week.cooling)} ${unit}.`);
+      // Without one of its two parts the sum would be the other part under a wrong name.
+      if (season.result.usedDays > 0 && week.usedDays > 0) {
+        const projected = { ...week, cooling: season.result.cooling + week.cooling };
+        lines.push(`**Projected through ${monthDay(lastDate)}:** ${total(projected)}.`);
+      }
       break;
     case 'failed':
       lines.push(
-        `**Since ${monthDay(season.startDate)}:** could not be retrieved from the Open-Meteo archive; the ${forecast.dates.length}-day total above still stands.`
+        `**Since ${monthDay(season.startDate)}:** could not be retrieved from the Open-Meteo archive${week.usedDays === 0 ? '' : `; the ${forecast.dates.length}-day total above still stands`}.`
       );
       break;
   }
