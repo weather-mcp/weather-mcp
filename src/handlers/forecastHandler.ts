@@ -919,7 +919,9 @@ export async function handleGetForecast(
       // Seasonal short-circuits routing: ECMWF SEAS5 via Open-Meteo at every point, US
       // included, so NOAA is never called and there is no met.no fallback. First arm, ahead
       // of `useNOAA`. A failure reaches the outer catch, which carries the banner onto it.
-      result = await renderSeasonalOutlook(openMeteoService, cpcService, latitude, longitude, prefs);
+      result = await renderSeasonalOutlook(
+        openMeteoService, cpcService, latitude, longitude, prefs, resolved.country_code, bannerPromise
+      );
     } else if (granularity === 'minutely') {
       // The nowcast short-circuits routing: it is Open-Meteo model data at
       // every point, US included, so NOAA is never called. In the Nordic
@@ -2896,6 +2898,16 @@ function shortCount(count: number, of: number, noun: string): string {
   return count < of ? ` (${countOf(count, noun)})` : '';
 }
 
+/** `2 of 10 members gave an amount`. */
+function gaveAnAmount(count: number, of: number, noun: string): string {
+  return `${count} of ${of} ${noun}s gave an amount`;
+}
+
+/** The end of a day's short line: nothing, or that the word is for the temperature only, and why. */
+function shortBasis(compared: boolean, count: number, of: number, noun: string): string {
+  return compared ? '' : ` on temperature only, precipitation not known (${gaveAnAmount(count, of, noun)})`;
+}
+
 /** Words for a day with no weather code from any model or member. */
 const NO_CONDITIONS = 'conditions not given';
 
@@ -3008,7 +3020,7 @@ function summaryDayLine(
     : day.conditions.participantCount === 0 ? NO_CONDITIONS : BUCKET_LABELS[day.conditions.bucket];
   const highs = rangeText(day.temperature.high.min, day.temperature.high.max, tempU);
   const models = shortCount(day.participantCount, day.totalModels, 'model');
-  const basis = day.precipitationCompared ? '' : ' on temperature only, precipitation not known';
+  const basis = shortBasis(day.precipitationCompared, day.precipitation.wetParticipantCount, day.totalModels, 'model');
   return `- **${label}:** ${conditions}, high ${highs}${models} — ${day.agreement} agreement${basis}\n`;
 }
 
@@ -3054,8 +3066,8 @@ function standardDayBlock(
     agreementLine += ` — models broadly split`;
   }
   if (!day.precipitationCompared) {
-    const given = day.precipitation.wetParticipantCount;
-    agreementLine += ` (temperature only; agreement on precipitation is not known, because ${given} of ${day.totalModels} models gave an amount)`;
+    const given = gaveAnAmount(day.precipitation.wetParticipantCount, day.totalModels, 'model');
+    agreementLine += ` (temperature only; agreement on precipitation is not known, because ${given})`;
   }
   output += `${agreementLine}\n`;
 
@@ -3110,6 +3122,8 @@ function standardDayBlock(
       conditionsLine += `; ${named}`;
     }
     output += `${conditionsLine}\n`;
+  } else {
+    output += '**Conditions:** not given\n';
   }
 
   // detail="full" adds the per-model values behind each range — still one
@@ -3297,6 +3311,12 @@ function ensembleOverallLine(
   return `**Forecast confidence:** ${summary} (${spreadText}).\n`;
 }
 
+/** Whom a share of the weather codes counts: the members, or only those that gave a code. */
+function codeMembers(day: EnsembleDay): string {
+  const given = day.conditions.participantCount;
+  return given < day.totalMembers ? `the ${given} of ${day.totalMembers} members with a weather code` : 'members';
+}
+
 /**
  * One compact line per day for `detail: "summary"`.
  */
@@ -3326,13 +3346,14 @@ function ensembleSummaryDayLine(
   // With no code from any member the first bucket is `clear`: missing is not a clear sky.
   const conditions = day.conditions.participantCount === 0
     ? sentenceCase(NO_CONDITIONS)
-    : `${words} (${Math.round(day.conditions.percentage)}% of members)`;
+    : `${words} (${Math.round(day.conditions.percentage)}% of ${codeMembers(day)})`;
   const highs = rangeText(day.temperature.high.p25, day.temperature.high.p75, tempU);
-  const basis = day.precipitationCompared ? '' : ' on temperature only, precipitation not known';
+  const basis = shortBasis(day.precipitationCompared, day.precipitation.participantCount, day.totalMembers, 'member');
   const confidence = day.temperatureCompared
     ? `${day.confidence} confidence${basis}`
-    : `confidence not known, only ${countOf(day.participantCount, 'member')} gave a temperature`;
-  return `- **${label}:** ${conditions}, high ${highs} — ${confidence}\n`;
+    : `confidence not known, only ${day.participantCount} of ${day.totalMembers} members gave a temperature`;
+  const members = day.temperatureCompared ? shortCount(day.participantCount, day.totalMembers, 'member') : '';
+  return `- **${label}:** ${conditions}, high ${highs}${members} — ${confidence}\n`;
 }
 
 /**
@@ -3374,9 +3395,9 @@ function ensembleDayBlock(
 
   let confidence: string = day.confidence;
   if (!day.temperatureCompared) {
-    confidence = `Not known (only ${countOf(day.participantCount, 'member')} gave a temperature for this day)`;
+    confidence = `Not known (only ${day.participantCount} of ${day.totalMembers} members gave a temperature for this day)`;
   } else if (!day.precipitationCompared) {
-    confidence += ` (temperature only; confidence in precipitation is not known, because ${countOf(day.precipitation.participantCount, 'member')} gave an amount)`;
+    confidence += ` (temperature only; confidence in precipitation is not known, because ${gaveAnAmount(day.precipitation.participantCount, day.totalMembers, 'member')})`;
   }
   output += `**Confidence:** ${confidence}\n`;
 
@@ -3414,11 +3435,13 @@ function ensembleDayBlock(
 
   if (day.conditions.participantCount > 0) {
     const pct = Math.round(day.conditions.percentage);
-    let conditionsLine = `**Conditions:** ${pct}% of members ${BUCKET_LABELS[day.conditions.bucket]}`;
+    let conditionsLine = `**Conditions:** ${pct}% of ${codeMembers(day)} ${BUCKET_LABELS[day.conditions.bucket]}`;
     if (day.conditions.runnerUp) {
       conditionsLine += `; ${Math.round(day.conditions.runnerUp.percentage)}% ${BUCKET_LABELS[day.conditions.runnerUp.bucket]}`;
     }
     output += `${conditionsLine}\n`;
+  } else {
+    output += '**Conditions:** not given\n';
   }
 
   // detail="full" adds the absolute envelope behind the interquartile bands —

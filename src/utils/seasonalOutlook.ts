@@ -103,19 +103,21 @@ function precipitationPart(precipMm: number | undefined, prefs: UnitPreferences)
   return `precipitation ${signed(display, decimals)} ${inches ? 'in' : 'mm'} vs normal`;
 }
 
-/** True for a month start (`YYYY-MM-DD`) before `currentMonth` (`YYYY-MM`); an unreadable date never ended. */
-function hasEnded(date: unknown, currentMonth: string | undefined): boolean {
-  return currentMonth !== undefined && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    date.slice(0, 7) < currentMonth;
+/** A calendar date read as UTC, so no process zone enters (G162); `undefined` when it is not readable. */
+function readMonth(date: unknown): DateTime | undefined {
+  const parsed = typeof date === 'string' ? DateTime.fromISO(date, { zone: 'utc' }) : undefined;
+  return parsed?.isValid ? parsed : undefined;
 }
 
-/** `LLL yyyy` from a calendar date string; read as UTC so no process zone enters (G162). */
+/** True for a readable month before `currentMonth` (`YYYY-MM`). An unreadable one never ended. */
+function hasEnded(date: unknown, currentMonth: string | undefined): boolean {
+  const month = readMonth(date)?.toFormat('yyyy-MM');
+  return currentMonth !== undefined && month !== undefined && month < currentMonth;
+}
+
+/** `LLL yyyy`, or the text as sent when it is not a date. */
 function monthLabel(date: string): string {
-  if (typeof date !== 'string') {
-    return String(date);
-  }
-  const parsed = DateTime.fromISO(date, { zone: 'utc' });
-  return parsed.isValid ? parsed.setLocale('en-US').toFormat('LLL yyyy') : date;
+  return readMonth(date)?.setLocale('en-US').toFormat('LLL yyyy') ?? String(date);
 }
 
 /**
@@ -152,18 +154,17 @@ export function formatSeasonalSection(
     return { text: `${SEASONAL_HEADING}\n\n${SEASONAL_NOT_COVERED_TEXT}\n`, trimmed: false, length };
   }
 
-  const months = (time as string[]).slice(0, SEASONAL_MAX_MONTHS);
-  const trimmed = length > SEASONAL_MAX_MONTHS;
   const monthly = response.monthly;
-  const rows = months.flatMap((date, i) =>
-    hasEnded(date, currentMonth)
-      ? []
-      : [formatSeasonalAnomalyRow(
-          date,
-          finiteSampleAt(monthly?.temperature_2m_anomaly, i),
-          finiteSampleAt(monthly?.precipitation_anomaly, i),
-          prefs
-        )]
+  // The limit holds for the months that are left, so ended ones never push out the running one.
+  const open = (time as string[]).flatMap((date, i) => (hasEnded(date, currentMonth) ? [] : [{ date, i }]));
+  const trimmed = open.length > SEASONAL_MAX_MONTHS;
+  const rows = open.slice(0, SEASONAL_MAX_MONTHS).map(({ date, i }) =>
+    formatSeasonalAnomalyRow(
+      date,
+      finiteSampleAt(monthly?.temperature_2m_anomaly, i),
+      finiteSampleAt(monthly?.precipitation_anomaly, i),
+      prefs
+    )
   );
   if (rows.length === 0) {
     return { text: `${SEASONAL_HEADING}\n\n${SEASONAL_ALL_ENDED_TEXT}\n`, trimmed, length };

@@ -60,16 +60,16 @@ describe('precipitation from none or too few', () => {
     expect(text).toContain(`**Agreement:** Good (temperature only; agreement on precipitation is not known, because ${count} of 5 models gave an amount)`);
     expect(text).not.toContain('Good across');
     expect(await render('compare_models', { precipitation_sum: count }, 'summary'))
-      .toContain('— Good agreement on temperature only, precipitation not known');
+      .toContain('— Good agreement on temperature only, precipitation not known (');
   });
 
   it.each([0, 1, 5])('ensemble_spread, %s of 10 members', async (count) => {
     const text = await render('ensemble_spread', { precipitation_sum: count }, 'standard');
     expect(text).toContain('**Forecast confidence:** Not known for the whole. Precipitation could not be compared on 2 of 2 days');
-    expect(text).toContain(`**Confidence:** High (temperature only; confidence in precipitation is not known, because ${count} member${count === 1 ? '' : 's'} gave an amount)`);
+    expect(text).toContain(`**Confidence:** High (temperature only; confidence in precipitation is not known, because ${count} of 10 members gave an amount)`);
     expect(text).not.toContain('High across');
     expect(await render('ensemble_spread', { precipitation_sum: count }, 'summary'))
-      .toContain('— High confidence on temperature only, precipitation not known');
+      .toContain('— High confidence on temperature only, precipitation not known (');
   });
 
   it('on one day only, the other day keeps its plain word', async () => {
@@ -108,8 +108,104 @@ describe('the other values', () => {
 
   it('a temperature from too few members gives no word of confidence', async () => {
     const text = await render('ensemble_spread', { temperature_2m_max: 5 }, 'standard');
-    expect(text).toContain('**Confidence:** Not known (only 5 members gave a temperature for this day)');
+    expect(text).toContain('**Confidence:** Not known (only 5 of 10 members gave a temperature for this day)');
     expect(text).toContain('**Forecast confidence:** Not assessable');
-    expect(await render('ensemble_spread', { temperature_2m_max: 5 }, 'summary')).toContain('confidence not known, only 5 members gave a temperature');
+    expect(await render('ensemble_spread', { temperature_2m_max: 5 }, 'summary')).toContain('confidence not known, only 5 of 10 members gave a temperature');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Each day on its own: the first has a gap, the second is whole or the other way round.
+// ---------------------------------------------------------------------------
+
+type Row = Record<string, (number | null | undefined)[]>;
+const NAMES = { compare_models: MODELS, ensemble_spread: MEMBERS } as const;
+type Kind = keyof typeof NAMES;
+const KINDS: [Kind, string, string][] = [['compare_models', 'agreement', 'Good'], ['ensemble_spread', 'confidence', 'High']];
+
+/** Two days from one row per day: the values by name, in order. `undefined` on both days leaves the series out. */
+async function twoDays(kind: Kind, rows: [Row, Row], detail: string): Promise<{ first: string; days: [string, string]; all: string }> {
+  const block: Record<string, unknown> = { time: TIME };
+  for (const variable of Object.keys(FULL)) {
+    NAMES[kind].forEach((name, i) => {
+      const cells = rows.map(row => (variable in row ? row[variable][i] : FULL[variable]));
+      if (cells.some(cell => cell !== undefined)) block[`${variable}_${name}`] = cells.map(cell => cell ?? null);
+    });
+  }
+  const body = { latitude: 52, longitude: 13, timezone: 'Europe/Berlin', utc_offset_seconds: 3600, elevation: 40, daily: block };
+  const service = {
+    getModelComparison: () => Promise.resolve(body), getEnsembleSpread: () => Promise.resolve(body),
+    getWeatherDescription: (code: number) => `WX-${code}`
+  };
+  const all = textOf(await handleGetForecast(
+    { latitude: 52.5, longitude: 13.4, days: 2, units: 'metric', detail, [kind]: true },
+    NONE, service as unknown as OpenMeteoService, NONE, NONE));
+  const parts = detail === 'summary' ? all.split(/^- \*\*/m) : all.split(/^## /m);
+  return { first: parts[0], days: [parts[1], parts[2].split('\n---')[0]], all };
+}
+const only = (...values: (number | null)[]): (number | null)[] => [...values, ...Array.from({ length: 10 }, () => null)];
+
+describe.each(KINDS)('%s: each day has its own word, basis and count', (kind, noun, best) => {
+  const of = NAMES[kind].length;
+  const who = kind === 'compare_models' ? 'models' : 'members';
+
+  it.each([0, 1])('a split among two amounts on day %s never moves the word of either day', async (gap) => {
+    const rows: [Row, Row] = [{}, {}];
+    rows[gap] = { precipitation_sum: only(8, 0) };
+    const long = await twoDays(kind, rows, 'standard');
+    expect(long.days[gap]).toContain(`because 2 of ${of} ${who} gave an amount)`);
+    expect(long.days[gap]).toContain(`:** ${best} (temperature only;`);
+    expect(long.days[1 - gap]).toContain(`:** ${best}\n`);
+    expect(long.first).toContain('could not be compared on 1 of 2 days');
+    expect(long.first).toContain(`By day: 2 ${best.toLowerCase()}, 0 moderate, 0 low`);
+    const short = await twoDays(kind, rows, 'summary');
+    expect(short.days[gap]).toContain(`— ${best} ${noun} on temperature only, precipitation not known (2 of ${of} ${who} gave an amount)\n`);
+    expect(short.days[1 - gap]).toMatch(new RegExp(`— ${best} ${noun}\\n`));
+  });
+
+  it('a split among enough amounts does move the word, on its own day only', async () => {
+    const split = Array.from({ length: of }, (_, i) => (i % 2 ? 8 : 0));
+    const long = await twoDays(kind, [{}, { precipitation_sum: split }], 'standard');
+    expect(long.days[0]).toContain(`:** ${best}\n`);
+    expect(long.days[1]).toContain(':** Low\n');
+    expect(long.all).not.toContain('temperature only');
+  });
+
+  it.each(['standard', 'full'])('%s names missing conditions on the day without a code only', async (detail) => {
+    const { days } = await twoDays(kind, [{ weather_code: only() }, {}], detail);
+    expect(days[0]).toContain('**Conditions:** not given\n');
+    expect(days[1]).not.toContain('not given');
+  });
+});
+
+describe('ensemble_spread: one set of members for the whole answer', () => {
+  const highs = (cell: (n: number) => number | null | undefined): Row => ({ temperature_2m_max: MEMBERS.map((_, i) => cell(i + 1)) });
+  const both = (row: Row, detail = 'standard'): ReturnType<typeof twoDays> => twoDays('ensemble_spread', [row, row], detail);
+
+  it('eight highs left out read as eight empty highs', async () => {
+    const left = await both(highs(n => (n <= 2 ? 20 : undefined)));
+    expect(left.all).toBe((await both(highs(n => (n <= 2 ? 20 : null)))).all);
+    expect(left.first).toContain('10 perturbed members');
+    expect(left.first).toContain('Not assessable');
+    for (const day of left.days) expect(day).toContain('Not known (only 2 of 10 members gave a temperature for this day)');
+  });
+
+  it('a hole in the numbers hides no later member', async () => {
+    const { days } = await both(highs(n => (n === 3 ? undefined : n < 3 ? 20 : 35)));
+    for (const day of days) {
+      expect(day).toContain('**Temperature (9 members):**');
+      expect(day).toContain('median 35°C');
+    }
+    expect((await both(highs(n => (n === 3 ? undefined : 20)), 'summary')).days[0]).toContain('high 20°C (9 members) — High confidence');
+  });
+
+  it('a share of codes from some of the members says from whom, on its own day', async () => {
+    const rows: [Row, Row] = [{ weather_code: only(0) }, {}];
+    const long = await twoDays('ensemble_spread', rows, 'standard');
+    expect(long.days[0]).toContain('**Conditions:** 100% of the 1 of 10 members with a weather code clear\n');
+    expect(long.days[1]).toContain('**Conditions:** 100% of members cloudy\n');
+    const short = await twoDays('ensemble_spread', rows, 'summary');
+    expect(short.days[0]).toContain('Clear (100% of the 1 of 10 members with a weather code)');
+    expect(short.days[1]).toContain('Cloudy (100% of members)');
   });
 });
