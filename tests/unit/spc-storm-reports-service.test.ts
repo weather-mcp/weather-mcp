@@ -157,6 +157,28 @@ describe('SpcService.getStormReports', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it('asks again within 15 minutes for a file with rows that could not be read, and not before', async () => {
+    const damaged = `${HEADS[0]}\n${HEADS[1]}\n${HEADS[2]}\nBAD\n`;
+    const whole = `${HEADS[0]}\n${HEADS[1]}\n${HEADS[2]}\n2245,100,Elk Park,Silver Bow,MT,46.1,-112.5348,(TFX)\n`;
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
+    try {
+      mockGet.mockResolvedValueOnce({ status: 200, data: damaged }).mockResolvedValue({ status: 200, data: whole });
+      const s = new SpcService();
+      expect(await s.getStormReports('2025-04-02')).toMatchObject({ file: { skippedRows: 1, reports: [] } });
+      vi.setSystemTime(new Date('2026-06-15T18:14:00Z'));
+      await s.getStormReports('2025-04-02');
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date('2026-06-15T18:16:00Z'));
+      expect(await s.getStormReports('2025-04-02')).toMatchObject({ file: { skippedRows: 0, reports: [{ location: 'Elk Park' }] } });
+      // The whole file is kept for a day.
+      vi.setSystemTime(new Date('2026-06-16T17:00:00Z'));
+      await s.getStormReports('2025-04-02');
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uses the final TTL three days after the report day and the filling TTL on it', async () => {
     mockGet.mockResolvedValue({ status: 200, data: FIXTURE });
     for (const [nowMs, expected] of [
