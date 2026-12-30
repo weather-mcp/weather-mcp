@@ -125,13 +125,16 @@ describe('the order of the Canadian alerts that are more than the display limit'
           expect(colours.indexOf(String(above.properties.risk_colour_en))).toBeGreaterThanOrEqual(colours.indexOf(String(cut.properties.risk_colour_en)));
         }
       }
-      // A place is free only when nothing is left out, and what is left out is not more severe than what filled one.
-      if (leftOut.length > 0) expect(kept).toHaveLength(10);
+      // With a free place nothing that is left out is more severe than the mildest one printed.
+      const severity = (a: GeoMetAlertFeature): number => typeRank(a) * 10 - colours.indexOf(String(a.properties.risk_colour_en));
+      const mildest = Math.max(...[...shown, ...kept].map(severity));
+      if (kept.length < 10) for (const cut of leftOut) expect(severity(cut)).toBeGreaterThanOrEqual(mildest);
       // The choice of v1.144.0: type, then the newest.
       const old = [...list].sort((a, b) => typeRank(a) - typeRank(b) ||
         Date.parse(String(b.properties.publication_datetime)) - Date.parse(String(a.properties.publication_datetime))).slice(0, 10);
       expect(names([...shown, ...kept])).toEqual(expect.arrayContaining(names(old)));
       const filled = kept.filter(alert => !old.includes(alert));
+      for (const other of filled) expect(severity(other)).toBeLessThan(mildest);
       for (const cut of leftOut) {
         for (const other of filled.filter(a => typeRank(a) === typeRank(cut))) {
           expect(colours.indexOf(String(other.properties.risk_colour_en))).toBeGreaterThanOrEqual(colours.indexOf(String(cut.properties.risk_colour_en)));
@@ -150,25 +153,25 @@ describe('the order of the Canadian alerts that are more than the display limit'
 });
 
 describe('get_alerts in Canada', () => {
-  const storm = [...many(20, { colour: 'Yellow' }), alert('point', { colour: 'Red', minutesAgo: 60, geometry: HERE })];
+  const storm = [...many(11, { colour: 'Yellow' }), alert('point', { colour: 'Red', minutesAgo: 60, geometry: HERE })];
 
   it('shows the Red warning of the point first and names the colours of those not shown', async () => {
     const text = await render(storm, 'standard');
-    expect(text).toContain('⚠️ **21 active alerts found**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
+    expect(text).toContain('⚠️ **12 active alerts found**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
     expect(text).toContain('**More alerts:**\n\n🔶 **alert m9** (warning)\n');
     expect(text).toContain('*…and 1 more alert (1 Yellow). Use detail="full" to see more.*\n\n');
   });
 
   it('names a colour and the zone of the point behind the limit', async () => {
-    const list = [...many(20, { colour: 'Yellow' }), alert('w', { type: 'watch', colour: 'Red', geometry: HERE }), alert('s', { type: 'statement' })];
+    const list = [...many(10, { colour: 'Yellow' }), alert('w', { type: 'watch', colour: 'Red', geometry: HERE }), alert('s', { type: 'statement' })];
     expect(await render(list, 'standard')).toContain(
       '*…and 2 more alerts (1 Red, 1 no colour; 1 of them for the zone of this place). Use detail="full" to see more.*'
     );
   });
 
   it('keeps the old line when no alert left out has a colour or is for the zone', async () => {
-    expect(await render(many(21, {}), 'standard')).toContain('*…and 1 more alert. Use detail="full" to see more.*');
-    expect(await render(many(51, {}), 'full')).toContain('*…and 1 more alert.*');
+    expect(await render(many(11, {}), 'standard')).toContain('*…and 1 more alert. Use detail="full" to see more.*');
+    expect(await render(many(26, {}), 'full')).toContain('*…and 1 more alert.*');
   });
 
   it.each([['standard', 10], ['full', 25]] as const)('keeps the whole text of a warning that a Red one moves down, at %s', async (detail, limit) => {
@@ -187,13 +190,19 @@ describe('get_alerts in Canada', () => {
     expect(text).toContain('*…and 1 more alert (1 Red).');
   });
 
-  it.each([['standard', 10], ['full', 25]] as const)('fills the free places with the most severe that are left, at %s', async (detail, limit) => {
+  it.each([['standard', 10], ['full', 25]] as const)('fills the free places with what is more severe than the mildest one shown, at %s', async (detail, limit) => {
     const reds = Array.from({ length: limit + 1 }, (_, i) => alert(`R${i}`, { colour: 'Red', minutesAgo: 60 + i }));
     const text = await render([alert('Y', { colour: 'Yellow', minutesAgo: 1 }), ...reds], detail);
     for (const id of ['Y', ...reds.map(({ id }) => id ?? '')]) expect(printed(text, id)).toBe(body(id));
     expect(text).not.toContain('…and');
-    const full = await render([...many(limit, { colour: 'Yellow' }), ...many(limit, { colour: 'Orange' }).map((_, i) => alert(`O${i}`, { colour: 'Orange', minutesAgo: 900 }))], detail);
-    expect(full.match(/\*\*alert /g)).toHaveLength(2 * limit);
+    // An equal colour or a milder type fills no place: the list is as long as before.
+    const equal = await render([...reds, alert('w', { type: 'watch', colour: 'Red' })], detail);
+    expect(equal.match(/\*\*alert /g)).toHaveLength(limit);
+    expect(equal).not.toContain('More alerts');
+    expect(equal).toContain('*…and 2 more alerts (2 Red).');
+    // The one that v1.144.0 printed is Yellow, so both Orange ones are printed too.
+    const storm = [...many(limit - 1, { colour: 'Red' }), alert('Y1', { colour: 'Yellow', minutesAgo: 900 }), alert('O1', { colour: 'Orange', minutesAgo: 901 }), alert('O2', { colour: 'Orange', minutesAgo: 902 })];
+    expect(printed(await render(storm, detail), 'O2')).toBe(body('O2'));
   });
 
   it.each([['standard', 10], ['full', 25]] as const)('reads a type with spaces and capitals as that type, at %s', async (detail, limit) => {
@@ -212,7 +221,7 @@ describe('get_alerts in Canada', () => {
   });
 
   it('counts the colours at summary, the most severe first', async () => {
-    expect(await render(storm, 'summary')).toContain('**By type:** Warning: 21\n\n**By colour:** Red: 1 | Yellow: 20\n\n*Counts only');
+    expect(await render(storm, 'summary')).toContain('**By type:** Warning: 12\n\n**By colour:** Red: 1 | Yellow: 11\n\n*Counts only');
     expect(await render(many(2, {}), 'summary')).toContain('**By type:** Warning: 2\n\n*Counts only');
   });
 

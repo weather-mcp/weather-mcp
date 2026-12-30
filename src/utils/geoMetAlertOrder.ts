@@ -6,8 +6,8 @@
  * than the answer shows. Such a list is sorted by type, then by Environment Canada's colour, then the rows whose area
  * holds the point, then the newest, and its first rows are shown. The rows that stood first in the order of type and
  * time alone are shown after them: a Red alert moves up, and it never takes the text of another warning away. Places
- * that are then free, up to twice the limit, go to the most severe that are left. A list
- * that is shown whole keeps the order of type and time.
+ * that are then free, up to twice the limit, go to those left that are more severe, by type and then colour, than the
+ * least severe one shown. A list that is shown whole keeps the order of type and time.
  */
 
 import type { GeoMetAlertFeature } from '../types/geomet.js';
@@ -69,14 +69,18 @@ function byTypeAndTime(alerts: readonly GeoMetAlertFeature[]): GeoMetAlertFeatur
   return [...alerts].sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
 }
 
+/** The severity of an alert as one number, by type and then colour: the lower, the more severe. */
+function severityRank(alert: GeoMetAlertFeature): number {
+  return (TYPE_ORDER.get(geoMetAlertType(alert)) ?? 4) * 10 + colourRank(alert);
+}
+
 /** The alerts by type, colour, the zone of the point and then the newest. */
 function bySeverity(alerts: readonly GeoMetAlertFeature[], latitude: number, longitude: number): GeoMetAlertFeature[] {
   return alerts
     .map(alert => ({
       alert,
       ranks: [
-        TYPE_ORDER.get(geoMetAlertType(alert)) ?? 4,
-        colourRank(alert),
+        severityRank(alert),
         isForPointZone(alert, latitude, longitude) ? 0 : 1,
         -publishedMs(alert)
       ]
@@ -91,7 +95,7 @@ export interface GeoMetSelection {
   shown: GeoMetAlertFeature[];
   /**
    * At most `limit` more: those that the order of type and time alone puts among the first `limit`, and in the free
-   * places the most severe of the rest.
+   * places those of the rest that are more severe than the least severe one shown.
    */
   kept: GeoMetAlertFeature[];
   /** Those that are only counted. */
@@ -111,10 +115,12 @@ export function selectGeoMetAlerts(
   const first = new Set(plain.slice(0, limit));
   const rest = sorted.slice(limit);
   const old = rest.filter(alert => first.has(alert));
-  const others = rest.filter(alert => !first.has(alert));
-  const kept = new Set([...old, ...others.slice(0, limit - old.length)]);
+  const shown = sorted.slice(0, limit);
+  const leastSevere = Math.max(...[...shown, ...old].map(severityRank));
+  const moreSevere = rest.filter(alert => !first.has(alert) && severityRank(alert) < leastSevere);
+  const kept = new Set([...old, ...moreSevere.slice(0, limit - old.length)]);
   return {
-    shown: sorted.slice(0, limit),
+    shown,
     kept: rest.filter(alert => kept.has(alert)),
     leftOut: rest.filter(alert => !kept.has(alert))
   };
