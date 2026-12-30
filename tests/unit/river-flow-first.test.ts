@@ -297,6 +297,17 @@ describe('a value whose unit cannot be read has no name', () => {
     expect(section(block, 'Forecast')).toContain('**Forecasted Flow:** 2.30 kcfs\n');
   });
 
+  it.each([
+    [0.004, '0.00 kcfs (4 cfs)'],
+    [0.0049, '0.00 kcfs (5 cfs)'],
+    [0, '0.00 kcfs'],
+    [0.005, '0.01 kcfs'],
+    [2.3, '2.30 kcfs']
+  ])('does not print a small forecast flow as no flow: %f kcfs', async (flow, shown) => {
+    const block = await gaugeBlock(made(status(2350, 'cfs', 9.1, 'ft'), status(9.1, 'ft', flow, 'kcfs', later), undefined));
+    expect(section(block, 'Forecast')).toContain(`**Forecasted Flow:** ${shown}\n`);
+  });
+
   it('keeps the second of two values in feet apart', async () => {
     const block = await gaugeBlock(made(status(4.5, 'ft', 9.1, 'ft'), undefined, undefined));
     expect(section(block, 'Current Conditions')).toContain(`**River Stage:** 4.50 ft\n**Reading:** 9.10 ${note}\n`);
