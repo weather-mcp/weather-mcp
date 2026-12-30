@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.5] - 2026-12-29
+
 ### Fixed
 
 - **US current conditions now show the cloud cover in many reports where NWS leaves it out.** NWS often sends a station's report with an empty list of cloud layers, although the raw text of the same report names them. This was so in about 3 of 10 answers for US airports in the week we recorded. The `Cloud Cover` line is then read from that text and says so: `**Cloud Cover:** Overcast at 8005ft (read from the raw text of the same report)`. It appears only when every cloud group in the text can be read with certainty. Reports for which NWS gives the clouds do not change, and neither does any other line: the heat stress line still treats such a sky as unknown. `get_weather_summary` shows the same line.
@@ -5619,7 +5621,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...HEAD
+[1.143.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...v1.143.5
 [1.143.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...v1.143.4
 [1.143.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...v1.143.3
 [1.143.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.1...v1.143.2
