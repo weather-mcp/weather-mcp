@@ -55,6 +55,7 @@ import {
   describeMinorDrainage,
   formatSnapNote,
   formatDischarge,
+  formatMeasuredDischarge,
   formatDischargeValue,
   PROBE_GRID_CENTER_INDEX
 } from '../utils/riverDischarge.js';
@@ -1842,7 +1843,7 @@ async function formatECCCRiverConditions(
     }
 
     const level = reading.level != null ? `${formatStageLevel(reading.level, prefs).formatted} above the station datum` : 'not reported';
-    const discharge = reading.discharge != null ? formatDischarge(reading.discharge, prefs) : 'not reported';
+    const discharge = reading.discharge != null ? formatMeasuredDischarge(reading.discharge, prefs) : 'not reported';
     output += `- **Level:** ${level}\n`;
     output += `- **Discharge:** ${discharge}\n`;
 
