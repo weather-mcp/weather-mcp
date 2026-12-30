@@ -49,6 +49,25 @@ export function isWholeHourlyAxis(time: readonly unknown[]): boolean {
   return at.length > 0 && at.every((ms, i) => (i === 0 ? ms % DAY_MS === 0 : ms - at[i - 1] === HOUR_MS));
 }
 
+/**
+ * Which hours the source left out of an hourly list, by its own labels: `any` for the whole list, `on` for one date.
+ * A label that cannot be read can belong to any day, so then it is true for each. Nothing is missing from a whole
+ * list, from an empty one, or from one that only has an hour twice.
+ */
+export function missingRows(time: readonly unknown[]): { any: boolean; on: (date: string) => boolean } {
+  if (time.length === 0 || isWholeHourlyAxis(time)) return { any: false, on: () => false };
+  const at = time.map(readAsUtc);
+  if (!at.every(Number.isFinite)) return { any: true, on: () => true };
+  const sent = new Set(at);
+  const isShort = (day: number): boolean => Array.from({ length: 24 }, (_, hour) => day + hour * HOUR_MS).some(ms => !sent.has(ms));
+  const days = new Set(at.map(ms => ms - ms % DAY_MS));
+  const first = Math.min(...days);
+  return {
+    any: days.size <= (Math.max(...days) - first) / DAY_MS || [...days].some(isShort),
+    on: date => isShort(Date.parse(`${date}T00:00Z`))
+  };
+}
+
 /** The wall clock at an instant, as `2027-03-14T03:00`. */
 function wallClock(ms: number, zone: string): string {
   return new Date(ms + IANAZone.create(zone).offset(ms) * 60_000).toISOString().slice(0, 16);

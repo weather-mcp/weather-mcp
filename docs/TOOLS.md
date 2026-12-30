@@ -1365,7 +1365,8 @@ under its header, for example
 its header, for example (London, 16–20 February 2022)
 `**Strongest gust:** 70 mph, in the hour to Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
 The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
-equal values. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
+equal values. When the source leaves whole hours out of an hourly answer, a line `**Hours missing:** …` stands
+above it. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
 day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is at least 1.2 times the
 wind speed, as in the forecast. All of these are model values for the grid cell, not measured peaks.
 Recent US dates served by NOAA observations show none of these lines, and that absence asserts nothing.
@@ -3952,7 +3953,8 @@ anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
 (Three of the seven lines for Zermatt, 22 December 2026.)
 
 - **Days.** One line for each requested day, whatever `detail` is, so a day can have a line when its hours are
-  not shown. Today counts from the first row.
+  not shown. Today counts from the first row. A day from which the source left out whole hours ends with `(hours
+  missing, so the lowest and highest can be others)`, and a line above the hourly rows says that hours are missing.
 - **Snow on the ground** is the lowest and highest depth of the day, in inches or centimetres by your
   precipitation unit. Ground with no snow gets no snow part. Neither does a depth of 10 m (33 ft) or more,
   which is permanent ice.
