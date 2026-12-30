@@ -3185,15 +3185,15 @@ async function handleNationalCapAlerts(
       // The display cap is combined across the blocks, so a long
       // country-level list cannot push the matched warnings off the page.
       // The naming block takes what the other two leave. The near block has a limit of its own.
-      // A warning that only a large drawing puts over the point brings its own place. Else it would push out one that
-      // stands before it at country level, and the answer would hide a warning because a drawing was read.
-      const blockCap = displayCap + matched.filter(warning => matchedByLargeDrawing.has(warning)).length;
-      const shownMatched = matched.slice(0, blockCap);
-      const countryLevelBudget = Math.max(0, blockCap - shownMatched.length);
+      // A warning that only a large drawing puts over the point is always shown and takes no place. Else it would push
+      // out one that stands before it at country level, and the answer would hide a warning because a drawing was read.
+      const takingPlace = new Set(matched.filter(warning => !matchedByLargeDrawing.has(warning)).slice(0, displayCap));
+      const shownMatched = matched.filter(warning => takingPlace.has(warning) || matchedByLargeDrawing.has(warning));
+      const countryLevelBudget = displayCap - takingPlace.size;
       const shownCountryLevel = countryLevel.slice(0, countryLevelBudget);
       const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - shownCountryLevel.length));
       const remainder = [
-        ...matched.slice(shownMatched.length),
+        ...matched.filter(warning => !shownMatched.includes(warning)),
         ...countryLevel.slice(shownCountryLevel.length),
         ...naming.slice(shownNaming.length)
       ];
