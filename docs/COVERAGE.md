@@ -11,7 +11,7 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland, Slovenia and Canada, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland, Slovenia, Estonia and Canada, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, lightning | ✅ | — |
 | Radar | Partial: only where RainViewer receives a weather radar, so not the open ocean and hardly any polar region. A blank place has no precipitation or no radar; the picture cannot tell which | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
@@ -229,7 +229,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland, ARSO in Slovenia and Environment and Climate Change Canada (ECCC) in Canada, and the measured rain of the Environment Agency in England (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland, ARSO in Slovenia, the Estonian Environment Agency in Estonia and Environment and Climate Change Canada (ECCC) in Canada, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -344,6 +344,18 @@ The measured Canadian values on historical weather come from **climate stations 
 **A wet day must not read as dry.** ECCC sends the amount 0 with a mark for days on which it rained or snowed but the amount is uncertain, and one sum for several days with another mark. Both read `no value`, and a line counts them. Automatic airport stations are not used for precipitation: in 4 of 38 cases in our check they gave 0 while the four nearest gauges all had 1 mm or more. The same happened in 8 of 645 cases at the other stations, so a `0.0 mm` is not proof of a dry day.
 
 Values go back to 1940 where a station has them, which is as far as the tool goes. Yesterday's values usually arrive in the course of the next day. Several stations at one place, or a station whose number changed, are never joined, so a range around such a change can have no section.
+
+It is left out silently in the same cases as the German one.
+
+### Measured values in Estonia
+
+The measured Estonian values on historical weather come from **stations of the Estonian Environment Agency (Keskkonnaagentuur), not the requested point**, with the same limits of 25 km and 200 m. There are 25 stations, so some places have none in reach.
+
+**The section starts with 1 May 2009.** Each value covers 18:00 UTC on the day before to 18:00 UTC on the date. The agency does not state these hours. We compared the daily values with its hourly ones: in five whole months between 2013 and 2026, every high and low was that of these hours, and so was every amount that we compared at Pakri from May 2009 on. From 2005 to April 2009 the amounts covered 06:00 to 06:00 UTC, at all stations. A range that starts before 1 May 2009 has no section, because the hours would then be stated wrongly.
+
+**Recent amounts can change.** On 7 December 2026 the agency published many amounts of November again. Its data then has two values for one day, and this server shows the later one, which agrees with the hourly measurements. The agency's web page still showed the first one on 30 December.
+
+**The agency has no mark for a trace.** An amount too small to measure cannot be told from a dry day, so both read `0.0 mm`.
 
 It is left out silently in the same cases as the German one.
 

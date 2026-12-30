@@ -1868,10 +1868,11 @@ server try the next station
 (see [Czech Station History Section Failures](#czech-station-history-section-failures)). For the Finnish
 section, an oversize answer leaves the section out
 (see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). For the Danish,
-Slovenian and Canadian sections, an oversize station list leaves the section out, and oversize values only make the
+Slovenian, Estonian and Canadian sections, an oversize station list leaves the section out, and oversize values only make the
 server try the next station
 (see [Danish Station History Section Failures](#danish-station-history-section-failures),
-[Slovenian Station History Section Failures](#slovenian-station-history-section-failures) and
+[Slovenian Station History Section Failures](#slovenian-station-history-section-failures),
+[Estonian Station History Section Failures](#estonian-station-history-section-failures) and
 [Canadian Station History Section Failures](#canadian-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
@@ -2404,6 +2405,24 @@ and the list is then kept for 10 minutes only. A list with fewer than 5,000 usab
 
 The log lines are `Canadian daily station list request failed`, `Canadian daily station values request failed`,
 `Canadian station history section omitted` and `Canadian station history section omitted: wait expired`, with the
+same content as the German ones.
+
+### Estonian Station History Section Failures
+
+`get_historical_weather`'s `## Measured by Estonian Environment Agency stations (Estonia)` section follows the
+same rules as the German one, with two or three requests as a rule and seven at most: the station list (6 seconds
+at most) and, one after the other, the values of one station and product (10 seconds at most). When the list
+fails, the section is left out. When a request for values fails, the next station is tried, three for each product
+at most. A range that starts before 1 May 2009 sends no request.
+
+An answer with a station, value or month that was not asked for, with a date that does not exist, or with a text in
+place of a number is refused, never read as "no value". So is an answer of 20,000 rows, because the source can have
+cut it there. When a day has two values, the one published later counts. Two different values with the same time of
+publication are `no value`. A station with an entry in the list that cannot be read is left out, and the list is
+then kept for 10 minutes only.
+
+The log lines are `Estonian daily station list request failed`, `Estonian daily station values request failed`,
+`Estonian station history section omitted` and `Estonian station history section omitted: wait expired`, with the
 same content as the German ones.
 
 ### English Rain Section Failures

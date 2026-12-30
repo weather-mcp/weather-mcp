@@ -1,6 +1,6 @@
 /**
  * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria,
- * Belgium, Czechia, Finland, Denmark with Greenland, Slovenia and Canada: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * Belgium, Czechia, Finland, Denmark with Greenland, Slovenia, Estonia and Canada: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -16,7 +16,7 @@
  * 1. The provider's box, a supplied country code of another country, and a range with a day before
  *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53). A part of the
  *    provider's area with no section (`except`, the Faroe Islands) ends here too, by its box; by its code in step 2.
- *    Canada has no such provider and hands in its own area: boxes inside the country, off the border.
+ *    Estonia and Canada have no such provider and hand in an area of their own. Canada's boxes lie inside the country, off the border.
  * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
  *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
  *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
@@ -51,6 +51,7 @@ import type { ChmiDailyService } from '../services/chmiDaily.js';
 import type { DmiDailyService } from '../services/dmiDaily.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { EcccDailyService } from '../services/ecccDaily.js';
+import type { EstonianDailyService } from '../services/estonianDaily.js';
 import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
@@ -113,6 +114,15 @@ import {
   type EcccDailyCandidate,
   type EcccProduct
 } from '../utils/ecccDaily.js';
+import {
+  ESTONIAN_AREA,
+  ESTONIAN_DAILY_FIRST_DATE,
+  estonianProduct,
+  formatEstonianHistory,
+  limitEstonianCandidates,
+  listEstonianCandidates,
+  type EstonianDailyCandidate
+} from '../utils/estonianDaily.js';
 import {
   fmiNationalDate,
   fmiPresentDate,
@@ -828,6 +838,44 @@ export function canadianStationHistory(source: CanadianHistorySource): StationHi
       const temperature = await nearestWith('temperature');
       const precip = await nearestWith('precip');
       return formatEcccHistory(temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Estonian section needs of its service. */
+export type EstonianHistorySource = Pick<EstonianDailyService, 'getStations' | 'getDays'>;
+
+/**
+ * Estonia: the station list, then one request for each product and station, up to three stations for each product. So a
+ * section sends 7 requests at most. A range that starts before May 2009 has none: precipitation covered other hours then.
+ */
+export function estonianStationHistory(source: EstonianHistorySource): StationHistoryCountry<EstonianDailyCandidate[]> {
+  return {
+    provider: ESTONIAN_AREA,
+    service: 'Keskkonnaagentuur',
+    label: 'Estonian station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, once }) {
+      if (startDate < ESTONIAN_DAILY_FIRST_DATE) return undefined;
+      const stations = await once('stations', () => source.getStations());
+      if (stations === null) return undefined;
+      const candidates = listEstonianCandidates(stations, latitude, longitude, startDate, lastDate);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const near = limitEstonianCandidates(candidates, elevationM);
+      const nearestWith = async (product: StationHistoryProductName): Promise<StationHistoryProduct | undefined> => {
+        for (const candidate of near) {
+          const { stationId } = candidate.station;
+          const request = { stationId, product, startDate: context.startDate, endDate: context.lastDate };
+          const days = await context.once(`${product}-${stationId}`, () => source.getDays(request));
+          const found = days === null ? undefined : estonianProduct(product, candidate, days, context);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatEstonianHistory(temperature, precip, context, context.prefs);
     }
   };
 }

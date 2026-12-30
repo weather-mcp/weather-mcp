@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
+import { EstonianDailyService } from '../../src/services/estonianDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
 import { EcccDailyService } from '../../src/services/ecccDaily.js';
 import { ecccStationList } from '../helpers/ecccDailyFixture.js';
@@ -217,6 +218,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new EcccDailyService({ baseUrl }).getStations()],
   ['Canadian daily values', 'the Canadian station history service', () => fixture('eccc-daily/halifax-1960-01.json'),
     baseUrl => new EcccDailyService({ baseUrl }).getDays({ stationId: '8202200', startDate: '1960-01-01', endDate: '1960-01-31' })],
+  ['Estonian daily stations', 'the Estonian station history service', () => fixture('estonian-daily/stations.json'),
+    baseUrl => new EstonianDailyService({ baseUrl }).getStations()],
+  ['Estonian daily values', 'the Estonian station history service', () => fixture('estonian-daily/voru-precip-2026-11-to-12.json'),
+    baseUrl => new EstonianDailyService({ baseUrl }).getDays({ stationId: 'AJVORU01', product: 'precip', startDate: '2026-11-01', endDate: '2026-12-29' })],
   ['Belgian daily stations', 'the Belgian station history service', () => fixture('rmi-observations/stations.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiDailyService({ baseUrl }).getStations())],
   ['Belgian daily values', 'the Belgian station history service', () => fixture('rmi-daily/week.json'),

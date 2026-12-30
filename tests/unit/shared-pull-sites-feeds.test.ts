@@ -31,6 +31,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
+import { EstonianDailyService } from '../../src/services/estonianDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
 import { EcccDailyService } from '../../src/services/ecccDaily.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
@@ -413,6 +414,20 @@ const SITES: Site[] = [
     make: () => new EcccDailyService(),
     call: s => (s as EcccDailyService).getDays({ stationId: '8202200', startDate: '1960-01-01', endDate: '1960-01-31' }),
     body: () => ecccDays('halifax-1960-01')
+  },
+  {
+    name: 'estonian daily getStations',
+    message: 'Estonian daily station list request timed out',
+    make: () => new EstonianDailyService(),
+    call: s => (s as EstonianDailyService).getStations(),
+    body: () => json('estonian-daily/stations.json')
+  },
+  {
+    name: 'estonian daily getDays',
+    message: 'Estonian daily station values request timed out',
+    make: () => new EstonianDailyService(),
+    call: s => (s as EstonianDailyService).getDays({ stationId: 'AJVORU01', product: 'precip', startDate: '2026-11-01', endDate: '2026-12-29' }),
+    body: () => json('estonian-daily/voru-precip-2026-11-to-12.json')
   },
   {
     name: 'rmi daily getStations',

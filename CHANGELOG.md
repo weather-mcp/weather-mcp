@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A trace of precipitation reads `trace`. A missing value reads `no value`, and so does an amount that ECCC marks as uncertain or gives as one sum for several days. The answer counts the days of that second kind, so that they are not taken for dry ones.
   - **Places close to the US border have no such section,** among them Windsor, Sarnia, Niagara Falls and Sault Ste. Marie. Their answers are unchanged, and so are those for the US.
   - ECCC receives a station number and dates, never your place.
+- **Measured past weather from stations in Estonia, with no key.** For a place in Estonia, `get_historical_weather` now ends with the measured daily high, low and precipitation from the Estonian Environment Agency, as it already does in nine other countries of Europe and in Greenland. High and low come from one station, and precipitation from its own nearest one, within 25 km and within 200 m of the elevation of the place.
+  - It works for ranges that start on 1 May 2009 or later. Before that date, the agency's precipitation covered other hours of the day, and its data does not say so.
+  - Values run through yesterday. A day covers 18:00 UTC on the day before to 18:00 UTC on the date.
+  - The agency corrects some amounts early in the next month and keeps the first one beside it. This server shows the later one. The agency's own web page can still show the first.
+  - No coordinate is sent, only station codes, years and months.
 
 ## [1.146.0] - 2026-12-30
 

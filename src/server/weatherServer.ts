@@ -86,6 +86,7 @@ import { FmiDailyService } from '../services/fmiDaily.js';
 import { DmiDailyService } from '../services/dmiDaily.js';
 import { ArsoDailyService } from '../services/arsoDaily.js';
 import { EcccDailyService } from '../services/ecccDaily.js';
+import { EstonianDailyService } from '../services/estonianDaily.js';
 import { FmiObservationsService } from '../services/fmiObservations.js';
 import { DmiObservationsService } from '../services/dmiObservations.js';
 import { GeosphereDailyService } from '../services/geosphereDaily.js';
@@ -455,6 +456,10 @@ const arsoDailyService = new ArsoDailyService();
 // get_historical_weather only (the Measured at climate stations section), never to the summary.
 // No coordinate is sent, only a station number and dates.
 const ecccDailyService = new EcccDailyService();
+// Daily station values of the Estonian Environment Agency (keskkonnaandmed.envir.ee, keyless, CC BY 4.0): passed to
+// get_historical_weather only (the Measured by Estonian Environment Agency stations section), never to the summary.
+// No coordinate is sent, only a station code, years and months.
+const estonianDailyService = new EstonianDailyService();
 // Measured station readings of twelve national services (keyless; CC BY 4.0, but ARSO and RMI under their own terms
 // and LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
 // path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI and
@@ -1380,7 +1385,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService, fmiDailyService, dmiDailyService, arsoDailyService, ecccDailyService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService, fmiDailyService, dmiDailyService, arsoDailyService, estonianDailyService, ecccDailyService)
             );
 
           case 'get_weather_summary':

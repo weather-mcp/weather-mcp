@@ -2138,6 +2138,54 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   [Error handling](ERROR_HANDLING.md#canadian-station-history-section-failures).
 - **Licence.** ECCC's Data Server End-use Licence. Its credit is the last line of the section.
 
+**Measured station history (automatic, Estonia):** For a place in Estonia, the response ends with daily values
+measured at stations of the Estonian Environment Agency (Keskkonnaagentuur). The section needs no parameter and no
+key. For example, Tallinn from 25 to 29 December 2026, in metric units:
+
+```
+## Measured by Estonian Environment Agency stations (Estonia)
+
+*High, low and precipitation: Tallinn-Harku, 9.6 km from the point, elevation 33m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-25 | 4°C | 3°C | 0.0 mm |
+| 2026-12-26 | 6°C | 3°C | 2.5 mm |
+| 2026-12-27 | 6°C | 2°C | 0.4 mm |
+| 2026-12-28 | 5°C | 3°C | 0.7 mm |
+| 2026-12-29 | 4°C | 2°C | 2.3 mm |
+
+**Totals:** precipitation 5.9 mm · warmest high 6°C (Dec 27) · coldest low 2°C (Dec 29)
+
+*Each value covers 18:00 UTC on the day before to 18:00 UTC on the date. These are not local calendar days.*
+
+*The agency can still correct values of the last weeks, above all precipitation.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Estonian Environment Agency (Keskkonnaagentuur, https://keskkonnaandmed.envir.ee/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** The server tries the nearest three stations for the high and low, and the nearest three for
+  precipitation. A station that moved 0.5 km or more within the range is left out.
+- **How far back.** The range must start on 1 May 2009 or later. Precipitation covered other hours before that
+  date. See [Coverage](COVERAGE.md#measured-values-in-estonia).
+- **Corrected amounts.** When the agency has published two values for one day, the later one is shown. The line on
+  corrections stands below the hours when a day of the last 62 days is shown.
+- **`0.0 mm`.** The agency has no mark for a trace, so this can also be an amount too small to measure.
+- **What is sent.** The agency receives station codes, years and months, and no coordinate. For raw coordinates in
+  that region, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
+  Values of a range that ended in the last 60 days are kept for 1 hour, older ones for 24 hours, and an answer
+  with no values for 10 minutes.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#estonian-station-history-section-failures).
+- **Licence.** The data is from the Estonian Environment Agency under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the credit.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

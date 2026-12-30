@@ -117,7 +117,7 @@ async function run(place: Place, range: Range, options: RunOptions = {}): Promis
   const result = await handleGetHistoricalWeather(
     { units, ...where, ...range }, {} as NOAAService, openMeteo, store, {} as GeocodingService,
     undefined, undefined, undefined, nominatim, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-    undefined, undefined, eccc?.service
+    undefined, undefined, undefined, eccc?.service
   );
   expect(result).not.toHaveProperty('isError');
   return result.content[0]!.text;
