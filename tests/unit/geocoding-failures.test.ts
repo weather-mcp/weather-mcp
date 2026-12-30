@@ -164,10 +164,10 @@ describe('GeocodingService failure attribution', () => {
         cause: 'is unavailable',
       },
       {
-        label: 'mapper TypeError (Nominatim row with no type)',
+        label: 'mapper TypeError (a null Nominatim row)',
         stubs: {
           census: reject(httpError(503)),
-          nominatim: resolve([{ lat: '1', lon: '2', display_name: 'x' }]),
+          nominatim: resolve([null]),
           openmeteo: reject(httpError(503)),
         },
         cause: 'is unavailable',

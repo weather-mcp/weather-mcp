@@ -97,7 +97,9 @@ export async function handleSearchLocation(
       output += `**Population:** ${location.population.toLocaleString('en-US')}\n`;
     }
 
-    if (location.feature_code) {
+    if (location.place_kind) {
+      output += `**Type:** ${location.place_kind}\n`;
+    } else if (location.feature_code) {
       const featureDescription = getFeatureDescription(location.feature_code);
       if (featureDescription) {
         output += `**Type:** ${featureDescription}\n`;
@@ -161,11 +163,11 @@ function getFeatureDescription(code: string): string | null {
     'PPLG': 'Seat of government',
     'PPLS': 'Populated places',
     'PPLX': 'Section of populated place',
-    'ADM1': 'First-order administrative division',
+    'ADM1': 'State, province or region',
     'ADM2': 'Second-order administrative division',
     'ADM3': 'Third-order administrative division',
     'ADM4': 'Fourth-order administrative division',
-    'PCLI': 'Independent political entity',
+    'PCLI': 'Country',
     'PCLD': 'Dependent political entity',
     'ISL': 'Island',
     'MT': 'Mountain',

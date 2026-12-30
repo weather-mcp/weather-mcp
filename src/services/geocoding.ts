@@ -6,6 +6,7 @@
 
 import axios, { AxiosInstance } from 'axios';
 import { logger, isPiiLoggingEnabled, describeErrorForLogging } from '../utils/logger.js';
+import { placeKind } from '../utils/placeKind.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { NOMINATIM_MIN_INTERVAL_MS } from './nominatim.js';
@@ -88,7 +89,10 @@ export interface GeocodingResult {
   timezone?: string;
   elevation?: number | null;
   population?: number | null;
+  /** GeoNames feature code (Open-Meteo). */
   feature_code?: string;
+  /** The kind of place in the source's own word (Nominatim). */
+  place_kind?: string;
   confidence: 'high' | 'medium' | 'low';
   source: 'census' | 'nominatim' | 'openmeteo';
 }
@@ -341,7 +345,7 @@ class NominatimProvider implements GeocodingProvider {
           country_code: address.country_code?.toUpperCase(),
           admin1: address.state || address.region,
           admin2: address.county,
-          feature_code: this.mapTypeToFeatureCode(item.type),
+          place_kind: placeKind(item),
           confidence,
           source: 'nominatim'
         };
@@ -356,27 +360,6 @@ class NominatimProvider implements GeocodingProvider {
       if (failure) throw failure;
       return []; // Declined (4xx other than 429): an answer, not a failure
     }
-  }
-
-  /**
-   * Map Nominatim type to GeoNames-style feature code
-   */
-  private mapTypeToFeatureCode(type: string): string {
-    const typeMap: { [key: string]: string } = {
-      'city': 'PPL',
-      'town': 'PPL',
-      'village': 'PPL',
-      'administrative': 'ADM1',
-      'country': 'PCLI',
-      'state': 'ADM1',
-      'county': 'ADM2',
-      'island': 'ISL',
-      'airport': 'AIRP',
-      'park': 'PRK',
-      'lake': 'LAKE'
-    };
-
-    return typeMap[type.toLowerCase()] || type.toUpperCase();
   }
 }
 
