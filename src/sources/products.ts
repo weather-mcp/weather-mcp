@@ -425,7 +425,7 @@ export function warningFeed(product: {
       // edition reads an index and documents of its own.
       requestsPerAnswer: (1 + (feed?.languageFeeds?.length ?? 0)) * (1 + indexItemLimit(feed)),
       timeoutMs: CacheConfig.apiTimeoutMs,
-      maxResponseBytes: feed?.maxDocumentBytes ?? MAX_DOCUMENT_BYTES,
+      maxResponseBytes: feed?.maxLargeOutlineBytes ?? feed?.maxDocumentBytes ?? MAX_DOCUMENT_BYTES,
       cacheTtl: 'alerts',
     },
     access: 'keyless',
