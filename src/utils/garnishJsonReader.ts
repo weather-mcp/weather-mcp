@@ -66,6 +66,8 @@ export interface GarnishJsonReaderConfig<T> {
   responseType?: 'arraybuffer';
   /** Set for a source that limits its requests: the HTTP seam then never sends one of them twice. */
   repeatOnReset?: false;
+  /** Set for a source that can answer with a part of the rows: a status other than 200 is then an unusable answer. */
+  wholeOnly?: true;
   /** Set for an API that takes its parameters as a JSON body. Default a GET with a query string. */
   method?: 'post';
   /** Set only where the source's terms limit how often it is loaded: the answers are held with the cache off too. */
@@ -202,6 +204,7 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     // Outside the request's try: a parse failure is never mapped as a transport failure.
     let value: T;
     try {
+      if (config.wholeOnly === true && response.status !== 200) throw new Error(config.unusableMessage);
       value = parse(response.data);
     } catch {
       settle(operation, permit, { kind: 'failure', failure: 'payload' });

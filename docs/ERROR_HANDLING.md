@@ -2394,15 +2394,17 @@ expired`, with the same content as the German ones.
 ### Estonian Station History Section Failures
 
 `get_historical_weather`'s `## Measured by Estonian Environment Agency stations (Estonia)` section follows the
-same rules as the German one, with two or three requests as a rule and seven at most: the station list (6 seconds
+same rules as the German one, with two or three reads as a rule and seven at most: the station list (6 seconds
 at most) and, one after the other, the values of one station and product (10 seconds at most). When the list
 fails, the section is left out. When a request for values fails, the next station is tried, three for each product
 at most. A range that starts before 1 May 2009 sends no request.
 
 An answer with a station, value or month that was not asked for, with a date that does not exist, or with a text in
 place of a number is refused, never read as "no value". So is an answer of 20,000 rows, because the source can have
-cut it there. When a day has two values, the one published later counts. Two different values with the same time of
-publication are `no value`. A station with an entry in the list that cannot be read is left out, and the list is
+cut it there, and an answer with a status other than 200. When a day has several values, the one published last
+counts. Different values are `no value` when two of them share the latest time of publication, or when a time is not
+a certain one. The server asks for the latest publications first, so an answer that is cut without a sign lacks days
+and does not show an old value. A station with an entry in the list that cannot be read is left out, and the list is
 then kept for 10 minutes only.
 
 The log lines are `Estonian daily station list request failed`, `Estonian daily station values request failed`,

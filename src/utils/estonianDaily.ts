@@ -9,7 +9,8 @@
  * - **Precipitation covered other hours until 30 April 2009** (06:00 to 06:00 UTC from 2005 on), at every station, and nothing in
  *   the data says so. Before 2004 there are no hours to compare with. So a range that starts earlier has no section.
  * - **One day can have two rows.** The agency adds a corrected amount and leaves the first one there. The later publication
- *   counts: in November 2026 it was the one that the hours confirm. Two values with one stamp are no value.
+ *   counts: in November 2026 it was the one that the hours confirm. Two values with one stamp, or with a stamp that names no
+ *   certain instant, are no value. The rows are asked for with the latest publication first.
  * - There is no mark for a trace, for quality or for an estimate. At 24 to 25 stations in five months the hours
  *   gave every high and low, so no estimate was found (G428).
  * - The interface answers with 20,000 rows at most and does not say that it cut. A full answer is refused.
@@ -18,6 +19,7 @@
 import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance } from './distance.js';
 import { MEASURED_ELEVATION_RANGE_M, isPlausiblePosition, valueInRange, type RequestBox } from './measuredNearby.js';
+import { zonedInstantMs } from './noaaForecastPeriod.js';
 import {
   STATION_HISTORY_MOVED_KM,
   calendarDay,
@@ -119,6 +121,9 @@ export function isEstonianDailyRange(startDate: string, endDate: string): boolea
 export const ESTONIAN_DAILY_STATION_PARAMS: Readonly<Record<string, string | number>> = {
   select: 'jaam_kood,jaam_nimi,jaam_periood_algus,jaam_periood_lopp,laiuskraad,pikkuskraad,korgus_merepinnast_m',
   element_kood: `in.(${[HIGH, LOW, AMOUNT].join(',')})`,
+  // Oldest place first: a list that is cut lacks the newest places. A station without its place on the last day of a range
+  // is left out, so a move that is missing here never gives a wrong place.
+  order: 'jaam_periood_algus',
   limit: ESTONIAN_DAILY_MAX_ROWS
 };
 
@@ -136,6 +141,8 @@ export function estonianDailyParams({ stationId, product, startDate, endDate }: 
     jaam_kood: `eq.${stationId}`,
     element_kood: `in.(${ELEMENTS[product].join(',')})`,
     ...months,
+    // Latest publication first: an answer that is cut can lack a day, but never the correction of a value that it has.
+    order: 'avaandmed_ts.desc.nullslast',
     limit: ESTONIAN_DAILY_MAX_ROWS
   };
 }
@@ -198,14 +205,19 @@ export function parseEstonianDailyStations(body: unknown): EstonianDailyStationL
 
 interface Published {
   value: number | null;
-  atMs: number;
+  atMs: number | undefined;
 }
 
-/** The row that counts of two for one value: the later one. With one stamp, or an unreadable one, only equal values stand. */
-function laterOf(a: Published, b: Published): Published {
-  if (a.atMs > b.atMs) return a;
-  if (b.atMs > a.atMs) return b;
-  return a.value === b.value ? a : { value: null, atMs: a.atMs };
+/**
+ * The value that counts of all rows for one day and element: the one published last. When the values differ and a stamp names
+ * no certain instant, or two of them share the latest one, there is no value.
+ */
+function publishedLast(rows: readonly Published[]): number | null {
+  const agreed = (some: readonly Published[]): number | null => (new Set(some.map(({ value }) => value)).size === 1 ? some[0]!.value : null);
+  const instants = rows.map(({ atMs }) => atMs).filter((atMs) => atMs !== undefined);
+  if (instants.length < rows.length) return agreed(rows);
+  const latest = instants.reduce((a, b) => Math.max(a, b), -Infinity);
+  return agreed(rows.filter(({ atMs }) => atMs === latest));
 }
 
 /**
@@ -217,7 +229,7 @@ export function estonianDaysParser(request: EstonianDailyRequest): (body: unknow
   const unusable = (): Error => new Error(ESTONIAN_DAILY_UNUSABLE_MESSAGE);
   const { stationId, product, startDate, endDate } = request;
   return (body) => {
-    const found = new Map<string, Map<string, Published>>();
+    const found = new Map<string, Map<string, Published[]>>();
     for (const row of rowsOf(body, ESTONIAN_DAILY_UNUSABLE_MESSAGE)) {
       const { jaam_kood: id, aasta: year, kuu: month, paev: date, element_kood: element, vaartus: value, avaandmed_ts: stamp } = row;
       if (id !== stationId || typeof element !== 'string' || !ELEMENTS[product].includes(element)) throw unusable();
@@ -227,19 +239,22 @@ export function estonianDaysParser(request: EstonianDailyRequest): (body: unknow
       const text = dayText(day);
       if (text.slice(0, 7) < startDate.slice(0, 7) || text.slice(0, 7) > endDate.slice(0, 7)) throw unusable();
       if (text < startDate || text > endDate) continue;
-      const atMs = typeof stamp === 'string' ? Date.parse(stamp) : NaN;
-      const values = found.get(text) ?? new Map<string, Published>();
-      const published = { value, atMs };
-      const earlier = values.get(element);
-      values.set(element, earlier === undefined ? published : laterOf(earlier, published));
+      const values = found.get(text) ?? new Map<string, Published[]>();
+      const published = values.get(element) ?? [];
+      published.push({ value, atMs: zonedInstantMs(stamp) });
+      values.set(element, published);
       found.set(text, values);
     }
+    const valueOf = (values: ReadonlyMap<string, Published[]>, element: string): number | null | undefined => {
+      const published = values.get(element);
+      return published && publishedLast(published);
+    };
     return [...found]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([date, values]) => ({
         date,
-        ...plausibleHighLow(values.get(HIGH)?.value, values.get(LOW)?.value),
-        precipMm: plausibleAmount(values.get(AMOUNT)?.value),
+        ...plausibleHighLow(valueOf(values, HIGH), valueOf(values, LOW)),
+        precipMm: plausibleAmount(valueOf(values, AMOUNT)),
         trace: false
       }));
   };
