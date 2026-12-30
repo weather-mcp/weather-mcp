@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lightning: the split at 20 kA uses the printed current,** so a strike shown as `20.0 kA` is always counted as in-cloud.
 - **Past weather in Czechia keeps its section of measured values in the first days of a month.** CHMI moves the file of the month before to another folder, usually on the 3rd, but later after a weekend (on 5 October 2026). From the 4th on, the server looked only in the new folder, so the section could be missing, for example on 4 January 2027. It now checks where the file is until the 7th.
 - **US river forecasts name a flood level that lies beyond the listed points.** With `detail: "full"` the first 80 forecast points are listed. The line for the rest said only how many there are. It now also names the highest flood level among them and the time for which it is first forecast.
+- **A very small river flow in Canada and France no longer reads as no water.** A measured flow under 5 litres a second was printed as `0.00 m³/s`. It now reads `less than 0.01 m³/s`, as in the Swedish, Czech, Swiss and Latvian sections.
+- **Swiss avalanche danger on the edge of two warning regions says when one of them could not be read.** The answer showed the level of the other region with no word that the danger may be higher.
+- **Documentation:** `SECURITY.md` names the file that `get_forecast` reads for Singapore's two-hour forecast, and `docs/TOOLS.md` names all river sections in two lists where some were missing.
 
 ## [1.143.5] - 2026-12-29
 
