@@ -1,7 +1,7 @@
 /**
  * India's linked file of areas with a part that cannot be read (plan-small-faults-1229, D6): the warning is listed for
  * the country and never counts as elsewhere. The real `NationalCapService` on an axios stub, asked for New Delhi. No
- * recorded file has these forms, and the server cannot reach the address of these files today.
+ * recorded file has these forms.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +19,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
-import { parsePolygonDocument } from '../../src/utils/capParse.js';
+import { parseLargeOutline, parsePolygonDocument } from '../../src/utils/capParse.js';
 import { logger } from '../../src/utils/logger.js';
 
 const NOW = new Date('2026-08-23T00:00:00Z');
@@ -90,7 +90,12 @@ describe('beside a ring far away', () => {
   it.each([
     ['a polygon with an attribute', `${FAR}<polygon x="1">${OVER}</polygon>`],
     ['a circle', FAR + CIRCLE],
-    ['an empty circle', `${FAR}<circle/>`]
+    ['an empty circle', `${FAR}<circle/>`],
+    ['a circle inside another element', `${FAR}<area>${CIRCLE}</area>`],
+    ['a polygon inside another element', `${FAR}<area><polygon>${OVER}</polygon></area>`],
+    ['a polygon with a capital letter', `${FAR}<Polygon>${OVER}</Polygon>`],
+    ['a polygon with a prefix inside another element', `${FAR}<area xmlns:c="u"><c:polygon>${OVER}</c:polygon></area>`],
+    ['a polygon in a comment', `${FAR}<!-- <polygon>${OVER}</polygon> -->`]
   ])('%s: listed at country level, with no ✅', async (_, linked) => {
     const text = await newDelhi(linked);
     expect(text).not.toContain('✅');
@@ -125,3 +130,72 @@ it('a ring over New Delhi matches, with a circle elsewhere', async () => {
 it('a file with only a circle is read as in v1.119.0', () => {
   expect(parsePolygonDocument(`<alert>${CIRCLE}</alert>`)).toEqual({ rings: [], trimmed: false, failed: 0 });
 });
+
+/**
+ * The XML parser trims each piece of a text before it joins them, so `1 ` and `0,70` give `10,70`. Each text below
+ * is no ring as it was published, and the joined one is a closed ring far from New Delhi.
+ */
+const SPLIT_RINGS: Array<[string, string]> = [
+  ['a first number split by CDATA', '1 <![CDATA[0,70 10,71 11,71 10,70]]>'],
+  ['a last number split by CDATA', '10,70 10,71 11,71 10,7 <![CDATA[0]]>'],
+  ['a last number split by a processing instruction', '10,70 10,71 11,71 10,7 <?x y?>0'],
+  ['a last number with the space inside CDATA', '10,70 10,71 11,71 10,<![CDATA[7]]> <![CDATA[0]]>']
+];
+
+describe('a ring that is closed only when its pieces are joined', () => {
+  it.each(SPLIT_RINGS)('%s: listed at country level, with no ✅', async (_, ring) => {
+    const text = await newDelhi(`<polygon>${ring}</polygon>`);
+    expect(text).not.toContain('✅');
+    expect(text).toContain('**Country-level warnings**');
+    expect(text).toContain('Test headline');
+  });
+
+  it.each(SPLIT_RINGS)('%s, beside a good ring: counted as failed by both readers', (_, ring) => {
+    const xml = `<alert>${FAR}<polygon>${ring}</polygon></alert>`;
+    expect(parsePolygonDocument(xml)).toMatchObject({ rings: [expect.anything()], failed: 1 });
+    const { outline } = parseLargeOutline(xml, 1000);
+    expect(outline).toMatchObject({ rings: [expect.anything()], isComplete: false });
+  });
+
+  it('does not put the warning over a point that only the joined text covers', async () => {
+    const text = await newDelhi('<polygon>2 <![CDATA[8,77 28,78 29,78 29,77 28,77]]></polygon>');
+    expect(text).toContain('**Country-level warnings**');
+    expect(text).not.toContain('✅');
+  });
+});
+
+describe('a ring that is whole only with its spaces', () => {
+  const PAIRS = '28,77 <![CDATA[28,78 29,78]]> 29,77 28,77';
+
+  it('matches a point inside it', async () => {
+    const text = await newDelhi(`<polygon>${PAIRS}</polygon>`);
+    expect(text).toContain('Test headline');
+    expect(text).not.toContain('Country-level warnings');
+  });
+
+  it('never leaves a point out, in both readers', () => {
+    const xml = `<alert><polygon>${PAIRS}</polygon></alert>`;
+    expect(parsePolygonDocument(xml)).toMatchObject({ rings: [expect.anything()], failed: 1 });
+    expect(parseLargeOutline(xml, 1000).outline).toMatchObject({ rings: [expect.anything()], isComplete: false });
+  });
+});
+
+it.each([
+  ['one CDATA section around the ring', '<polygon><![CDATA[10,70 10,71 11,71 10,70]]></polygon>'],
+  ['a number in two pieces with no space', '<polygon>10,70 10,71 11,71 10,7<![CDATA[0]]></polygon>'],
+  ['a stylesheet line above the root', FAR, '<?xml-stylesheet href="a.xsl"?>'],
+  ['prefixed polygons', FAR.replace(/polygon/g, 'c:polygon').replace('<c:polygon', '<c:polygon xmlns:c="u"')],
+  ['another element with no shape', `${FAR}<sent>2026-08-23T00:00:00+00:00</sent>`]
+])('%s: the drawing is still whole', (_, body, head = '') => {
+  const xml = `${head}<alert><identifier>p</identifier>${body}</alert>`;
+  const ring = [[10, 70], [10, 71], [11, 71], [10, 70]];
+  expect(parsePolygonDocument(xml)).toEqual({ rings: [ring], trimmed: false, failed: 0 });
+  expect(parseLargeOutline(xml, 1000).outline?.isComplete).toBe(true);
+});
+
+it.each(['<circle>1,1 5</circle>', `<area>${FAR}</area>`, `<Polygon>${OVER}</Polygon>`])(
+  'a large drawing with %s beside a ring is not whole',
+  extra => {
+    expect(parseLargeOutline(`<alert>${FAR}${extra}</alert>`, 1000).outline).toMatchObject({ isComplete: false });
+  }
+);
