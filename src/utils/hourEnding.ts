@@ -13,13 +13,20 @@ export interface HourEndingShown {
   precipitation?: boolean;
   snowfall?: boolean;
   gusts?: boolean;
-  /** A weather code of rain, snow or a thunderstorm (`isPrecipitationCode`). */
+  /** A weather code of precipitation or a thunderstorm (`isPrecipitationCode`). */
   wetConditions?: boolean;
 }
 
-/** WMO codes from 51 (drizzle) to 99 (thunderstorm with hail). Below are clouds and fog, which are instants. */
+/**
+ * The codes of drizzle, rain, snow, showers and thunderstorms that `OpenMeteoService.getWeatherDescription` has words
+ * for. Those below 51 are clouds and fog, which are instants; any other code prints as unknown.
+ */
+const PRECIPITATION_CODES: ReadonlySet<number> = new Set([
+  51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99
+]);
+
 export function isPrecipitationCode(code: number): boolean {
-  return code >= 51 && code <= 99;
+  return PRECIPITATION_CODES.has(code);
 }
 
 /** One italic line and a blank line, or `''` when none of the values is printed. */
@@ -29,7 +36,7 @@ export function hourEndingNote(shown: HourEndingShown): string {
     shown.precipitation ? 'precipitation' : '',
     shown.snowfall ? 'snowfall' : '',
     shown.gusts ? 'wind gusts' : '',
-    shown.wetConditions ? 'rain or snow under Conditions' : '',
+    shown.wetConditions ? 'any precipitation or thunderstorm under Conditions' : '',
   ].filter(name => name !== '');
   if (names.length === 0) return '';
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

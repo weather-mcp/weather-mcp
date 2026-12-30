@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { hourEndingNote, isPrecipitationCode } from '../../src/utils/hourEnding.js';
-import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const NONE = {} as never;
@@ -45,12 +45,20 @@ describe('hourEndingNote', () => {
     expect(hourEndingNote({})).toBe('');
     expect(hourEndingNote({ gusts: true })).toBe(`${START}wind gusts.*\n\n`);
     expect(hourEndingNote({ chance: true, precipitation: true, snowfall: true, gusts: true, wetConditions: true }))
-      .toBe(`${START}precipitation chance, precipitation, snowfall, wind gusts and rain or snow under Conditions.*\n\n`);
+      .toBe(`${START}precipitation chance, precipitation, snowfall, wind gusts and any precipitation or thunderstorm under Conditions.*\n\n`);
   });
 
   it.each([[0, false], [3, false], [45, false], [48, false], [51, true], [61, true], [86, true], [99, true], [100, false]])(
     'code %i', (code, wet) => expect(isPrecipitationCode(code)).toBe(wet)
   );
+});
+
+it('a code counts exactly when the server has words of precipitation or a storm for it', () => {
+  const words = new OpenMeteoService();
+  for (let code = -1; code <= 120; code++) {
+    const named = /drizzle|rain|snow|thunderstorm/i.test(words.getWeatherDescription(code));
+    expect([code, isPrecipitationCode(code)]).toEqual([code, named]);
+  }
 });
 
 describe('the hourly forecast', () => {
@@ -59,7 +67,7 @@ describe('the hourly forecast', () => {
       precipitation: at(14, 0.24), precipitation_probability: at(14, 95), wind_speed_10m: flat(10),
       wind_gusts_10m: at(14, 40, 10), weather_code: at(14, 63, 3)
     });
-    expect(text).toContain(`${START}precipitation chance, precipitation, wind gusts and rain or snow under Conditions.*\n\n## Jan 10, 2026, 2:00 PM\n`);
+    expect(text).toContain(`${START}precipitation chance, precipitation, wind gusts and any precipitation or thunderstorm under Conditions.*\n\n## Jan 10, 2026, 2:00 PM\n`);
     expect(text).toMatch(/2:00 PM\n(?:.+\n)*\*\*Precipitation:\*\* 0\.24 in/);
   });
 
@@ -75,7 +83,7 @@ describe('the hourly forecast', () => {
 describe('hourly past weather', () => {
   it('says it above the rows, snowfall too', async () => {
     const text = await past({ precipitation: at(0, 1.2), snowfall: at(0, 3), weather_code: at(0, 75, 0) });
-    expect(text).toContain(`${START}precipitation, snowfall and rain or snow under Conditions.*\n\n## Dec 1, 2025, 12:00 AM\n`);
+    expect(text).toContain(`${START}precipitation, snowfall and any precipitation or thunderstorm under Conditions.*\n\n## Dec 1, 2025, 12:00 AM\n`);
     expect(await past({ precipitation: flat(0), weather_code: flat(3) })).not.toContain(START);
   });
 
