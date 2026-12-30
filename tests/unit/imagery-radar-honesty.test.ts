@@ -154,6 +154,18 @@ describe('one choice of the newest frame, for the text and the map', () => {
   });
 });
 
+it('the lead of a forecast frame counts from the newest observed frame, not from the last in the list', async () => {
+  const service = new RainViewerService();
+  const at = (ago: number): object => ({ time: NOW.getTime() / 1000 - ago * 60, path: `/v2/radar/lead${ago}` });
+  (service as unknown as { client: { get: unknown } }).client.get =
+    () => Promise.resolve({ data: { radar: { past: [at(5), at(60)], nowcast: [at(-5)] } } });
+  const frames = await service.getPrecipitationRadar(0, -30, true);
+  expect(frames.map(frame => frame.description)).toEqual([
+    'Precipitation radar at 2026-12-30T06:20:00.000Z', 'Precipitation radar at 2026-12-30T05:25:00.000Z',
+    '+10 min forecast (precipitation radar at 2026-12-30T06:30:00.000Z)'
+  ]);
+});
+
 it('the age is read after the map is made: a frame that turns old meanwhile is called old', async () => {
   for (const args of [{}, { animated: true }]) {
     vi.setSystemTime(NOW);

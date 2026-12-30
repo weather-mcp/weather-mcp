@@ -216,7 +216,7 @@ export class RainViewerService {
 
   /**
    * Convert RainViewer nowcast frames to ImageryFrame format, labeling each
-   * as a forecast frame with its offset in minutes from the latest past frame.
+   * as a forecast frame with its offset in minutes from the newest observed frame.
    */
   convertNowcastFrames(
     frames: RainViewerFrame[],
@@ -251,6 +251,10 @@ export class RainViewerService {
       return [];
     }
 
+    const past = data.radar.past.map(frame => ({ ...frame, timestamp: new Date(frame.time * 1000) }));
+    const newest = newestRadarFrame(past, new Date());
+    if (newest === undefined) return [];
+
     // If animated, return all past frames plus any forecast (nowcast) frames.
     // Missing/empty nowcast is the normal case — yields exactly today's behavior.
     if (animated) {
@@ -262,7 +266,7 @@ export class RainViewerService {
 
       const forecastFrames = this.convertNowcastFrames(
         data.radar.nowcast,
-        data.radar.past[data.radar.past.length - 1].time,
+        newest.time,
         latitude,
         longitude
       );
@@ -271,9 +275,7 @@ export class RainViewerService {
     }
 
     // Otherwise, return only the most recent PAST frame (never nowcast)
-    const past = data.radar.past.map(frame => ({ ...frame, timestamp: new Date(frame.time * 1000) }));
-    const newest = newestRadarFrame(past, new Date());
-    return newest === undefined ? [] : this.convertFrames([newest], latitude, longitude);
+    return this.convertFrames([newest], latitude, longitude);
   }
 }
 
