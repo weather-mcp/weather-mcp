@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.148.0] - 2026-12-30
+
 ### Added
 
 - **Measured past weather from stations in Japan, with no key.** For a place in Japan, `get_historical_weather` now ends with the daily high, low and precipitation measured at stations of the Japan Meteorological Agency (JMA), below the model values. High and low come from one station, and precipitation from its own nearest one, within 25 km and within 200 m of the elevation of your point.
@@ -5790,7 +5792,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...HEAD
+[1.148.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...v1.148.0
 [1.147.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.1
 [1.147.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.0
 [1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0
