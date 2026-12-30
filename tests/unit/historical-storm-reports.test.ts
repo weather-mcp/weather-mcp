@@ -293,10 +293,15 @@ describe('get_historical_weather SPC storm-report section', () => {
       reports: [{ kind: 'wind', hhmm: '0300', magnitude: '60', location: 'Atka', county: 'Aleutians West', state: 'AK', lat: 52.2, lon: -174.2, comments: '' }],
     };
     const original = process.env.TZ;
+    const inAdak = () => {
+      const f = fakes();
+      f.openMeteo.getHistoricalWeather.mockResolvedValue({ ...archiveResponse(), utc_offset_seconds: -32400, timezone: 'America/Adak' });
+      return f;
+    };
     try {
-      const first = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)));
+      const first = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)), inAdak());
       process.env.TZ = 'Asia/Tokyo';
-      const second = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)));
+      const second = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)), inAdak());
       const row = (t: string) => t.split('\n').find((l) => l.startsWith('- **Damaging wind**'));
       expect(row(first)).toMatch(/03:00 UTC \(\d{1,2}:\d{2} [AP]M HA[DS]T\)/);
       expect(row(first)).toBe(row(second));

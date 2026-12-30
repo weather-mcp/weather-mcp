@@ -73,6 +73,7 @@ import {
   formatNamedDateTimeInZone,
   formatWallClockDate,
   formatWallClockDateTime,
+  clockZoneOfAnswer,
   guessTimezoneFromCoords,
   uncorrectedZoneFromCoords,
   zoneClock,
@@ -293,6 +294,11 @@ export async function handleGetHistoricalWeather(
 
   // The SPC storm-report section starts now, beside the main lookup, and never
   // rejects; it is appended to a successful result only. No spcService, no section.
+  // Its local dates and times are on the clock of the main answer, so it gets that zone when the lookup is over.
+  let settleStormZone: (zone: string | undefined) => void = () => undefined;
+  const stormZone = new Promise<string | undefined>((resolve) => {
+    settleStormZone = resolve;
+  });
   const stormSection = spcService
     ? resolveStormReportsSection(
         spcService,
@@ -301,7 +307,8 @@ export async function handleGetHistoricalWeather(
         start_date.split('T')[0],
         end_date.split('T')[0],
         resolved.country_code,
-        prefs
+        prefs,
+        stormZone
       )
     : Promise.resolve('');
 
@@ -396,6 +403,8 @@ export async function handleGetHistoricalWeather(
     : Promise.resolve('');
   // Set by the archive answer of this call. The NOAA path leaves it unset: no section of these countries, nor a Swiss one.
   let archiveElevationM: unknown;
+  // The zone of the archive rows. The NOAA path leaves it unset: its rows are in the zone of the coordinates.
+  let archiveRowZone: string | undefined;
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
     // NOAA's observation API only covers US stations, so recent dates route there
@@ -484,6 +493,13 @@ export async function handleGetHistoricalWeather(
         const place = past
           ? { ...placeClock(routingNow.getTime(), offsetNow(rangeZone) * 60, rangeZone, rangeZone), rowClock: routingNow.toISOString().slice(0, 16) }
           : placeClock(routingNow.getTime(), received.utc_offset_seconds, received.timezone, placeZone);
+        // Without `past` the rows have the offset of the answer. Our zone gives the same clock when it has that offset now
+        // and in the whole range; else the zone of the answer does.
+        archiveRowZone = past
+          ? rangeZone
+          : oursIsToday && offsetNow(ourZone) * 60 === received.utc_offset_seconds
+            ? ourZone
+            : clockZoneOfAnswer(received.timezone, received.utc_offset_seconds, latitude, longitude, routingNow.getTime());
         // Only where the answer's own offset disagrees with our zone; else refused above. Never with `past`.
         if (firstDate > place.date) {
           throw notBegunError(place.date, place.zone);
@@ -958,7 +974,9 @@ export async function handleGetHistoricalWeather(
   let result: Awaited<ReturnType<typeof main>>;
   try {
     result = await main();
+    settleStormZone(archiveRowZone);
   } catch (error) {
+    settleStormZone(undefined);
     swissSection?.abandon();
     stationHistories.forEach((history) => history.abandon());
     throw error;

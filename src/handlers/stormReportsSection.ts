@@ -19,6 +19,9 @@
  * whose local date is in the range. Its block stands first and only when it has something to say: a report, or
  * a reason why one may be missing. The empty line of the first date then speaks only for its own file. So does
  * that of a later date, when the block above has a report of that date or its file was not read whole.
+ *
+ * Local dates and times are on the clock of the main answer, which can be another than ours near a border (G400).
+ * The files do not wait for it: they are asked for at once, and only the text is made after it.
  */
 
 import { DateTime } from 'luxon';
@@ -38,7 +41,7 @@ import {
   type StormReportFile,
 } from '../utils/stormReports.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
-import { guessTimezoneFromCoords } from '../utils/timezone.js';
+import { guessTimezoneFromCoords, zoneAtInstant } from '../utils/timezone.js';
 import { compassPoint } from '../utils/distance.js';
 import {
   convertDistanceFromKm,
@@ -82,9 +85,15 @@ function magnitudeText(report: NearbyStormReport, prefs: UnitPreferences): strin
   return prefs.precipitation === 'mm' ? `${Math.round(hundredths * 0.254)} mm` : `${(hundredths / 100).toFixed(2)} in`;
 }
 
+/** The time of a report on the clock that `zone` had then. */
+function localTime(reportDay: string, hhmm: string, zone: string): DateTime {
+  const instant = reportInstantUtc(reportDay, hhmm);
+  return DateTime.fromJSDate(instant).setZone(zoneAtInstant(zone, instant.getTime()));
+}
+
 function timeText(reportDay: string, hhmm: string, zone: string, prefs: UnitPreferences): string {
   const utc = `${hhmm.slice(0, 2)}:${hhmm.slice(2)} UTC`;
-  const local = DateTime.fromJSDate(reportInstantUtc(reportDay, hhmm)).setZone(zone);
+  const local = localTime(reportDay, hhmm, zone);
   // Luxon's ICU output can carry U+202F / U+00A0 before AM/PM (G75, G188).
   const clock = formatLuxonTime(local, prefs).replace(/[\u202f\u00a0]/g, ' ');
   // A report day ends at 12:00 UTC on the next date, so a night report stands under the date before its own.
@@ -149,7 +158,7 @@ function dayText(result: StormReportDayResult, day: string, emptyScope: string, 
 /** The file with only the reports whose local date is from `first` to `last`. */
 function onLocalDates(file: StormReportFile, day: string, first: string, last: string, zone: string): StormReportFile {
   const reports = file.reports.filter((report) => {
-    const date = DateTime.fromJSDate(reportInstantUtc(day, report.hhmm)).setZone(zone).toISODate();
+    const date = localTime(day, report.hhmm, zone).toISODate();
     return date !== null && date >= first && date <= last;
   });
   return { ...file, reports };
@@ -199,7 +208,9 @@ export async function resolveStormReportsSection(
   startDate: string,
   endDate: string,
   countryCode: string | undefined,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  /** Settles with the zone of the rows of the main answer, or with none: then the zone of the coordinates holds. */
+  mainZone?: Promise<string | undefined>
 ): Promise<string> {
   try {
     if (!isStormReportPoint(latitude, longitude)) return '';
@@ -216,26 +227,28 @@ export async function resolveStormReportsSection(
     const notStarted = (day: string): boolean => Date.parse(`${day}T12:00:00Z`) > nowMs;
     const read = (day: string): Promise<StormReportDayResult> =>
       withinSectionWait(STORM_REPORTS_WAIT_MS, () => spcService.getStormReports(day));
-    const zone = guessTimezoneFromCoords(latitude, longitude);
-    const radius = radiusPhrase(prefs);
-    const context: SectionContext = { latitude, longitude, zone, radius, prefs };
 
-    // The night before 12:00 UTC on the first date. Nothing of it is asked for or said before it has begun.
+    // The night before 12:00 UTC on the first date. Its file is asked for without a look at the zone, which is not known yet.
     const first = days[0];
     const night = previousReportDay(first);
-    const hasNight = DateTime.fromISO(first, { zone }).startOf('day').toMillis() <= nowMs && !notStarted(night);
     const isNightInArchive = night >= STORM_REPORT_ARCHIVE_START;
 
-    const [nightOutcomes, outcomes] = await Promise.all([
-      Promise.allSettled(hasNight && isNightInArchive ? [read(night)] : []),
+    const [nightOutcomes, outcomes, answerZone] = await Promise.all([
+      Promise.allSettled(isNightInArchive && !notStarted(night) ? [read(night)] : []),
       Promise.allSettled(days.map((day) => (notStarted(day) ? Promise.resolve(null) : read(day)))),
+      mainZone,
     ]);
+    const zone = answerZone ?? guessTimezoneFromCoords(latitude, longitude);
+    const radius = radiusPhrase(prefs);
+    const context: SectionContext = { latitude, longitude, zone, radius, prefs };
+    // Nothing is said of a night that has not begun.
+    const hasNight = !notStarted(night) && DateTime.fromISO(first, { zone }).startOf('day').toMillis() <= nowMs;
 
     let out =
       `\n## Storm Reports (NOAA SPC, preliminary)\n\n` +
       `*SPC local storm reports within ${radius}, United States only. Each SPC report day runs 12:00 UTC on its date to 12:00 UTC the next day. Preliminary reports, not exhaustive; absence does not mean no severe weather occurred.*\n`;
 
-    let nightText = nightOutcomes.map((outcome) => nightBlock(outcome, night, first, days[days.length - 1], context)).join('');
+    let nightText = (hasNight ? nightOutcomes : []).map((outcome) => nightBlock(outcome, night, first, days[days.length - 1], context)).join('');
     if (hasNight && !isNightInArchive) {
       nightText = `\n### ${night} (only reports from after midnight local time on ${first})\nStorm reports are read from ${STORM_REPORT_ARCHIVE_START} on, so this night is not covered.\n`;
     }
