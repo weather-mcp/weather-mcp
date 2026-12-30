@@ -98,12 +98,13 @@ describe('the order of the Canadian alerts that are more than the display limit'
   });
 
   it('reads a hole and several polygons, and an area that cannot be read is not the zone of the point', () => {
-    const inside = (geometry: unknown): boolean => isForPointZone(alert('x', { geometry }), LAT, LON);
+    const inside = (geometry: unknown): boolean => isForPointZone({ ...alert('x'), geometry } as unknown as GeoMetAlertFeature, LAT, LON);
     expect(inside(HERE)).toBe(true);
     expect(inside(AWAY)).toBe(false);
     expect(inside({ type: 'MultiPolygon', coordinates: [AWAY.coordinates, HERE.coordinates] })).toBe(true);
     expect(inside({ type: 'Polygon', coordinates: [square(-80, 1), square(-79.42)] })).toBe(false);
-    for (const bad of [null, undefined, 'x', { type: 'Polygon' }, { type: 'Point', coordinates: [LON, LAT] }]) expect(inside(bad)).toBe(false);
+    expect(inside(undefined)).toBe(false);
+    for (const bad of [null, 'x', { type: 'Polygon' }, { type: 'Point', coordinates: [LON, LAT] }]) expect(inside(bad)).toBe(false);
   });
 
   it('cuts no alert behind a milder one of its type and keeps every alert of the old choice, for every list', () => {
@@ -242,5 +243,20 @@ describe('get_alerts in Canada', () => {
     const text = result.content[0].text ?? '';
     for (const { id = '' } of list) expect(printed(text, id)).toBe(body(id));
     expect(text.indexOf('alert RED')).toBeLessThan(text.indexOf('alert m0'));
+  });
+
+  it.each([['standard', 10], ['full', 25]] as const)('leaves a time out that is no text, and keeps every name and text, at %s', async (detail, limit) => {
+    for (const field of ['publication_datetime', 'event_end_datetime']) {
+      for (const bad of [{ toString: 1 }, {}, [], 7, true, null]) {
+        const list = [...many(limit, { colour: 'Yellow' }), alert('RED', { colour: 'Red', minutesAgo: 60 })];
+        // One that moves up, and one that it moves down.
+        for (const row of [list[limit], list[limit - 1]]) (row.properties as Record<string, unknown>)[field] = bad;
+        const text = await render(list, detail);
+        for (const { id = '' } of list) expect(printed(text, id)).toBe(body(id));
+        expect(text).toContain('**alert RED** (warning)\n\n---\n**Area:** Zone RED\n**Risk:** Red\n');
+        expect(text.match(/\*\*Issued:\*\*/g)).toHaveLength(field === 'publication_datetime' ? limit - 1 : limit + 1);
+        expect(text).not.toContain('**Ends:**');
+      }
+    }
   });
 });

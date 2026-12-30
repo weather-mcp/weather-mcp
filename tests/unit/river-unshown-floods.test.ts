@@ -240,6 +240,10 @@ describe('what one status of a gauge with no block says', () => {
     ['1970', '1970-01-01T00:00:00Z', UNDATED, `in a forecast ${UNDATED}`],
     ['damaged 1999', '1999-bad', UNDATED, `in a forecast ${UNDATED}`],
     ['damaged year one', '0001-bad', UNDATED, `in a forecast ${UNDATED}`],
+    ['30 February of year one', '0001-02-30T00:00:00Z', UNDATED, `in a forecast ${UNDATED}`],
+    ['damaged clock of year one', '0001-99-99Tbad', UNDATED, `in a forecast ${UNDATED}`],
+    ['another day of year one', '0001-12-31T18:27:00Z', UNDATED, `in a forecast ${UNDATED}`],
+    ['year one with no zone', '0001-01-01T00:00:00', UNDATED, `in a forecast ${UNDATED}`],
     ['year two', '0002-01-01T00:00:00Z', UNDATED, `in a forecast ${UNDATED}`],
     ['year one', YEAR_ONE, UNDATED, `in a forecast ${UNDATED}`]
   ];
@@ -320,5 +324,20 @@ describe('what one status of a gauge with no block says', () => {
     expect(await text('forecast', AHEAD)).toContain(
       `so none of it is listed and no flood level is marked. That is not an all-clear${isWord ? ": see NOAA's category above" : ''}.*`
     );
+  });
+
+  it.each(['usgsId', 'county', 'state', 'stageUnits', 'flowUnits'])('does not lose the report to a %s that is no text', async field => {
+    const bad = { toString: 1 };
+    const list = gauges([{ observed: status('major') }]);
+    Object.assign(list[0], { county: 'Suffolk', usgsId: '01100000' }, field.endsWith('Units') ? {} : { [field]: field === 'state' ? { abbreviation: bad } : bad });
+    const flood = {
+      stageUnits: 'ft', flowUnits: 'cfs', ...(field.endsWith('Units') ? { [field]: bad } : {}),
+      categories: { action: { stage: 5, flow: 9 } }, crests: { recent: [{ occurredTime: '2020-01-01T00:00:00Z', stage: 9, flow: 50 }] }
+    };
+    const text = await render(list, 'full', { ...list[0], flood });
+    expect(text).toContain('**Flood Category:** 🔴🔴 MAJOR\n');
+    expect(text).toContain(field === 'stageUnits' ? '9.00 (no unit given) (50 cfs)' : field === 'flowUnits' ? '9.00 ft (50 (no unit given))' : '9.00 ft (50 cfs)');
+    expect(text).toContain(field === 'state' ? '**Location:** Unknown, Suffolk County' : field === 'county' ? '**Location:** MA\n' : '**Location:** MA, Suffolk County');
+    expect(text).toContain(field === 'usgsId' ? '**Gauge ID:** G1\n' : '**Gauge ID:** G1 (USGS: 01100000)\n');
   });
 });

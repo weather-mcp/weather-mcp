@@ -31,10 +31,11 @@ export function hasText(value: unknown): value is string {
  * — the licence terms favour times as issued, and it skips the NOAA
  * station-timezone side-call entirely. `Z` prints as UTC. A time with no
  * offset prints `(time zone not given)`, never a zone that nobody stated.
- * Unparseable strings render raw.
+ * Unparseable strings render raw. A value that is no text (a number, an object of a
+ * damaged feed) is no time and gives `undefined`, never an exception.
  */
-export function formatPublishedTime(iso: string | undefined): string | undefined {
-  if (!iso) {
+export function formatPublishedTime(iso: unknown): string | undefined {
+  if (typeof iso !== 'string' || iso === '') {
     return undefined;
   }
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(iso);

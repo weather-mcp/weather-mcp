@@ -2291,6 +2291,16 @@ function thresholdUnitText(unit: unknown): string {
   return singleLineText(unit) ?? '(no unit given)';
 }
 
+/** A field of the gauge as it was sent. An object or a list is no text, and turning it into one can throw. */
+function fieldText(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+}
+
+/** The unit as it was sent, `usual` when there is none, or a note when it is no text. */
+function unitText(unit: unknown, usual: string): string {
+  return unit === undefined || unit === null ? usual : fieldText(unit) ?? '(no unit given)';
+}
+
 /**
  * Format detailed information for a single river gauge.
  *
@@ -2318,9 +2328,9 @@ function formatGaugeDetails(
 
   let output = `## ${gauge.name}\n\n`;
   output += `**Distance:** ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)\n`;
-  output += `**Location:** ${gauge.state?.abbreviation ?? 'Unknown'}${gauge.county ? `, ${gauge.county} County` : ''}\n`;
+  output += `**Location:** ${fieldText(gauge.state?.abbreviation) ?? 'Unknown'}${fieldText(gauge.county) ? `, ${fieldText(gauge.county)} County` : ''}\n`;
   output += `**Coordinates:** ${gauge.latitude.toFixed(4)}, ${gauge.longitude.toFixed(4)}\n`;
-  output += `**Gauge ID:** ${gauge.lid}${gauge.usgsId ? ` (USGS: ${gauge.usgsId})` : ''}\n`;
+  output += `**Gauge ID:** ${gauge.lid}${fieldText(gauge.usgsId) ? ` (USGS: ${fieldText(gauge.usgsId)})` : ''}\n`;
   // The service state comes from the bounding-box list's own observed category, which
   // NWPS sets to `out_of_service` for a gauge it has taken out of service, and which is
   // at most 30 minutes old (CacheConfig.ttl.nwpsGaugeStatus). The detail endpoint's
@@ -2411,7 +2421,7 @@ function formatGaugeDetails(
   if (gauge.flood) {
     const cat = gauge.flood.categories;
     // On a flow-first gauge the unit of a stage threshold is read, not taken for granted.
-    const stageUnits = isFlowFirst ? thresholdUnitText(gauge.flood.stageUnits) : gauge.flood.stageUnits ?? 'ft';
+    const stageUnits = isFlowFirst ? thresholdUnitText(gauge.flood.stageUnits) : unitText(gauge.flood.stageUnits, 'ft');
     // The flow of a level is shown where a reading can be compared with it, or where it is all that NOAA publishes.
     const showFlowLevels = isFlowFirst || !hasRealThreshold(cat, 'stage');
 
@@ -2530,8 +2540,8 @@ function formatGaugeDetails(
   // `recentCrests`, and nothing is said about it, because a crest carries no flood level.
   const crests = recentCrests(gauge.flood);
   if (gauge.flood && crests.length > 0) {
-    const stageUnits = gauge.flood.stageUnits ?? 'ft';
-    const flowUnits = gauge.flood.flowUnits ?? 'cfs';
+    const stageUnits = unitText(gauge.flood.stageUnits, 'ft');
+    const flowUnits = unitText(gauge.flood.flowUnits, 'cfs');
     const crestRows: string[] = [];
     for (const crest of crests) {
       if (crestRows.length >= crestCap) break;
@@ -2798,14 +2808,15 @@ interface BareCategory {
   text: string;
 }
 
+/** The one time that NOAA writes for "no time": all 2,619 rows with a year under 0100 in 2,905 gauges (2026-12-29). */
+const NO_TIME_STAMP = '0001-01-01T00:00:00Z';
+
 /**
- * NOAA's row for "nothing here": no number, and a time in exactly the year 0001. A row with a number or with any other
- * time (1970, a damaged one) is a finding, and so is its category, because the category alone can say that a river is in flood.
+ * NOAA's row for "nothing here": no number, and exactly `NO_TIME_STAMP`. A row with a number or with any other
+ * time (1970, a damaged one, another day of the year 0001) is a finding, and so is its category, because the category alone can say that a river is in flood.
  */
 function isStatusPlaceholder(status: GaugeStatus): boolean {
-  const time: unknown = status.validTime;
-  const isYearOne = typeof time === 'string' && /^\s*0001-\d\d-\d\d(?:T|\s*$)/.test(time);
-  return isYearOne && !isRealValue(status.primary) && !isRealValue(status.secondary);
+  return status.validTime === NO_TIME_STAMP && !isRealValue(status.primary) && !isRealValue(status.secondary);
 }
 
 /** When the category of a status holds. A reading is "now" only from its own time until it is old. */
