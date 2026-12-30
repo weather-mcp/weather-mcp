@@ -17,8 +17,8 @@ const HOURLY = 'us_aqi,european_aqi,uv_index';
 function setup() {
   const service = new OpenMeteoService();
   service.clearCache();
-  // One hour of tomorrow, so that the stored answer still has a day when it is read again.
-  const time = [`${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T12:00`];
+  // The first hour of tomorrow, so that the stored answer still has a day when it is read again.
+  const time = [`${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T00:00`];
   const answer = {
     latitude: 52.52, longitude: 13.4, utc_offset_seconds: 0, timezone: 'GMT', elevation: 38,
     current: { time: time[0], interval: 3600, us_aqi: 42 },

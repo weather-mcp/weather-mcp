@@ -207,14 +207,14 @@ describe('get_air_quality UV hours line', () => {
     getAirQualityMock.mockResolvedValue(response);
     const result = await handleGetAirQuality({ ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService);
     const block = dayBlock(result.content[0].text, 'Tuesday, Dec 22');
-    expect(block).toContain('· UV 2 (Low)');
+    expect(block).toContain('· UV not known (data incomplete)\n');
     expect(block).not.toContain('**UV 3 or higher:**');
   });
 
   it('prints no line for the same hole when the peak displays 2', async () => {
     const text = await render([{ date: '2026-12-22', uv: withHours(dayUv(9, 17, 2.4), { 13: null }) }]);
     const block = dayBlock(text, 'Tuesday, Dec 22');
-    expect(block).toContain('· UV 2 (Low)');
+    expect(block).toContain('· UV not known (data incomplete)\n');
     expect(block).not.toContain('**UV 3 or higher:**');
     expect(text).not.toContain(FOOTNOTE);
   });
@@ -232,16 +232,15 @@ describe('get_air_quality UV hours line', () => {
     expect(dayBlock(text, 'Tuesday, Dec 22')).toContain(`\n${NOT_KNOWN}\n`);
   });
 
-  it('gives the normal range on a 23-entry spring-forward day', async () => {
+  it('says hours not known when a row is missing, even at night; a real 23-hour day has all its rows', async () => {
     const text = await render([{ date: '2026-12-22', uv: withHours(dayUv(9, 17, 8), { 23: 0.4 }), skipHours: [2] }]);
     const block = dayBlock(text, 'Tuesday, Dec 22');
-    expect(block).toContain(`\n${LINE}9 AM through 5 PM\n`);
-    expect(block).not.toContain('hours not known');
+    expect(block).toContain(`\n${NOT_KNOWN}\n`);
+    expect(block).toContain('**12 AM – 5 AM:** US AQI 50-55 (Moderate) or higher');
   });
 
-  it('gives the range on a 25-entry fall-back day', async () => {
+  it('says hours not known when an hour comes twice; the source gives a real 25-hour day in one offset', async () => {
     const uv = withHours(dayUv(9, 17, 8), { 23: 0.4 });
-    // a repeated 1 AM entry: two entries share the wall-clock hour
     const base = build([{ date: '2026-12-22', uv }], '2026-12-22T00:00');
     const hourly = base.hourly as unknown as { time: string[]; us_aqi: number[]; uv_index: number[] };
     hourly.time.splice(2, 0, '2026-12-22T01:00');
@@ -249,7 +248,7 @@ describe('get_air_quality UV hours line', () => {
     hourly.uv_index.splice(2, 0, 0);
     getAirQualityMock.mockResolvedValue(base);
     const result = await handleGetAirQuality({ ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService);
-    expect(dayBlock(result.content[0].text, 'Tuesday, Dec 22')).toContain(`\n${LINE}9 AM through 5 PM\n`);
+    expect(dayBlock(result.content[0].text, 'Tuesday, Dec 22')).toContain(`\n${NOT_KNOWN}\n`);
   });
 
   it('prints no line for a day whose AQI is all null, however strong the UV', async () => {

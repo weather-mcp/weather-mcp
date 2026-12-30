@@ -39,6 +39,16 @@ function readAsUtc(label: unknown): number {
   return isReadable(label, 'YYYY-MM-DDTHH:MM') ? Date.parse(`${label}Z`) : NaN;
 }
 
+/**
+ * Whether the hourly labels of an answer are as Open-Meteo sends them for whole days: the first is 00:00, and each is
+ * one hour after the one before. The labels keep one offset, so a clock change is no gap in them. Any other list is
+ * damaged. An answer that has lost its ended days still passes.
+ */
+export function isWholeHourlyAxis(time: readonly unknown[]): boolean {
+  const at = time.map(readAsUtc);
+  return at.length > 0 && at.every((ms, i) => (i === 0 ? ms % DAY_MS === 0 : ms - at[i - 1] === HOUR_MS));
+}
+
 /** The wall clock at an instant, as `2027-03-14T03:00`. */
 function wallClock(ms: number, zone: string): string {
   return new Date(ms + IANAZone.create(zone).offset(ms) * 60_000).toISOString().slice(0, 16);

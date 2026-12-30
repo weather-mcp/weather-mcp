@@ -33,6 +33,7 @@ import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDay
 import { clockZoneOfAnswer, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, standardOffsetLabel, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
 import { UNREADABLE_TIMES, isReadable } from '../utils/unfinishedDay.js';
+import { isWholeHourlyAxis } from '../utils/answerClock.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -2162,8 +2163,11 @@ export class OpenMeteoService {
       this.validateAirQualityResponse(response, forecast);
 
       // Cached for CacheConfig.ttl.airQuality
+      // A damaged hour list is served once: the cut at midnight would remove the edge of a gap, and the day would look whole.
       const entry = this.storableEntry(sentAt, response, 'getAirQuality');
-      if (entry) {
+      if (entry && response.hourly && !isWholeHourlyAxis(response.hourly.time)) {
+        logger.warn('Open-Meteo air quality body not cached: hours are missing', { service: 'OpenMeteo' });
+      } else if (entry) {
         this.cache.set(cacheKey, entry, CacheConfig.ttl.airQuality);
       }
 

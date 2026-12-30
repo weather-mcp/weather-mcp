@@ -317,30 +317,26 @@ describe('stored marine, air-quality and current answers after local midnight', 
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  // The source gives both days 24 labels in one offset, with no gap and no repeat (G354).
   it.each([
     {
-      name: 'a fall-back day (01:00 twice)',
+      name: 'a fall-back day',
       day: '2024-11-03',
       next: '2024-11-04',
-      hours: hoursOf('2024-11-03').flatMap(t => (t.endsWith('T01:00') ? [t, t] : [t])),
-      count: 25,
       before: '2024-11-04T04:55:00Z',
       after: '2024-11-04T05:05:00Z',
     },
     {
-      name: 'a spring-forward day (no 02:00)',
+      name: 'a spring-forward day',
       day: '2024-03-10',
       next: '2024-03-11',
-      hours: hoursOf('2024-03-10').filter(t => !t.endsWith('T02:00')),
-      count: 23,
       before: '2024-03-11T03:55:00Z',
       after: '2024-03-11T04:05:00Z',
     },
-  ])('air quality: drops exactly the hours of $name', async ({ day, next, hours, count, before, after }) => {
-    expect(hours).toHaveLength(count);
+  ])('air quality: drops exactly the hours of $name', async ({ day, next, before, after }) => {
     const sent: Body = {
       ...currentOnly('America/New_York', day),
-      hourly: block([...hours, ...hoursOf(next)], AIR_SERIES),
+      hourly: block([...hoursOf(day), ...hoursOf(next)], AIR_SERIES),
     };
     const get = stub('airQualityClient', sent);
     at(before);
@@ -349,7 +345,7 @@ describe('stored marine, air-quality and current answers after local midnight', 
     const read = (await AIR.call(service, 2)) as Body;
     expect(read.hourly?.time).toEqual(hoursOf(next));
     AIR_SERIES.forEach((name, n) => {
-      expect(read.hourly?.[name]).toEqual(Array.from({ length: 24 }, (_, i) => (n + 1) * 1000 + count + i));
+      expect(read.hourly?.[name]).toEqual(Array.from({ length: 24 }, (_, i) => (n + 1) * 1000 + 24 + i));
     });
     expect(read.pastDaysDropped).toBe(1);
     expect(get).toHaveBeenCalledTimes(1);

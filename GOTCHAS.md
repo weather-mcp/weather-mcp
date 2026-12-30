@@ -13639,6 +13639,33 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Evidence:** 2026-12-30, summary-short-lists (dropped) and summary-earlier-line.
 
 **Status:** active. Related: [G43], [G195], [G239].
+## G434 — Open-Meteo's ocean current is in km/h, not m/s
+
+**Trigger:** printing a quantity whose unit the request does not set.
+
+**Rule:** read the unit in the answer (`current_units`, `hourly_units`). With a missing or unknown unit, print no number.
+
+**Why:** the marine API sends `ocean_current_velocity` in km/h unless `wind_speed_unit` is set. The server printed the number as m/s up to v1.144.0, so every ocean current was 3.6 times too fast. Its text for miles per hour is `mp/h`.
+
+**Verify:** `tests/unit/marine-current-speed.test.ts`, and `current_units` in a live answer. No test with a made-up body can find a wrong unit.
+
+**Evidence:** 2026-12-30, code review of older safety paths. Miami: 5.8 km/h without a unit, 1.60 m/s with `wind_speed_unit=ms`.
+
+**Status:** active. Related: [G4].
+
+## G435 — A UV of 0 at the end of the data is not always sunset
+
+**Trigger:** deciding from hourly UV values whether a day's peak is known.
+
+**Rule:** a last value of 0 ends the day's sun only from noon on. Before noon it is the night before sunrise, and the peak is not known. This holds only in a whole hour list (`isWholeHourlyAxis`): in a damaged one no low peak is known.
+
+**Why:** the last day of the air quality forecast often ends before sunrise. It read `UV 0 (Low)` in recorded answers for six cities.
+
+**Verify:** `tests/unit/air-quality-uv-incomplete-day.test.ts`, `tests/unit/air-quality-missing-rows.test.ts`.
+
+**Evidence:** 2026-12-30, safety-review-2 (N1).
+
+**Status:** active. Related: [G4].
 
 ## Graveyard
 

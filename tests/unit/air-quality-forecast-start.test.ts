@@ -103,12 +103,12 @@ describe('the first hour of the air-quality forecast', () => {
     }
   });
 
-  it('is the reading hour when the series does not hold the hour of the clock', async () => {
+  it('is the next hour that came when the series does not hold the hour of the clock', async () => {
     const data = series();
     for (const values of Object.values(data) as unknown[][]) values.splice(14, 1);
     const text = await render(data, '2025-01-10T12:00', '2025-01-10T20:05:00Z');
-    expect(firstPeriod(text)).toBe('- **12 PM – 5 PM:** US AQI 50 (Good)');
-    expect(hours(text)).toBe(35);
+    expect(firstPeriod(text)).toBe('- **3 PM – 5 PM:** US AQI 50 (Good) or higher');
+    expect(hours(text)).toBe(33);
   });
 
   it('is not moved by a slow clock when the series ends before the reading', async () => {
