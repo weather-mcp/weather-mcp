@@ -78,6 +78,13 @@ describe('the newest strike and the list of the nearest', () => {
     expect(await lead()).toContain('1.0 minutes ago, 4.0 km away');
   });
 
+  it('the longer list ends at the 25th strike', async () => {
+    strikes(24, i => 2 + i / 10, () => 100);
+    strikes(1, () => 5, () => 1);
+    strikes(1, () => 6, () => 50);
+    expect(await lead('full')).toBe('\n');
+  });
+
   it('adds nothing when the list is whole', async () => {
     strikes(10, i => 2 + i, i => 100 - i);
     expect(await lead()).toBe('\n');

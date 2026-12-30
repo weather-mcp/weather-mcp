@@ -28,7 +28,7 @@ async function lines(aqi: Array<number | null>): Promise<string[]> {
     {} as never,
     {} as never
   );
-  return result.content[0].text.split('\n').filter(line => /^- \*\*\d|^\*Forecast covers/.test(line));
+  return result.content[0].text.split('\n').filter(line => /^- \*\*\d|^\*Forecast covers|^\*The air quality model/.test(line));
 }
 
 const day = (over: Record<number, number | null> = {}, hours = 24): Array<number | null> =>
@@ -75,7 +75,8 @@ describe('get_air_quality: missing hours in a forecast period', () => {
     expect(await lines(day(none(27, 47), 48))).toEqual([
       ...(await lines(day())).slice(0, 4),
       '- **12 AM – 2 AM:** US AQI 40 (Good)',
-      covers(27, 2)
+      covers(27, 2),
+      '*The air quality model provided no data for the final 21 requested hour(s).*'
     ]);
   });
 });
