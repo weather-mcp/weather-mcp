@@ -156,7 +156,7 @@ describe('AcisService observed days', () => {
         sid: 'DCAthr 9',
         sdate: '2026-11-28',
         edate: '2026-12-04',
-        elems: 'maxt,mint,pcpn,snow,snwd',
+        elems: ['maxt', 'mint', 'pcpn', 'snow', 'snwd'].map(name => ({ name, add: 't' })),
         meta: 'sids'
       });
       expect(config).toEqual({ timeout: 5000 });

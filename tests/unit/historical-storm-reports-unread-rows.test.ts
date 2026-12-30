@@ -52,8 +52,19 @@ function dayFile(hailRows: string[], windRows: string[] = [], tornadoRows: strin
 
 const published = (csv: string): StormReportDayResult => ({ status: 'published', file: parseStormReportCsv(csv) });
 
-/** The storm-report section, from its heading to the end of the answer. An Error is a failed day. */
-async function sectionFor(days: Record<string, StormReportDayResult | Error>, units: Units = 'imperial'): Promise<string> {
+/** The SPC day before `day`. */
+const before = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The storm-report section, from its heading to the end of the answer. An Error is a failed day.
+ * `night` answers for the file of the day before the range; it has no reports unless a test gives one.
+ * `null` is for a range whose day before is not asked for.
+ */
+async function sectionFor(
+  days: Record<string, StormReportDayResult | Error>,
+  units: Units = 'imperial',
+  night: StormReportDayResult | Error | null = published(dayFile([]))
+): Promise<string> {
   const dates = Object.keys(days);
   const archive = {
     latitude: 46,
@@ -71,7 +82,7 @@ async function sectionFor(days: Record<string, StormReportDayResult | Error>, un
   };
   const spc = {
     getStormReports: vi.fn((day: string) => {
-      const answer = days[day];
+      const answer = days[day] ?? night ?? new Error('not expected');
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
     }),
   };
@@ -83,7 +94,7 @@ async function sectionFor(days: Record<string, StormReportDayResult | Error>, un
     {} as unknown as GeocodingService,
     spc as unknown as SpcService
   );
-  expect(spc.getStormReports.mock.calls.map(([day]) => day)).toEqual(dates);
+  expect(spc.getStormReports.mock.calls.map(([day]) => day)).toEqual([...(night === null ? [] : [before(dates[0])]), ...dates]);
   const text = result.content.map((b) => b.text).join('\n');
   const start = text.indexOf('\n## Storm Reports');
   expect(start).toBeGreaterThan(-1);
@@ -105,6 +116,149 @@ const THREE_UNREAD = `\n*3 rows of the SPC file for ${DAY} could not be read, so
 const OVER_LIMIT_BLOCK =
   `\n### ${DAY}\n*The SPC file for ${DAY} held more than 5,000 reports, so none of them is listed. ` +
   'This does not mean that there were no reports.*\n';
+
+describe('storm-report section: the local date of a night report', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // 05:59 UTC is 23:59 MDT on the date of the block; 06:00 UTC is midnight on the next one.
+  it.each([
+    ['0559', 'imperial', '05:59 UTC (11:59 PM MDT)'],
+    ['0600', 'imperial', '06:00 UTC (12:00 AM MDT on Aug 11)'],
+    ['0959', 'imperial', '09:59 UTC (3:59 AM MDT on Aug 11)'],
+    ['0959', 'metric', '09:59 UTC (03:59 MDT on Aug 11)'],
+  ] as const)('a report at %s UTC reads right (%s)', async (hhmm, units, expected) => {
+    const text = await sectionFor({ [DAY]: published(dayFile([NEAR_ROW.replace('2245', hhmm)])) }, units);
+    expect(text).toContain(`\n### ${DAY}\n`);
+    expect(text).toContain(` — ${expected}, Elk Park`);
+  });
+});
+
+describe('storm-report section: the night before the first SPC day', () => {
+  const NIGHT = '2019-08-09';
+  const NIGHT_HEADING = `\n### ${NIGHT} (only reports from after midnight local time on ${DAY})\n`;
+  const REST = `\n### ${DAY}\nNo storm reports within 25 miles from 12:00 UTC on; for the hours before it, see ${NIGHT} above.\n`;
+  const at = (hhmm: string): string => NEAR_ROW.replace('2245', hhmm);
+  const nightLine = (utc: string, local: string): string => NEAR_LINE.imperial.replace('22:45 UTC (4:45 PM MDT)', `${utc} UTC (${local} MDT on Aug 10)`);
+  const quiet = { [DAY]: published(dayFile([FAR_ROW])) };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('lists a report of 3:59 AM on the first date, and does not say that the date had none', async () => {
+    const text = await sectionFor(quiet, 'imperial', published(dayFile([at('0959')])));
+    expect(text).toBe(section('imperial', `${NIGHT_HEADING}${nightLine('09:59', '3:59 AM')}`, REST));
+    expect(text).not.toContain('No storm reports within 25 miles.');
+  });
+
+  it('takes a report of local midnight and leaves out one of the minute before', async () => {
+    const text = await sectionFor(quiet, 'imperial', published(dayFile([at('0559'), at('0600'), at('1800')])));
+    expect(text).toBe(section('imperial', `${NIGHT_HEADING}${nightLine('06:00', '12:00 AM')}`, REST));
+  });
+
+  it('chooses the ten nearest among the reports of that night, not before', async () => {
+    const evening = Array.from({ length: 10 }, () => at('0559').replace('46.1', '46.01'));
+    const text = await sectionFor(quiet, 'imperial', published(dayFile([...evening, at('0600')])));
+    expect(text).toBe(section('imperial', `${NIGHT_HEADING}${nightLine('06:00', '12:00 AM')}`, REST));
+    expect(text).not.toContain('more within');
+  });
+
+  it.each([
+    ['none', []],
+    ['only reports of the evening before', [at('0559'), at('2300')]],
+    ['one of that night out of reach', [FAR_ROW.replace('2200', '0900')]],
+  ])('a file read whole with %s leaves the answer as it was', async (_name, rows) => {
+    expect(await sectionFor(quiet, 'imperial', published(dayFile(rows)))).toBe(section('imperial', PLAIN_BLOCK));
+  });
+
+  it('the present reports keep their lines and place', async () => {
+    const text = await sectionFor({ [DAY]: published(dayFile([NEAR_ROW])) }, 'imperial', published(dayFile([at('0959')])));
+    expect(text).toBe(section('imperial', `${NIGHT_HEADING}${nightLine('09:59', '3:59 AM')}`, `\n### ${DAY}\n${NEAR_LINE.imperial}`));
+  });
+
+  it.each([
+    ['a failed file', new Error('SPC storm reports are not available'), `Storm reports could not be retrieved for ${NIGHT}.\n`],
+    ['no file', { status: 'not-published' } as const, `SPC published no storm report file for ${NIGHT}.\n`],
+    [
+      'a file over the row limit',
+      published(dayFile(Array.from({ length: 5001 }, () => FAR_ROW))),
+      `*The SPC file for ${NIGHT} held more than 5,000 reports, so none of them is listed. This does not mean that there were no reports.*\n`,
+    ],
+    [
+      'an unreadable row',
+      published(dayFile([SHORT_ROW])),
+      'No storm reports within 25 miles among the rows that could be read.\n' +
+        `\n*1 row of the SPC file for ${NIGHT} could not be read, so a report near this point may be missing.*\n`,
+    ],
+  ])('%s is named, and the first date claims only its own hours', async (_name, night, lines) => {
+    expect(await sectionFor(quiet, 'imperial', night)).toBe(section('imperial', `${NIGHT_HEADING}${lines}`, REST));
+  });
+
+  const nextRest = (): string =>
+    `\n### ${NEXT_DAY}\nNo storm reports within 25 miles from 12:00 UTC on; for the hours before it, see ${DAY} above.\n`;
+
+  it('a later date does not say that it had none when the block above has a report of it', async () => {
+    const text = await sectionFor({ [DAY]: published(dayFile([at('0959')])), [NEXT_DAY]: published(dayFile([FAR_ROW])) });
+    const line = NEAR_LINE.imperial.replace('22:45 UTC (4:45 PM MDT)', '09:59 UTC (3:59 AM MDT on Aug 11)');
+    expect(text).toBe(section('imperial', `\n### ${DAY}\n${line}`, nextRest()));
+  });
+
+  it('counts a report of that date that is past the ten listed', async () => {
+    const nearer = Array.from({ length: 10 }, () => NEAR_ROW.replace('46.1', '46.01'));
+    const text = await sectionFor({ [DAY]: published(dayFile([...nearer, at('0959')])), [NEXT_DAY]: published(dayFile([])) });
+    expect(text).toContain('- …and 1 more within 25 miles.\n');
+    expect(text.endsWith(nextRest())).toBe(true);
+  });
+
+  it.each([
+    ['failed', new Error('SPC storm reports are not available')],
+    ['not published', { status: 'not-published' } as const],
+    ['over the row limit', published(dayFile(Array.from({ length: 5001 }, () => FAR_ROW)))],
+    ['with an unreadable row', published(dayFile([SHORT_ROW]))],
+  ])('a later date speaks for its own hours when the file above was %s', async (_name, above) => {
+    expect((await sectionFor({ [DAY]: above, [NEXT_DAY]: published(dayFile([])) })).endsWith(nextRest())).toBe(true);
+  });
+
+  it.each([
+    ['of the evening before its midnight', at('0559')],
+    ['of its night out of reach', FAR_ROW.replace('2200', '0900')],
+  ])('a report %s leaves the sentence of a later date as it was', async (_name, row) => {
+    const text = await sectionFor({ [DAY]: published(dayFile([row])), [NEXT_DAY]: published(dayFile([])) });
+    expect(text.endsWith(`\n### ${NEXT_DAY}\nNo storm reports within 25 miles.\n`)).toBe(true);
+  });
+
+  it('a night block limits the sentence of the first date only', async () => {
+    const text = await sectionFor({ ...quiet, [NEXT_DAY]: published(dayFile([])) }, 'imperial', published(dayFile([at('0959')])));
+    expect(text.endsWith(`${REST}\n### ${NEXT_DAY}\nNo storm reports within 25 miles.\n`)).toBe(true);
+  });
+
+  it('seven days are eight files', async () => {
+    const week = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`2019-08-${10 + i}`, published(dayFile([]))]));
+    expect((await sectionFor(week)).match(/\n### /g)).toHaveLength(7);
+  });
+
+  it('the first day of the archive asks for no file before it and says that the night is not covered', async () => {
+    const text = await sectionFor({ '2011-10-01': published(dayFile([])) }, 'imperial', null);
+    expect(text).toBe(
+      section(
+        'imperial',
+        '\n### 2011-09-30 (only reports from after midnight local time on 2011-10-01)\n' +
+          'Storm reports are read from 2011-10-01 on, so this night is not covered.\n',
+        '\n### 2011-10-01\nNo storm reports within 25 miles from 12:00 UTC on; for the hours before it, see 2011-09-30 above.\n'
+      )
+    );
+  });
+});
 
 describe('storm-report section: rows that could not be read', () => {
   beforeEach(() => {
@@ -189,7 +343,7 @@ describe('storm-report section: rows that could not be read', () => {
     );
   });
 
-  it('a day read in full keeps the plain sentence beside a day with an unreadable row', async () => {
+  it('a day read in full speaks for its own hours after a day with an unreadable row', async () => {
     const text = await sectionFor({
       [DAY]: published(dayFile([BUTTE_BAD_ROW])),
       [NEXT_DAY]: published(dayFile([FAR_ROW])),
@@ -198,7 +352,7 @@ describe('storm-report section: rows that could not be read', () => {
       section(
         'imperial',
         `\n### ${DAY}\nNo storm reports within 25 miles among the rows that could be read.\n${ONE_UNREAD}`,
-        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles.\n`
+        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles from 12:00 UTC on; for the hours before it, see ${DAY} above.\n`
       )
     );
   });
@@ -212,7 +366,7 @@ describe('storm-report section: rows that could not be read', () => {
       section(
         'imperial',
         `\n### ${DAY}\n${NEAR_LINE.imperial}${ONE_UNREAD}`,
-        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles among the rows that could be read.\n` +
+        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles among the rows that could be read from 12:00 UTC on; for the hours before it, see ${DAY} above.\n` +
           `\n*2 rows of the SPC file for ${NEXT_DAY} could not be read, so a report near this point may be missing.*\n`
       )
     );

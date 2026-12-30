@@ -17,6 +17,7 @@ import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
 import { parseStormReportCsv, type StormReportFile } from '../../src/utils/stormReports.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { DateTime, Settings } from 'luxon';
 import { logger } from '../../src/utils/logger.js';
 
 const NEVADA_MO = { latitude: 37.8392, longitude: -94.3547 };
@@ -126,9 +127,9 @@ describe('get_historical_weather SPC storm-report section', () => {
   });
 
   it('lists the Nevada, MO reports of 2025-04-02 nearest first, with the heading and caveat', async () => {
-    const spc = spcWith(published(FIXTURE));
+    const spc = spcWith((day) => published(day === '2025-04-02' ? FIXTURE : { ...FIXTURE, reports: [] })());
     const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-02' }, spc);
-    expect(spc.getStormReports).toHaveBeenCalledTimes(1);
+    expect(spc.getStormReports.mock.calls).toEqual([['2025-04-01'], ['2025-04-02']]);
     expect(text).toContain('\n## Storm Reports (NOAA SPC, preliminary)\n');
     expect(text).toContain(CAVEAT);
     expect(text).toContain('\n### 2025-04-02\n');
@@ -240,8 +241,7 @@ describe('get_historical_weather SPC storm-report section', () => {
     try {
       const spc = spcWith(published(FIXTURE));
       const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-03' }, spc);
-      expect(spc.getStormReports).toHaveBeenCalledTimes(1);
-      expect(spc.getStormReports).toHaveBeenCalledWith('2025-04-02');
+      expect(spc.getStormReports.mock.calls).toEqual([['2025-04-01'], ['2025-04-02']]);
       expect(text).toContain('The SPC report day for 2025-04-03 has not started yet; it begins at 12:00 UTC on 2025-04-03.');
       expect(text).not.toContain('SPC published no storm report file for 2025-04-03');
     } finally {
@@ -294,16 +294,29 @@ describe('get_historical_weather SPC storm-report section', () => {
       reports: [{ kind: 'wind', hhmm: '0300', magnitude: '60', location: 'Atka', county: 'Aleutians West', state: 'AK', lat: 52.2, lon: -174.2, comments: '' }],
     };
     const original = process.env.TZ;
+    const inAdak = () => {
+      const f = fakes();
+      f.openMeteo.getHistoricalWeather.mockResolvedValue({ ...archiveResponse(), utc_offset_seconds: -32400, timezone: 'America/Adak' });
+      return f;
+    };
+    /** The clock of this computer. Luxon keeps the zone it saw first, so its caches go too (G303). */
+    const setHost = (zone: string | undefined): string => {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+      Settings.resetCaches();
+      return DateTime.fromISO('2026-06-01T18:00Z').toISODate() ?? '';
+    };
     try {
-      const first = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)));
-      process.env.TZ = 'Asia/Tokyo';
-      const second = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)));
+      expect(setHost('UTC')).toBe('2026-06-01');
+      const first = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)), inAdak());
+      expect(setHost('Asia/Tokyo')).toBe('2026-06-02');
+      const second = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)), inAdak());
       const row = (t: string) => t.split('\n').find((l) => l.startsWith('- **Damaging wind**'));
       expect(row(first)).toMatch(/03:00 UTC \(\d{1,2}:\d{2} [AP]M HA[DS]T\)/);
       expect(row(first)).toBe(row(second));
       expect(row(first)).not.toMatch(/[\u202f\u00a0]/);
     } finally {
-      process.env.TZ = original;
+      setHost(original);
     }
   });
 });

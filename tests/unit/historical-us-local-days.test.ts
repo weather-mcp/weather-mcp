@@ -245,8 +245,9 @@ describe('D3: a start date that has not begun at the place', () => {
     await ask(spies, '2026-12-24T07:01:00Z', { ...DENVER, ...days('2026-12-24') });
     expect(noaaWindow(spies)).toEqual(['2026-12-24T07:00:00.000Z', '2026-12-24T07:01:00.000Z']);
     for (const entry of SECTION_ENTRIES) expect(entry).toHaveBeenCalledTimes(1);
-    // Their own date rules: the SPC day starts at 12:00 UTC, and the station record ends yesterday UTC.
-    expect(spies.spc.getStormReports).not.toHaveBeenCalled();
+    // Their own date rules: the SPC day starts at 12:00 UTC, so the night so far is in the file of the day before,
+    // and the station record ends yesterday UTC.
+    expect(spies.spc.getStormReports.mock.calls).toEqual([['2026-12-23']]);
     expect(spies.acis.findObservedStations).not.toHaveBeenCalled();
     // Outside the box around England the rain section ends before any request.
     expect(spies.rain.getStations).not.toHaveBeenCalled();

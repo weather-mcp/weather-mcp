@@ -43,7 +43,9 @@ const CREST_NOT_RECORDED: ReadonlySet<number> = new Set([-1, -0.999]);
 export function crestText(crest: HistoricCrest, stageUnits: string, flowUnits: string): string | null {
   const { stage, flow } = crest;
   if (!isRealValue(stage)) return null;
-  const flowText = isRealValue(flow) && flow !== 0 && !CREST_NOT_RECORDED.has(flow) ? `${flow.toFixed(0)} ${flowUnits}` : null;
+  const flowText = isRealValue(flow) && flow !== 0 && !CREST_NOT_RECORDED.has(flow)
+    ? smallFlowText(flow, flowUnits) ?? `${flow.toFixed(0)} ${flowUnits}`
+    : null;
   if (flowText !== null && CREST_NOT_RECORDED.has(stage)) return flowText;
   const stageText = `${stage.toFixed(2)} ${stageUnits}`;
   return flowText === null ? stageText : `${stageText} (${flowText})`;
@@ -196,6 +198,18 @@ function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): bool
 /** A flow in whole cfs: the one number that every line prints and every flood mark compares. */
 export function flowCfs(kcfs: number): number {
   return displayValue(kcfs * 1000, 0);
+}
+
+/** A flow above 0 that rounds to 0, with one decimal or as a bound, so that it never reads as none. Else `undefined`. */
+function smallFlowText(flow: number, units: string): string | undefined {
+  if (flow <= 0 || displayValue(flow, 0) !== 0) return undefined;
+  const tenths = displayValue(flow, 1);
+  return tenths > 0 ? `${tenths.toFixed(1)} ${units}` : `under 0.1 ${units}`;
+}
+
+/** The same flow as text. */
+export function flowCfsText(kcfs: number): string {
+  return smallFlowText(kcfs * 1000, 'cfs') ?? `${flowCfs(kcfs)} cfs`;
 }
 
 /** kcfs as cfs with no rounding but that of float noise (1.1 * 1000 is 1100.0000000000002). */

@@ -1333,6 +1333,11 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
   the days. In the first hour after a day of 23 hours, those 24 hours are not over: the day has no row yet, and a note
   says so.
 
+**The last hour of an evening.** In daily rows, precipitation, snowfall and the strongest gust of a date cover 23:00 on
+the evening before to 23:00 on the date. The source stamps an hour's rain and gust with the end of the hour, and counts
+the hour stamped 00:00 to the day that starts then. So rain or a gust between 23:00 and 24:00 stands at the next date,
+in the forecast's daily values from Open-Meteo too. Hourly rows give the right hour.
+
 **Header.** The lines under the title (period, location, count, source and so on) are a list, for
 recent US dates too, so a client that renders Markdown shows each on its own line.
 
@@ -1427,7 +1432,17 @@ local storm reports (tornado, damaging wind, hail) near the point:
 
 - One block per SPC report day. A report day runs 12:00 UTC on its date to 12:00 UTC the next
   day, so a late-evening local event can belong to the previous date's block. Each row shows the
-  time in UTC and in the point's local zone.
+  time in UTC and on the local clock that the rest of the answer uses. When the local date is not the date of the block, the row
+  names it: `09:59 UTC (3:59 AM CST on Dec 13)`.
+- The first hours of your first date, in local time, are in the file of the day before. That file is read too, and
+  its reports from after local midnight stand first, under
+  `### 2026-12-12 (only reports from after midnight local time on 2026-12-13)`. The block is there only when it has
+  such a report near the point, or when the file could not be read whole. Then a first date with nothing nearby says
+  `No storm reports within 25 miles from 12:00 UTC on; for the hours before it, see 2026-12-12 above.`
+  A later date with nothing nearby says the same when the block above it has a report from after local midnight on
+  that date, or when the file of that block could not be read whole.
+  For a range that starts on 2011-10-01 the block says that the night before is not covered. At the other end,
+  reports up to 12:00 UTC of the day after your last date are listed, as the block of a day has them.
 - Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
   the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
   or "no rating in the rating field" / "speed not measured" / "size not reported"), the place and distance, and
@@ -1459,6 +1474,14 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
   name the station, its distance and its elevation in your units, for example
   `## Observed at WASHINGTON REAGAN NATIONAL AIRPORT (official daily record)` and
   `*3.3 mi from the point, elevation 13ft; official daily climate record via RCC ACIS.*`
+- **Hour of the reading.** Many volunteer stations are read once a day, often at 7 or 8 AM, and the
+  values stand at the date of the reading. For such a station a line says so: `*This station is read at
+  about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning
+  reading is most often that of the day before the date.*` The sentence on the high is there only when a high in the answer
+  comes from such a reading. The line says `on some of these days` when other days have no such hour, and
+  speaks of `some of these values` when the high and the low were read at different hours. The values and their
+  dates are as the station reported them. A station that is read at midnight has no such line, and neither has one whose record
+  gives no hour, as in many old records.
 - **Rows.** One table row per day when the requested range is up to 31 days. A longer range shows
   `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
   precipitation unit; snowfall and snow depth read in inches, or centimetres when the precipitation
@@ -2640,7 +2663,7 @@ The section is one extra request to Open-Meteo Marine, with the same coordinate 
 - Significant wave height (meters/feet) with safety category
 - Wind waves (locally generated) height and direction
 - Swell height, period, and direction (from distant systems)
-- Ocean current velocity (m/s and knots) and direction. The velocity is converted by the unit that Open-Meteo's answer names; with no known unit it is left out and the direction stays
+- Ocean current velocity (m/s and knots) and direction. The velocity is converted by the unit that Open-Meteo's answer names; with no known unit it is left out and the direction stays. The direction is the one that the water flows toward; wave, swell and wind directions are the ones they come from. A speed of 0 has no direction
 - Sea state interpretation on WMO Code Table 3700 (the Douglas sea scale), `Calm` → `Phenomenal`. The header's severity marker, the header word, the wave-line category and the legend all derive from one nine-rung table, so they cannot name different rungs; the legend's five severity rows (🟢 🟡 🟠 🔴 🟣) are generated from that table with the true combined range of each tier's rungs. ⚪ marks a report with no wave-height data — it is not a severity and appears in no legend row. The category and the `Safety:` line are keyed on the wave height **as displayed** (metres, one decimal), and the words that the `Sea state:` line adds, such as `choppy`, on the height and the period as displayed, so a label can never disagree with the number beside it. An exact boundary height (a printed `4.0 m`) is placed in the higher rung — the cautious side — whereas WMO's own coding rule assigns it to the lower code figure. **Both render paths — Open-Meteo and the NOAA Great Lakes and coastal-bay path — produce the marker, the `Sea state:` line, the `Safety:` line and the legend from that same table, through one shared helper**, so the two cannot describe the same sea differently; the cross-path parity contract in `tests/unit/marine-render-parity.test.ts` compares the block from both reports field by field. On the NOAA path, a wave height of `0` inside a series that also has non-zero values is a reading and bands as `Calm`. A height series that is all zeros, or no height at the request time, means no NOAA report, and the Open-Meteo model answers instead. A NOAA wave period that displays as `0.0s` is left out, and so is a wave-direction series of all zeros.
 - A `**Safety:**` line inside the sea-state block, on **both** paths. It judges the wave height only, and
   says so on every report that has one: `Judged on wave height only, not on wind, currents, rip currents or storms.`
@@ -2910,7 +2933,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 - For a reading over 6 hours old, an `**Age:**` line (`44 hours. This reading is old and does not show the river now.`). Its flood category stays and reads `(at the time of the reading; the state now is not known)`, never with a ✅, and the percentage line begins `This old stage was` or `This old flow was`. The 6 hours are this server's own number
 - For a reading or a forecast with a time that cannot be read (a date that does not exist, or no time zone), a line that says so in place of the values. Its flood category stays and reads `(it is not known for what time)`, never with a ✅. Such points of the forecast series are counted, with the highest flood level among them
 - A `**Status:**` line per gauge: `❌ Out of Service` where NOAA reports the gauge out of service (a reading it still carries is shown, with its observation time), `✅ Active` otherwise. When NOAA sends a flood category that is no text, the category line reads `⚪ NOAA sent a category that this server cannot read. That is not an all-clear`; for the current category the status is then `⚪ Not known`, because the service state comes from the same value
-- Streamflow data (kcfs and cfs, thousands of and single cubic feet per second)
+- Streamflow data (kcfs and cfs, thousands of and single cubic feet per second). A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never `0 cfs`
 - Distance to each gauge from query location
 - River and location names, safety assessment for recreation
 - Recent historic crests, where NOAA records them — year and stage, plus the flow when NOAA recorded one (many older crests have no flow on record and show the stage alone; a crest with no height on record shows its flow alone, `2025: 9100 cfs`)
