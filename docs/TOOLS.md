@@ -1241,7 +1241,6 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
   - ✓ Hourly data for ranges up to 31 days, both dates included
   - ✓ Daily summaries from 32 days
   - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
-  - When hours have no precipitation value, the header of an hourly answer says how many: `**Precipitation not known:** no value for 2 of the 24 hours shown.` A dry hour has no precipitation line either
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
@@ -1293,6 +1292,10 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
 
 **Header.** The lines under the title (period, location, count, source and so on) are a list, for
 recent US dates too, so a client that renders Markdown shows each on its own line.
+
+**Hours with no precipitation value.** A dry hour has no precipitation line, and neither has an hour with no value.
+When there are such hours, the header of an hourly answer says how many of the hours shown:
+`**Precipitation not known:** no value for 2 of the 24 hours shown.`
 
 **Degree days.** Every Open-Meteo historical response, hourly or daily, carries one totals line
 under its header, for example
@@ -2841,7 +2844,7 @@ An empty NOAA list has its own text about the failed lookup. There is no note wh
 - Context against the past-31-day mean ("~2.1× the recent average" / "near the recent average" / "well below the recent average"). When some of the 31 days have no value, the line says how many the mean has: `mean of 12 of the last 31 days`
 - Snap disclosure when the reported channel is not the requested point
 - Ensemble forecast: daily median with the p25–p75 band, plus the min/max envelope at `detail="full"`
-- A "minor local drainage" label when the best cell is under 0.1 m³/s, in the past 31 days and in every value from today on. If only the past is under it, a line gives the highest value ahead and its day in its place: `⚠️ **The model has less than 0.10 m³/s here on average over the past 31 days, but its values from today on reach 450 m³/s on 2026-12-31.** Modeled values, not a flood level and not a warning.` The values are the daily run, the ensemble median and the p75
+- A "minor local drainage" label when the best cell is under 0.1 m³/s, in the past 31 days and in every value from today on. If only the past is under it, a line gives the highest value ahead and its day in its place: `⚠️ **The model has less than 0.10 m³/s here on average over the past 31 days, but its values from today on reach 450 m³/s on 2026-12-31.** Modeled values, the p75 of the ensemble included; not a flood level and not a warning.` The other values read are the daily run and the ensemble median
 - One line, `Another channel nearby rises sharply in the model`, when a cell that is not shown reaches 1 m³/s or more from today on, and at least ten times its own mean of the past 31 days, and the cell shown has no greater rise of that kind. The limits are this server's, not flood levels. No such line does not mean that there is no flood risk
 
 **Returns (Germany — measured gauges, below the model answer):**
