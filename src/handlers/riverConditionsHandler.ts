@@ -2728,6 +2728,64 @@ function formatCutPointsNote(cut: DatedPoint[], timezone: string): string {
   return `*…${cut.length} more forecast points${level}*\n`;
 }
 
+/** A forecast point that has a value and a usable time and is not listed, because the number of its line is absent. */
+interface UnlistedPoint {
+  validTime: string;
+  time: number;
+  flowText?: string;
+  comparedAs: NwpsQuantity | null;
+  level: FloodLevel | null;
+}
+
+/**
+ * The points with a usable time and a real value that `readForecastPoint` leaves out: in a stage-first series those
+ * with a flow and no stage. Compared by the flow, as `readUndatedPoints` does. One with text where a number belongs
+ * is counted among the damaged points.
+ */
+function readUnlistedPoints(series: StageFlowSeries, sent: StageFlowDataPoint[], flood: NWPSGauge['flood']): UnlistedPoint[] {
+  const unlisted: UnlistedPoint[] = [];
+  for (const point of sent) {
+    const values: unknown[] = [point.primary, point.secondary];
+    if (values.some(value => value !== undefined && value !== null && typeof value !== 'number')) continue;
+    if (!isRealValue(point.primary) && !isRealValue(point.secondary)) continue;
+    if (!hasPlausibleValidTime(point.validTime) || readForecastPoint(point, series, flood) !== undefined) continue;
+    const reading = readSeriesPoint(point, series);
+    unlisted.push({
+      validTime: point.validTime,
+      time: Date.parse(point.validTime),
+      flowText: reading.flowKcfs === undefined ? undefined : flowCfsText(reading.flowKcfs),
+      ...deriveFloodLevel({ ...reading, first: 'flow' }, flood)
+    });
+  }
+  return unlisted;
+}
+
+/**
+ * The lines that stand for them: one for the times ahead, one for those that have passed, so that a passed level never
+ * hides one that is still to come. Each names the highest flood level, ahead at the time when it is first forecast.
+ */
+function formatUnlistedPointsNote(points: UnlistedPoint[], first: NwpsQuantity | null, timezone: string, now: number): string {
+  const missing = first === 'stage' ? 'no stage' : 'no value that this server can name';
+  const rank = (level: FloodLevel | null): number => (level === null ? 0 : FLOOD_LEVEL_RANK[level]);
+  return [false, true].map(hasPassed => {
+    const group = points.filter(point => point.time < now === hasPassed);
+    if (group.length === 0) return '';
+    const highest = group.reduce((best, point) =>
+      rank(point.level) > rank(best.level) || (rank(point.level) === rank(best.level) && point.time < best.time) ? point : best);
+    const one = group.length === 1;
+    const isCompared = group.every(point => point.comparedAs !== null);
+    const whose = one ? 'Its level' : isCompared ? 'The highest level among them' : 'The highest level among those that could be compared';
+    const level = highest.level === null
+      ? ''
+      : ` ${whose}: ${formatStamp(highest.validTime, timezone)}, ${highest.flowText} ${describeFloodCategory(highest.level).marker} ${highest.level.toUpperCase()}.`;
+    const passed = hasPassed ? ' whose time has passed' : '';
+    const count = one
+      ? `1 forecast point${passed} has ${missing} and is not listed.`
+      : `${group.length} forecast points${passed} have ${missing} and are not listed.`;
+    return `*${count} That is not an all-clear.${level}*\n`;
+  }).join('');
+}
+
 /** The `### Forecast Series` section, or nothing when NOAA sent no point with a value. */
 function formatForecastSeries(
   series: StageFlowSeries | undefined,
@@ -2751,7 +2809,8 @@ function formatForecastSeries(
     return `### Forecast Series\n*NOAA sent ${what} not listed, and no flood level is marked. That is not an all-clear${seeCategory}.*\n${damaged}\n`;
   }
   const undated = readUndatedPoints(series, flood);
-  if (points.length === 0 && undated.count === 0 && damaged === '') return '';
+  const unlisted = series ? readUnlistedPoints(series, sent, flood) : [];
+  if (points.length === 0 && unlisted.length === 0 && undated.count === 0 && damaged === '') return '';
 
   let output = `### Forecast Series\n`;
   const noMarksNote = formatNoMarksNote(firstQuantity(series?.primaryUnits), points, flood, categoryPrinted);
@@ -2764,6 +2823,7 @@ function formatForecastSeries(
   }
   output += formatCutPointsNote(ahead.slice(FORECAST_SERIES_CAP), timezone);
   output += formatPassedPointsNote(dated.filter(point => point.time < now), timezone);
+  output += formatUnlistedPointsNote(unlisted, firstQuantity(series?.primaryUnits), timezone, now);
   output += formatUndatedPointsNote(undated);
   output += damaged;
   return `${output}\n`;

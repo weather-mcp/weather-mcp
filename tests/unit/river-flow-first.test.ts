@@ -603,11 +603,12 @@ describe('a stage-first gauge', () => {
       `\n\n*NOAA publishes these levels as flows only, so the stage of this gauge is not compared with them. ${caution}`);
     expect(section(block, 'Forecast Series')).toBe(
       `*This forecast is a stage and NOAA's thresholds for this gauge are flows, so no flood level is marked here. That is not an all-clear${see}.*\n` +
-        '- **Dec 27, 2026, 1:00 AM:** 8.99 ft\n- **Dec 27, 2026, 7:00 AM:** 14.20 ft');
+        '- **Dec 27, 2026, 1:00 AM:** 8.99 ft\n- **Dec 27, 2026, 7:00 AM:** 14.20 ft\n' +
+        '*1 forecast point has no stage and is not listed. That is not an all-clear. Its level: Dec 27, 2026, 1:00 PM, 99000 cfs 🔴🔴 MAJOR.*');
   });
 });
 
-/** Written by the v1.119.0 build from the same bodies. */
+/** Written by the v1.119.0 build from the same bodies, but for the last line: the point with no stage is counted since. */
 const V1_119_0 = `## Made River
 
 **Distance:** 0.0 km (0.0 mi)
@@ -639,4 +640,5 @@ const V1_119_0 = `## Made River
 ### Forecast Series
 - **Dec 27, 2026, 1:00 AM:** 8.99 ft
 - **Dec 27, 2026, 7:00 AM:** 14.20 ft 🟠 MINOR
+*1 forecast point has no stage and is not listed. That is not an all-clear. Its level: Dec 27, 2026, 1:00 PM, 99000 cfs 🔴🔴 MAJOR.*
 `;

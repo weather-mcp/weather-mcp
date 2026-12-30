@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`get_river_conditions` counts US forecast points that have a flow and no stage.** In a series that gives stages, NOAA can send a point with the flow alone. Such a point was left out without a word, also when its flow was at a flood level. A line now counts it and names the highest level, by the flow: `1 forecast point has no stage and is not listed. That is not an all-clear. Its level: Dec 27, 2026, 7:00 AM, 14000 cfs 🟠 MINOR.` Points whose time has passed have a line of their own. This is at `detail="full"`, where the series is shown.
 - **`get_air_quality` follows the 24-hour clock in its forecast.** With `WEATHER_TIME_FORMAT=24h` the 6-hour periods and the hours of strong sun still read `6 PM – 11 PM`. They now read `18:00 – 23:00`. The 12-hour text is unchanged.
 - **`get_marine_conditions` no longer says "may be distant" about the requested place itself.** On the Great Lakes and at some US bays, the line `the nearest covered water body, which may be distant from the requested point` stood above every NOAA answer, also for a point on the water whose own values follow. It now stands only when the National Weather Service does not say that the point is on the water.
 

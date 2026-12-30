@@ -98,7 +98,7 @@ describe('points of the series that have passed', () => {
   });
 
   it('are not counted when they have no value or no time at all', async () => {
-    expect(await rows('ft', [['2026-12-26T18:00:00Z', -999, 2], ['0001-01-01T00:00:00Z', 26, 2], ['2026-02-30T00:00:00Z', -999, null], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
+    expect(await rows('ft', [['2026-12-26T18:00:00Z', -999, -999], ['0001-01-01T00:00:00Z', 26, 2], ['2026-02-30T00:00:00Z', -999, null], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
       '- **Dec 27, 2026, 1:00 AM:** 7.00 ft'
     );
   });
@@ -154,6 +154,44 @@ describe('points beyond the limit of 80 rows', () => {
 
   it('name the level of a single one', async () => {
     expect(await last({ 80: 15.4 }, 81)).toBe('*…1 more forecast points. It is forecast for Dec 30, 2026, 9:00 AM: 15.40 ft 🟠 MINOR.*');
+  });
+});
+
+describe('points of a stage-first series with a flow and no stage', () => {
+  const noStage = (count: number): string => (count === 1 ? '*1 forecast point has no stage and is not listed.' : `*${count} forecast points have no stage and are not listed.`) + ' That is not an all-clear.';
+
+  it('are counted, with the highest level of their flows at the time when it is first forecast', async () => {
+    expect(await rows('ft', [
+      ['2026-12-27T06:00:00Z', 7, 2], ['2026-12-28T00:00:00Z', -999, 23], ['2026-12-27T18:00:00Z', null, 22], ['2026-12-27T12:00:00Z', -999, 14]
+    ])).toBe(`- **Dec 27, 2026, 1:00 AM:** 7.00 ft\n${noStage(3)} The highest level among them: Dec 27, 2026, 1:00 PM, 22000 cfs 🔴🔴 MAJOR.*`);
+  });
+
+  it('have a section of their own when no other point is there', async () => {
+    expect(await rows('ft', [['2026-12-27T12:00:00Z', -999, 14]])).toBe(`${noStage(1)} Its level: Dec 27, 2026, 7:00 AM, 14000 cfs 🟠 MINOR.*`);
+  });
+
+  it('are counted with no level when the flow is below all of them or cannot be compared', async () => {
+    const low: Point[] = [['2026-12-27T12:00:00Z', -999, 2]];
+    expect(await rows('ft', low)).toBe(`${noStage(1)}*`);
+    expect(await rows('ft', [['2026-12-27T12:00:00Z', -999, 30]], { noThresholds: true })).toBe(`${noStage(1)}*`);
+    const stagesOnly: FloodCategories = { action: { stage: 9 }, major: { stage: 25 } } as FloodCategories;
+    expect(await rows('ft', [['2026-12-27T12:00:00Z', -999, 30]], { categories: stagesOnly })).toBe(`${noStage(1)}*`);
+  });
+
+  it('that have passed stand in a line of their own and hide no level ahead', async () => {
+    expect(await rows('ft', [['2026-12-27T00:00:00Z', -999, 23], ['2026-12-27T12:00:00Z', -999, 14]])).toBe(
+      `${noStage(1)} Its level: Dec 27, 2026, 7:00 AM, 14000 cfs 🟠 MINOR.*\n` +
+        '*1 forecast point whose time has passed has no stage and is not listed. That is not an all-clear. Its level: Dec 26, 2026, 7:00 PM, 23000 cfs 🔴🔴 MAJOR.*'
+    );
+  });
+
+  it('are counted once when the stage is no number', async () => {
+    const data = series('ft', [['2026-12-27T12:00:00Z', 'high' as unknown as number, 23]]);
+    expect(await rows('ft', [], { series: data })).toMatch(/^\*NOAA sent 1 forecast point that this server cannot read[^\n]*\*$/);
+  });
+
+  it('change nothing in a flow-first series, where such a point is listed', async () => {
+    expect(await rows('kcfs', [['2026-12-27T12:00:00Z', 14, -999], ['2026-12-27T18:00:00Z', -999, 26]])).not.toContain('not listed');
   });
 });
 
