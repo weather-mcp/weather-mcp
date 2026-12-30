@@ -485,6 +485,9 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-29 on the built dist with get_alerts naming Algeria too (plan-warnings-next-countries): basic
  * 14,948, standard 23,917, full 41,967 (`all` the same), each 9 bytes longer. Budgets unchanged: `basic` keeps 52 bytes
  * of headroom and `full` 33.
+ * Re-measured 2026-12-30 on the built dist after a review of the descriptions against the handlers: basic 14,957,
+ * standard 23,928, full 41,940 (`all` the same): 9 and 11 bytes longer, and 27 bytes shorter. Budgets unchanged: `basic`
+ * keeps 43 bytes of headroom and `full` 60.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

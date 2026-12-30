@@ -95,6 +95,7 @@ Get weather forecast for any location worldwide.
 - `compare_models` (optional): Compare five global weather models and summarize their agreement instead of returning a single forecast (default: false) — see **Model comparison** below
 - `ensemble_spread` (optional): Summarize one model's ensemble members instead of returning a single forecast (default: false) — see **Ensemble spread** below. Mutually exclusive with `compare_models`
 - `source` (optional): "auto" (default), "noaa" (US only), or "openmeteo" (global). **There is no `"metno"` value** — MET Norway answers on `auto` only, as an outage fallback (see the Description below) and with its radar nowcast at `granularity: "minutely"` in the Nordic countries; it is never a source you can ask for. A forced `source: "openmeteo"` therefore does **not** fall back: you named that authority and you get its error. **At `granularity: "hourly"` the choice is worth knowing about**, and `auto` now says which product answered. NOAA's hourly precipitation probability is a *human-adjusted* chance over the whole grid box, republished on the forecaster's cadence rather than a model run's — the `**Updated:**` line in the response header is that cadence's last tick. `source: "openmeteo"` gives a model view on a faster cadence. The two can legitimately disagree at hourly resolution and neither is wrong, so the tool discloses the choice rather than making it silently. Daily forecasts are unaffected: the NOAA daily product is the forecaster's own on a cadence that suits a day-ahead question. **At sea and on the Great Lakes** the National Weather Service has no daily or hourly point forecast: `source: "noaa"` is then an error that says so, and `"auto"` answers from Open-Meteo with a note. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
+- `detail` (optional): `"summary"`, `"standard"` (default) or `"full"`. For `granularity: "hourly"` it sets the hours shown: up to 24, up to 48, or the whole range you asked for. On a daily NOAA forecast, `"summary"` leaves out the long NWS text. For `compare_models` and `ensemble_spread` see their tables below. With `granularity: "seasonal"` any value but `"standard"` is a validation error
 - `units` (optional): "imperial" (default) or "metric" — see [Units & Localization](#units--localization)
 - Unit overrides (optional): `temperature_unit`, `wind_speed_unit`, `precipitation_unit`, `pressure_unit`, `distance_unit`, `time_format`
 
@@ -2387,7 +2388,7 @@ Get marine weather conditions including wave height, swell, ocean currents, and 
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `forecast` (optional): Include daily marine forecast (default: false). The first three days also show the range of wave heights for each 6 hours — see **Waves through the day** below
+- `forecast` (optional): Include daily marine forecast (default: false). Where NOAA answers (the Great Lakes and some US bays), there is none, and a note says so. The first three days also show the range of wave heights for each 6 hours — see **Waves through the day** below
 - `forecast_days` (optional): Number of forecast days when `forecast=true` (1-16, default: 5). The marine model typically provides ~10 days of data — trailing days without data are omitted with a note.
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -2574,12 +2575,11 @@ Get weather radar, precipitation, and satellite imagery for visual weather analy
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `type` (optional): Imagery type - "precipitation" (default), "radar", or "satellite"
-- `animated` (optional): Return animated loop vs static image (default: false)
+- `animated` (optional): Return the frames of a radar loop in place of one image (default: false). Satellite is always one image
 - `composite` (optional): Return a finished radar or satellite map as an image content block alongside the text (default: false) — see **Composited maps** below
 - `detail` (optional): `summary`/`standard` (default) surface direct image URLs and show 3 representative frames of longer animations; `full` embeds Markdown images and lists every animation frame
 
 *Coordinates not required when `location_name` or `city_name` is provided.
-- `layers` (optional): Additional map layers (reserved for future use)
 
 **Description:**
 Provides access to weather imagery from two sources: precipitation/radar tiles from the RainViewer API (partial coverage, static or animated loops showing up to 2 hours of history), and satellite imagery via NASA GIBS: NOAA GOES-East/West ABI GeoColor for the Americas and the eastern Pacific, and JMA Himawari-9 AHI clean infrared (Band 13) for East Asia, Australia and the western Pacific, day and night. Perfect for visual confirmation of approaching weather systems.
@@ -2770,7 +2770,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `radius` (optional): Gauge search radius in kilometers (1-500). Default **50** on the US gauge path, and **25** on the Great Britain gauge path and the Canada hydrometric station path. Ignored on the global model path, and it does not change the German, French, Swedish, Czech, Swiss and Latvian sections, which always look within 25 km
 - `source` (optional): `"auto"` (default — ECCC hydrometric stations for a point in Canada, NOAA for US coordinates, the Environment Agency in Great Britain, Open-Meteo elsewhere), `"eccc"` (ECCC real-time hydrometric stations; honoured anywhere, and where no station is within the radius it says no station was found, that this is not an all-clear, and names `source: "openmeteo"`, rather than an empty result), `"ea"` (Environment Agency river gauges; honoured anywhere, and outside the network it returns an explicit coverage disclosure rather than an empty result), `"noaa"` (NWPS gauges, which cover the US mainland and Puerto Rico only — **the other US territories are not gauged**: Guam, the US Virgin Islands, American Samoa and the Northern Marianas all return the coverage disclosure, not gauges — outside that coverage the report returns an explicit coverage disclosure naming `source: "openmeteo"`, not an empty result), or `"openmeteo"` (global; the model alone, so no German, French, Swedish, Czech, Swiss or Latvian section). There is deliberately no automatic cross-fallback: a gauge observation and a modeled discharge are different claims. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
-- `forecast_days` (optional): Discharge forecast days, 1-210 (default: 7). Global model path only; ignored for US gauge data
+- `forecast_days` (optional): Discharge forecast days, 1-210 (default: 7). Global model path only; ignored on the gauge paths
 - `detail` (optional): `"summary"`, `"standard"` (default), or `"full"`
   - US path: `full` shows up to 25 nearest gauges (instead of 5), up to 25 historic crests per gauge (instead of 3), and each gauge's multi-point NWPS forecast series where one exists
   - Great Britain path: `full` shows up to 25 nearest gauges (instead of 5), and, of the level stations with no river name, up to 25 on the tide or the coast, up to 25 with a level marked as tidal and up to 25 others (instead of 5 of each). Published typical ranges are fetched for the **nearest 5 only** at every detail level, and the report says so — the remaining gauges are listed and counted in full, just without a range. A typical range that could not be retrieved for one of the nearest 5 is stated on that gauge when its level could have been compared, rather than silently left out
@@ -3512,7 +3512,7 @@ In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `agricul
 - `location_name` (optional): Name of a saved location
 - `city_name` (optional): Free-text place name to geocode
 - `crop` (optional): `corn` | `soybean` | `wheat` | `cotton` — sets the GDD base and cap (table below)
-- `base_temperature` (optional): A custom GDD base, in the call's temperature unit. It replaces the crop's base and drops any cap
+- `base_temperature` (optional): A custom GDD base, in the call's temperature unit. Send `temperature_unit` with it: without a unit, `10` is read in the server's own setting, 10 °F by default. It replaces the crop's base and drops any cap
 - `start_date` (optional): The planting date, `YYYY-MM-DD`, for a season-to-date GDD total
 - `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the GDD unit (°F-days or °C-days), the base and the soil temperatures. The precipitation unit sets ET0 and precipitation (in, 2 decimals; mm, 1 decimal), and under `inch` the soil temperature depths also show inches. The other unit parameters are accepted and change nothing here
 
@@ -4882,10 +4882,8 @@ get_forecast(location_name="home")
 "How's the air quality at my cabin?"
 ```
 
-**Currently Supported Tools:**
-- `get_forecast` - Weather forecasts using saved locations
-
-**Coming Soon:** Support for saved locations in all weather tools (current conditions, alerts, air quality, marine conditions, etc.)
+Every tool that takes a location accepts `location_name`: the 15 weather `get_*` tools. In
+`get_aviation_weather` you can give a `station` instead.
 
 ## Units & Localization
 

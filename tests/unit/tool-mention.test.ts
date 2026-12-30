@@ -160,6 +160,7 @@ const REMOVABLE = [
   'For forecast data, use get_forecast instead.',
   'For numerical forecast data, use get_forecast instead.',
   'For past weather, use get_historical_weather.',
+  'For smoke, use get_air_quality.',
   'For specific past dates or date ranges, use get_historical_weather instead.',
   'List them with list_saved_locations.',
   'Looked up the same way as city_name; search_location with the same text shows where it will be saved.',
@@ -542,7 +543,7 @@ const ALLOWED: Record<string, number> = {
   // The instructions choose by the tool list; a prompt is hidden when a tool that it needs is off.
   'server/prompts.ts': 11,
   // Descriptions, cleaned where the list is built.
-  'server/weatherServer.ts': 9,
+  'server/weatherServer.ts': 10,
   // Compares two models and asks for no call.
   'handlers/airQualityHandler.ts': 1,
   // Printed by the tool that they name.

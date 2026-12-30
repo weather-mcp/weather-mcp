@@ -617,7 +617,7 @@ export const TOOL_DEFINITIONS = {
       properties: {
         ...LOCATION_SCHEMA_PROPERTIES,
         days: {
-          type: 'number' as const,
+          type: 'integer' as const,
           description: 'Number of days to include in forecast (1-16 for global, 1-7 for US NOAA, default: 7)',
           minimum: 1,
           maximum: 16,
@@ -625,7 +625,7 @@ export const TOOL_DEFINITIONS = {
         },
         granularity: {
           type: 'string' as const,
-          description: '"daily" (default) for day/night periods, "hourly" for hour-by-hour, "minutely" for a 2-hour precipitation nowcast in 15-minute steps (contiguous US, Central Europe) or 5-minute radar steps (Norway, Sweden, Finland, Denmark), or "seasonal" for monthly temperature and precipitation anomalies over the next months (ECMWF SEAS5, global; not with source "noaa" or other forecast options)',
+          description: '"daily" (default) for day/night periods, "hourly" for hour-by-hour, "minutely" for a 2-hour precipitation nowcast in 15-minute steps (contiguous US, Central Europe) or 5-minute radar steps (Norway, Sweden, Finland, Denmark), or "seasonal" for monthly temperature and precipitation anomalies over the next months (ECMWF SEAS5, global; not with other forecast options)',
           enum: ['daily', 'hourly', 'minutely', 'seasonal'],
           default: 'daily'
         },
@@ -661,7 +661,7 @@ export const TOOL_DEFINITIONS = {
         },
         source: {
           type: 'string' as const,
-          description: '"auto" (default), "noaa" (US only) or "openmeteo" (global, skips radar)',
+          description: '"auto" (default), "noaa" (US only; daily or hourly) or "openmeteo" (global, skips radar)',
           enum: [...FORECAST_SOURCES],
           default: 'auto'
         },
@@ -672,7 +672,7 @@ export const TOOL_DEFINITIONS = {
         },
         ensemble_spread: {
           type: 'boolean' as const,
-          description: 'Show one model\'s ensemble spread (ECMWF ENS, 50 members) instead of a single forecast — how confident the model itself is, day by day. Use when asked how certain/uncertain the forecast is. Daily only; always Open-Meteo (default: false).',
+          description: 'Show one model\'s ensemble spread (ECMWF ENS, 50 members) instead of a single forecast — how confident the model itself is, day by day. Use when asked how certain/uncertain the forecast is. Daily only, not with compare_models; always Open-Meteo (default: false).',
           default: false
         },
         ...DETAIL_SCHEMA_PROPERTY,
@@ -748,7 +748,7 @@ export const TOOL_DEFINITIONS = {
           description: 'End date (YYYY-MM-DD); the range is at most 366 days, both dates included',
         },
         limit: {
-          type: 'number' as const,
+          type: 'integer' as const,
           description: 'Maximum number of rows to return (default: 168, max: 744 = 31 days of hourly rows; at most 500 for recent US dates, often several an hour). Daily summaries ignore this limit.',
           minimum: 1,
           maximum: 744,
@@ -777,7 +777,7 @@ export const TOOL_DEFINITIONS = {
           }
         },
         days: {
-          type: 'number' as const,
+          type: 'integer' as const,
           description: 'Number of forecast days to include when the forecast section is requested (1-16 for global, 1-7 for US NOAA, default: 7)',
           minimum: 1,
           maximum: 16,
@@ -789,7 +789,11 @@ export const TOOL_DEFINITIONS = {
           enum: [...SUMMARY_SOURCES],
           default: 'auto'
         },
-        ...DETAIL_SCHEMA_PROPERTY,
+        detail: {
+          ...DETAIL_SCHEMA_PROPERTY.detail,
+          // Its own default: the handler reads an absent `detail` as "summary" here, not as "standard".
+          description: 'Output verbosity: "summary" (default, shortest), "standard", or "full" (everything the source provides).'
+        },
         ...UNIT_SCHEMA_PROPERTIES
       },
       required: []
@@ -810,7 +814,7 @@ export const TOOL_DEFINITIONS = {
   search_location: {
     name: 'search_location' as const,
     ...TOOL_METADATA.search_location,
-    description: 'Search for locations by name and get their coordinates. Uses Nominatim (OpenStreetMap) for coverage of cities, towns, villages and hamlets worldwide. The weather tools geocode city_name themselves, so use this to disambiguate an ambiguous place name or to show the candidate matches (e.g., "Springfield", "San Francisco, CA", "Small Village, County") — not as a required first step before a weather call.',
+    description: 'Search for locations by name and get their coordinates. Covers cities, towns, villages and hamlets worldwide (US Census, Nominatim, Open-Meteo). The weather tools geocode city_name themselves, so use this to disambiguate an ambiguous place name or to show the candidate matches (e.g., "Springfield", "San Francisco, CA", "Small Village, County") — not as a required first step before a weather call.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -844,7 +848,7 @@ export const TOOL_DEFINITIONS = {
           default: false
         },
         forecast_days: {
-          type: 'number' as const,
+          type: 'integer' as const,
           description: 'Number of forecast days when forecast=true (1-7, default: 5). 7 days is the maximum the air quality model provides (168 hours).',
           minimum: 1,
           maximum: 7,
@@ -865,11 +869,11 @@ export const TOOL_DEFINITIONS = {
         ...LOCATION_SCHEMA_PROPERTIES,
         forecast: {
           type: 'boolean' as const,
-          description: 'Include daily marine forecast (default: false, shows current only). Number of days controlled by forecast_days.',
+          description: 'Include daily marine forecast (default: false, shows current only); NOAA answers (Great Lakes, some US bays) have none. Number of days controlled by forecast_days.',
           default: false
         },
         forecast_days: {
-          type: 'number' as const,
+          type: 'integer' as const,
           description: 'Number of forecast days when forecast=true (1-16, default: 5). The marine model typically provides ~10 days of data; trailing days without data are omitted with a note.',
           minimum: 1,
           maximum: 16,
@@ -896,7 +900,7 @@ export const TOOL_DEFINITIONS = {
         },
         animated: {
           type: 'boolean' as const,
-          description: 'Return animated frames showing progression over time (default: false)',
+          description: 'Animated radar frames (default: false); satellite is always one image',
           default: false
         },
         composite: {
@@ -913,7 +917,7 @@ export const TOOL_DEFINITIONS = {
   get_lightning_activity: {
     name: 'get_lightning_activity' as const,
     ...TOOL_METADATA.get_lightning_activity,
-    description: 'Get real-time lightning strike activity and a safety assessment for a location, worldwide. Use this when asked about "lightning nearby", "lightning strikes", "thunderstorm activity", "is it safe from lightning", or "lightning danger". Provides a 4-level safety assessment (safe/elevated/high/extreme) based on proximity. SAFETY-CRITICAL tool for outdoor activities and severe weather monitoring.',
+    description: 'Get real-time lightning strike activity and a safety assessment for a location, worldwide. Use this when asked about "lightning nearby", "lightning strikes", "thunderstorm activity", "is it safe from lightning", or "lightning danger". Rates safety by proximity (safe/elevated/high/extreme), or unknown when the live feed is down or silent. SAFETY-CRITICAL tool for outdoor activities.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -927,7 +931,7 @@ export const TOOL_DEFINITIONS = {
         },
         timeWindow: {
           type: 'number' as const,
-          description: 'Time window in minutes for historical strikes (5-120, default: 60)',
+          description: 'Minutes to look back (5-120, default: 60); only since the server began watching the area',
           minimum: 5,
           maximum: 120,
           default: 60
@@ -941,7 +945,7 @@ export const TOOL_DEFINITIONS = {
   get_river_conditions: {
     name: 'get_river_conditions' as const,
     ...TOOL_METADATA.get_river_conditions,
-    description: 'Monitor river levels and flood status for a location, worldwide. Use this when asked about "river flooding", "river level", "flood stage", "streamflow", "safe to kayak", or "river conditions". Four data modes: US locations return NOAA NWPS gauge observations within the search radius, with official flood categories and forecasts. Great Britain returns Environment Agency gauge observations, with no forecast and no flood categories. Canada returns Environment and Climate Change Canada hydrometric station observations (level and discharge), with no forecast and no flood categories. Everywhere else returns Open-Meteo Flood (GloFAS v4) modeled river discharge in m³/s, snapped to the nearest modeled river channel; no official flood-stage thresholds exist for model data. SAFETY-CRITICAL tool for flood-prone areas and water recreation.',
+    description: 'Monitor river levels and flood status for a location, worldwide. Use this when asked about "river flooding", "river level", "flood stage", "streamflow", "safe to kayak", or "river conditions". US locations return NOAA NWPS gauge observations within the search radius, with official flood categories and forecasts. Great Britain returns Environment Agency gauge observations (England and near its border), and Canada returns Environment and Climate Change Canada hydrometric station observations (level and discharge), both with no forecast and no flood categories. Everywhere else returns Open-Meteo Flood (GloFAS v4) modeled river discharge in m³/s, snapped to the nearest modeled river channel; no official flood-stage thresholds exist for model data. Nearby measured gauges can be added in Germany, France, Sweden, Czechia, Switzerland and Latvia. SAFETY-CRITICAL tool for flood-prone areas and water recreation.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -954,13 +958,13 @@ export const TOOL_DEFINITIONS = {
         },
         source: {
           type: 'string' as const,
-          description: 'Data source: "auto" (default, selects NOAA for the US, the Environment Agency gauge network in Great Britain, Environment and Climate Change Canada hydrometric stations in Canada, or Open-Meteo elsewhere), "noaa" (US only), "ea" (Environment Agency river gauges, Great Britain), "eccc" (Environment and Climate Change Canada hydrometric stations, Canada), or "openmeteo" (global)',
+          description: 'Data source: "auto" (default, by country as in the tool description), "noaa" (US only), "ea" (Environment Agency river gauges, Great Britain), "eccc" (hydrometric stations, Canada), or "openmeteo" (global)',
           enum: [...RIVER_SOURCES],
           default: 'auto'
         },
         forecast_days: {
-          type: 'number' as const,
-          description: 'Number of discharge forecast days (1-210, default: 7); global model path only, ignored for US gauge data',
+          type: 'integer' as const,
+          description: 'Number of discharge forecast days (1-210, default: 7); global model path only',
           minimum: 1,
           maximum: 210,
           default: 7
@@ -974,7 +978,7 @@ export const TOOL_DEFINITIONS = {
   get_wildfire_info: {
     name: 'get_wildfire_info' as const,
     ...TOOL_METADATA.get_wildfire_info,
-    description: 'Monitor active wildfires and fire activity for a location, worldwide. Use this when asked about "wildfires nearby", "fire danger", "active fires", "wildfire smoke", "fire perimeters", or "evacuation risk". Two data modes routed by country: US locations return NIFC named incidents; locations outside the US return NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered by proximity — no fire names or containment exist in satellite data, and detections can include industrial heat sources or agricultural burns. SAFETY-CRITICAL tool for wildfire-prone areas.',
+    description: 'Monitor active wildfires and fire activity for a location, worldwide. Use this when asked about "wildfires nearby", "fire danger", "active fires", "fire perimeters", or "evacuation risk". Two data modes routed by country: US locations return NIFC named incidents; locations outside the US return NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered by proximity — no fire names or containment exist in satellite data, and detections can include industrial heat sources or agricultural burns. For smoke, use get_air_quality. SAFETY-CRITICAL tool for wildfire-prone areas.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -1053,7 +1057,7 @@ export const TOOL_DEFINITIONS = {
         },
         base_temperature: {
           type: 'number' as const,
-          description: 'Custom GDD base in the temperature unit; replaces the crop base and drops any cap.'
+          description: 'Custom GDD base, in temperature_unit (send both); replaces the crop base and drops any cap.'
         },
         start_date: {
           type: 'string' as const,
