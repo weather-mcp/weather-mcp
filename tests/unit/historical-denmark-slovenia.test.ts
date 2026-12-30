@@ -306,6 +306,25 @@ describe('Denmark', () => {
       expect(triesOf(alone, 'low')).toHaveLength(3);
     });
 
+    it('begins no station for high and low that would need a sixteenth request', async () => {
+      const [first, second] = triesOf(danishTries, 'high');
+      const dmi = at({ [second!]: 10 }, 2);
+      const { getHours } = dmi.service;
+      dmi.service.getHours = async (request) => {
+        const hours = await getHours(request);
+        return request.stationId === first && request.element === 'high' ? new Map() : hours;
+      };
+      expect(await sectionOf(COPENHAGEN, DECEMBER, { dmi })).toBe('');
+      // Six are sent then, four would come and six are kept for precipitation: 16.
+      expect(dmi.calls.map((call) => call.split(' ').slice(0, 3).join(' '))).toEqual([
+        'stations 2026-12-20 2026-12-29',
+        `hours ${first} high`,
+        ...['high', 'low'].flatMap((element) => [`hours ${second} ${element}`, `days ${second} ${element}`]),
+        ...triesOf(danishTries, 'precip').flatMap((id) => [`hours ${id} precip`, `days ${id} precip`])
+      ]);
+      expect(dmi.calls).toHaveLength(12);
+    });
+
     /** The three stations that are tried for the high. */
     let danishTries: Fake<DmiDailyService>;
     beforeEach(async () => {
