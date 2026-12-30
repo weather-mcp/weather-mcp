@@ -543,6 +543,8 @@ export function renderMetarSection(outcome: MetarOutcome): string {
 
 /** The most untestable advisories named one per line; the rest are counted (review codex-R1). */
 export const MAX_UNTESTABLE_LINES = 10;
+/** The same for those that start later. They have a list of their own, so they never take the place of a current one. */
+export const MAX_LATER_UNTESTABLE_LINES = 5;
 
 /** The closing sentence under a list of advisories that could not be tested (pinned whole). */
 export const UNTESTABLE_CLOSING_SENTENCE =
@@ -628,12 +630,15 @@ function hazardLabel(code: unknown): string {
 }
 
 /** Named untestable advisories: at most `MAX_UNTESTABLE_LINES`, then `and <n> more`. */
-function untestableLines(names: string[]): string[] {
-  const lines = names.slice(0, MAX_UNTESTABLE_LINES).map(name => `- ${name}`);
-  if (names.length > MAX_UNTESTABLE_LINES) {
-    lines.push(`- and ${names.length - MAX_UNTESTABLE_LINES} more`);
-  }
-  return [lines.join('\n'), UNTESTABLE_CLOSING_SENTENCE];
+function untestableLines(names: string[], laterNames: string[] = []): string[] {
+  const listed = (all: string[], limit: number, rest: string): string[] => [
+    ...all.slice(0, limit).map(name => `- ${name}`),
+    ...(all.length > limit ? [`- and ${all.length - limit} more${rest}`] : [])
+  ];
+  return [
+    [...listed(names, MAX_UNTESTABLE_LINES, ''), ...listed(laterNames, MAX_LATER_UNTESTABLE_LINES, ' that start later')].join('\n'),
+    UNTESTABLE_CLOSING_SENTENCE
+  ];
 }
 
 function untestableSigmetName(item: UntestableSigmet): string {
@@ -642,7 +647,9 @@ function untestableSigmetName(item: UntestableSigmet): string {
     singleLineText(item.firName) ?? 'FIR not stated',
     singleLineText(item.hazard) ?? 'hazard not stated',
     series !== undefined ? `series ${series}` : 'series not stated',
-    ...(item.startsMs !== undefined ? [`not valid yet, starts ${formatZulu(item.startsMs) ?? 'at an unreadable time'}`] : [])
+    ...(item.startsMs === undefined ? [] : [
+      `not valid yet, starts ${formatZulu(item.startsMs) ?? 'at an unreadable time'}${item.reason === 'validity' ? ' and has no end after that' : ''}`
+    ])
   ].join(', ');
   if (item.nearest === undefined) {
     return name;
@@ -742,20 +749,20 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
 
   logUntestable('SIGMET', evaluation.untestable);
   const blocks: string[] = evaluation.matches.map(advisory => sigmetMatchBlock(advisory, false));
-  const untestable = evaluation.untestable.map(untestableSigmetName);
+  const current = evaluation.untestable.filter(item => item.startsMs === undefined);
+  const later = evaluation.untestable.filter(item => item.startsMs !== undefined);
 
   const upcoming = evaluation.upcoming ?? [];
   // With an issued SIGMET that starts later, "no SIGMET" is true only of now, so the sentence says so.
-  const validNow = upcoming.length > 0 || evaluation.untestable.some(item => item.startsMs !== undefined)
+  const validNow = upcoming.length > 0 || later.length > 0
     ? ' that is valid now'
     : '';
-  const isCurrentUntested = (item: UntestableSigmet): boolean => item.reason !== 'validity' && item.startsMs === undefined;
   if (evaluation.matches.length === 0) {
     if (evaluation.currentCount === 0) {
       blocks.push(SIGMET_NO_CURRENT_SENTENCE);
-    } else if (evaluation.untestable.some(item => item.startsMs === undefined)) {
+    } else if (current.length > 0) {
       // Only geometry and bounds items were counted current; validity items and items not valid yet never were.
-      const tested = evaluation.currentCount - evaluation.untestable.filter(isCurrentUntested).length;
+      const tested = evaluation.currentCount - current.filter(item => item.reason !== 'validity').length;
       blocks.push(
         `No SIGMET with a usable area${validNow} contains this point (${tested} of ${plural(evaluation.currentCount, 'current SIGMET', 'current SIGMETs')} tested).`
       );
@@ -771,8 +778,8 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
       ...upcoming.map(advisory => sigmetMatchBlock(advisory, true))
     );
   }
-  if (untestable.length > 0) {
-    blocks.push(...untestableLines(untestable));
+  if (evaluation.untestable.length > 0) {
+    blocks.push(...untestableLines(current.map(untestableSigmetName), later.map(untestableSigmetName)));
   }
   return blocks.join('\n\n');
 }

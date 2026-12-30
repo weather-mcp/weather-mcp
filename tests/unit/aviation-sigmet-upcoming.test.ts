@@ -74,8 +74,34 @@ describe('SIGMETs that are issued and not valid yet', () => {
       const result = evaluateSigmets([sigmet('X', 600, to)], 40, -105, NOW);
       expect(result).toEqual({
         status: 'ok', matches: [], currentCount: 0,
-        untestable: [{ firName: 'KZDV DENVER', hazard: 'TURB', seriesId: 'X', reason: 'validity' }]
+        untestable: [{ firName: 'KZDV DENVER', hazard: 'TURB', seriesId: 'X', reason: 'validity', startsMs: (S + 600) * 1000 }]
       });
     }
+  });
+
+  it('never lets one that starts later take the place of one that was named before', () => {
+    const near = [{ lat: 40, lon: -105 }];
+    const later = (n: number): SigmetAdvisory[] => Array.from({ length: n }, (_, i) => sigmet(`F${i}`, 600, 7200, near));
+    const current = Array.from({ length: 11 }, (_, i) => sigmet(`C${i}`, -60, 7200, [{ lat: 45 + i, lon: -105 }]));
+    const noTime = { ...sigmet('NOTIME', 0, 0), validTimeFrom: null } as unknown as SigmetAdvisory;
+    const named = (rows: SigmetAdvisory[]): string[] => render(rows).match(/series \w+/g) ?? [];
+
+    expect(named([current[0], noTime, sigmet('BACK', 600, 600), ...later(10)]))
+      .toEqual(['C0', 'NOTIME', 'F0', 'F1', 'F2', 'F3', 'F4'].map(id => `series ${id}`));
+    expect(render([current[0], ...later(10)])).toContain('\n- and 5 more that start later\n\nThese could not be tested against this point.');
+    const both = render([...later(1), ...current]);
+    expect(both).toContain('- and 1 more\n- KZDV DENVER, TURB, series F0, not valid yet');
+    expect(named(current)).toEqual(named([...later(5), ...current]).slice(0, 10));
+  });
+
+  it('names one with no end after its start as such', () => {
+    expect(render([sigmet('X', 600, 0)])).toContain('- KZDV DENVER, TURB, series X, not valid yet, starts 2026-12-29 12:10Z and has no end after that\n');
+  });
+
+  it('does not subtract one with no readable time from the current ones that were tested', () => {
+    const noTime = { ...sigmet('NOTIME', 0, 0), validTimeFrom: null } as unknown as SigmetAdvisory;
+    const elsewhere = sigmet('AWAY', -60, 7200, [[9, -16], [11, -16], [11, -14], [9, -14]].map(([lat, lon]) => ({ lat, lon })));
+    expect(render([elsewhere, noTime])).toContain('(1 of 1 current SIGMET tested)');
+    expect(render([elsewhere, sigmet('C', -60, 7200, [{ lat: 40, lon: -105 }])])).toContain('(1 of 2 current SIGMETs tested)');
   });
 });

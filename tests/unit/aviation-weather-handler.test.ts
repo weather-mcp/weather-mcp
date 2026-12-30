@@ -984,17 +984,26 @@ describe('get_aviation_weather — SIGMETs', () => {
     expect(sigmets).toBe('The SIGMET feed returned no currently valid advisories. Treat this as unconfirmed, not as an all-clear.');
   });
 
-  it('reads the time after the last request, so a SIGMET that begins meanwhile is listed as valid', async () => {
-    const start = epoch('2026-11-28T19:00:00Z');
-    const rows = [sigmet({ validTimeFrom: start, validTimeTo: epoch('2026-11-28T23:00:00Z') })];
-    const times = [new Date((start - 5) * 1000), new Date((start + 5) * 1000)];
-    const result = await handleGetAviationWeather(
-      { station: 'KJFK' }, kjfk({ sigmets: rows }).service, countingStore().store,
-      fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder,
-      () => times.length > 1 ? times.shift()! : times[0]
+  it.each([
+    ['begins', '2026-11-28T18:00:05Z', '2026-11-28T22:00:00Z', true],
+    ['ends', '2026-11-28T14:00:00Z', '2026-11-28T18:00:05Z', false]
+  ])('reads the time after the last request: a SIGMET that %s while another request is open', async (_what, from, to, isListed) => {
+    const change = Date.parse('2026-11-28T18:00:05Z');
+    const { service, fns } = kjfk({ sigmets: [sigmet({ validTimeFrom: epoch(from), validTimeTo: epoch(to) })] });
+    let release = (rows: PilotReport[]): void => void rows;
+    fns.getPirepsInBoundingBox.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    let time = change - 1;
+    const answer = handleGetAviationWeather(
+      { station: 'KJFK' }, service, countingStore().store,
+      fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder, () => new Date(time)
     );
-    const sigmets = part(result.content[0].text, '### SIGMETs');
-    expect(sigmets).toContain('**Valid:** 2026-11-28 19:00Z to 23:00Z');
+    // Every other request has settled; the clock passes the moment before the last one ends.
+    await vi.waitFor(() => expect(fns.getPirepsInBoundingBox).toHaveBeenCalled());
+    await new Promise(resolve => setImmediate(resolve));
+    time = change;
+    release([]);
+    const sigmets = part((await answer).content[0].text, '### SIGMETs');
+    expect(sigmets.includes('**Valid:**')).toBe(isListed);
     expect(sigmets).not.toContain('ot valid yet');
   });
 

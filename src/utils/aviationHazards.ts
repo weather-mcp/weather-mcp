@@ -131,7 +131,7 @@ export interface UntestableSigmet {
    * check, not a distance cut-off: nothing is filtered by it.
    */
   nearest?: NearestVertex;
-  /** Epoch ms of its start, only when it is issued and not valid yet. */
+  /** Epoch ms of its start, only when that is after now. With the reason `validity` its end is not after its start. */
   startsMs?: number;
 }
 
@@ -453,7 +453,7 @@ export function evaluateSigmets(
     }
     const isUpcoming = from * 1000 > nowMs;
     if (isUpcoming && to <= from) {
-      untestable.push(sigmetName(item, 'validity'));
+      untestable.push({ ...sigmetName(item, 'validity'), startsMs: from * 1000 });
       continue;
     }
     if (!isUpcoming && nowMs >= to * 1000) continue;
