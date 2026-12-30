@@ -169,6 +169,39 @@ function calculateStatistics(strikes: LightningStrike[], radiusKm: number, timeW
   };
 }
 
+/** Under this many watched minutes a rate per minute would be a guess from less than one. */
+const MIN_RATE_MINUTES = 1;
+
+/**
+ * The strikes per minute of the last `windowMinutes`. Over the whole window the rate is too low when only a part of
+ * it was watched, so then the strikes of the watched part are counted over its minutes. `watched` is false where that
+ * says less: before one minute, with no known start, and after a gap with more strikes before it than after. The rate
+ * of the whole window is then a lower limit. So the result is never below that rate.
+ */
+function strikeRate(
+  strikes: LightningStrike[],
+  windowMinutes: number,
+  watchedSince: Date | null,
+  nowMs: number
+): { perMinute: number; minutes: number; watched: boolean } {
+  const whole = strikes.length / windowMinutes;
+  const minutes = watchedSince === null ? 0 : Math.max(0, Math.min(windowMinutes, (nowMs - watchedSince.getTime()) / (1000 * 60)));
+  if (watchedSince === null || minutes < MIN_RATE_MINUTES) return { perMinute: whole, minutes, watched: false };
+  if (minutes >= windowMinutes) return { perMinute: whole, minutes, watched: true };
+  const perMinute = strikes.filter(s => s.timestamp >= watchedSince).length / minutes;
+  return perMinute >= whole ? { perMinute, minutes, watched: true } : { perMinute: whole, minutes, watched: false };
+}
+
+/** The rate line. A window that was watched whole needs no word on its minutes. */
+function strikeRateLine({ strikes, statistics, timeWindow, coverage, generatedAt }: LightningActivityResponse): string {
+  const { perMinute, minutes, watched } = strikeRate(strikes, timeWindow, coverage.monitoringSince, generatedAt.getTime());
+  const whole = `${statistics.strikesPerMinute.toFixed(2)} strikes/minute`;
+  if (minutes >= timeWindow) return `**Strike Rate:** ${whole}`;
+  return watched
+    ? `**Strike Rate:** ${perMinute.toFixed(2)} strikes/minute in the ${minutes.toFixed(1)} minutes watched`
+    : `**Strike Rate:** at least ${whole} (over all ${timeWindow} minutes, of which ${minutes.toFixed(1)} were watched)`;
+}
+
 /** The level looks back at least this far: the usual advice is to wait 30 minutes after the last thunder. */
 const SAFETY_LOOKBACK_MINUTES = 30;
 /** The edge of ELEVATED, in km as shown. A request with a smaller radius does not shrink the level's circle. */
@@ -365,14 +398,22 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // Calculate statistics
   const statistics = calculateStatistics(strikes, radius, timeWindow);
 
+  // Which bound decided the start: a reconnect inside the window, or a full strike buffer, shortens
+  // coverage for a reason that is neither a cold start nor an outage, and the render names it.
+  const coverageBound: CoverageStartBound = {};
+  const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, safetyRadius, coverageBound);
+
   // Assess safety. The higher of the two rates, so the look-back can never thin out a storm that
-  // the request alone would call active.
+  // the request alone would call active. The rate decides only whether the storm is active, never the level. Over the
+  // watched minutes it is never lower than over the window. One or two strikes cannot make a storm active by it: up to
+  // 10 watched minutes each strike is a recent one anyway, and over more than 10 it takes 6 to pass 0.5 a minute.
+  const requestRate = strikeRate(strikes, timeWindow, coverageStart, now.getTime()).perMinute;
   const safety = assessSafety(
     safetyStrikes,
-    Math.max(statistics.strikesPerMinute, safetyStrikes.length / lookbackMinutes),
+    Math.max(requestRate, strikeRate(safetyStrikes, lookbackMinutes, coverageStart, now.getTime()).perMinute),
     now.getTime()
   );
-  if (safety.isActiveThunderstorm && !isActive(strikes, statistics.strikesPerMinute, now.getTime())) {
+  if (safety.isActiveThunderstorm && !isActive(strikes, requestRate, now.getTime())) {
     safety.activeOutsideRequest = true;
   }
   const nearest = safetyStrikes[0];
@@ -389,10 +430,6 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // monitoring began after the start of the level's look-back (fresh server, or
   // first query for this area), a "no strikes" result is inconclusive — say so
   // instead of implying verified safety.
-  // Which bound decided the start: a reconnect inside the window, or a full strike buffer, shortens
-  // coverage for a reason that is neither a cold start nor an outage, and the render names it.
-  const coverageBound: CoverageStartBound = {};
-  const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, safetyRadius, coverageBound);
   const coverageMinutes = coverageStart
     ? Math.max(0, Math.min(lookbackMinutes, (now.getTime() - coverageStart.getTime()) / (1000 * 60)))
     : 0;
@@ -731,7 +768,7 @@ export function formatLightningActivityResponse(
         ? '**Average Distance:** unavailable'
         : `**Average Distance:** ${response.statistics.averageDistance.toFixed(1)} km`
     );
-    lines.push(`**Strike Rate:** ${response.statistics.strikesPerMinute.toFixed(2)} strikes/minute`);
+    lines.push(strikeRateLine(response));
     lines.push(`**Density:** ${response.statistics.densityPerSqKm.toFixed(4)} strikes/km²`);
     lines.push(
       `**Active Thunderstorm:** ${response.safety.isActiveThunderstorm ? 'Yes' : 'No'}` +

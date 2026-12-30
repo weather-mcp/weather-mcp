@@ -89,7 +89,7 @@ import {
 } from '../utils/timezone.js';
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { hoursOnPlaceClock } from '../utils/answerClock.js';
+import { hoursOnPlaceClock, missingRows } from '../utils/answerClock.js';
 import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
@@ -585,6 +585,11 @@ export async function handleGetHistoricalWeather(
             dailyExtremesFromHourly(labels, temperatures, inUtc ? date => hoursOfDate(date, rangeClock) : undefined),
             prefs.temperature
           ));
+          // By the list as received, before any change of clock. Hours after now are cut, so they are not due. An answer in
+          // UTC is refused when it is not whole, so it has no dates to compare with.
+          if (missingRows(received.hourly?.time ?? [], past ? [] : [firstDate, endsAheadOfUtc ? utcDate : lastDate], { until: place.rowClock }).any) {
+            output += '- **Hours missing:** some hours are missing from the answer of the source, so a stronger gust, or less or more snow on the ground, is possible\n';
+          }
           output += headerItem(strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,

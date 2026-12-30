@@ -1370,7 +1370,8 @@ under its header, for example
 its header, for example (London, 16–20 February 2022)
 `**Strongest gust:** 70 mph, in the hour to Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
 The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
-equal values. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
+equal values. When the source leaves whole hours out of an hourly answer, a line `**Hours missing:** …` stands
+above it. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
 day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is at least 1.2 times the
 wind speed, as in the forecast. All of these are model values for the grid cell, not measured peaks.
 Recent US dates served by NOAA observations show none of these lines, and that absence asserts nothing.
@@ -2792,7 +2793,10 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
   leave it out. So a strike 3 km away and 6 minutes ago reads EXTREME also when you ask for 5 minutes or for 2 km
 - Comprehensive statistics:
   - Total strikes and strike density (per sq km)
-  - Strikes per minute rate
+  - Strikes per minute rate. When only a part of the window was watched, the rate is that of the watched minutes and
+    says so: `0.33 strikes/minute in the 6.0 minutes watched`. Under one watched minute, or after a gap with more
+    strikes before it, it is a lower limit over the whole window: `at least 0.02 strikes/minute (over all 120 minutes,
+    of which 90.0 were watched)`
   - Distance to nearest strike. It ends with `(of those you asked for)` when the line under the level names a
     nearer one
   - `Active Thunderstorm`: Yes with a strike in the last 10 minutes or a high strike rate, over everything that the
@@ -3595,7 +3599,7 @@ The location only. There is no `detail`, `units`, `source` or date parameter. Wi
    - The rest of today: `- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor) · NOAA forecast scale for the whole day: G1 (minor) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%`. It covers today's 3-hour UTC periods that are not over, less the one that the `**Planetary Kp:**` line shows. When that line has no current period, the period in progress belongs here. Rows that NOAA marks `estimated` count as well as `predicted` ones. When NOAA's file lacks some periods, the line says so: `max Kp 5.00 — G1 (Minor), from 3 of the 6 periods left; NOAA's file does not give the others`. When it has none of them: `no predicted Kp in NOAA's file — not an all-clear`. The forecast scale and the chances are NOAA's for the whole UTC day, because NOAA gives one value per day. From 21:00Z there is no such line when the `**Planetary Kp:**` line has a current reading, because no period is left.
    - The days after today: `- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%`. A day of which NOAA's file does not give all eight 3-hour periods has the highest known value as a lower bound, because the highest of a few periods is not the day's maximum: `at least Kp 8.00 — G4 (Severe) (incomplete day: NOAA's file gives 3 of its 8 periods; the others are not known)`. A day without any period that stands before a day with some reads `no predicted Kp in NOAA's file — not an all-clear`. NOAA's file always ends with the first period of one more day. That is the end of the forecast and no gap, so this day is listed only when that period is at a storm level. The Kp carries the same storm-level suffix at Kp 5 or above. The forecast scale is NOAA's own G forecast for that date, or `not published`. The radio blackout and solar radiation storm chances are NOAA's published probabilities for that date. A single chance NOAA does not publish reads `not published`; when NOAA publishes none of the three for the date, both clauses are left out. The outlook usually lists two or three of these days. When none of these days is listed, the section says `NOAA's file holds no complete predicted UTC day right now.`
 4. **`## Aurora at <place>`** — the place is the saved name, or the coordinates to 2 decimal places. The name renders on one line.
-   - `**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 22:07Z (nearest 1° grid cell, 70°N, 19°E).` The number is NOAA's OVATION nowcast for the nearest 1° grid cell, and the cell is named. It is the chance of aurora **overhead** at that cell. It is not the chance of seeing aurora on the horizon from farther away, and the server does not compute one.
+   - `**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 22:07Z (nearest 1° grid cell, 70°N, 19°E).` The number is NOAA's OVATION nowcast for the nearest 1° grid cell, and the cell is named. It is the chance of aurora **overhead** at that cell. It is not the chance of seeing aurora on the horizon from farther away, and the server does not compute one. NOAA's grid can give a few percent right at the equator (up to 8 % seen). Within 5° of it a line under a number above 0 says that aurora is not expected overhead there, so the number is no sign of aurora.
    - A darkness line from the Sun's altitude at the point now, computed locally: `Dark here now: the Sun is 40° below the horizon.` or `Not dark here now: the Sun is 3° above the horizon (dark means more than 12° below).` Dark means the Sun is more than 12° below the horizon (nautical twilight or darker).
    - Always: `*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*` Without `get_current_conditions` enabled: `*This chance does not include cloud cover.*` Cloud cover is not part of this tool.
 5. **A footer:** `*Source: NOAA Space Weather Prediction Center (SWPC)*`.
@@ -4067,7 +4071,8 @@ anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
 (Three of the seven lines for Zermatt, 22 December 2026.)
 
 - **Days.** One line for each requested day, whatever `detail` is, so a day can have a line when its hours are
-  not shown. Today counts from the first row.
+  not shown. Today counts from the first row. A day from which the source left out whole hours ends with `(hours
+  missing, so the lowest and highest can be others)`, and a line above the hourly rows says that hours are missing.
 - **Snow on the ground** is the lowest and highest depth of the day, in inches or centimetres by your
   precipitation unit. Ground with no snow gets no snow part. Neither does a depth of 10 m (33 ft) or more,
   which is permanent ice.

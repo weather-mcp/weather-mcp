@@ -35,7 +35,7 @@ get_aviation_weather({
 
 No SIGMET with a usable area contains this point (122 of 123 current SIGMETs tested).
 
-- NZZC NEW ZEALAND, ICE, series 1 (nearest stated point 8,020 nm WSW of this point)
+- Region NZZC NEW ZEALAND, ICE, series 1 (nearest stated point 8,020 nm WSW of this point)
 
 These could not be tested against this point. This is not an all-clear for them.
 
@@ -180,7 +180,7 @@ get_aviation_weather({
 
 No SIGMET with a usable area contains this point (122 of 123 current SIGMETs tested).
 
-- NZZC NEW ZEALAND, ICE, series 1 (nearest stated point 6,801 nm SW of this point)
+- Region NZZC NEW ZEALAND, ICE, series 1 (nearest stated point 6,801 nm SW of this point)
 
 These could not be tested against this point. This is not an all-clear for them.
 

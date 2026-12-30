@@ -650,10 +650,9 @@ function laterEndText(item: UntestableSigmet): string {
 function untestableSigmetName(item: UntestableSigmet): string {
   const series = singleLineText(item.seriesId);
   const fir = singleLineText(item.firName);
-  // Upstream text never starts the line of one that starts later (G203).
-  const region = fir !== undefined && item.startsMs !== undefined ? `Region ${fir}` : fir;
   const name = [
-    region ?? 'FIR not stated',
+    // Upstream text never starts the line: "1. North" would open a list (G203).
+    fir !== undefined ? `Region ${fir}` : 'FIR not stated',
     singleLineText(item.hazard) ?? 'hazard not stated',
     series !== undefined ? `series ${series}` : 'series not stated',
     ...(item.startsMs === undefined ? [] : [

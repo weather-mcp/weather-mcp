@@ -56,7 +56,7 @@ import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
-import { hoursOnPlaceClock } from '../utils/answerClock.js';
+import { hoursOnPlaceClock, missingRows } from '../utils/answerClock.js';
 import { clockZoneOfAnswer } from '../utils/timezone.js';
 
 const FROSTBITE_MARK = '🥶 **Frostbite risk';
@@ -72,6 +72,8 @@ const NIGHT_CAVEAT =
   '*Estimated from forecast temperature and humidity assuming full sun, but the sun is down at that hour, so actual heat stress is likely lower than estimated. Thresholds vary with acclimatization.*';
 const OVERCAST_CAVEAT =
   '*Estimated from forecast temperature and humidity assuming full sun, but the sky is forecast to be overcast at that hour, so actual heat stress is likely lower than estimated. Thresholds vary with acclimatization.*';
+
+const WORST_HOUR_CAVEAT = '*Hours of this day are missing from the data, so a worse hour is possible.*';
 
 function toF(value: number, prefs: UnitPreferences): number {
   return prefs.temperature === 'C' ? celsiusToFahrenheit(value) : value;
@@ -170,7 +172,7 @@ export async function resolveForecastThermalStress(
   const lines = new Map<string, string>();
   try {
     const daily = forecast.daily;
-    if (!daily?.time) return lines;
+    if (!Array.isArray(daily?.time)) return lines;
     const passing: string[] = [];
     const count = Math.min(daily.time.length, days);
     for (let i = 0; i < count; i++) {
@@ -229,6 +231,9 @@ export async function resolveForecastThermalStress(
     // a day that fails the gates can reach a band.
     const dates = placeHours.block === sourceSeries ? passing : daily.time.slice(0, count);
 
+    const missing = missingRows(sourceSeries.time, daily.time.slice(0, count), {
+      offsetSeconds: hours.utc_offset_seconds, zone, zoneData: process.versions.tz
+    });
     const peaks = pickDailyThermalPeaks(placeHours.block, dates, DisplayThresholds.temperature.showHeatIndex);
     for (const date of dates) {
       const peak = peaks.get(date);
@@ -238,7 +243,7 @@ export async function resolveForecastThermalStress(
         .filter((line): line is string => line !== null)
         .map((line) => `${line}\n`)
         .join('');
-      if (rendered) lines.set(date, rendered);
+      if (rendered) lines.set(date, missing.on(date) ? `${rendered}${WORST_HOUR_CAVEAT}\n` : rendered);
     }
     return lines;
   } catch (error) {

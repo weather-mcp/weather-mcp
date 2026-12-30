@@ -91,7 +91,8 @@ afterEach(() => {
 
 /*
  * Whole reports for requests that ask for at least 30 minutes and 50 km, recorded from the base,
- * v1.106.0 (`59630422`), before the level had its own scope. They must stay byte-identical.
+ * v1.106.0 (`59630422`), before the level had its own scope. They must stay byte-identical,
+ * but for the rate line of a window that was watched in part (2026-12-30).
  */
 const DEFAULT_COMPLETE = `# ⚡ Lightning Activity Report
 
@@ -176,7 +177,7 @@ The nearest strike in this report is 80.0 km away. A closer strike may have been
 **Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)
 **Nearest Strike:** 80.0 km away
 **Average Distance:** 89.5 km
-**Strike Rate:** 0.03 strikes/minute
+**Strike Rate:** 0.33 strikes/minute in the 6.0 minutes watched
 **Density:** 0.0001 strikes/km²
 **Active Thunderstorm:** Yes
 
@@ -278,7 +279,7 @@ Lightning detected 30.0 km away. Thunderstorm in the vicinity.
 **Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)
 **Nearest Strike:** 30.0 km away
 **Average Distance:** 30.0 km
-**Strike Rate:** 0.03 strikes/minute
+**Strike Rate:** 0.08 strikes/minute in the 12.0 minutes watched
 **Density:** 0.0001 strikes/km²
 **Active Thunderstorm:** Yes
 
@@ -375,7 +376,7 @@ Lightning strike detected 15.0 km away. High risk - seek shelter immediately.
 **Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)
 **Nearest Strike:** 15.0 km away
 **Average Distance:** 157.5 km
-**Strike Rate:** 0.02 strikes/minute
+**Strike Rate:** at least 0.02 strikes/minute (over all 120 minutes, of which 90.0 were watched)
 **Density:** 0.0000 strikes/km²
 **Active Thunderstorm:** No
 
