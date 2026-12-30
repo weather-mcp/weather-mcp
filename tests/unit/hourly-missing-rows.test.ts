@@ -61,11 +61,11 @@ describe('missingRows', () => {
 });
 
 /** The hourly forecast for Regina (or another zone), two days, with the rows of `gone` left out of the source's lists. */
-async function forecast(gone: number[], place = { timezone: 'America/Regina', offset: -21600, first: '2026-01-10' }): Promise<string> {
+async function forecast(gone: number[], place = { timezone: 'America/Regina', offset: -21600, first: '2026-01-10' }, dates?: unknown): Promise<string> {
   const time = labels(place.first, 2).filter((_, i) => !gone.includes(i));
   const answer = {
     elevation: 500, timezone: place.timezone, utc_offset_seconds: place.offset, hourly_units: { snow_depth: 'm' },
-    daily: { time: [...new Set(labels(place.first, 2).map(t => t.slice(0, 10)))], temperature_2m_max: [-30, -30], temperature_2m_min: [-40, -40] },
+    daily: { time: dates ?? [...new Set(labels(place.first, 2).map(t => t.slice(0, 10)))], temperature_2m_max: [-30, -30], temperature_2m_min: [-40, -40] },
     hourly: { time, temperature_2m: time.map(() => -30), snow_depth: time.map(() => 0.3) }
   };
   const hours = {
@@ -101,6 +101,16 @@ describe('the hourly forecast', () => {
     expect(text).toContain(`- **Sunday, January 11:** snow on the ground 30 cm${SNOW_NOTE}\n`);
     expect(text).toContain(`- **Sunday, January 11:** ${WORST_NOTE}\n`);
     expect(text.split(WORST_NOTE)).toHaveLength(2);
+  });
+
+  it.each<[string, unknown]>([['a text', 'broken'], ['an object', { a: 1 }], ['an object with a length', { length: 2 }], ['no dates', [null, 5, {}, 'soon', '2026-02-30']]])('judges the list by its own labels when the days are %s', async (_label, dates) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const whole = await forecast([], undefined, dates);
+    expect(whole).toContain('\n## Jan 10, 2026');
+    expect(whole).not.toContain(LIST_LINE);
+    expect(await forecast([30], undefined, dates)).toContain(LIST_LINE);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('thermal-stress lines failed');
+    log.mockRestore();
   });
 
   // The source's 11 PM of 8 March is midnight of 9 March there, and its midnight of 2 November is 11 PM of 1 November.

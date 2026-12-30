@@ -172,7 +172,7 @@ export async function resolveForecastThermalStress(
   const lines = new Map<string, string>();
   try {
     const daily = forecast.daily;
-    if (!daily?.time) return lines;
+    if (!Array.isArray(daily?.time)) return lines;
     const passing: string[] = [];
     const count = Math.min(daily.time.length, days);
     for (let i = 0; i < count; i++) {

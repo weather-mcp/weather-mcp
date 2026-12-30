@@ -2568,7 +2568,7 @@ async function formatOpenMeteoForecast(
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
-    const missing = missingRows(forecast.hourly.time, forecast.daily?.time ?? [], {
+    const missing = missingRows(forecast.hourly.time, forecast.daily?.time, {
       offsetSeconds: forecast.utc_offset_seconds, zone: timezone, zoneData: process.versions.tz
     });
     if (missing.any) output += '*Hours are missing from this list: the source left them out, or sent a time that cannot be read.*\n\n';
