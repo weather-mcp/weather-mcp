@@ -191,12 +191,15 @@ function seasonalBlock(text: string): string {
 let warn: MockInstance<typeof logger.warn>;
 
 beforeEach(() => {
+  // A month of the fixture that has ended would be left out.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T12:00:00Z') });
   bannerMock.text = '';
   bannerMock.calls = 0;
   warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -236,6 +239,20 @@ describe('get_forecast granularity "seasonal": render', () => {
     expect(seasonalBlock(text)).toBe(METRIC_SECTION);
     expect(fakes.noaa.getPointData).not.toHaveBeenCalled();
     expect(fakes.noaa.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('a month that has ended at the place is not listed, by the place\'s own date', async () => {
+    // 1 December in Sydney, still 30 November in UTC and in Chicago
+    vi.setSystemTime(new Date('2026-11-30T20:00:00Z'));
+    const at = async (point: { latitude: number; longitude: number }): Promise<string> => {
+      const result = await handleGetForecast({ ...point, granularity: 'seasonal' },
+        noaaFake() as unknown as NOAAService, omFake() as unknown as OpenMeteoService,
+        {} as unknown as LocationStore, geocoderFake() as unknown as GeocodingService);
+      return result.content.map(c => (c.type === 'text' ? c.text : '')).join('');
+    };
+    expect(await at(SYDNEY)).not.toContain('Nov 2026');
+    expect(await at(SYDNEY)).toContain('Dec 2026');
+    expect(await at(CHICAGO)).toContain('Nov 2026');
   });
 
   it('source "openmeteo" is accepted', async () => {

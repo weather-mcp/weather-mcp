@@ -585,6 +585,11 @@ export async function handleSaveLocation(
     output += `**Activities:** ${activities.map(a => escapeMarkdown(a)).join(', ')}\n`;
   }
 
+  if (queryInput && coordinates !== undefined) {
+    output += '⚠️ The latitude and longitude in this call were not used: `location_query` was looked up, and the place found is saved. ' +
+      'To save exact coordinates, leave `location_query` out and give a `name`.\n';
+  }
+
   if (replacedUnreadable) {
     output += `⚠️ Replaced a saved entry that could not be read.\n`;
   }

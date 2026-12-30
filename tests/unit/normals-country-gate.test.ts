@@ -45,7 +45,7 @@ const OM_SECTION =
   '\n## 📊 Climate Context\n\n' +
   '**Normal High:** 44°F\n' +
   '**Normal Low:** 18°F\n' +
-  '**Normal Precipitation:** 0.05 in\n' +
+  '**Normal Precipitation:** 0.05 in (for one day)\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
   '\n*Source: Open-Meteo*\n';
 

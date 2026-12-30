@@ -321,3 +321,23 @@ describe('ENSO line placement', () => {
     );
   });
 });
+
+describe('months that have ended', () => {
+  const two = { monthly: {
+    time: ['2026-11-01', '2026-12-01', 'odd'], temperature_2m_anomaly: [1, 2, 3], precipitation_anomaly: [1, 2, 3]
+  } };
+
+  it('are not listed; the running month and an unreadable date are', () => {
+    const { text } = formatSeasonalSection(two, metric, undefined, '2026-12');
+    expect(text).not.toContain('Nov 2026');
+    expect(text).toContain('- **Dec 2026:** temperature +2.0°C');
+    expect(text).toContain('temperature +3.0°C');
+  });
+
+  it('with none left the answer says so', () => {
+    const ended = { monthly: { time: ['2026-11-01'], temperature_2m_anomaly: [1], precipitation_anomaly: [1] } };
+    expect(formatSeasonalSection(ended, metric, 'ENSO line', '2026-12').text).toBe(
+      HEAD + 'The seasonal outlook received covers only months that have ended. This is not a forecast of normal conditions.\n'
+    );
+  });
+});

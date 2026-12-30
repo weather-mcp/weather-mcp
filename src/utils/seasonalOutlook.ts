@@ -33,6 +33,9 @@ export const SEASONAL_HEADING = '# Seasonal Outlook (Monthly)';
 export const SEASONAL_NOT_COVERED_TEXT =
   'Seasonal outlook data is not available for this location. This is not a forecast of normal conditions.';
 
+export const SEASONAL_ALL_ENDED_TEXT =
+  'The seasonal outlook received covers only months that have ended. This is not a forecast of normal conditions.';
+
 export const SEASONAL_DISCLOSURE =
   '*Seasonal outlooks show how a whole month may differ from normal, not daily weather. Their skill is modest, strongest in the tropics and during a strong El Niño or La Niña.*';
 
@@ -100,6 +103,12 @@ function precipitationPart(precipMm: number | undefined, prefs: UnitPreferences)
   return `precipitation ${signed(display, decimals)} ${inches ? 'in' : 'mm'} vs normal`;
 }
 
+/** True for a month start (`YYYY-MM-DD`) before `currentMonth` (`YYYY-MM`); an unreadable date never ended. */
+function hasEnded(date: unknown, currentMonth: string | undefined): boolean {
+  return currentMonth !== undefined && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    date.slice(0, 7) < currentMonth;
+}
+
 /** `LLL yyyy` from a calendar date string; read as UTC so no process zone enters (G162). */
 function monthLabel(date: string): string {
   if (typeof date !== 'string') {
@@ -133,7 +142,8 @@ export function formatSeasonalAnomalyRow(
 export function formatSeasonalSection(
   response: OpenMeteoSeasonalResponse,
   prefs: UnitPreferences,
-  ensoLine?: string
+  ensoLine?: string,
+  currentMonth?: string
 ): { text: string; trimmed: boolean; length: number } {
   const time = response.monthly?.time;
   const length = Array.isArray(time) ? time.length : 0;
@@ -145,14 +155,19 @@ export function formatSeasonalSection(
   const months = (time as string[]).slice(0, SEASONAL_MAX_MONTHS);
   const trimmed = length > SEASONAL_MAX_MONTHS;
   const monthly = response.monthly;
-  const rows = months.map((date, i) =>
-    formatSeasonalAnomalyRow(
-      date,
-      finiteSampleAt(monthly?.temperature_2m_anomaly, i),
-      finiteSampleAt(monthly?.precipitation_anomaly, i),
-      prefs
-    )
+  const rows = months.flatMap((date, i) =>
+    hasEnded(date, currentMonth)
+      ? []
+      : [formatSeasonalAnomalyRow(
+          date,
+          finiteSampleAt(monthly?.temperature_2m_anomaly, i),
+          finiteSampleAt(monthly?.precipitation_anomaly, i),
+          prefs
+        )]
   );
+  if (rows.length === 0) {
+    return { text: `${SEASONAL_HEADING}\n\n${SEASONAL_ALL_ENDED_TEXT}\n`, trimmed, length };
+  }
 
   const blocks = [SEASONAL_HEADING, SEASONAL_MODEL_LINE, rows.join('\n')];
   if (ensoLine) {

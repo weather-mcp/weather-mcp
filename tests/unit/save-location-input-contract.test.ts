@@ -161,6 +161,14 @@ describe('save_location refuses an unusable location detail', () => {
     });
   });
 
+  it('says that coordinates given beside a query were not used', async () => {
+    const line = 'The latitude and longitude in this call were not used';
+    expect(await save({ alias: 'p', location_query: 'Paris', latitude: 1, longitude: 2 })).toContain(line);
+    expect(store.get('p')).toMatchObject({ latitude: PARIS.latitude, longitude: PARIS.longitude });
+    expect(await save({ alias: 'p', location_query: 'Paris' })).not.toContain(line);
+    expect(await save({ alias: 'p', latitude: 1, longitude: 2, name: 'X' })).not.toContain(line);
+  });
+
   it('names the types and not the values of a quoted pair', async () => {
     expect(
       await refusalOf(HEALTHY, { alias: 'cabin', latitude: '39.1', longitude: '-120.03' })

@@ -18,6 +18,7 @@ import type { CpcService } from '../services/cpc.js';
 import type { UnitPreferences } from '../config/units.js';
 import { formatSeasonalSection, SEASONAL_MAX_MONTHS } from '../utils/seasonalOutlook.js';
 import { parseEnsoStatus, formatEnsoLine } from '../utils/ensoStatus.js';
+import { guessTimezoneFromCoords, localDateOf } from '../utils/timezone.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -67,7 +68,10 @@ export async function renderSeasonalOutlook(
   // alone would read as a seasonal forecast for the point.
   const section = response === null
     ? formatSeasonalSection({}, prefs)
-    : formatSeasonalSection(response, prefs, await ensoPromise);
+    : formatSeasonalSection(
+        response, prefs, await ensoPromise,
+        localDateOf(new Date(), guessTimezoneFromCoords(latitude, longitude)).slice(0, 7)
+      );
   if (section.trimmed) {
     logger.warn('Seasonal months exceed the render bound; trimmed', {
       length: section.length,

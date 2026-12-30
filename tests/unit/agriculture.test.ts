@@ -608,6 +608,17 @@ describe('formatAgriculturalReport copy', () => {
     expect(text).not.toContain('Projected');
   });
 
+  it('a season that crosses a year names both years', () => {
+    const text = report({ crop: 'corn', season: { kind: 'failed', startDate: '2025-12-30' } });
+    expect(text).toContain('**Since Dec 30, 2025:** could not be retrieved');
+    const ok = report({ crop: 'corn', season: {
+      kind: 'ok', startDate: '2025-12-30', endDate: '2026-12-06',
+      result: { cooling: 100, usedDays: 342, totalDays: 342 } as Extract<AgriculturalReportInput['season'], { kind: 'ok' }>['result']
+    } });
+    expect(ok).toContain('**Since Dec 30, 2025 (through Dec 6, 2026, Open-Meteo archive):**');
+    expect(ok).toContain('**Projected through Dec 13, 2026:**');
+  });
+
   it('a forecast-only season names its null days and says not available when none is usable (diff-review DR-2)', () => {
     const nulled = forecast(b => {
       const d = section(b, 'daily');

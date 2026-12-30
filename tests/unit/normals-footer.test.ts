@@ -9,12 +9,12 @@ const HEAD_IMP =
   '\n## 📊 Climate Context\n\n' +
   '**Normal High:** 48°F\n' +
   '**Normal Low:** 22°F\n' +
-  '**Normal Precipitation:** 0.02 in\n';
+  '**Normal Precipitation:** 0.02 in (for one day)\n';
 const HEAD_MET =
   '\n## 📊 Climate Context\n\n' +
   '**Normal High:** 9°C\n' +
   '**Normal Low:** -6°C\n' +
-  '**Normal Precipitation:** 0.5 mm\n';
+  '**Normal Precipitation:** 0.5 mm (for one day)\n';
 
 const ACIS_LINE = '*Source: NCEI 1991-2020 station normals via RCC ACIS*';
 const NCEI_LINE = '*Source: NCEI 1981-2010 station normals*';
