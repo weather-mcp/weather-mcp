@@ -118,7 +118,7 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
   output += levels.map(level => `**Danger level: ${levelText(level)}**, ${PERIOD_TEXT[level.period]}\n`).join('');
   output += words.map(({ word, period }) => `**SLF's entry also says "${word}"**, ${PERIOD_TEXT[period]}\n`).join('');
   if (mayBeHigher) {
-    output += '*Another level for this region could not be read, so the danger may be higher.*\n';
+    output += '*Another level for this place could not be read, so the danger may be higher.*\n';
   }
   output += `**Valid:** ${swissTime(startMs)} to ${swissTime(endMs)} Swiss time\n`;
   output += clockLine([answer], nowMs);

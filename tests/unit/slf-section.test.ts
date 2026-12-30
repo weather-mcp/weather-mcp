@@ -97,7 +97,7 @@ describe('a region with a level', () => {
   it('says that it may be higher, at every detail', () => {
     for (const detail of DETAILS) {
       expect(davos({ dangerRatings: [{ mainValue: 'moderate' }, { mainValue: 'extreme' }] }, detail).section).toContain(
-        '**Danger level: 2 Moderate**, time of day not given here\n*Another level for this region could not be read, so the danger may be higher.*\n'
+        '**Danger level: 2 Moderate**, time of day not given here\n*Another level for this place could not be read, so the danger may be higher.*\n'
       );
     }
   });
