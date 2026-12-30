@@ -83,6 +83,7 @@ import {
 } from '../utils/timezone.js';
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { hoursOnPlaceClock } from '../utils/answerClock.js';
 import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
@@ -438,9 +439,12 @@ export async function handleGetHistoricalWeather(
         const rangeClock = zoneClock(rangeZone, process.versions.tz);
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
         // At a place ahead of UTC the hours of today so far are hours of the UTC dates up to now.
+        // The archive's own labels lack the part hour of an offset such as UTC+5:30 or UTC-3:30 (G354). Ahead of UTC they are
+        // corrected below; behind it the first row is of the day before and the last hour is missing, so UTC is asked for too.
+        const partHour = offsetNow(rangeZone) % 60;
         const endsAheadOfUtc = lastDate > utcDate;
-        const hoursAhead = useHourly && endsAheadOfUtc ? utcHoursOf(firstDate, lastDate, rangeClock, routingNow.getTime()) : undefined;
-        const past = plan.form === 'today' ? hoursAhead : plan;
+        const hoursInUtc = useHourly && (endsAheadOfUtc || partHour < 0) ? utcHoursOf(firstDate, lastDate, rangeClock, routingNow.getTime()) : undefined;
+        const past = plan.form === 'today' ? hoursInUtc : plan;
         // The refusal above read our zone. Here the archive's zone can still be on the day before.
         if (past && firstDate > localDateOf(routingNow, rangeClock)) {
           throw notBegunError(localDateOf(routingNow, rangeClock), rangeZone);
@@ -474,7 +478,11 @@ export async function handleGetHistoricalWeather(
           ? dropOpenDays(received, past.periods, routingNow.getTime())
           : { body: received, open: [] };
         const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
-        const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, rangeClock) : untilNow;
+        const weatherData = past?.form === 'utc'
+          ? keepLocalDays(untilNow, firstDate, lastDate, rangeClock)
+          : !past && partHour > 0 && untilNow.hourly
+            ? { ...untilNow, hourly: hoursOnPlaceClock(untilNow.hourly, received.utc_offset_seconds, labelsAreOurs ? ourZone : place.zone, process.versions.tz).block }
+            : untilNow;
         // The start of a day at a place with a part-hour offset (ahead of UTC, or St John's when the clocks
         // change): the whole UTC hours fall at 12:30 or 12:45, so the day has begun and none of its rows has
         // passed. Nothing is wrong. An empty list later in the day is a fault, so the clock is read too.

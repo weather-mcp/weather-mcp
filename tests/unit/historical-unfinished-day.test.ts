@@ -395,10 +395,10 @@ describe('a place ahead of UTC by a part hour', () => {
     JSON.parse(readFileSync(new URL('../fixtures/archive-unfinished-day/delhi-hourly-20261224T1156Z.json', import.meta.url), 'utf8'));
   const TODAY = { ...DELHI, ...days('2026-12-24'), ...METRIC };
 
-  // The recorded row 17:00 holds the value of 12:00Z, which is 17:30 there.
+  // The recorded row 17:00 holds the value of 12:00Z, and is shown as 17:30, the time there.
   it.each([
-    ['2026-12-24T11:59:00Z', '17:29', 17, 'Dec 24, 2026, 16:00'],
-    ['2026-12-24T12:00:00Z', '17:30', 18, 'Dec 24, 2026, 17:00'],
+    ['2026-12-24T11:59:00Z', '17:29', 17, 'Dec 24, 2026, 16:30'],
+    ['2026-12-24T12:00:00Z', '17:30', 18, 'Dec 24, 2026, 17:30'],
   ])('at %s, %s there', async (clock, there, count, last) => {
     const text = await ask(archiveOf(recorded()), clock, TODAY);
     const rows = rowsOf(text);
@@ -417,7 +417,7 @@ describe('a place ahead of UTC by a part hour', () => {
     );
     expect(rowsOf(await ask(archiveService(19800).service, '2026-12-23T19:05:00Z', TODAY))).toEqual(['Dec 24, 2026, 00:30']);
     const rows = rowsOf(await ask(archiveOf(recorded()), '2026-12-24T00:00:00Z', TODAY));
-    expect([rows.length, rows[5]]).toEqual([6, 'Dec 24, 2026, 05:00']);
+    expect([rows.length, rows[5]]).toEqual([6, 'Dec 24, 2026, 05:30']);
   });
 });
 

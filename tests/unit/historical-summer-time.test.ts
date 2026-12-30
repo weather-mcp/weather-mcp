@@ -395,6 +395,53 @@ describe('places and ranges that keep the request of today', () => {
   });
 });
 
+describe('offsets with a part hour, in the clock of today', () => {
+  // Each value names its instant, so a heading that is not the end of its hour is red.
+  it.each([
+    ['Delhi', DELHI, 19800, '2026-12-01', '12:30 AM', '11:30 PM', '2026-11-30T19:00Z', 'auto'],
+    ['Kathmandu', { latitude: 27.71, longitude: 85.32 }, 20700, '2026-12-01', '12:45 AM', '11:45 PM', '2026-11-30T19:00Z', 'auto'],
+    ['Adelaide, summer', ADELAIDE, 37800, '2026-12-01', '12:30 AM', '11:30 PM', '2026-11-30T14:00Z', 'auto'],
+    ['Chatham, summer', { latitude: -43.95, longitude: -176.56 }, 49500, '2026-12-01', '12:45 AM', '11:45 PM', '2026-11-30T11:00Z', 'auto'],
+    ['St John\'s, winter', ST_JOHNS, -12600, '2026-12-01', '12:30 AM', '11:30 PM', '2026-12-01T04:00Z', 'GMT'],
+  ])('%s: 24 rows, each at the end of its hour', async (_name, place, auto, date, first, last, from, asked) => {
+    const archive = archiveService(auto);
+    const text = await ask(archive, DECEMBER, { ...place, ...on(date) });
+    const shown = rows(text);
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: asked });
+    expect(shown).toHaveLength(24);
+    expect([shown[0], shown[23]]).toEqual([
+      [`Dec 1, 2026, ${first}`, valueAt(from)],
+      [`Dec 1, 2026, ${last}`, valueAt(from) + 23],
+    ]);
+    expect(line(text, 'Strongest gust')).toContain(`in the hour to Dec 1, 2026, ${last} (`);
+    expect(line(text, 'Degree days')).toContain('over 1 day');
+  });
+
+  it('Adelaide over the end of summer time: the instants stay right', async () => {
+    const shown = rows(await ask(archiveService(37800), DECEMBER, { ...ADELAIDE, ...on('2026-04-05') }));
+    expect(shown).toHaveLength(25);
+    expect(shown[0]).toEqual(['Apr 5, 2026, 12:30 AM', valueAt('2026-04-04T14:00Z')]);
+    expect(shown[24]).toEqual(['Apr 5, 2026, 11:30 PM', valueAt('2026-04-05T14:00Z')]);
+  });
+
+  it('St John\'s, today: the rows stop at the last hour that has ended', async () => {
+    const at = async (now: string) => rows(await ask(archiveService(-12600), now, { ...ST_JOHNS, ...on('2026-12-24') }));
+    // 14:29 and 14:30 there.
+    expect((await at('2026-12-24T17:59:00Z')).at(-1)).toEqual(['Dec 24, 2026, 1:30 PM', valueAt('2026-12-24T17:00Z')]);
+    const shown = await at('2026-12-24T18:00:00Z');
+    expect([shown.length, shown[0], shown.at(-1)]).toEqual([
+      15, ['Dec 24, 2026, 12:30 AM', valueAt('2026-12-24T04:00Z')], ['Dec 24, 2026, 2:30 PM', valueAt('2026-12-24T18:00Z')]
+    ]);
+    expect(await ask(archiveService(-12600), '2026-12-24T03:45:00Z', { ...ST_JOHNS, ...on('2026-12-24') })).toContain('No hourly values yet for 2026-12-24.');
+  });
+
+  it('the stored answer keeps its own labels', async () => {
+    const archive = archiveService(19800);
+    const first = await ask(archive, DECEMBER, { ...DELHI, ...on('2026-12-01') });
+    expect(await ask(archive, DECEMBER, { ...DELHI, ...on('2026-12-01') })).toBe(first);
+  });
+});
+
 describe('errors', () => {
   it('a date that the place never had is refused, with no request', async () => {
     const archive = archiveService(46800);
