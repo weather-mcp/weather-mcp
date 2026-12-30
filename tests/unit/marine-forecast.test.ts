@@ -18,10 +18,12 @@ import type { GridpointResponse } from '../../src/types/noaa.js';
 const getMarineMock = vi.fn();
 const getStationsMock = vi.fn();
 const getGridpointDataMock = vi.fn();
+const getPointDataMock = vi.fn();
 
 const noaaService = {
   getStations: getStationsMock,
-  getGridpointDataByCoordinates: getGridpointDataMock
+  getGridpointDataByCoordinates: getGridpointDataMock,
+  getPointData: getPointDataMock
 } as never;
 const openMeteoService = { getMarine: getMarineMock } as never;
 const locationStore = {} as never;
@@ -262,6 +264,7 @@ function buildNOAAGridpointResponse(): GridpointResponse {
 describe('get_marine_conditions NOAA path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getPointDataMock.mockResolvedValue({ properties: { type: 'land' } });
     getStationsMock.mockResolvedValue({ features: [] });
     getMarineMock.mockResolvedValue(buildResponse(5, [1.0, 1.1, 1.2, 1.3, 1.4]));
   });
@@ -289,6 +292,26 @@ describe('get_marine_conditions NOAA path', () => {
       expect(headerIdx).toBeGreaterThanOrEqual(0);
       expect(disclosureIdx).toBeGreaterThan(headerIdx);
       expect(regionIdx).toBeGreaterThan(disclosureIdx);
+    });
+
+    it.each([
+      ['marine', false], ['land', true], [undefined, true]
+    ])('stands only when NWS does not say that the point itself is on the water (%s)', async (type, shown) => {
+      getGridpointDataMock.mockResolvedValue(buildNOAAGridpointResponse());
+      getPointDataMock.mockResolvedValue({ properties: { type } });
+
+      const text = (await callHandler({ ...LAKE_MICHIGAN_COORDS })).content[0].text;
+
+      expect(text.includes('the nearest covered water body')).toBe(shown);
+      expect(text).toContain('# Marine Conditions Report - Lake Michigan');
+      expect(text).toContain('**Region:** Lake Michigan');
+    });
+
+    it('stands when the kind of the point cannot be read', async () => {
+      getGridpointDataMock.mockResolvedValue(buildNOAAGridpointResponse());
+      getPointDataMock.mockRejectedValue(new Error('down'));
+
+      expect((await callHandler({ ...LAKE_MICHIGAN_COORDS })).content[0].text).toContain('the nearest covered water body');
     });
 
     it('does NOT include disclosure line in Open-Meteo output', async () => {

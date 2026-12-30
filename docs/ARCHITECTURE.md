@@ -35,7 +35,7 @@ src/
 │   ├── aqhiSection.ts               # get_air_quality's ECCC AQHI section, in two steps (G385): `fetchAqhiSection` (routing, wait, classification; the parts or null) and `aqhiSectionText` (after the handler's last wait, with its clock; never throws); `buildAqhiSection` is the two in a row. Routing: Canada box → a supplied non-`ca` country code ends it before the wait, with no request → nearest community within 25 km (none → no
 │   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
 │   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section
-│   ├── marineConditionsHandler.ts     # get_marine_conditions; the NWS period prints as `Primary Wave Period`
+│   ├── marineConditionsHandler.ts     # get_marine_conditions; the note that the water body may be distant stands on the NOAA path unless `/points` gives the type `marine` (`isMarinePoint`; not known counts as distant), and the NWS period prints as `Primary Wave Period`
 │   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level, water temperature, buoy and Australian wave buoy: five parts
 │   │                                #   fetched concurrently (water temperature only when the dispatch passes its source; the wave buoy only with its source and
 │   │                                #   inside the IMOS request box), never rejects; per-part failure line; coverage line only when the four NOAA parts read

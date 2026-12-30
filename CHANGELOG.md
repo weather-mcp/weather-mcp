@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_marine_conditions` no longer says "may be distant" about the requested place itself.** On the Great Lakes and at some US bays, the line `the nearest covered water body, which may be distant from the requested point` stood above every NOAA answer, also for a point on the water whose own values follow. It now stands only when the National Weather Service does not say that the point is on the water.
+
 ### Changed
 
 - **The US pressure says which one it is.** `get_current_conditions` prints the altimeter setting of the station's report and `get_historical_weather` the sea-level pressure, and both read only `Pressure`. They now read `29.79 inHg (altimeter setting)` and `29.77 inHg (sea level)`. The numbers are the same as before.

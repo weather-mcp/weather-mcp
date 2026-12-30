@@ -150,6 +150,8 @@ export async function handleGetMarineConditions(
       const noaaMarineData = extractNOAAMarineConditions(gridpointData, Date.now());
 
       if (noaaMarineData) {
+        const isOwnWater = await isMarinePoint(noaaService, latitude, longitude);
+
         // Format NOAA marine data
         const output = formatNOAAMarineConditions(
           noaaMarineData,
@@ -158,6 +160,7 @@ export async function handleGetMarineConditions(
           regionDetection.region || 'Unknown Region',
           timezone,
           forecast,
+          isOwnWater,
           await ripCurrentPromise
         );
 
@@ -227,6 +230,20 @@ export async function handleGetMarineConditions(
 }
 
 /**
+ * Whether NWS says that the point itself is on the water (`type` of `/points`, `marine` or `land`). The values are
+ * those of the grid cell that holds the point, so they are then for that very place. `false` for a point on land and
+ * when it is not known. The answer of `/points` is in the service's cache, because the grid was found through it.
+ */
+async function isMarinePoint(noaaService: NOAAService, latitude: number, longitude: number): Promise<boolean> {
+  try {
+    const point = await noaaService.getPointData(latitude, longitude, 0);
+    return point.properties.type === 'marine';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Format NOAA marine conditions data as markdown
  */
 function formatNOAAMarineConditions(
@@ -236,10 +253,11 @@ function formatNOAAMarineConditions(
   region: string,
   timezone: string,
   includeForecast: boolean,
+  isOwnWater: boolean,
   ripCurrentBlock = ''
 ): string {
   let output = `# Marine Conditions Report - ${region}\n\n`;
-  output += `*Conditions describe ${region} — the nearest covered water body, which may be distant from the requested point.*\n\n`;
+  output += isOwnWater ? '' : `*Conditions describe ${region} — the nearest covered water body, which may be distant from the requested point.*\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Region:** ${region}\n`;
   output += `**Last Updated:** ${formatInTimezone(data.timestamp, timezone)}\n\n`;
