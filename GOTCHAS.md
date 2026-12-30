@@ -13629,9 +13629,9 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** using what an earlier try of one call read, because a later try failed.
 
-**Rule:** do not merge it into the later answer. Leave that answer as it is, and say apart from it that another read listed the warning, and that it may be over. Leave a warning out only on proof about that very message (identifier, sender, time of issue) that no read of the same or a later try contradicts; in doubt name it. Take the place of the block from the renderer, never from a search in the text.
+**Rule:** do not merge it into the later answer. Leave that answer as it is, and say apart from it that another read listed the warning, and that it may be over. Leave a warning out only when its own certain end time is over or the shown answer has it. Do not look for proof that it was cancelled: name it. Take the place of the block from the renderer, never from a search in the text.
 
-**Why:** a merge needs proof of the list, the sender, the copy, the clock, each cancellation and the display limit. A first version had eight faults in review: it could show a cancelled warning as active, or push a live one out. The block that names it needs none of that proof.
+**Why:** a merge needs proof of the list, the sender, the copy, the clock, each cancellation and the display limit. A first version had eight faults in review: it could show a cancelled warning as active, or push a live one out. The block that names it needs none of that proof. A search for certain cancellations inside the block had a fault in each of three more reviews, so it was removed.
 
 **Verify:** `tests/unit/weather-summary-other-reads.test.ts` (the inputs B1 to B8 of that review).
 
