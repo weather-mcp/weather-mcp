@@ -99,7 +99,7 @@
  * counted unavailable, never fetched, and logged once per refresh as a count.
  *
  * **Drawings over the size limit (IN).** With `maxLargeOutlineBytes`, a linked polygon file that is too
- * large is asked for once more after all others, for at most 12 s in one refresh, two at once
+ * large is asked for once more after all others, for at most 12 s and 24 drawings in one refresh, two at once
  * (`loadLargeOutline`). It is kept in a small form (`src/utils/largeOutline.ts`) in a cache of its own. It
  * can only place a warning over a point: `polygonUnavailable` stays set, so no warning leaves an answer by it.
  *
@@ -1154,7 +1154,10 @@ const DOCUMENT_TIMEOUT_CEILING_MS = 10_000;
 const LARGE_OUTLINE_PASS_MS = 12_000;
 /** Concurrent fetches of such drawings, so at most this many times `maxLargeOutlineBytes` of raw text is in flight. */
 const LARGE_OUTLINE_CONCURRENCY = 2;
-/** Most such drawings kept, about 1 MB each and 6 MB at most. More than that in force are read again at each refresh. */
+/**
+ * Most such drawings read for one refresh, and most kept, about 2 MB each and 12 MB at most. The list of a refresh holds
+ * its drawings too, so this is the limit of both: the warnings beyond it stay at country level.
+ */
 export const LARGE_OUTLINE_CACHE_ENTRIES = 24;
 /** One minute, for a feed's `documentRefusalPauseMinutes`. */
 const MINUTE_MS = 60_000;
@@ -2486,19 +2489,39 @@ export class NationalCapService {
           fanOut
         );
 
-        // Last, so a large drawing takes no time from a document or a usual drawing. The most severe first.
+        // Last, so a large drawing takes no time from a document or a usual drawing. The most severe first, by the most
+        // severe of the copies that one file stands for.
         if (tooLarge.length > 0) {
           const passEndsAt = performance.now() + LARGE_OUTLINE_PASS_MS;
+          const passOver = (): boolean => refreshOver() || performance.now() >= passEndsAt;
+          const byPriority = tooLarge
+            .map(warning => ({ warning, first: [warning, ...(siblings.get(warning) ?? [])].sort(compareBySeverityThenExpiry)[0] }))
+            .sort((a, b) => compareBySeverityThenExpiry(a.first, b.first))
+            .map(({ warning }) => warning);
+          const chosen = byPriority.slice(0, LARGE_OUTLINE_CACHE_ENTRIES);
+          if (chosen.length < byPriority.length) {
+            logger.warn('National CAP large drawings over the limit for one refresh', {
+              country: countryCode,
+              count: byPriority.length - chosen.length,
+              reason: 'large-outlines-trimmed',
+              securityEvent: true
+            });
+          }
+          const versionOf = (warning: NationalCapWarning): EntryVersion | undefined => versionByWarning.get(warning);
+          // The kept ones first: they need no request, and a new one then never pushes them out of the cache.
+          for (const warning of chosen) {
+            warning.largeOutline = this.keptLargeOutline(warning, versionOf(warning), countryCode, feed);
+          }
           await this.runBounded(
-            tooLarge.sort(compareBySeverityThenExpiry),
+            chosen.filter(warning => warning.largeOutline === undefined),
             async warning => {
-              const version = versionByWarning.get(warning);
+              const version = versionOf(warning);
               if (version) {
-                await this.loadLargeOutline(warning, version, countryCode, feed, controller.signal, passEndsAt, () => deadlinePassed);
+                await this.loadLargeOutline(warning, version, countryCode, feed, controller.signal, passEndsAt, passOver);
               }
             },
             deadline,
-            () => refreshOver() || performance.now() >= passEndsAt,
+            passOver,
             LARGE_OUTLINE_CONCURRENCY
           );
         }
@@ -2735,7 +2758,8 @@ export class NationalCapService {
 
   /**
    * Fetch and attach a linked polygon document, caching only a successful parse. `'too-large'` when the file is
-   * over the usual limit and the feed allows a second look (`loadLargeOutline`), which then logs a failure.
+   * over the usual limit and the feed allows a second look (`loadLargeOutline`), which then logs a failure, and
+   * when such a drawing is kept already.
    */
   private async loadPolygon(
     warning: NationalCapWarning,
@@ -2759,10 +2783,8 @@ export class NationalCapService {
         this.applyRings(warning, cached.body, countryCode);
         return;
       }
-      const large = this.largeOutlines?.get(key);
-      if (large && large.url === polygonUrl) {
-        warning.largeOutline = large.body;
-        return;
+      if (this.keptLargeOutline(warning, version, countryCode, feed)) {
+        return 'too-large';
       }
     }
 
@@ -2795,6 +2817,8 @@ export class NationalCapService {
       const fetched: FetchedFrom<PolygonCacheEntry> = { url: polygonUrl, body: parsed };
       const documentCache = this.documentCacheFor(countryCode, feed);
       documentCache.set(key, fetched, version.ttl);
+      // One version has one drawing: an older one of another size must not answer when the link changes back.
+      this.largeOutlines?.delete(key);
     }
     if (isDeadlinePassed()) {
       return;
@@ -2802,10 +2826,26 @@ export class NationalCapService {
     this.applyRings(warning, parsed, countryCode);
   }
 
+  /** The kept large drawing of this version, read under the same link. */
+  private keptLargeOutline(
+    warning: NationalCapWarning,
+    version: EntryVersion | undefined,
+    countryCode: string,
+    feed: NationalCapFeed
+  ): LargeOutline | undefined {
+    if (!CacheConfig.enabled || !version || warning.linkedPolygonUrl === undefined) {
+      return undefined;
+    }
+    const kept = this.largeOutlines?.get(Cache.generateKey('nationalcap', 'poly', countryCode, version.token));
+    return kept?.url === upgradeFeedLink(warning.linkedPolygonUrl, feed) ? kept.body : undefined;
+  }
+
   /**
    * One request for a drawing that was over the usual limit, with the larger limit of the feed. The record keeps
    * its missing-geometry flag whatever comes back: the drawing can place the warning over a point, and nothing else.
    * The link was checked against the allowlist by `loadPolygon`. No retry, and nothing is cached on a failure.
+   * An answer that is there or read only after the end of the pass (`isOver`, by the clock: a timer can run late) counts as
+   * a timeout.
    */
   private async loadLargeOutline(
     warning: NationalCapWarning,
@@ -2814,18 +2854,26 @@ export class NationalCapService {
     feed: NationalCapFeed,
     signal: AbortSignal,
     endsAt: number,
-    isDeadlinePassed: () => boolean
+    isOver: () => boolean
   ): Promise<void> {
     const maxBytes = feed.maxLargeOutlineBytes;
     if (warning.linkedPolygonUrl === undefined || maxBytes === undefined) {
       return;
     }
     const url = upgradeFeedLink(warning.linkedPolygonUrl, feed);
+    const refuseWhenOver = (): void => {
+      if (isOver()) {
+        throw new Error(`${feed.publisher} alert feed request timed out`);
+      }
+    };
     let outline: LargeOutline | undefined;
+    let isTrimmed = false;
     try {
       const timeout = Math.max(1, Math.min(this.documentTimeout, Math.floor(endsAt - performance.now())));
       const xml = await this.fetchText(url, countryCode, feed, { timeout, signal, isDocument: true, maxBytes });
-      outline = parseLargeOutline(xml, maxBytes);
+      refuseWhenOver();
+      ({ outline, isTrimmed } = parseLargeOutline(xml, maxBytes));
+      refuseWhenOver();
       if (!outline) {
         throw new Error('CAP document has no usable polygon');
       }
@@ -2836,13 +2884,21 @@ export class NationalCapService {
       });
       return;
     }
+    if (!outline.isComplete) {
+      // Once for each file read, not at each use of the kept drawing. The texts of `applyRings`.
+      logger.warn(isTrimmed ? 'National CAP geometry exceeded the ring cap' : 'National CAP geometry partly unparseable', {
+        country: countryCode,
+        reason: isTrimmed ? 'rings-trimmed' : 'rings-dropped',
+        securityEvent: true
+      });
+    }
     if (CacheConfig.enabled) {
+      const key = Cache.generateKey('nationalcap', 'poly', countryCode, version.token);
       this.largeOutlines ??= new Cache(LARGE_OUTLINE_CACHE_ENTRIES);
-      this.largeOutlines.set(Cache.generateKey('nationalcap', 'poly', countryCode, version.token), { url, body: outline }, version.ttl);
+      this.largeOutlines.set(key, { url, body: outline }, version.ttl);
+      this.documentCacheFor(countryCode, feed).delete(key);
     }
-    if (!isDeadlinePassed()) {
-      warning.largeOutline = outline;
-    }
+    warning.largeOutline = outline;
   }
 
   /** Attach a parsed ring set, honouring the ring cap's all-or-nothing rule. */

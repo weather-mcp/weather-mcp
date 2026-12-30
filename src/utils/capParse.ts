@@ -1737,25 +1737,30 @@ function parsePolygonTexts(xml: string, maxBytes?: number): { texts: string[]; h
 
 /**
  * Read a linked drawing file of at most `maxBytes`. A ring that cannot be read, a ring or point over the
- * limits and a `<circle>` leave the drawing incomplete; the rings that were read still count. `undefined`
- * when no ring can be used. Throws the fixed texts of `parseXml` on a body that is no such file.
+ * limits and a `<circle>` leave the drawing incomplete; the rings that were read still count. No `outline`
+ * when no ring can be used. `isTrimmed` when the limit of rings, or of points in all, left a ring out, for the
+ * log of the service. Throws the fixed texts of `parseXml` on a body that is no such file.
  */
-export function parseLargeOutline(xml: string, maxBytes: number): LargeOutline | undefined {
+export function parseLargeOutline(xml: string, maxBytes: number): { outline?: LargeOutline; isTrimmed: boolean } {
   const { texts, hasCircle } = parsePolygonTexts(xml, maxBytes);
   const rings: PackedRing[] = [];
   let isComplete = !hasCircle;
+  let isTrimmed = false;
   let kept = 0;
   for (const text of new Set(texts)) {
     // Ring by ring, so the pairs of one ring at a time are in memory.
-    const ring = rings.length < MAX_RINGS_PER_WARNING ? parseCapPolygon(text, LARGE_OUTLINE_MAX_POINTS_PER_RING) : null;
-    if (!ring || kept + ring.length > LARGE_OUTLINE_MAX_POINTS) {
+    const ring = parseCapPolygon(text, LARGE_OUTLINE_MAX_POINTS_PER_RING);
+    if (!ring) {
       isComplete = false;
-      continue;
+    } else if (rings.length === MAX_RINGS_PER_WARNING || kept + ring.length > LARGE_OUTLINE_MAX_POINTS) {
+      isComplete = false;
+      isTrimmed = true;
+    } else {
+      kept += ring.length;
+      rings.push(packRing(ring));
     }
-    kept += ring.length;
-    rings.push(packRing(ring));
   }
-  return rings.length > 0 ? { rings, isComplete } : undefined;
+  return { ...(rings.length > 0 && { outline: { rings, isComplete } }), isTrimmed };
 }
 
 /**
