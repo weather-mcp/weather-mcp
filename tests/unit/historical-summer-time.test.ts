@@ -95,10 +95,12 @@ describe('by hour', () => {
       '- **Location:** 1.0000°N, 2.0000°E (1600m elevation)',
       '- **Number of observations:** 24',
       `- **Degree days (base 18°C, from daily high and low):** 0 heating · ${Math.round((high + low) / 2 - 18)} cooling over 1 day`,
-      `- **Strongest gust:** ${high} km/h, Jul 1, 2026, 11:00 PM (model value for the grid cell, not a measured peak)`,
+      `- **Strongest gust:** ${high} km/h, in the hour to Jul 1, 2026, 11:00 PM (model value for the grid cell, not a measured peak)`,
       expect.stringMatching(/^- \*\*Snow on the ground:\*\* /),
       SOURCE,
       '- **Timezone:** America/Denver',
+      '',
+      '*For the hour that ends at the time shown: wind gusts.*',
       '',
     ]);
   });
@@ -198,7 +200,7 @@ describe('by hour', () => {
     expect(await withPeak('2026-07-01T05:00')).not.toContain('777');
     expect(await withPeak('2026-07-02T06:00')).not.toContain('777');
     const inside = await withPeak('2026-07-02T05:00');
-    expect(line(inside, 'Strongest gust')).toContain('777 km/h, Jul 1, 2026, 11:00 PM');
+    expect(line(inside, 'Strongest gust')).toContain('777 km/h, in the hour to Jul 1, 2026, 11:00 PM');
     expect(line(inside, 'Snow on the ground')).toContain('777 cm');
     expect(line(inside, 'Degree days')).toContain('371 cooling');
   });
@@ -653,7 +655,7 @@ it('Toronto after a NOAA 404, just after the change: title, note, list with the 
   expect(lines.slice(0, 5)).toEqual([
     HOURLY_TITLE, '', '*NOAA does not cover this location; showing Open-Meteo model data instead.*', '', '- **Period:** 2026-10-31 to 2026-10-31',
   ]);
-  expect(lines.slice(-3)).toEqual([SOURCE, '- **Timezone:** America/Toronto', '']);
+  expect(lines.slice(-5)).toEqual([SOURCE, '- **Timezone:** America/Toronto', '', '*For the hour that ends at the time shown: wind gusts.*', '']);
   expect(rows(text)[0]).toEqual(['Oct 31, 2026, 12:00 AM', valueAt('2026-10-31T04:00Z')]);
 });
 

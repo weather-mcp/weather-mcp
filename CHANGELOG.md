@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Hourly answers from Open-Meteo now say which hour the rain belongs to.** Open-Meteo gives rain, its chance, snowfall and gusts for the hour that ends at the time shown, so `2:00 PM` means 1 to 2 PM. The hourly forecast and hourly past weather did not say so, and it read as rain from 2 PM on. A line above the rows now says it. No number has changed. In hourly past weather, the strongest gust reads `in the hour to Jul 1, 2025, 6:00 PM`.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added

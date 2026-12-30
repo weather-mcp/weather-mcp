@@ -41,6 +41,7 @@ import {
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
+import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import {
   NO_FORECAST_VALUES_LINE,
@@ -2546,6 +2547,10 @@ async function formatOpenMeteoForecast(
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
 
+    // The note on the values of the hour before stands above the rows and names only what they print.
+    const head = output;
+    const shownForHour: HourEndingShown = {};
+    output = '';
     const hasFixedOffset = Info.normalizeZone(timezone).isUniversal;
     for (let i = start; i < start + numHours; i++) {
       // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
@@ -2573,11 +2578,13 @@ async function formatOpenMeteoForecast(
       const precipitationProbability = hourly.precipitation_probability?.[i];
       if (include_precipitation_probability && precipitationProbability != null) {
         output += `**Precipitation Chance:** ${precipitationProbability}%\n`;
+        shownForHour.chance = true;
       }
 
       const precipitation = hourly.precipitation?.[i];
       if (precipitation != null && precipitation > 0) {
         output += `**Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+        shownForHour.precipitation = true;
       }
 
       const windSpeed = hourly.wind_speed_10m?.[i];
@@ -2591,6 +2598,7 @@ async function formatOpenMeteoForecast(
         const windGusts = hourly.wind_gusts_10m?.[i];
         if (windGusts != null && isSignificantGust(windGusts, windSpeed)) {
           output += `**Wind Gusts:** ${Math.round(windGusts)} ${windU}\n`;
+          shownForHour.gusts = true;
         }
       }
 
@@ -2604,10 +2612,12 @@ async function formatOpenMeteoForecast(
       const weatherCode = hourly.weather_code?.[i];
       if (weatherCode != null) {
         output += `**Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
+        shownForHour.wetConditions ||= isPrecipitationCode(weatherCode);
       }
 
       output += `\n`;
     }
+    output = head + hourEndingNote(shownForHour) + output;
 
     if (remaining === 0) {
       output += NO_FORECAST_VALUES_LINE;

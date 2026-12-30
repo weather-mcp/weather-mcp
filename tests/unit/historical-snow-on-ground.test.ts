@@ -118,7 +118,7 @@ it.each([
       '- **Period:** 2010-12-24 to 2010-12-26',
       '- **Location:** 60.2000°N, 24.9000°E (36ft elevation)',
       '- **Number of observations:** 2',
-      '- **Strongest gust:** 30 mph, Dec 24, 2010, 12:00 AM (model value for the grid cell, not a measured peak)',
+      '- **Strongest gust:** 30 mph, in the hour to Dec 24, 2010, 12:00 AM (model value for the grid cell, not a measured peak)',
       '- **Data source:** Open-Meteo Historical Weather API (Reanalysis)',
       '',
       '## Dec 24, 2010, 12:00 AM',

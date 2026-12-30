@@ -176,12 +176,14 @@ describe('by hour', () => {
       '- **Location:** 1.0000°N, 2.0000°E (1600m elevation)',
       '- **Number of hours:** 9',
       '- **Rows cover:** Dec 25, 2026, 12:00 AM to Dec 25, 2026, 8:00 AM',
-      `- **Strongest gust:** ${valueAt('2026-12-24T23:00Z')} km/h, Dec 25, 2026, 8:00 AM (model value for the grid cell, not a measured peak)`,
+      `- **Strongest gust:** ${valueAt('2026-12-24T23:00Z')} km/h, in the hour to Dec 25, 2026, 8:00 AM (model value for the grid cell, not a measured peak)`,
       expect.stringMatching(/^- \*\*Snow on the ground:\*\* /),
       '- **Data source:** Open-Meteo Historical Weather API (weather model, newest hours not final)',
       '- **Timezone:** Asia/Tokyo',
       '',
       '*Dec 25, 2026 is not over at this location: it is 8:59 AM there (Asia/Tokyo). Hours still to come are not shown, and the lines above do not count them: the source has only forecast values for them. For the rest of the day, use `get_forecast`. The newest hours shown are model values, not measurements, and can still change.*',
+      '',
+      '*For the hour that ends at the time shown: wind gusts.*',
       '',
     ]);
 

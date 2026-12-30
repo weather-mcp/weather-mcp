@@ -139,7 +139,7 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
     const gust = filled(72, 20, { 5: 40, 30: 70, 50: 55 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial', limit: 10 }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 70 mph, ${H(30)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 70 mph, in the hour to ${H(30)} ${DISCLOSURE}`);
     expect(rows(text).size).toBe(10);
     expect(rows(text).has(H(30))).toBe(false);
   });
@@ -148,21 +148,21 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
     const gust = filled(72, 20, { 3: 60, 20: 60, 10: 45 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 60 mph, ${H(3)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 60 mph, in the hour to ${H(3)} ${DISCLOSURE}`);
   });
 
   it('rounds the value for display but compares as published', async () => {
     const gust = filled(72, 20, { 4: 59.6, 9: 59.8, 12: 59.8, 15: 59.4 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 60 mph, ${H(9)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 60 mph, in the hour to ${H(9)} ${DISCLOSURE}`);
   });
 
   it('a partly null series skips the null hours and prints no row line for them', async () => {
     const gust = filled(72, null, { 7: 30, 8: 33 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 33 mph, ${H(8)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 33 mph, in the hour to ${H(8)} ${DISCLOSURE}`);
     expect(row(text, H(0))).not.toMatch(/Wind Gusts?:/);
     expect(row(text, H(8))).toContain('- **Wind Gusts:** 33 mph\n');
   });
@@ -186,7 +186,7 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
     const gust = filled(72, 20, { 2: Number.NaN, 4: Number.POSITIVE_INFINITY, 6: 31 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 31 mph, ${H(6)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 31 mph, in the hour to ${H(6)} ${DISCLOSURE}`);
     expect(row(text, H(2))).not.toMatch(/Wind Gusts?:/);
     expect(row(text, H(4))).not.toMatch(/Wind Gusts?:/);
   });
@@ -194,7 +194,7 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
   it('a gust of 0 is a value', async () => {
     const f = fakes(hourlyResponse(filled(72, 0, {}), filled(72, null, { 5: 0 }), 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 0 mph, ${H(5)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 0 mph, in the hour to ${H(5)} ${DISCLOSURE}`);
   });
 
   it('sits after the degree-day line and before Data source', async () => {
@@ -214,7 +214,7 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
     const gust = filled(72, 20, { 30: 70 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'metric' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 70 km/h, ${H(30, '24h')} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 70 km/h, in the hour to ${H(30, '24h')} ${DISCLOSURE}`);
     expect(row(text, H(30, '24h'))).toContain('- **Wind Gusts:** 70 km/h\n');
   });
 });
@@ -237,7 +237,7 @@ describe('get_historical_weather hourly gust row line', () => {
     expect(row(text, H(3))).not.toMatch(/Wind Gusts?:/);
     expect(row(text, H(3))).not.toContain('**Wind:**');
     expect(row(text, H(4))).not.toMatch(/Wind Gusts?:/);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 90 mph, ${H(3)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 90 mph, in the hour to ${H(3)} ${DISCLOSURE}`);
   });
 
   it('the gate reads the published values, exactly: a tie prints a line', async () => {

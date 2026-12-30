@@ -1239,6 +1239,7 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
   - ✓ Hourly data for ranges up to 31 days, both dates included
   - ✓ Daily summaries from 32 days
   - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
+  - In hourly rows, precipitation, snowfall, gusts and the word for rain or snow are for the hour that ends at the time shown, and a line above the rows says so. So the row at 12:00 AM has the rain of the last hour of the day before, and the last hour of the range is in no row
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
@@ -1314,7 +1315,7 @@ under its header, for example
 
 **Wind gusts.** Every Open-Meteo historical response with a gust value names the strongest one under
 its header, for example (London, 16–20 February 2022)
-`**Strongest gust:** 70 mph, Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
+`**Strongest gust:** 70 mph, in the hour to Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
 The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
 equal values. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
 day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is at least 1.2 times the
@@ -3836,6 +3837,8 @@ Only the start hour and the row limits hold for the NOAA hourly forecast too.
 
 *Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*
 
+*For the hour that ends at the time shown: precipitation chance and wind gusts.*
+
 ## Dec 22, 2026, 7:00 AM
 - **Temperature:** 37°F (feels like 32°F)
 - **Precipitation Chance:** 0%
@@ -3845,6 +3848,12 @@ Only the start hour and the row limits hold for the NOAA hourly forecast too.
 - **Visibility:** 0.1 mi
 - **Conditions:** Foggy
 ```
+
+**Rain, its chance and gusts are for the hour before.** Open-Meteo gives precipitation, its chance, snowfall and
+gusts for the hour that **ends** at the time shown. The same is true of a word for rain or snow under Conditions. So `2:00 PM`
+with rain means rain between 1 and 2 PM. Temperature, humidity, wind, visibility, cloud and fog are the values at that
+time. One line above the rows says this and names only the values that the rows print. The hourly rows of
+`get_historical_weather` have the same line. The NOAA hourly forecast has hours that **start** at the time shown.
 
 (Milan, 22 December 2026.)
 

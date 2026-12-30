@@ -353,6 +353,9 @@ describe('control: an answer with values to its last row, as the code before thi
   it('168 hours', async () => {
     const text = await list(hourly(168, 168), { days: 7 });
     expect(headings(text)).toHaveLength(168);
-    expect(createHash('md5').update(text).digest('hex')).toMatchInlineSnapshot(`"e5788530507bc301d84c77a1f89c0187"`);
+    // The line on the hour before is the one difference.
+    const note = '*For the hour that ends at the time shown: precipitation chance.*\n\n';
+    expect(text).toContain(note);
+    expect(createHash('md5').update(text.replace(note, '')).digest('hex')).toMatchInlineSnapshot(`"e5788530507bc301d84c77a1f89c0187"`);
   });
 });

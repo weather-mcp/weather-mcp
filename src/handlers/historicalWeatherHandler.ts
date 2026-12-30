@@ -82,6 +82,7 @@ import {
 } from '../utils/timezone.js';
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
@@ -536,7 +537,8 @@ export async function handleGetHistoricalWeather(
           output += headerItem(strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,
-            hourText,
+            // A gust is the highest of the hour before its time, so the one at midnight blew on the day before.
+            time => `in the hour to ${hourText(time)}`,
             windU
           ));
           // The whole series, not only the hours that `limit` shows.
@@ -552,6 +554,10 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
+          // As in the hourly forecast: the note names only what the rows print.
+          const head = output;
+          const shownForHour: HourEndingShown = {};
+          output = '';
           for (let i = 0; i < maxObservations; i++) {
             output += `## ${hourText(weatherData.hourly.time[i])}\n`;
 
@@ -568,16 +574,19 @@ export async function handleGetHistoricalWeather(
             const weatherCode = weatherData.hourly.weather_code?.[i];
             if (weatherCode != null) {
               output += `- **Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
+              shownForHour.wetConditions ||= isPrecipitationCode(weatherCode);
             }
 
             const precipitation = weatherData.hourly.precipitation?.[i];
             if (precipitation != null && precipitation > 0) {
               output += `- **Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+              shownForHour.precipitation = true;
             }
 
             const snowfall = weatherData.hourly.snowfall?.[i];
             if (snowfall != null && snowfall > 0) {
               output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfall, prefs).toFixed(1)} ${precipU}\n`;
+              shownForHour.snowfall = true;
             }
 
             const windSpeed = weatherData.hourly.wind_speed_10m?.[i];
@@ -591,6 +600,7 @@ export async function handleGetHistoricalWeather(
               const windGust = finiteSampleAt(weatherData.hourly.wind_gusts_10m, i);
               if (windGust !== undefined && isSignificantGust(windGust, windSpeed)) {
                 output += `- **Wind Gusts:** ${Math.round(windGust)} ${windU}\n`;
+                shownForHour.gusts = true;
               }
             }
 
@@ -612,6 +622,7 @@ export async function handleGetHistoricalWeather(
 
             output += `\n`;
           }
+          output = head + hourEndingNote(shownForHour) + output;
 
           return prependLocationLine({
             content: [

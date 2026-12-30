@@ -122,6 +122,9 @@ async function ask(archive: unknown, clock: string, args: Record<string, unknown
 const headerOf = (text: string): string[] => text.slice(0, text.indexOf('\n\n## ')).split('\n');
 const rowsOf = (text: string): string[] => text.split('\n').filter(line => line.startsWith('## ')).map(line => line.slice(3));
 
+/** The rows print gusts, and those are for the hour before their time. */
+const GUST_HOUR = '*For the hour that ends at the time shown: wind gusts.*';
+
 function expectNoPeak(text: string): void {
   expect(text).not.toMatch(/\b33°/);
   expect(text).not.toMatch(/\b99 /);
@@ -151,11 +154,13 @@ describe('hourly rows of a day that is not over', () => {
       '- **Number of hours:** 37',
       '- **Rows cover:** Dec 23, 2026, 00:00 to Dec 24, 2026, 12:00',
       '- **Degree days (base 18°C, from daily high and low):** 11 heating · 0 cooling over 1 of 2 days',
-      '- **Strongest gust:** 32 km/h, Dec 23, 2026, 15:00 (model value for the grid cell, not a measured peak)',
+      '- **Strongest gust:** 32 km/h, in the hour to Dec 23, 2026, 15:00 (model value for the grid cell, not a measured peak)',
       '- **Snow on the ground:** none (model value for the grid cell)',
       NEW_SOURCE,
       '',
       hourlyNote('Dec 24, 2026', '12:58', 'Europe/Paris'),
+      '',
+      GUST_HOUR,
     ]);
     expect(rowsOf(text)).toHaveLength(37);
     expect(rowsOf(text)[36]).toBe('Dec 24, 2026, 12:00');
@@ -173,11 +178,13 @@ describe('hourly rows of a day that is not over', () => {
       '- **Number of hours:** 37',
       '- **Rows cover:** Dec 23, 2026, 12:00 AM to Dec 24, 2026, 12:00 PM',
       '- **Degree days (base 65°F, from daily high and low):** 58 heating · 0 cooling over 1 of 2 days',
-      '- **Strongest gust:** 32 mph, Dec 23, 2026, 3:00 PM (model value for the grid cell, not a measured peak)',
+      '- **Strongest gust:** 32 mph, in the hour to Dec 23, 2026, 3:00 PM (model value for the grid cell, not a measured peak)',
       '- **Snow on the ground:** none (model value for the grid cell)',
       NEW_SOURCE,
       '',
       hourlyNote('Dec 24, 2026', '12:58 PM', 'Europe/Paris'),
+      '',
+      GUST_HOUR,
     ]);
     expect(text).not.toMatch(/observation/i);
     expectNoPeak(text);
@@ -192,9 +199,11 @@ describe('hourly rows of a day that is not over', () => {
       '- **Location:** 48.8928°N, 2.2920°E (36m elevation)',
       '- **Number of observations:** 48',
       '- **Degree days (base 18°C, from daily high and low):** 11 heating · 2 cooling over 2 days',
-      '- **Strongest gust:** 99 km/h, Dec 24, 2026, 16:00 (model value for the grid cell, not a measured peak)',
+      '- **Strongest gust:** 99 km/h, in the hour to Dec 24, 2026, 16:00 (model value for the grid cell, not a measured peak)',
       '- **Snow on the ground:** 0 to 77 cm (model value for the grid cell, not a measured depth)',
       OLD_SOURCE,
+      '',
+      GUST_HOUR,
     ]);
     expect(rowsOf(text)).toHaveLength(48);
     expect(text).toContain('- **Temperature:** 33°C');
@@ -247,8 +256,8 @@ describe('hourly rows of a day that is not over', () => {
     expect(lines.slice(0, 5)).toEqual([NEW_TITLE, '', note, '', '- **Period:** 2026-12-23 to 2026-12-24']);
     const source = lines.indexOf(NEW_SOURCE);
     expect(lines.slice(5, source).every(line => line.startsWith('- **'))).toBe(true);
-    expect(lines.slice(source, source + 5)).toEqual([
-      NEW_SOURCE, '', hourlyNote('Dec 24, 2026', time, name), '', '## Dec 23, 2026, 00:00',
+    expect(lines.slice(source, source + 7)).toEqual([
+      NEW_SOURCE, '', hourlyNote('Dec 24, 2026', time, name), '', GUST_HOUR, '', '## Dec 23, 2026, 00:00',
     ]);
     expectNoPeak(text);
   });
@@ -444,7 +453,7 @@ describe('a range that is over', () => {
     const body = hourlyBody(IN_PARIS, datesFrom('2026-12-20', '2026-12-23'), '2026-12-23T16:00');
     const text = await ask(archiveOf(body), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-12-20', '2026-12-23'), ...METRIC });
     const header = headerOf(text);
-    expect([header[0], header[4], header[header.length - 1]]).toEqual([OLD_TITLE, '- **Number of observations:** 96', OLD_SOURCE]);
+    expect([header[0], header[4], header[header.length - 3], header[header.length - 1]]).toEqual([OLD_TITLE, '- **Number of observations:** 96', OLD_SOURCE, GUST_HOUR]);
     expect(text).not.toContain('Rows cover');
     expect(text).not.toContain('is not over');
   });

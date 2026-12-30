@@ -118,7 +118,7 @@ const HOURLY_TITLE = '# Historical Weather Observations (Hourly)';
 const DAILY_TITLE = '# Historical Weather Data (Daily Summaries)';
 const LOCATION = '- **Location:** 51.5000°N, 0.1300°W (36ft elevation)';
 const DEGREE_DAYS = '- **Degree days (base 65°F, from daily high and low):** 175 heating · 0 cooling over 7 days';
-const GUST = '- **Strongest gust:** 45 mph, Jan 6, 2025, 3:00 PM (model value for the grid cell, not a measured peak)';
+const GUST = '- **Strongest gust:** 45 mph, in the hour to Jan 6, 2025, 3:00 PM (model value for the grid cell, not a measured peak)';
 const SNOW = '- **Snow on the ground:** none (model value for the grid cell)';
 const ARCHIVE_SOURCE = '- **Data source:** Open-Meteo Historical Weather API (Reanalysis)';
 
@@ -137,6 +137,8 @@ describe('the archive header is a list', () => {
       SNOW,
       ARCHIVE_SOURCE,
       '',
+      '*For the hour that ends at the time shown: wind gusts.*',
+      '',
     ]);
   });
 
@@ -153,6 +155,8 @@ describe('the archive header is a list', () => {
       GUST,
       SNOW,
       ARCHIVE_SOURCE,
+      '',
+      '*For the hour that ends at the time shown: wind gusts.*',
       '',
     ]);
     expect([headings(text)[0], headings(text).at(-1)]).toEqual(['## Jan 5, 2025, 12:00 AM', '## Jan 5, 2025, 11:00 PM']);
