@@ -120,7 +120,7 @@ Weather forecast for any place. NOAA answers for the US, Open-Meteo elsewhere, a
 
 **Which source answers (`auto`).**
 
-- US points go to NOAA. When NOAA does not cover the point (Toronto, Vancouver, the open sea, the Great Lakes) or gives no forecast, Open-Meteo answers, with a note. With `source: "noaa"` these are errors.
+- US points go to NOAA. When NOAA does not cover the point (Toronto, Vancouver, the open sea, the Great Lakes), refuses the request or sends no usable period, Open-Meteo answers, with a note. **When NOAA is out (rate limit, server error, no connection), you get the NOAA error**; ask again with `source: "openmeteo"`. With `source: "noaa"` all of these are errors.
 - When Open-Meteo has an outage, or a source is too slow, **MET Norway** answers the daily or hourly forecast, with a note. It has about nine days, daily rows only, and today counts from the running hour. The answer says each of these.
 - When another source stands in for a failed NOAA forecast, a line says that the NWS ice amounts (and snow amounts, where they are missing too) are not there. **That does not mean that none is expected.**
 - When every source fails, you get the error, never an invented forecast.
@@ -271,10 +271,10 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 
 **From NOAA:**
 
-- **Which station.** The report names it. When the nearest station has no usable values or its report is over 6 hours old, another one answers, and a note gives both names and the distance. Some places, as in Alaska, have no NWS station list; then the nearest station within 25 km (15.5 mi) is named with its distance and height.
+- **Which station.** The report names it. When the nearest station has no usable values, one within 25 km (15.5 mi) answers. When its report is over 6 hours old or cannot be read, the next station answers, **at any distance**. A note names the station and gives its distance: read it. Some places, as in Alaska, have no NWS station list; then the nearest station within 25 km (15.5 mi) is named with its distance and height.
 - **Age.** Read it. `⚠️ This observation is dated later than this computer's clock` means that the age is unknown and the report may be old. So does a time that is not readable.
 - **Values from the raw text.** NWS sometimes sends no decoded values, often in Hawaii and Puerto Rico. The server then reads the raw text of the report, and the line says so. NWS may not have checked those values.
-- **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
+- **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. Rain or snow after the time in `Hour to …` is not in that amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
 - **Clouds.** Many automatic stations do not see clouds above 12,000 ft, so `Clear` can mean `Clear below 12500ft`. No cloud line does not mean a clear sky.
 - **Visibility words** (`clear`, `haze/mist`, `fog`, `dense fog`) follow the figure as shown.
 
@@ -290,7 +290,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 **Fire weather** (`include_fire_weather`):
 
 - **US, from NOAA**: Haines Index, Grassland Fire Danger, Red Flag Threat, mixing height and transport winds, as published (always in feet and mph). When NWS gives no index, a line says so, and that **this says nothing about the fire risk**.
-- **Elsewhere, and with `metar`**: a Fosberg Fire Weather Index that this server computes from temperature, humidity and wind. **It is not an official fire danger rating**, and its categories are a project heuristic. Ask the national fire authority. Open-Meteo answers add how dry the air and the topsoil are.
+- **Elsewhere, and in the US when `openmeteo` or `metar` answers**: a Fosberg Fire Weather Index that this server computes from temperature, humidity and wind. **It is not an official fire danger rating**, and its categories are a project heuristic. Ask the national fire authority. Open-Meteo answers add how dry the air and the topsoil are.
 - A missing input is named; no index is invented.
 - US counties also get the [US Drought Monitor line](#us-drought-monitor-line) and the [drought outlook](#drought-outlook), on every source.
 
@@ -317,7 +317,7 @@ Official weather warnings in force for a place, from the authority of its countr
 | Parameter | Values | Default | Meaning |
 |---|---|---|---|
 | `active_only` | boolean | `true` | US: `false` also lists ended alerts. Every other source gives current warnings only, and a note says so |
-| `detail` | `summary`, `standard`, `full` | `standard` | `summary`: counts, or headline and times. `standard`: up to 10 warnings with instructions. `full`: up to 25, with the complete description and web links |
+| `detail` | `summary`, `standard`, `full` | `standard` | `summary`: counts, or headline and times. `standard`: up to 10 warnings with instructions. `full`: up to 25, with the complete description and web links. The US list has no such limit: every alert is shown at every level. A Canadian list with several types or colours can show up to twice as many. In the groups for your point, each kind of warning has the limit for itself |
 
 There are no unit parameters. US times follow the server's 12-hour or 24-hour setting (`WEATHER_TIME_FORMAT`, `WEATHER_UNITS`), in the zone of the place. All other times are shown as published.
 
@@ -375,13 +375,13 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 - **Matched to the country** means that all warnings of the country are listed, also those far from you. Read the area and the description. At the default `detail` a lower warning for your own province can be among those not shown; use `full`.
 - **Not covered.** The answer says that no warnings were checked and links the [map of the World Meteorological Organization](https://severeweather.wmo.int). Not every country takes part, so an empty map is not an all-clear either.
-- **Overseas places of France, the Netherlands and Norway** (Réunion, Martinique, New Caledonia, Aruba, Curaçao, Bouvet Island and others) are not in the European feeds. The answer names the official service. With a Google key it asks Google, without a ✅. The Canary Islands, Ceuta, Melilla, Madeira, the Azores and Åland are covered.
-- **With a Google key**, Google is asked only where no other source is responsible, and beside INDOMET in the Dominican Republic. A rejected key or a failed request is an error. When the country of the point is not known, there is no ✅, because the national services were not checked. Setup: [GOOGLE_WEATHER_KEY_SETUP.md](./GOOGLE_WEATHER_KEY_SETUP.md).
+- **Overseas places of France, the Netherlands and Norway** (Réunion, Martinique, New Caledonia, Aruba, Curaçao, Bouvet Island and others) are not in the European feeds. The answer names the official service, except for Bouvet Island and the remote French islands. With a Google key it asks Google, without a ✅. The Canary Islands, Ceuta, Melilla, Madeira, the Azores and Åland are covered.
+- **With a Google key**, Google is asked only where no other source is responsible, and beside INDOMET in the Dominican Republic. A rejected key or a failed request is an error; in the Dominican Republic it is one line, and INDOMET's answer stands. When the country of the point is not known, there is no ✅, because the national services were not checked. Setup: [GOOGLE_WEATHER_KEY_SETUP.md](./GOOGLE_WEATHER_KEY_SETUP.md).
 
 #### How to read an answer
 
-- **Order.** The most severe first. European lists go by awareness colour (red, orange, yellow) and then by severity, because each country chooses its own severity.
-- **What is not shown is counted**, with the most common severity and the highest one, such as `…and 53 more warnings (2 red, 17 orange), mostly Minor.`
+- **Order.** The most severe first (Canada and Malaysia have an order of their own, below). European lists go by awareness colour (red, orange, yellow) and then by severity, because each country chooses its own severity.
+- **What is not shown is counted**, where the source gives a severity with the most common and the highest one, such as `…and 53 more warnings (2 red, 17 orange), mostly Minor.`
 - **`By hazard`** (at `summary`) counts the names of the hazards, ten at most, then `others`.
 - **Text** is as issued, in the language of the feed: Spanish in Mexico, Argentina, Costa Rica, Ecuador, Panama, Paraguay and the Dominican Republic, Portuguese in Brazil, Arabic in Libya. The server translates nothing, except for a gloss beside Japanese names.
 - **A missing value** reads `not given`; a time that cannot be read says so. A warning whose end names no certain moment stays listed.
@@ -417,7 +417,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 - Warnings that only MET Norway's own list has are shown under a heading of their own. A warning that was just updated can appear twice.
 - `## Landslide warnings (NVE)`: warnings for your point in full, the others in one line each. A landslide can also happen without a warning. One text can name another area in Norwegian (`may be newer`).
-- When MeteoAlarm fails, the answer is made from MET Norway's list and NVE's flood and landslide warnings, says so in its first line, and never has a ✅. With no warning there either, the call is an error.
+- When MeteoAlarm fails, the answer is made from MET Norway's list and NVE's flood and landslide warnings, says so in its first line, and never has a ✅. If MET Norway's list cannot be read either, the answer has NVE's warnings only, and **warnings for wind, rain, snow or ice may be in force**. With no warning there either, the call is an error.
 
 **Svalbard and Jan Mayen**: warnings around the place are listed too, because sea areas are drawn roughly. There is never a ✅. Avalanche warnings for Svalbard are in their own section; Jan Mayen has none.
 
@@ -442,13 +442,13 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
 - **Several levels** can hold for one region, by height or time of day. On the edge of two regions the higher level in force is shown and the other one is named. A line says when a level could not be read, so that **the danger may be higher**.
 - **Validity.** NVE gives today and two more days. The others give the bulletin in force; one that is over, or has not begun, is marked. In the evening AINEVA's regions show today's level and that of the next bulletin.
 - **Not the whole bulletin.** Other slopes than those named can be dangerous too. `not given here` means that the value could not be read. Open the linked bulletin. `summary` has only the levels; `standard` adds problems, texts and the time of publishing; `full` adds more for Norway, in Norwegian.
-- **Any published level, or a bulletin that could not be read, takes the ✅ away.**
+- **Any published level, a bulletin that could not be read, a place in Vorarlberg, and in Austria and Italy a bulletin that has not begun or ended less than 14 days ago, take the ✅ away.**
 
 #### National CAP feeds
 
 **Matched by area** (India, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand):
 
-- Warnings over your point come first. Those **within 5 km have a block of their own**, because the areas are drawn roughly, and take the ✅ away. A warning with no usable area is listed for the whole country, never dropped. Near longitude 180° a warning on the other side of the line is not seen as beside the point.
+- Warnings over your point come first. Those **within 5 km have a block of their own**, because the areas are drawn roughly, and take the ✅ away. A warning with no usable area is listed for the whole country, never dropped. Near longitude 180° a warning whose area crosses that line, or lies on its other side, is not seen as beside the point, **so a ✅ can stand there**.
 - **Mexico.** The areas cover only parts of the states that a warning names. While any warning is in force, a point outside all areas gets no ✅, and the others are listed in one line each. Read the states (`JAL` and so on).
 - **India.** When an area could not be loaded or is too large, the warning is listed for the whole country.
 - **Argentina.** On a busy day not all warnings can be read at once. The answer says so, has no ✅, and asks you to call again in about 15 minutes. Its times are published three hours late; where a warning proves this, the server corrects them and says so.
@@ -470,7 +470,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
 
 - In the Dominican Republic and Algeria a line names the areas of the warnings that are not shown.
 - Belize also sends tsunami and earthquake statements; some say that there is no threat.
-- **More than one language.** The ✅ needs every feed of the country, and a feed that failed is named.
+- **More than one language.** The ✅ needs every feed of the country, and a feed that failed is named. A warning sent only in that language is then not shown.
 
   | Country | Languages | A warning and its translation |
   |---|---|---|
@@ -481,7 +481,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
   | Cameroon | French, English | An entry each |
   | Egypt | English, Arabic | An entry each |
 
-**All national feeds.** A message that may be a warning but cannot be trusted (unreadable, an unclear status, an end before its own start, an "all clear" that names no earlier message) is counted as not loaded, and takes the ✅ away. At most 200 entries are checked (600 in Argentina), and the answer says when a list is longer.
+**All national feeds.** A message that may be a warning but cannot be trusted (unreadable, an unclear status, an "all clear" that names no earlier message) is counted as not loaded, and takes the ✅ away. In Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria the same holds for 24 hours for a warning whose end is not after its time of issue. At most 200 entries are checked (600 in Argentina), and the answer says when a list is longer.
 
 #### Malaysia
 
@@ -505,7 +505,7 @@ Past weather at a place, from 1940-01-01 to the present hour.
 | Parameter | Values | Default | Meaning |
 |---|---|---|---|
 | `start_date` | `YYYY-MM-DD`, required | | A real calendar date, 1940-01-01 or later, that has begun at the place |
-| `end_date` | `YYYY-MM-DD`, required | | The range is at most 366 days, both dates included |
+| `end_date` | `YYYY-MM-DD`, required | | The range is at most 366 days, both dates included. An end date in the future is refused. Tomorrow's date is accepted once it has begun in UTC, and the rows end now |
 | `limit` | 1–744 | 168 | Rows to return (744 is 31 days of hours; at most 500 for recent US dates). Daily summaries and station sections ignore it |
 
 Dates are days at the place, from local midnight.
@@ -521,9 +521,11 @@ Dates are days at the place, from local midnight.
 
 | Dates | Source | Rows |
 |---|---|---|
-| US, today and the six days before | NOAA station reports | Every report, often several an hour |
+| US, when `start_date` is today or one of the six days before | NOAA station reports | Every report, often several an hour |
 | All others, 31 days or less | Open-Meteo archive | One per hour |
 | All others, 32 days or more | Open-Meteo archive | One per day |
+
+The start date decides for the whole range: a US range that starts earlier comes from the archive, also for its last days.
 
 - **The archive is a model** (reanalysis, 9–25 km grid), **not a measurement at your point.** The newest values can still change. Measured values stand in the [station sections](#measured-station-sections) at the end.
 - When NOAA does not cover the point or cannot give its reports, the archive answers, with a note. Any other NOAA failure is an error.
@@ -532,9 +534,10 @@ Dates are days at the place, from local midnight.
 **How to read the rows.**
 
 - **Precipitation, snowfall and gusts of an hour are for the hour that ends at the time shown** (archive). In daily rows they cover 23:00 on the evening before to 23:00 on the date.
-- An hour without a precipitation line was dry **or has no value**. `**Precipitation not known:**` counts the hours without one.
+- **Archive rows:** an hour without a precipitation line was dry **or has no value**. `**Precipitation not known:**` counts the hours without one.
+- **Recent US dates (NOAA reports) never show a precipitation amount**, only temperature, conditions, wind, humidity and sea-level pressure. **That does not mean that it was dry.** Read the official station record below for the daily amount.
 - **Today.** Rows end at the present hour. A daily answer has no row for a day that is not over. For the rest of the day use `get_forecast`.
-- **Clock changes.** Times follow the clock of the place on that day, and a `**Timezone:**` line names the zone where needed. An hour that comes twice has the zone's short name. In daily answers a note names the days whose values are up to one hour off. In Aysén (Chile), and where the server runs on a Node with old time zone data (Vancouver, Edmonton, Winnipeg, Morocco, Havana), dates near the change of rules can be one hour off without a note.
+- **Clock changes.** Times follow the clock of the place on that day, and a `**Timezone:**` line names the zone where needed. An hour that comes twice has the zone's short name. In daily answers a note names the days whose values are up to one hour off. **Some answers are one hour off without a note.** In Aysén (Chile), when you ask from April to September: winter dates since 2025, and in Cochrane nearly every date. And where the server runs on a Node with old time zone data: winter dates from before November 2026 in Vancouver, Edmonton, Yellowknife and Winnipeg, most dates from before 20 September 2026 in Morocco, and winter dates from before October 2024 in Paraguay.
 
 **Lines under the header** (archive only; no line asserts nothing). They cover the whole range, whatever `limit` shows:
 
@@ -547,7 +550,7 @@ Dates are days at the place, from local midnight.
 - **They are preliminary and not complete: no report does not mean that there was no severe weather.** A day that could not be read, has no file yet or has not started says so; it never reads as "no reports".
 - A report day runs from 12:00 UTC to 12:00 UTC, so an evening event can stand under the date before. Each row has the local time too.
 
-**Official station record (US states and Puerto Rico, automatic).** `## Observed at … (official daily record)` has the daily high, low, precipitation, snowfall and snow depth of the nearest station within 25 km (15.5 mi) that covers at least 80 % of the days, through yesterday.
+**Official station record (US states and Puerto Rico, automatic).** `## Observed at … (official daily record)` has the daily high, low, precipitation, snowfall and snow depth of the nearest station within 25 km (15.5 mi) that covers at least 80 % of the days, through yesterday. Where no such station has temperatures, one that reports precipitation only can take its place, and the section says so.
 
 - `missing` is not 0, and `trace` is too little to measure. `in a later total` and `accumulated over <k> days` mark amounts that a station reported for several days at once.
 - Many stations are read in the morning, and a line gives the hour. The high of such a reading is most often that of the day before.
@@ -577,7 +580,7 @@ In twelve countries the answer ends with daily values measured at stations of th
 - **Stations.** The nearest one within 25 km that has values on at least 80 % of the days, and that lies within 200 m of the point's elevation (not tested in Sweden). Precipitation can come from another station than the high and low. A mountain village often has no section, because every station near it is too high or too low.
 - **Days are often not local calendar days.** The section states its hours.
 - **`no value`** is never 0, and totals then say `over N of M days`. `trace` is an amount too small to measure or print.
-- **Rows** up to 31 days, totals for any range, through yesterday. Yesterday's values often come late.
+- **Rows** up to 31 days, totals for longer ranges too (not in Czechia and Japan, see the table), through yesterday. Yesterday's values often come late.
 - **Extremes are those of your range at that station**, not a record or a normal.
 - The section stands at the very end, after all rows.
 - **A missing section says nothing about the weather, or about whether a station is near.** The source can have failed or been slow; a second call can bring it.
@@ -594,11 +597,11 @@ In twelve countries the answer ends with daily values measured at stations of th
 | Denmark (DMI) | Day in Danish time | Day in Danish time | about 2011 | Only values that the station's own hourly readings confirm, because DMI does not mark its estimates |
 | Greenland (DMI) | 24 h from 06:00 UTC | 24 h from 06:00 UTC | 2006 | As Denmark. The Faroe Islands have no section |
 | Slovenia (ARSO) | 24 h to about 20:00 UTC | 24 h **to** 06:00 UTC | 1961 in most towns | `0.0 mm` can be a trace. The last two days are often missing |
-| Canada (ECCC) | 24 h from 06:00 UTC, at automatic and airport stations | the same | | `†` is an estimate. Uncertain amounts and sums of several days read `no value` and are counted. Close to the US border (Windsor, Niagara Falls) use a city name, not coordinates |
+| Canada (ECCC) | 24 h from 06:00 UTC, at automatic and airport stations | the same | | `†` is an estimate. Uncertain amounts and sums of several days read `no value` and are counted. Close to the US border (Windsor, Niagara Falls) use a city name, not coordinates. At other stations the hours are not known, and the section says so. Automatic airport stations give no precipitation. `0.0 mm` is not proof of a dry day |
 | Estonia (Keskkonnaagentuur) | 24 h to 18:00 UTC | 24 h to 18:00 UTC | 2009-05-01 | `0.0 mm` can be a trace. Recent values can be corrected |
 | Japan (JMA) | Day in Japan time | Day in Japan time | 1991 at main stations, 2010 at others | Three calendar months at most. A zero can be a trace; a line says so. `†`: a small part of the readings is missing |
 
-**Measured rain in England.** When the range includes today or yesterday, the answer for a place in England ends with one rain gauge of the Environment Agency within 10 km:
+**Measured rain in England.** When the range includes today or yesterday, the answer for a place in England ends with one rain gauge of the Environment Agency within 10 km (a place in Wales or Scotland that near to a gauge can have it too):
 
 ```
 ## Measured rain nearby (Environment Agency, England)
@@ -621,8 +624,8 @@ One call for the usual questions: current conditions, forecast and warnings, wit
 |---|---|---|---|
 | `include` | list of `current`, `forecast`, `alerts`, `air_quality`, `lightning` | `["current", "forecast", "alerts"]` | Sections, shown in this order of yours |
 | `days` | 1–16 | 7 | Days of forecast, with the limits of [get_forecast](#1-get_forecast) (7 in the US) |
-| `source` | `auto`, `noaa`, `openmeteo` | `auto` | For the current and forecast sections only |
-| `detail` | `summary`, `standard`, `full` | `summary` | Applies to every section |
+| `source` | `auto`, `noaa`, `openmeteo` | `auto` | For the current and forecast sections only. `metar` is refused. `noaa` outside its coverage makes both sections unavailable |
+| `detail` | `summary`, `standard`, `full` | `summary` | Applies to the forecast, alerts and lightning sections. Current conditions and air quality have one form |
 
 **Examples:**
 ```
@@ -659,6 +662,7 @@ Checks whether NOAA and Open-Meteo answer. **Call it after any weather tool retu
 
 - When neither service answers at all, it points first at this computer's connection, DNS, proxy and VPN.
 - **It checks only these two.** It lists the other upstreams (RainViewer, JMA, NIFC, FIRMS, NWPS, Blitzortung and more), and a good result says nothing about them.
+- For Open-Meteo it asks the archive of past weather. **An answer means reachable: it does not prove that forecasts or any other request will work.**
 
 ### 8. get_air_quality
 
@@ -732,6 +736,7 @@ A rejected Google key is named in a note. Any other failure leaves the section o
 - **It is a forecast, not a measurement or an air quality index.** Amounts can be wrong by a factor of two or more, and the model can miss a fire. Measured smoke: [fire.airnow.gov](https://fire.airnow.gov).
 - It counts smoke from fires only, about 8 m above the ground. The PM2.5 below it is from another model and counts all fine particles.
 - **No section, or a low amount, does not mean clean air.**
+- `not known` is a missing value, not clean air. Each amount is the state at that hour, not an average. With plain coordinates in southern Canada, the Yukon or northern Mexico the section can appear too.
 
 ### 9. get_marine_conditions
 
@@ -796,7 +801,7 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 | Wave buoy (Australia) | Height, peak period and direction, at most 6 hours old, `stale` over 3 hours. Not quality controlled | 50 km |
 
 - **A buoy is one place, not the sea state at your point.** It can lie in other water, such as inside a bay.
-- A part says when its lookup failed or its station has no recent reading. On other coasts one line says that no NOAA station is in range. When no Australian buoy qualifies, there is no line, which says nothing about the sea.
+- A part says when its lookup failed, and a NOAA part when its station has no recent reading. A tide or water level part whose station uses another datum is left out without a line. On other coasts one line says that no NOAA station is in range. When no Australian buoy qualifies, there is no line, which says nothing about the sea.
 - Up to three water temperatures can appear: two observed ones and the modelled one below.
 
 #### Modelled tide and sea temperature
@@ -886,7 +891,9 @@ Live lightning strikes near a place and a safety level, from the Blitzortung.org
 **Two more states. Neither is a plain SAFE.**
 
 - **`🟢 SAFE (LIMITED DATA)`**: the area was watched for only a part of the time. **This is normal for the first question about a place**, because strikes are collected only from then on. Ask again in a few minutes. It also follows a dropped connection or a full buffer, and the answer gives the cause. A closer strike may have been missed.
-- **`⚪ UNKNOWN`**: **not an all-clear.** `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed looks the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
+- **`⚪ UNKNOWN`**: **not an all-clear.** `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed, messages that cannot be used, or a wrong clock on the server's computer look the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
+
+With limited data the nearest distance is an upper limit. When the buffer is full, asking again soon does not help: ask an official weather service. **ELEVATED, HIGH and EXTREME keep their level in all these states.**
 
 Saved places can be watched from the start: see `WEATHER_LIGHTNING_PREWARM` in [CONFIGURATION.md](./CONFIGURATION.md).
 
@@ -915,7 +922,7 @@ River levels, flow and flood status: observed gauges in the US, Great Britain an
 
 | `source` | What answers | Where |
 |---|---|---|
-| `auto` | The source of the country: ECCC in Canada, NOAA in the US, the Environment Agency in Great Britain, the flood model elsewhere | Everywhere |
+| `auto` | ECCC in Canada, the Environment Agency in Great Britain, NOAA in the US, the flood model elsewhere. Near the US (northern Mexico, the northern Bahamas) NOAA is asked too. When it has no gauge there, the answer says that this is no coverage and not an all-clear: ask again with `source: "openmeteo"` | Everywhere |
 | `noaa` | NOAA NWPS gauges | US mainland and Puerto Rico. **The other US territories have no gauges** |
 | `ea` | Environment Agency gauges | England, and some gauges beyond it |
 | `eccc` | ECCC real-time stations | Canada, and a few stations near its border |
@@ -930,7 +937,7 @@ River levels, flow and flood status: observed gauges in the US, Great Britain an
 "What's the Thames discharge forecast for the next month?"   (forecast_days: 30, detail: "full")
 ```
 
-**No answer of this tool replaces an official flood warning.** For warnings use [get_alerts](#3-get_alerts). A failed request is an error, never an empty list.
+**No answer of this tool replaces an official flood warning.** For warnings use [get_alerts](#3-get_alerts). A failed request is an error, never an empty list. A [country section](#measured-gauges-in-germany-france-sweden-czechia-switzerland-and-latvia) that fails is left out without a word.
 
 #### United States (NOAA NWPS)
 
@@ -1002,7 +1009,7 @@ With `source: "auto"`, a section of measured readings follows the model. At Colo
 - **There is no flood level and no forecast here. A reading is not a flood warning or an all-clear.**
 - **A level is not the water depth**, it can be below zero, and levels at two stations cannot be compared. Near the coast it can move with the tide.
 - Up to 3 stations within 25 km (6 at `full`), each with the age of its reading, `stale` over 3 hours. A nearer station can be missing.
-- Dams, locks and weirs can change a reading within minutes. Where the last hour differs, a line gives its lowest and highest value.
+- Dams, locks and weirs can change a reading within minutes. In Sweden, Czechia and Switzerland a line gives the lowest and highest value of the last hour when they differ; the other three have no such line.
 - The readings can be for another river than the model above them. They are raw or had only a basic check.
 
 ### 13. get_wildfire_info
@@ -1017,7 +1024,7 @@ Wildfires near a place with a safety level by distance: named incidents in the U
 |---|---|---|---|
 | `radius` | 1–500 km | 100 | Search radius |
 | `source` | `auto`, `nifc`, `firms` | `auto` | `nifc`: US incidents. `firms`: satellite detections, anywhere, also for US fires that are not listed yet. `auto`: NIFC in the US, FIRMS elsewhere |
-| `day_range` | 1–5 | 1 | Days of detections. FIRMS only. More than 1 needs a free `FIRMS_MAP_KEY`; without it you get the last 24 hours, and the answer says so |
+| `day_range` | 1–5 | 1 | Days of detections. FIRMS only. More than 1 needs a free `FIRMS_MAP_KEY`; without it, or with a rejected key, you get the last 24 hours, and the answer says so |
 | `detail` | `summary`, `standard`, `full` | `standard` | `full` lists up to 25 fires instead of 5 |
 
 **A forced source never changes to the other one.** Incidents and detections are different claims.
@@ -1052,6 +1059,7 @@ Fires with a mapped outline come first, each with its size, containment, distanc
 - Only small or unsized reports were found.
 - A list was cut short, or the list of fires without an outline could not be read.
 - The point could not be confirmed as inside NIFC's coverage. The answer then names `source: "firms"`.
+- `source: "nifc"` was asked for a place outside the US and its territories. That is no coverage: use `firms`.
 
 **What sets the level.**
 
@@ -1067,7 +1075,7 @@ Detections from the VIIRS instrument on NOAA-20 and NOAA-21, about 3 hours after
 
 - **These are heat detections, not confirmed fires.** They can be industry, gas flares or farm burning. There is no name, size or containment.
 - **No detection is not an all-clear.** Clouds can hide a fire, and small or new fires can be missed.
-- A satellite with old, empty or missing data is named in a note. When none can be used, you get an error, never an empty answer.
+- A satellite with old, empty or missing data is named in a note. When the server cannot check how old the data are, it uses them without a note. When none can be used, you get an error, never an empty answer.
 
 #### Fire danger forecast (EFFIS)
 
@@ -1275,7 +1283,7 @@ GDD of a day is the mean of its high and low minus the base, and never below 0. 
 
 **What the answer does not say:**
 
-- **Everything is from a model** (DWD ICON through Open-Meteo), not measured in your field. The soil there can differ.
+- **Everything is from a model**, not measured in your field: DWD ICON through Open-Meteo for the 7 days, the Open-Meteo archive (reanalysis) for the total since planting. The soil there can differ.
 - **ET0 is the water use of a reference grass surface**, not of your crop, and not an amount to irrigate.
 - There is no verdict on planting, frost, spraying or irrigation.
 - `—` is a day with no value. A total names the days that it counts, such as `6 of 7 days`.
@@ -1338,7 +1346,7 @@ The change per decade in annual temperature and precipitation at a place, from 1
 
 On the Open-Meteo daily forecast, `**Conditions:**` describes the whole day.
 
-- **Sky.** `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` come from the day's mean cloud cover (limits at 20, 50 and 80 %). The word is never brighter than the day's sunshine allows. The limits are this project's own.
+- **Sky.** `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` come from the day's mean cloud cover (limits at 20, 50 and 80 %). The word is never brighter than the day's sunshine allows. With under 5.5 hours of daylight, or with no sunshine value, the cloud cover alone decides. The limits are this project's own.
 - **Fog, rain, snow and storms.** The word is for the most significant hour, so `Foggy` can stand for one hour.
 - `compare_models`, `ensemble_spread` and past weather use the most significant hour for the sky too, so they can read `Overcast` for a day that is `Mainly clear` here.
 
@@ -1665,7 +1673,7 @@ Call `get_alerts` for the full official text (3 active alerts for this point).
 ```
 
 - **No banner is not an all-clear.** These tools do not report on alerts, and a failed lookup shows nothing. **For warnings call `get_alerts`**, which also says when a region is not covered.
-- **It is narrow.** It comes for severity `Extreme` with urgency `Immediate` and certainty `Observed` or `Likely`, for an official response `Evacuate`, and for a flash flood warning with the damage threat `CATASTROPHIC`. Many serious warnings do not reach it.
+- **It is narrow.** It comes for severity `Extreme` with urgency `Immediate` and certainty `Observed` or `Likely`, for an official response `Evacuate`, and for a flash flood warning with the damage threat `CATASTROPHIC` and the same urgency and certainty, whatever its severity. Many serious warnings do not reach it.
 - **Only in the US, Puerto Rico, Guam, the Northern Marianas, the US Virgin Islands and American Samoa**, whatever the `source`. Not in the Marianas north of Saipan, nor on Midway, Johnston and most of Wake.
 - **A test message** never gives the banner. It can give a notice that starts `ℹ️ **TEST, NOT A REAL ALERT:`, which says nothing about real alerts.
 - In `get_weather_summary` the banner can stand above an empty alert list. A line then says that the two do not agree and that this is no all-clear.
@@ -1747,6 +1755,7 @@ The default is **imperial**. Set another default for the server with environment
 ```
 
 - **`get_alerts` takes no unit parameters.** Its US times follow the server's clock. Times shown as published keep their own clock and offset.
+- **`get_river_conditions` takes no unit parameters.** Its levels (not the US stages) follow the server's `WEATHER_DISTANCE_UNIT` or `WEATHER_UNITS`, and with miles a flow in m³/s also has ft³/s.
 - **These keep their own units:** `get_aviation_weather`, the wave output of `get_marine_conditions`, US river stages (feet), and the mixing heights and transport wind of the fire weather section.
 - **The text of NWS under a daily period** keeps its own wind unit. A line above the periods says so when it differs from yours.
 - Dates name the month (`Dec 21, 2026`), in US English, in every setting.
