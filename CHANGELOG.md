@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_current_conditions` in Slovenia keeps its measured section while ARSO rewrites its station list.** For about four of every ten minutes ARSO's list holds only a part of its stations. A server that had just started then often showed no `## Measured nearby` section, or a station farther away than the nearest one. The server now has a copy of the list (104 stations) and uses it for the stations that are missing. The readings still come from ARSO at the time of the question. A complete list is used alone, as before.
+
 ## [1.150.0] - 2026-12-30
 
 ### Security

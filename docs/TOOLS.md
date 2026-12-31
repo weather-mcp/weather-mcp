@@ -4779,7 +4779,7 @@ section and no request. For example, for Heiligenblut in Austria with
   the country lookup fails, or when the section is not ready 6 seconds after the main
   report. There is no retry. GeoSphere Austria is slow at times: an answer that comes
   later, up to 30 seconds after its request, is kept for the next call, so ask again
-  after half a minute. ARSO's station list and LVĢMC's readings are at times incomplete
+  after half a minute. LVĢMC's readings are at times incomplete
   or missing for some minutes while they are written. A missing section says nothing about the weather. When the main
   report itself fails, the error answer carries no section. See
   [Error handling](ERROR_HANDLING.md).
