@@ -4747,9 +4747,9 @@ section and no request. For example, for Heiligenblut in Austria with
   section says so. In the Netherlands and Norway, only the ten nearest stations that
   gave a temperature in the last three hours, and of them the nearest two that pass the rule for
   elevation. Norway's list also has stations of road authorities and others, so in a town
-  the reading can come from the side of a road. In Italy, only the stations of South Tyrol count. A
-  place in Trentino, Belluno or Lombardy within 25 km of one can get its reading, for example Trento from
-  Salorno; the heading names the province. The rest of Italy has no section.
+  the reading can come from the side of a road. In Italy, only the stations of South Tyrol and of
+  Trentino (Meteotrentino, temperature and humidity only) count. A place near them in Belluno, Lombardy or Veneto can
+  get a reading too; the heading names the province. The rest of Italy has no section.
 - **A temperature that does not fit.** A station whose temperature is more than 25 °C
   away from the temperature in the main report is not used, because that is most
   likely a broken sensor. The next station that passes every rule takes its place. In

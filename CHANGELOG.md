@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A measured reading for places in Trentino (Italy), with no key.** The default answer of `get_current_conditions` now ends with the latest temperature and humidity of one nearby station of Meteotrentino, the weather service of the Autonomous Province of Trento, with its distance, elevation and age. A place just outside the province, south of 46° N, can get it too. The values are raw and CC BY 4.0; wind and precipitation are left out, because the service does not say how it sums or averages them.
+
+### Changed
+
+- **Places in Trentino no longer get a station of South Tyrol.** Trento had the reading of Salorno, 19 km away, and now has one from its own city. South Tyrol and its neighbours in Belluno and Lombardy are as before.
+
 ## [1.152.2] - 2026-12-31
 
 ### Fixed
