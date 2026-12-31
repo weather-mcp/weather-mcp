@@ -248,10 +248,10 @@ describe('the two boxes of South Tyrol', () => {
   const inside = (latitude: number, longitude: number): boolean => measuredProvidersAt(latitude, longitude).includes('southtyrol');
 
   it('are wide in the south and narrow in the north, edges included', () => {
-    for (const [latitude, longitude] of [[46.0, 10.1], [46.0, 12.7], [46.8, 10.1], [46.8, 12.7], [47.1, 10.4], [47.1, 12.3]]) {
+    for (const [latitude, longitude] of [[46.0, 10.1], [46.0, 12.7], [46.8, 10.1], [46.8, 12.7], [47.1, 10.4], [47.1, 12.31], [46.8403, 12.3062]]) {
       expect(inside(latitude, longitude)).toBe(true);
     }
-    for (const [latitude, longitude] of [[45.99, 11], [47.11, 11], [46.5, 10.09], [46.5, 12.71], [46.81, 10.39], [46.81, 12.31]]) {
+    for (const [latitude, longitude] of [[45.99, 11], [47.11, 11], [46.5, 10.09], [46.5, 12.71], [46.81, 10.39], [46.81, 12.32]]) {
       expect(inside(latitude, longitude)).toBe(false);
     }
   });

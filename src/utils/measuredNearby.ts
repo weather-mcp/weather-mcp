@@ -262,7 +262,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     // because one would hold more of the Engadine, the Ötztal and East Tyrol. The rest of Italy is in no box of this one.
     boxes: [
       { minLat: 46.0, maxLat: 46.8, minLon: 10.1, maxLon: 12.7 },
-      { minLat: 46.8, maxLat: 47.1, minLon: 10.4, maxLon: 12.3 }
+      { minLat: 46.8, maxLat: 47.1, minLon: 10.4, maxLon: 12.31 }
     ],
     // The code is that of the whole country. The heading and the credit name the province, whose stations these are.
     countryCodes: new Set(['it']),

@@ -154,6 +154,19 @@ describe('parseSouthTyrolReadings', () => {
     expect(rowOf([...sensors(), older])?.temperatureC).toBe(1.4);
   });
 
+  it('a temperature with a value and an unreadable time drops the station, and no older one stands in', () => {
+    const base = sensors().find((row) => row.SCODE === BOLZANO && row.TYPE === 'LT');
+    const older = { ...base, DATE: '2026-12-31T01:20:00CET', VALUE: 3 };
+    for (const DATE of ['2026-12-31T01:30:00', '2026-12-31T01:30:00CEST', '', null, undefined]) {
+      const rows = sensor(BOLZANO, 'LT', { DATE, VALUE: 9 });
+      expect(rowOf([...rows, older])).toBeUndefined();
+      expect(rowOf([older, ...rows])).toBeUndefined();
+      expect(parseSouthTyrolReadings([...rows, older])).toHaveLength(8);
+    }
+    // Neither a time nor a value: a sensor that sent nothing.
+    expect(rowOf([...sensor(BOLZANO, 'LT', { DATE: undefined, VALUE: undefined }), older])?.temperatureC).toBe(3);
+  });
+
   it('the humidity needs the time of the temperature and 100 % at most', () => {
     expect(rowOf(sensor(BOLZANO, 'LF', { DATE: '2026-12-31T01:20:00CET' }))).not.toHaveProperty('humidityPct');
     // Branzoll sent 100.5 %.

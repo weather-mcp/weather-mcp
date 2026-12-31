@@ -8,10 +8,12 @@
  *   shows only `CET`. The time series of the same service writes both, and on both nights of the clock change of 2026
  *   each word stood at the right hours; `sensors` itself was read in winter only. So the word must also be the one that
  *   the zone has at that instant. A service that wrote `CET` through the summer would give no reading at all, and one
- *   log line, never a reading with a wrong age.
+ *   log line, never a reading with a wrong age. **One exception:** in the hour that the October night repeats, both words
+ *   are valid, so a wrong word is not caught, and for that one hour a year an age can be wrong by an hour.
  * - Temperature and humidity only. The documentation states no period for wind, gust and precipitation (the time
  *   series steps by 10 minutes, for precipitation by 5), so none of them is read.
- * - The newest temperature of a station decides, alone; the humidity must have its time.
+ * - The newest temperature of a station decides, alone; the humidity must have its time. A temperature with a value and
+ *   a time that cannot be read can be the newest, so its station is dropped.
  * - A sensor with no value has no `DATE` and no `VALUE` in the answer.
  * - A height of exactly 0 is "not known": three water stations have it, and the lowest place is at about 200 m.
  * - The coordinates of the geometry are metres of EPSG:25832, so `LAT` and `LONG` are read.
@@ -126,11 +128,15 @@ function valueAt(samples: readonly Sample[], quantity: Quantity, atMs: number): 
  */
 export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
   const byStation = new Map<string, Sample[]>();
+  const undated = new Set<string>();
   for (const entry of entriesOf(body, SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE)) {
     const { SCODE: stationId, TYPE: quantity, UNIT: unit, VALUE: value } = entry;
     if (!isStationId(stationId) || (quantity !== 'LT' && quantity !== 'LF') || unit !== UNITS[quantity]) continue;
     const atMs = southTyrolStampMs(entry.DATE);
-    if (atMs === undefined) continue;
+    if (atMs === undefined) {
+      if (quantity === 'LT' && (entry.DATE ?? value ?? null) !== null) undated.add(stationId);
+      continue;
+    }
     byStation.set(stationId, [...(byStation.get(stationId) ?? []), { quantity, atMs, value }]);
   }
 
@@ -140,6 +146,7 @@ export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
     const times = samples.filter((sample) => sample.quantity === 'LT').map((sample) => sample.atMs);
     if (times.length === 0) continue;
     temperatures += 1;
+    if (undated.has(stationId)) continue;
     const observedAtMs = Math.max(...times);
     const temperatureC = valueInRange(valueAt(samples, 'LT', observedAtMs), MEASURED_RANGES.temperature);
     if (temperatureC === undefined) continue;
