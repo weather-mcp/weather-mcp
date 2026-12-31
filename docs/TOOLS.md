@@ -1086,24 +1086,23 @@ Under a FIRMS answer for Europe, North Africa and much of the Middle East, `## F
 - No value for the place is **not a low-danger rating**. **No section says nothing about the fire danger.** It is not in `get_weather_summary`.
 
 ### 14. save_location
-Save a location with an alias for easy reuse in weather queries.
+
+Saves a place under a short name, so that every weather tool can use it as `location_name`.
 
 **Parameters:**
-- `alias` (required): Short name for the location (e.g., "home", "work", "cabin"). Max 50 characters.
-- `location_query` (optional): Location to geocode and save (e.g., "Seattle, WA", "Paris, France"). Must be text. Not required if latitude/longitude provided. When both are given, the query is looked up, the coordinates are not used, and the response says so.
-- `latitude` (optional): Latitude if providing coordinates directly. Not required if location_query provided.
-- `longitude` (optional): Longitude if providing coordinates directly. Not required if location_query provided. Both coordinates follow the same rule as in the weather tools: two JSON numbers, or neither. This also holds beside a `location_query`. An empty string is an error too; leave a coordinate out or send `null`.
-- `name` (optional): Display name (required when using latitude/longitude directly). Must be text. An empty or whitespace-only `name` is treated as not supplied — it keeps the current name on an update and uses the geocoded name on a new save; it cannot be cleared.
-- `activities` (optional): Activities you do at this location (e.g., ["boating", "fishing"]). Helps AI provide relevant weather information. Each activity max 50 characters.
 
-**Description:**
-Saves a location to persistent storage (`~/.weather-mcp/locations.json`) for easy reuse. Accepts either a location query or direct coordinates. A location query is looked up the same way as `city_name` and `search_location`: Census.gov for a US address, then Nominatim (OpenStreetMap), then Open-Meteo. Running `search_location` with the same text shows the place a save will store. When the text is a bare name that well-known towns in other countries share, the response names up to three of them and says that only the place above was saved; nothing about them is stored. If the lookup fails, nothing is saved. Once saved, the location can be used in any weather tool by providing `location_name` instead of coordinates.
+| Parameter | Required | Meaning |
+|---|---|---|
+| `alias` | Yes | Short name, such as "home" or "cabin" |
+| `location_query` | * | Place to look up and save, such as "Seattle, WA". It wins over coordinates, and the answer says so |
+| `latitude`, `longitude` | * | Coordinates as numbers, always both |
+| `name` | With coordinates | Display name. An empty one keeps the name that is there |
+| `activities` | No | What you do there, such as `["boating", "fishing"]`. It helps the assistant |
+| `description`, `notes`, `alternateNames` | No | More details about the place |
 
-**Smart Updates:** If the alias already exists and you only provide `name` and/or `activities` (without location details), it will update just those fields while preserving all coordinates and metadata. This makes it easy to add activities or rename locations without re-specifying the full address. A call with a single coordinate, a quoted coordinate or a `location_query` that is not text is refused and changes nothing; it is never taken as an update of details. The same holds for a place under a name that this tool does not have: send a place name as `location_query`, not as `city_name` or `location`. A detail such as `state` beside new `notes` is refused too, and nothing is saved. `name` is the one field an empty value does not clear.
+\* Give `location_query`, or the coordinates with a `name`. Neither is needed to change the details of a place that is saved already.
 
-**Shared across your MCP clients.** `~/.weather-mcp/locations.json` is one file per machine, and every client you have configured reads and writes it. A save made in one client is visible to the others on their very next call — the file is read on every operation, so nothing needs restarting. Two saves made at the same moment resolve last-writer-wins on that one update; the file always stays valid. The server creates the file so that only your account can read it. If the file already existed, it keeps the permissions it had.
-
-**Limits.** A save that would go over a limit is refused before anything is written, and the message names the field and the limit. Lengths count characters.
+**Limits.** A save over a limit is refused, and the message names the field.
 
 | Field | Limit |
 |---|---|
@@ -1112,397 +1111,215 @@ Saves a location to persistent storage (`~/.weather-mcp/locations.json`) for eas
 | `notes` | 2,000 characters |
 | `alternateNames` | 20 entries, 100 characters each |
 | `activities` | 20 entries, 50 characters each |
-| Geocoded `timezone`, country, region and county | 200 characters each |
+| Time zone, country, region and county from the lookup | 200 characters each |
 | Saved locations | 100 |
-
-The 100-location limit applies to a **new** alias only. An update, a replacement and `remove_saved_location` work at any count, so a file edited by hand past 100 can still be repaired and trimmed. If a geocoded name is longer than 500 characters, pass a shorter `name`.
-
-A file written before these limits existed, or edited by hand, can hold a field that is over its limit. That entry still lists, shows and works in every weather tool. The next `save_location` to that alias is refused, naming the stored field, its limit and its current length, until the same call shortens or clears the field. There is no exemption for a field the call does not change.
-
-The whole file must fit in 16 MiB of UTF-8, the most that the server reads. If indentation would take it over that limit, the server writes compact JSON. If that is too large as well, the save is refused and the old file stays as it was. Only a file edited by hand can get that large.
-
-**An unreadable file is refused, never replaced.** If `locations.json` exists but cannot be read or parsed, every saved-locations tool reports the error (and names the path, except to a caller over HTTP), and the file is left exactly as it is — not renamed, not copied, not overwritten. A file that does not exist yet is simply an empty store. If the server cannot open the folder, it cannot tell whether the file exists, so it reports the error instead. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#saved-locations-file-unreadable).
-
-**A malformed entry is named, never dropped.** If a hand edit leaves one entry with a value the server cannot show, `list_saved_locations` and `get_saved_location` name that alias and the field at fault, and every other alias keeps working. `remove_saved_location` or a repair in the file clears it. A saved alias whose coordinates are not numbers, or whose whole entry is not an object (a hand-edited `null`, number or string), is refused by every weather tool with a message naming the alias — including when it is `WEATHER_DEFAULT_LOCATION`, which is never geocoded as a place name instead. A saved or updated date that is missing or cannot be read shows as `not known`.
-
-**`save_location` replaces an entry the server cannot read.** Saving to that alias with location details (`location_query`, or `latitude` + `longitude` + `name`) writes a fresh record. If the stored entry was not an object, the response says `Replaced a saved entry that could not be read.` If it was an object with one optional field of the wrong type, that field is left out of the new record and the response names it (``Not kept from the stored entry because it was malformed: `alternateNames`.``); a field you supply in the same call is written as usual. A save with no location details cannot repair an entry that has no usable name or coordinates, so it is refused with a message asking for them. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#saved-location-entry-malformed).
 
 **Examples:**
 ```
 "Save my home location in Seattle, WA"
   → save_location(alias="home", location_query="Seattle, WA")
 
-"Save the cabin at Lake Tahoe"
-  → save_location(alias="cabin", location_query="Lake Tahoe, CA")
-
 "Save coordinates 47.6062, -122.3321 as my office"
   → save_location(alias="office", latitude=47.6062, longitude=-122.3321, name="Seattle Office")
 
-"Save the lake house where we go boating and fishing"
-  → save_location(alias="lake_house", location_query="Lake Tahoe, CA", activities=["boating", "fishing"])
-
-"Save my favorite hiking spot"
-  → save_location(alias="trail", location_query="Mt. Rainier, WA", activities=["hiking", "camping", "photography"])
-
-"Add more activities to the cabin" (smart update - no location needed)
-  → save_location(alias="cabin", activities=["boating", "fishing", "hiking", "swimming"])
-
-"Rename my campsite" (smart update - no location needed)
-  → save_location(alias="campsite", name="Yosemite Valley Campground")
+"Add more activities to the cabin"
+  → save_location(alias="cabin", activities=["boating", "fishing", "hiking"])
 ```
 
-**Returns:**
-- Confirmation of save with location details
-- Coordinates, timezone, and administrative region
-- Usage examples showing how to use with weather tools
+- **The answer** shows the place that was saved, with its coordinates, time zone and region. Read it: when towns in other countries share the name, up to three are named.
+- **To change details**, send the alias with only the new details. The place stays the same. An empty value clears a detail, but not the `name`.
+- **Nothing is saved when anything is wrong**: a failed lookup, a single coordinate, or a field that the tool does not have (such as `city_name` or `state`).
+- **One file for all your clients**: `~/.weather-mcp/locations.json`. A save in one client is seen by the others on their next call.
+- **A file that cannot be read is never replaced.** The tools report the error and leave it as it is ([details](./ERROR_HANDLING.md#saved-locations-file-unreadable)).
+- **One broken entry is named, and the others keep working.** Save the place again with its location to replace it, or remove it ([details](./ERROR_HANDLING.md#saved-location-entry-malformed)).
 
 ### 15. list_saved_locations
-View all saved locations.
 
-**Parameters:** None
+Lists every saved place with its alias, name, coordinates and dates. A broken entry is named. No parameters.
 
-**Description:**
-Lists all locations saved in your persistent storage with their aliases, names, coordinates, and save dates. Helpful for seeing what location names are available for use with weather tools.
-
-**Examples:**
 ```
 "Show my saved locations"
-"What locations do I have saved?"
-"List all my saved places"
 ```
-
-**Returns:**
-- List of all saved locations with full details
-- Usage examples for each location
-- Total count of saved locations
 
 ### 16. get_saved_location
-Get details for a specific saved location.
 
-**Parameters:**
-- `alias` (required): The name of the saved location to retrieve (e.g., "home", "work")
+Shows one saved place: name, coordinates, time zone, region, details and dates.
 
-**Description:**
-Retrieves detailed information about a specific saved location, including coordinates, timezone, region information, and save/update timestamps.
+| Parameter | Required | Meaning |
+|---|---|---|
+| `alias` | Yes | The name it was saved under |
 
-**Examples:**
 ```
-"Show details for my home location"
 "What are the coordinates for my cabin?"
-"Get info about my work location"
 ```
-
-**Returns:**
-- Location name and coordinates
-- Timezone and administrative regions
-- Save and update timestamps
-- Usage examples
 
 ### 17. remove_saved_location
-Remove a saved location.
 
-**Parameters:**
-- `alias` (required): The name of the saved location to remove (e.g., "home", "work")
+Deletes a saved place for good and says how many are left.
 
-**Description:**
-Permanently removes a saved location from storage. The location data is deleted and can no longer be used with weather tools unless saved again.
+| Parameter | Required | Meaning |
+|---|---|---|
+| `alias` | Yes | The name it was saved under |
 
-**Examples:**
 ```
-"Remove my work location"
 "Delete the cabin from saved locations"
-"Remove home"
 ```
-
-**Returns:**
-- Confirmation of removal
-- Count of remaining saved locations
 
 ### 18. get_aviation_weather
-Aviation weather for an airport or a point, worldwide: the SIGMET and G-AIRMET hazards whose area contains the point, the TAF, the TAF airport's latest METAR, and nearby pilot reports (PIREPs). **Not an official flight briefing.**
 
-In the `full` and `all` presets, not in `basic` or `standard`. Alias: `aviation` (`ENABLED_TOOLS=basic,+aviation`).
+SIGMETs and G-AIRMETs over a point, the TAF, the latest METAR and pilot reports, from the NOAA Aviation Weather Center. In the `full` and `all` presets, or with `ENABLED_TOOLS=basic,+aviation`.
+
+> **Not an official flight briefing.** In the US get one from Flight Service (1-800-WX-BRIEF, 1800wxbrief.com), elsewhere from your national service.
 
 **Parameters:**
-- `station` (optional): A four-character ICAO airport identifier, for example `"KJFK"` or `"EGLL"`. Letters and digits only; lower case is accepted and upper-cased. Use it **instead of** a location, never with one.
-- `latitude` / `longitude` (optional): Coordinates of the point
-- `location_name` (optional): Name of a saved location
-- `city_name` (optional): Free-text place name to geocode
 
-Give a `station` or a location, not both. A `station` beside any location field is refused with `Provide either station or a location (latitude and longitude, location_name, or city_name), not both.` before any request or geocode. With neither, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. With neither and no default (an empty field counts as not given), the call is refused before any request, and the error names `station` first, then the location inputs. There is no `detail`, `units` or `source` parameter. A `city_name` of `"KJFK"` is geocoded like any other text, so pass an airport as `station`.
+| Parameter | Values | Meaning |
+|---|---|---|
+| `station` | Four letters or digits, such as `KJFK` or `EGLL` | ICAO airport code. **Instead of** a [location](#common-parameters), never with one |
 
-**The reference point.** A `station` is looked up at the Aviation Weather Center, and its position is the point every distance and every hazard test uses. An unknown station is an error that names it: `Station "ZZZZ" was not found at the Aviation Weather Center. Check the four-character ICAO identifier, for example KJFK or EGLL.` A malformed one (`"JFK"`, `"KJFK,EGLL"`) is refused before any request. A location request echoes the resolved place in a `**Location:**` line, as other tools do.
-
-**The reply, in this order:**
-
-1. **`## Hazards at this point`** — `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET over the point that is issued and starts later is listed after those, under `**Issued and not valid yet:**`, with its start (with seconds when they are not 0). One that starts later and could not be tested, because of its area or its end, is named with its start, at most 5 of them, after the current ones that could not be tested. Those whose end cannot be read go first, and up to 10 of them are named. A current one that began while the requests ran is named after the others. The sentence about none then reads `No SIGMET that is valid now contains this point.` Hazards come first because an advisory over the point is the reason to read the rest.
-   - **SIGMETs** come from the Aviation Weather Center's combined feed: US domestic and international SIGMETs together. Each match shows the hazard code with an English gloss (`TS (thunderstorms)`, `TURB (turbulence)`), the qualifier, the FIR, the issuing office and series, the altitude band, the valid window and the raw SIGMET verbatim. An area that crosses 180° longitude is tested on both sides of the line.
-   - **G-AIRMETs** are read from the snapshot valid now. Each match shows the hazard with a gloss (`TURB-HI (turbulence at or above FL180)`, `IFR (ceiling below 1,000 ft or visibility below 3 SM)`), the product (SIERRA, TANGO, ZULU), the severity, `amended` for an amendment, the altitude band (`surface`, feet, or the freezing level with its own bounds, as in `from the freezing level (surface to 12,000 ft) up to 18,000 ft (FL180)`; a freezing-level area gives its one height, `freezing level at the surface`), the snapshot's valid time and the `Due to:` text. G-AIRMETs have no raw text. Freezing-level contour lines are not areas and are never listed.
-2. **`## TAF — <airport> (<ICAO>)`** — the issue time, the valid period, the raw TAF verbatim, and one decoded line per forecast group (up to 40): its time window, change type (`Initial`, `FM (from)`, `TEMPO (temporary)`, `BECMG (becoming, by …)`, `PROBnn (nn% probability)`), wind, visibility, the ceiling (the lowest broken, overcast or obscured layer, or a vertical visibility) and the weather string (a token the AWC decoder reports but the raw TAF does not contain as a whole word is dropped, so a `GRID` remark never reads as hail). Groups are decoded from the feed's fields by name, never by parsing the raw text. A group whose cloud list is empty states nothing about ceiling, so its line has no ceiling clause; `no ceiling` appears only when the group lists cloud layers and none of them is a ceiling.
-   - With a `station` that publishes a current TAF, that TAF is shown.
-   - With a `station` that publishes none, the section says `No current TAF is published for <ICAO>. The nearest TAF airport is <ICAO>, <n> nm <bearing> of <ICAO>.` and shows that airport's TAF.
-   - With a location, the nearest airport with a current TAF is found by a widening search (0.5°, 2° and 5°) and named with its distance and bearing (`less than 1 nm from this point`, with no bearing, when it rounds to 0 nm). An airport more than 54 nm (100 km) away adds a line that its forecast may not describe conditions at the point.
-   - Beyond 135 nm (250 km): `No TAF-issuing airport within 135 nm (250 km) of this point. That is a statement about distance, not about the weather.`
-3. **`## Latest METAR — <ICAO>`** — the TAF airport's latest METAR, raw, verbatim. `No current METAR for <ICAO>.` when it has none. This section is absent when no TAF airport was chosen (none is near, or the TAF lookup failed).
-4. **`## Pilot reports (PIREPs)`** — reports within 100 nm (185 km) of the point from the last 3 hours, newest first, at most 10, then `<n> more within range, not shown.` Each shows the time, distance and bearing (`less than 1 nm from this point` at 0 nm), height, aircraft type, any turbulence or icing intensity as reported, `**URGENT**` for an urgent PIREP, and the raw report verbatim. With none: `None reported within 100 nm in the last 3 hours. A PIREP is one aircraft's report, so none reported says nothing about conditions.` A report with no usable time or position, or dated more than 5 minutes ahead of now, is left out and counted (`<n> reports without a usable time or position left out.`). When one request returns the feed's maximum of 400 reports, a line says older reports may be missing.
-5. **A footer**: the data source, a line that times are UTC and quantities are aviation units, and the not-a-briefing line, which names Flight Service (1-800-WX-BRIEF, 1800wxbrief.com) in the United States or your national aeronautical briefing service.
-
-**Aviation units and UTC, always.** Wind is in knots, visibility in statute miles, heights in feet with the flight level beside any height from 18,000 ft (`24,000 ft (FL240)`), distances in nautical miles. Every time is UTC, written `2026-11-28 21:00Z`. `WEATHER_UNITS` and the per-unit settings do not change this tool's output: a TAF's 2 SM converted to 3.2 km is a number that appears on no chart or briefing.
-
-**Raw text is verbatim.** Each raw TAF, METAR, SIGMET and PIREP is shown exactly as published, inside a code fence long enough that no backtick in the text can close it.
-
-**Coverage.**
-- **G-AIRMETs cover the contiguous United States and its coastal waters only.** Every empty G-AIRMET part says so. A point clearly outside that area (Honolulu, Anchorage, anywhere outside North America) is told `This point is outside that area, so this tool has no AIRMET information for it. This is not an all-clear. This tool reads no AIRMET product for Alaska, Hawaii or any other region.` The server's test for "outside" is drawn wide so that it is never wrong, so it makes no claim about points near the edge of that area: Juneau, San Juan, Toronto and Mexico City are inside the test. For such a point with no matching area, the "none" is conditional: `No G-AIRMET contains this point in the snapshot valid <Z> (<n> areas in that snapshot). G-AIRMETs cover the contiguous United States and its coastal waters only. If this point is outside that area, this tool has no AIRMET information for it; that is not an all-clear.` Containment is tested for every point whatever that test says.
-- **International SIGMETs are as received by the US Aviation Weather Center**, and not every flight information region sends them. A no-match answer says so.
-- **TAFs and METARs** follow airports worldwide. Open ocean and remote land have none near.
-
-**What is never an all-clear.** The hazard parts are safety data, so every state in which the server cannot vouch for the answer says so in place of the categorical `No SIGMET contains this point.` or `No G-AIRMET contains this point …`:
-- **A feed that could not be retrieved:** `SIGMETs could not be retrieved (<reason>). This is not an all-clear.` or the same for G-AIRMETs. The server asks for three G-AIRMET snapshots (forecast hours 0, 3 and 6). When one or two fail, the point is still tested against the hours that answered (unless the feed is larger than the server evaluates, below), matches are listed with their snapshot time, and each failed hour has its own line, `G-AIRMET snapshot valid <YYYY-MM-DD HH:MMZ> (forecast hour +<N>) could not be retrieved (<reason>). This is not an all-clear.` The time is the failed hour's snapshot in the forecast cycle that the other hours answered, written as a match's snapshot time is. The line gives only the forecast hour when the hours that answered do not fix one forecast cycle, when that cycle may already have been replaced (it is 5 h 30 min old or more, so the failed request may have been for the next cycle), or when the feed is over the evaluation limit: `G-AIRMET forecast hour +<N> could not be retrieved (<reason>). This is not an all-clear.` The part never says "none" then. The whole G-AIRMET part fails only when all three fail. An hour whose request came back with no body is reported as `AviationWeather API returned an empty response`.
-- **A feed that returned nothing, or nothing valid now:** `… Treat this as unconfirmed, not as an all-clear.`
-- **An advisory whose area or valid time cannot be read:** the SIGMET part says `No SIGMET with a usable area contains this point (<tested> of <current> current SIGMETs tested).`, and the G-AIRMET part `No G-AIRMET with a usable area contains this point.` Each such advisory is named (at most 10, then `and <n> more`), and the part ends `These could not be tested against this point. This is not an all-clear for them.` The AWC decodes some SIGMETs to a single position (a volcanic-ash SIGMET to its volcano, a point observation to its point), so this list is usual, not a fault. A SIGMET named for its area carries the distance and bearing of its nearest stated point, `(nearest stated point 22 nm WSW of this point)`, and the list runs nearest first. The distance is for you to read; nothing is left out because of it.
-- **A feed larger than the server evaluates** (over 2,000 items): none is evaluated, and the part says so.
-- **A G-AIRMET feed that is changing forecast cycles:** the point is tested against both the current and the next snapshot, matches are listed with their snapshot time, and the part says the snapshot is incomplete and to ask again in a few minutes.
-- **A G-AIRMET feed that cannot be confirmed complete:** at least one of the three snapshot requests returned an empty array while another did not, or an advisory carries no forecast hour or a valid time that does not exist (29 February 2026), so a cycle change cannot be ruled out. The point is tested as for a cycle change, and the part says which of the three it is, that areas not listed may still apply, and that this is not an all-clear.
-- **A G-AIRMET feed that is not current:** when the feed is not changing forecast cycles and no snapshot is valid now and the next is more than 3 hours away, or the newest snapshot already valid is more than 3 h 15 min old, the part says `The G-AIRMET feed is not current: its latest snapshot is valid <time>.`, or `The G-AIRMET feed is not current: no snapshot has a usable valid time.` when no snapshot has one, and adds `This is not an all-clear.` Advisories whose valid time cannot be read are named there too. When one of them has a time that does not exist and another snapshot can be read, the areas of the current and the next snapshot are listed below that sentence. When the first snapshot of a new cycle is not valid yet but is at most 3 hours away, the part does not call the feed not current: that snapshot is read and the part says so. It still says no snapshot is valid yet when a forecast hour failed or came back empty, or an advisory has no forecast hour, and the line for that comes after it: the next snapshot is read when its request answered, and when its own request failed the part opens with `No G-AIRMET snapshot is valid yet.` alone and the failed-hour line names that snapshot as not retrieved. Two states have no such opening: a forecast-cycle change, where the part lists any matches, the cycle-change sentence and any failed-hour lines; and a next snapshot known only from a failed hour, with no answered advisory valid at its time, when the forecast cycle is 5 h 30 min old or more, where the failed-hour line gives the forecast hour only. When an answered advisory is valid at the next snapshot's time, the part names that time and reads it at any cycle age.
-
-A failed TAF lookup renders `TAF could not be retrieved (<reason>).`, never the "no TAF airport within …" sentence. A failed METAR or PIREP lookup is one line (`METAR for <ICAO> could not be retrieved.`, `Pilot reports could not be retrieved.`) and the rest of the reply is unchanged. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#aviation-weather-not-an-all-clear-states).
-
-**Not in this tool:** route hazards between two points, winds and temperatures aloft, Center Weather Advisories, AIRMET text bulletins, Alaska AIRMETs, NOTAMs, and VFR/IFR flight-category colouring. `get_weather_summary` has no aviation section.
+An unknown or malformed code is an error. `KJFK` as a `city_name` is read as a place name. There is no `detail`, `units` or `source`.
 
 **Examples:**
 ```
-"What's the TAF for JFK?"                               → station: "KJFK"
-"Any SIGMETs or AIRMETs over Denver right now?"         → city_name: "Denver, CO"
-"Are pilots reporting turbulence near 39.7, -104.99?"   → latitude: 39.7, longitude: -104.99
-"Heathrow forecast and hazards"                         → station: "EGLL"
+"What's the TAF for JFK?"                          → station: "KJFK"
+"Any SIGMETs or AIRMETs over Denver right now?"    → city_name: "Denver, CO"
 ```
 
-A captured reply for a station and for a point is in [`examples/aviation-briefing.md`](../examples/aviation-briefing.md).
+A full answer is in [`examples/aviation-briefing.md`](../examples/aviation-briefing.md).
 
-**Note:** Data from the NOAA Aviation Weather Center (aviationweather.gov), keyless. TAFs and the airport's METAR are cached for 10 minutes, station details for 24 hours, and the hazard feeds and PIREPs for 5 minutes. The hazard feeds are fetched whole and shared by every location, so a busy client fetches each at most once per 5 minutes. This is **not an official flight briefing**: for flight planning, get a briefing from an official source.
+**The answer, in this order:**
 
----
+1. **`## Hazards at this point`**: `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET that starts later is under `**Issued and not valid yet:**`.
+2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
+3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw.
+4. **`## Pilot reports (PIREPs)`**: within 100 nm (185 km) in the last 3 hours, newest first, up to 10. **None reported says nothing about conditions.**
+
+**Units and times are always those of aviation**: knots, statute miles, feet and flight levels, nautical miles, UTC. The unit settings do not change them.
+
+**Coverage.** G-AIRMETs are for the contiguous US and its coastal waters only. **Elsewhere, Alaska and Hawaii included, the tool has no AIRMET information, which is not an all-clear.** International SIGMETs are those that the US centre receives; not every region sends them.
+
+**What is not an all-clear.** The plain sentence `No SIGMET contains this point.` or `No G-AIRMET contains this point` comes only when the server could check everything. In each of these cases the answer says that it is not one:
+
+- A feed, or one of the three G-AIRMET snapshots, could not be retrieved.
+- A feed is empty, has nothing valid now, is old, is changing to a new forecast cycle, or may be incomplete.
+- A feed has more than 2,000 items, so none was checked.
+- **An advisory has an area or time that cannot be read.** It is named, with its distance when known. This is usual, for example for volcanic ash. Read these names.
+
+All cases are in [ERROR_HANDLING.md](./ERROR_HANDLING.md#aviation-weather-not-an-all-clear-states).
+
+**Not in this tool:** hazards along a route, winds aloft, Center Weather Advisories, Alaska AIRMETs, NOTAMs, and VFR/IFR categories. `get_weather_summary` has no aviation part.
 
 ### 19. get_space_weather
-Space weather from the NOAA Space Weather Prediction Center (SWPC), for any point on Earth: the current planetary Kp index and NOAA's geomagnetic storm, radio blackout and solar radiation storm scales, the SWPC watches and warnings in effect and the warnings that have not started yet, a Kp outlook for the rest of today and the next UTC days, and the probability of aurora overhead at the point from NOAA's OVATION model, with whether it is dark there now. It answers "can I see the aurora tonight?" with NOAA's numbers. It does not give a visibility verdict.
 
-In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `space_weather`, `aurora`, `kp` (`ENABLED_TOOLS=basic,+aurora`).
+Kp index, NOAA storm scales, watches and warnings, a 3-day outlook, and the chance of aurora overhead, from the NOAA Space Weather Prediction Center (SWPC). In the `full` and `all` presets, or with `ENABLED_TOOLS=basic,+aurora`.
 
-**Parameters:**
-- `latitude` / `longitude` (optional): Coordinates of the point
-- `location_name` (optional): Name of a saved location
-- `city_name` (optional): Free-text place name to geocode
-
-The location only. There is no `detail`, `units`, `source` or date parameter. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
-
-**The reply, in this order:**
-
-1. **`## Geomagnetic Activity Now`**
-   - `**Planetary Kp:** 2.00 (estimated, 3-hour period from 2026-11-30 21:00Z)`. The value is the latest observed or estimated row of NOAA's planetary Kp file whose 3-hour UTC period contains the present time. A predicted row never supplies the current reading. At Kp 5 or above, the line adds NOAA's storm level, for example ` — G1 (Minor)`: the `noaa_scale` NOAA publishes on the row, or NOAA's Kp thresholds, applied to the number as shown, when the row publishes none (G1 at Kp 5, G2 at 6, G3 at 7, G4 at 8, G5 at 9).
-   - `**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 21:00Z)`. This is the G scale from NOAA's scales file, as published, with its time. A level of 1 to 5 reads `G1 (Minor)` and so on. When the file has no usable G entry, or its newest observed entry is not from today (UTC), the line says `not published`, so an old or future-dated scale is never shown as the current one.
-   - `**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 21:00Z)` and `**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 21:00Z)`. These are the R and S scales from the same entry of the same file, with the same rules: a level of 1 to 5 reads `R1 (minor)` or `S1 (minor)` with the file's own text, and a value the entry does not publish reads `not published`, with no time.
-2. **`## SWPC Watches and Warnings`** — what is in effect now in SWPC's message log, and what is issued and not started yet, computed on every call from the log's last 30 days. NOAA's log can hold one message several times; an exact repeat is read once.
-   - The geomagnetic storm watch: `**Geomagnetic storm watch** (issued 2026-12-02 17:03Z): Sat Dec 5: G1 (Minor)`. Only the newest watch counts, because each SWPC watch supersedes the ones before it. It is in effect while one of its days from today (UTC) on is G1 or higher, and only those days are listed. A cancelled watch is not in effect; one that SWPC issues again after the cancellation is. With no watch: `**Geomagnetic storm watch:** none in effect.`
-   - The warnings: `**Warnings in effect:**`, then one line per warning, for example `- Valid 2026-12-04 04:29Z to 2026-12-05 12:00Z (extended): WARNING: Geomagnetic K-index of 4 expected`. A warning is in effect from its valid-from time to the end of its valid-to minute. An extension replaces the warning it extends and carries its new end time and `(extended)`; an extension that SWPC issues again under the same serial replaces only the earlier issue, and no extension replaces a warning issued after it. An extension that starts later than the warning it extends replaces it only from its own start: until then the first warning stays in this list to its own end, and the extension is in the list below. If SWPC cancels such an extension before it starts, the first warning stays to its own end. A cancelled warning is not in effect; one that SWPC issues again under the same serial after the cancellation is. With no warning: `**Warnings:** none in effect.`
-   - The warnings that SWPC has issued and that have not started: `**Warnings issued, not started yet:**`, then one line per warning by start time, for example `- Starts 2026-12-24 09:00Z, valid to 2026-12-24 23:59Z: WARNING: Geomagnetic K-index of 7 or greater expected`. Such a warning is **not in effect now**. It moves to the list above at its start time. An extension adds `(extended)`, and it replaces the warning it extends when it starts no later than that warning. A cancelled warning is not listed. The list is left out when there is none, which is usual. When there is one and no warning is in effect, the line above reads `**Warnings:** none in effect now.`
-   - With no watch, no warning in effect or to come, and nothing unreadable, the section is one sentence with the time of the log's newest message: `No SWPC watch or warning is in effect in NOAA's feed (newest message 2026-12-04 23:13Z).`
-   - A watch or warning message the server cannot read is named under `**Could not be read** — whether these are in effect is unknown; not an all-clear:`, for example `- SWPC message WARK04, serial 5462, issued 2026-12-04 23:13Z`. While one is listed, its kind does not read `none in effect`. When an unreadable watch message is newer than the watch shown, the watch line says a newer watch message could not be read and may supersede it.
-   - `### Alerts and summaries, last 24 hours` — the SWPC alerts and summaries issued in the last 24 hours, newest first, for example `- 2026-12-04 21:03Z: ALERT: Geomagnetic K-index of 5 (threshold reached 2026-12-04 20:59Z)`. The sub-section is left out when there are none. An alert or summary whose headline starts `CANCEL` and carries a readable `Cancel Serial Number:` retracts the message it names, matched by serial within the same message code. The retracted message is left out, and the cancellation lists as `- 2026-12-04 22:10Z: Cancelled: <headline text>`. A `CANCEL` headline with no readable cancel serial lists as an ordinary message and removes nothing.
-   - Each list shows at most 10 lines, then `- and N more`. In the list of the last 24 hours, that last line names the strongest alert or summary it leaves out when no listed one is as strong, for each scale (K-index, proton flux at one energy, X-ray flare). A summary counts by the peak that SWPC measured, when it gives one, and the line names it: `SUMMARY: X-ray Event exceeded X1, measured X9.0`. Else the threshold in the headline counts: `- and 3 more, among them: ALERT: Geomagnetic K-index of 8, 9- (threshold reached 2026-11-30 04:10Z)`. The two lists of warnings get one more line for each warning that stays although a later message names it, or that is in its last minute, so such a warning never takes the line of another. Headlines are SWPC's own, on one line.
-3. **`## 3-Day Kp Outlook (UTC days)`** — the rest of today, then one line for each UTC day after it, as far as NOAA's file goes.
-   - The rest of today: `- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor) · NOAA forecast scale for the whole day: G1 (minor) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%`. It covers today's 3-hour UTC periods that are not over, less the one that the `**Planetary Kp:**` line shows. When that line has no current period, the period in progress belongs here. Rows that NOAA marks `estimated` count as well as `predicted` ones. When NOAA's file lacks some periods, the line says so: `max Kp 5.00 — G1 (Minor), from 3 of the 6 periods left; NOAA's file does not give the others`. When it has none of them: `no predicted Kp in NOAA's file — not an all-clear`. The forecast scale and the chances are NOAA's for the whole UTC day, because NOAA gives one value per day. From 21:00Z there is no such line when the `**Planetary Kp:**` line has a current reading, because no period is left.
-   - The days after today: `- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%`. A day of which NOAA's file does not give all eight 3-hour periods has the highest known value as a lower bound, because the highest of a few periods is not the day's maximum: `at least Kp 8.00 — G4 (Severe) (incomplete day: NOAA's file gives 3 of its 8 periods; the others are not known)`. A day without any period that stands before a day with some reads `no predicted Kp in NOAA's file — not an all-clear`. NOAA's file always ends with the first period of one more day. That is the end of the forecast and no gap, so this day is listed only when that period is at a storm level. The Kp carries the same storm-level suffix at Kp 5 or above. The forecast scale is NOAA's own G forecast for that date, or `not published`. The radio blackout and solar radiation storm chances are NOAA's published probabilities for that date. A single chance NOAA does not publish reads `not published`; when NOAA publishes none of the three for the date, both clauses are left out. The outlook usually lists two or three of these days. When none of these days is listed, the section says `NOAA's file holds no complete predicted UTC day right now.`
-4. **`## Aurora at <place>`** — the place is the saved name, or the coordinates to 2 decimal places. The name renders on one line.
-   - `**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 22:07Z (nearest 1° grid cell, 70°N, 19°E).` The number is NOAA's OVATION nowcast for the nearest 1° grid cell, and the cell is named. It is the chance of aurora **overhead** at that cell. It is not the chance of seeing aurora on the horizon from farther away, and the server does not compute one. NOAA's grid can give a few percent right at the equator (up to 8 % seen). Within 5° of it a line under a number above 0 says that aurora is not expected overhead there, so the number is no sign of aurora.
-   - A darkness line from the Sun's altitude at the point now, computed locally: `Dark here now: the Sun is 40° below the horizon.` or `Not dark here now: the Sun is 3° above the horizon (dark means more than 12° below).` Dark means the Sun is more than 12° below the horizon (nautical twilight or darker).
-   - Always: `*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*` Without `get_current_conditions` enabled: `*This chance does not include cloud cover.*` Cloud cover is not part of this tool.
-5. **A footer:** `*Source: NOAA Space Weather Prediction Center (SWPC)*`.
-
-**Times are UTC (Z)**, and the outlook days are UTC days, whatever the point's time zone.
-
-**Failure posture.** The four NOAA files (the OVATION grid, the Kp file, the scales file and the SWPC message log) are fetched together, and each section stands on its own:
-- A section whose input could not be retrieved keeps its heading and says `Could not be retrieved (<reason>) — not an all-clear.` A failed Kp file fails the Kp line, and the whole outlook; a failed scales file fails the storm-scale line and the forecast-scale clause of the rest of today and of each day, and the radio blackout and solar radiation storm lines and chances are left out; when both fail, the activity section is one failure line. A failed message log makes the watches and warnings section one failure line, never `none in effect`. A failed grid fails the aurora probability.
-- A missing value is stated, never shown as 0 or as quiet. With no current 3-hour period in the Kp file: `**Planetary Kp:** no current period in NOAA's file — not an all-clear.` With no row for the rest of today, that line says `no predicted Kp in NOAA's file — not an all-clear`, and NOAA's forecast scale for the day follows. With no value in the grid for the point's cell: `NOAA's OVATION grid has no value for this cell — not an all-clear.`
-- The reply is an error (`isError: true`) only when all four files failed. A reply with one to three failed files is a normal answer with its failure lines.
-- A file whose shape the server cannot read is refused whole, never trimmed or read as "no activity". A failed request is not retried.
-
-**Not in this tool:** a yes/no aurora-visibility forecast, cloud cover, solar flares as X-ray flux series, the solar wind, the 27-day outlook, the Potential Impacts text of SWPC messages, and filtering of watches and warnings by the point's latitude (they are global). `get_weather_summary` does not reach this tool, and no prompt directs it.
+**Parameters:** only the [location](#common-parameters).
 
 **Examples:**
 ```
-"Can I see the northern lights from Fairbanks tonight?"  → city_name: "Fairbanks, AK"
-"What's the Kp index right now?"                         → any location
-"Aurora chance at 69.65, 18.96?"                         → latitude: 69.65, longitude: 18.96
+"Can I see the northern lights from Fairbanks tonight?"
+"What's the Kp index right now?"
 ```
 
-A captured reply for a northern and a southern point is in [`examples/space-weather.md`](../examples/space-weather.md).
+A full answer is in [`examples/space-weather.md`](../examples/space-weather.md). **All times are UTC**, and the outlook has UTC days.
 
-**Note:** Data from the NOAA Space Weather Prediction Center (services.swpc.noaa.gov), keyless. The four files are global: no coordinate is ever sent, and the point lookup and the darkness test run in the server. The OVATION grid and the message log are cached for 5 minutes, and the Kp and scales files for 15 minutes, shared by every location. What is in effect is computed from the cached log on every call.
+**The answer, in this order:**
+
+1. **`## Geomagnetic Activity Now`**: the planetary Kp of the present 3 hours, and NOAA's scales for geomagnetic storms (G), radio blackouts (R) and solar radiation storms (S), each 1 to 5. Kp 5 is G1, 6 is G2, 7 is G3, 8 is G4 and 9 is G5.
+2. **`## SWPC Watches and Warnings`**: what is in effect now, and warnings that are issued but have not started. `### Alerts and summaries, last 24 hours` follows. Each list has up to 10 lines; the last line names the strongest one left out. These are global, not for your latitude.
+3. **`## 3-Day Kp Outlook (UTC days)`**: the highest Kp for the rest of today and for each day after it, with NOAA's storm scale and chances. `at least` marks a day for which NOAA's file is not complete.
+4. **`## Aurora at <place>`**: such as `**21%** probability of aurora overhead per NOAA's OVATION model`, and whether it is dark there now (the Sun more than 12° below the horizon).
+
+**What the answer does not say:**
+
+- **Whether you will see the aurora.** The chance is for aurora **overhead**, now, in a grid cell of 1°. Aurora low on the horizon can be seen from farther away. Clouds are not included: see `get_current_conditions`.
+- Near the equator the model can give a few percent. A line then says that aurora is not expected there.
+- **`Could not be retrieved` and `no current period` are not an all-clear**, and a missing value reads `not published`, never 0. A message under `**Could not be read**` may be a warning in effect.
+- When some of NOAA's four files fail, the other parts still show. When all fail, you get an error.
+- There is no solar wind, X-ray series or 27-day outlook. `get_weather_summary` has no space weather.
 
 ### 20. get_agricultural_weather
-Agricultural weather for the next 7 days at any point on Earth: daily growing degree days (GDD), reference evapotranspiration (ET0) and precipitation, the daily mean soil temperature at four depths and the daily mean soil moisture in five layers. With a planting date, it adds a season-to-date GDD total. It answers "is the soil warm enough to plant?" and "how much heat has the crop had since planting?". It gives numbers, not a planting, frost, spray or irrigation verdict.
 
-In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `agriculture`, `agricultural_weather`, `farm`, `soil`, `gdd` (`ENABLED_TOOLS=basic,+soil`).
+Growing degree days (GDD), reference evapotranspiration (ET0), rain, soil temperature and soil moisture for the next 7 days, and the GDD since planting. In the `full` and `all` presets, or with `ENABLED_TOOLS=basic,+soil`.
 
-**Parameters:**
-- `latitude` / `longitude` (optional): Coordinates of the point
-- `location_name` (optional): Name of a saved location
-- `city_name` (optional): Free-text place name to geocode
-- `crop` (optional): `corn` | `soybean` | `wheat` | `cotton` — sets the GDD base and cap (table below)
-- `base_temperature` (optional): A custom GDD base, in the call's temperature unit. Send `temperature_unit` with it: without a unit, `10` is read in the server's own setting, 10 °F by default. It replaces the crop's base and drops any cap
-- `start_date` (optional): The planting date, `YYYY-MM-DD`, for a season-to-date GDD total
-- `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the GDD unit (°F-days or °C-days), the base and the soil temperatures. The precipitation unit sets ET0 and precipitation (in, 2 decimals; mm, 1 decimal), and under `inch` the soil temperature depths also show inches. The other unit parameters are not in the tool's list; one that is sent is ignored
+**Parameters** (besides the [location](#common-parameters)):
 
-There is no `days`, `detail` or `source` parameter: the horizon is always 7 days and the model is always ICON. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `crop` | `corn`, `soybean`, `wheat`, `cotton` | none | Sets the GDD base and cap, as below |
+| `base_temperature` | −20 to 40 °C (−4 to 104 °F) | none | Your own base, in place of the crop's, with no cap. **Send `temperature_unit` with it**: otherwise `10` can mean 10 °F |
+| `start_date` | `YYYY-MM-DD`, up to 366 days back | none | Planting date, for a total since then |
+| `units`, `temperature_unit`, `precipitation_unit` | See [Units](#units--localization) | server | GDD follow the temperature unit, ET0 and rain the precipitation unit |
 
-**Parameter checks.** The parameters are checked before the location is resolved, so a refused value makes no geocode and no request. Each refusal is an error result:
-- `crop` outside the four: `Invalid crop "rice". Valid crops: corn, soybean, wheat, cotton.`
-- `base_temperature` that is not a number, or outside −20 to 40 °C after conversion (−4 to 104 °F): `Invalid base_temperature "200". Must be a number from -4 to 104 °F.`
-- `start_date` that is not a real `YYYY-MM-DD` date, more than one day after today's UTC date (`Invalid start_date: "2026-12-10" is in the future.`), or more than 366 days before it (`… is more than 366 days ago (one season).`). The bounds are checked against the UTC date, because the point's local date is known only after the forecast answers. The one day of slack lets a point already in tomorrow, such as Auckland, send its own local date.
+| `crop` | Base | Upper cap |
+|---|---|---|
+| `corn`, `soybean` | 10 °C (50 °F) | 30 °C (86 °F) |
+| `wheat` | 0 °C (32 °F) | none |
+| `cotton` | 15.6 °C (60 °F) | none |
+| none | 10 °C (50 °F) | none |
 
-**Crops.** GDD for a day is the mean of the day's high and low minus the base, and 0 when that is negative.
-
-| `crop` | Base | Upper cap | Method |
-|--------|------|-----------|--------|
-| `corn` | 10 °C (50 °F) | 30 °C (86 °F) | Modified: the day's high and low are each held between the base and the cap before the mean |
-| `soybean` | 10 °C (50 °F) | 30 °C (86 °F) | Modified, as corn |
-| `wheat` | 0 °C (32 °F) | none | Simple average |
-| `cotton` | 15.6 °C (60 °F) | none | Simple average |
-| none | 10 °C (50 °F) | none | Simple average (the default base) |
-
-The crop bases and caps are project heuristics from common published conventions, not an official rating, and the answer says so whenever a crop or the default base is used. A `base_temperature` replaces the crop: the base is the custom one, no cap applies, the method is the simple average, the line names `custom base` and not the crop, and the heuristic sentence is left out. The custom base prints as sent, to at most 1 decimal.
-
-**The reply, in this order:**
-
-1. `# Agricultural Weather`, then `*Modelled by DWD ICON via Open-Meteo for the grid cell at this point, not measured in the field; next 7 days.*`
-2. **`## Daily`** — a table, one row per day of the point's next 7 local dates (`Mon Dec 7`): GDD (1 decimal), ET0 and precipitation. The last row, `**7-day total**`, is computed from the unrounded daily values and rounded once (GDD to a whole number), so it can differ from the sum of the displayed rows by a rounding step. A day the model gives no value for prints `—`, is left out of the total, and the total names the days it used, for example `12 (6 of 7 days)`; with no usable day it is `— (0 of 7 days)`.
-3. **`## Growing Degree Days`**
-   - `**Base:** 50 °F, upper cap 86 °F (corn; modified method: daily high and low held between base and cap). Crop bases and caps are project heuristics from common published conventions, not an official rating.` The method reads `wheat; simple average`, `default base; simple average` or `custom base; simple average` for the other rules. The cap is shown only when there is one.
-   - `**Next 7 days:** 184 °F-days (7 of 7 days).` °F-days are °C-days × 1.8, with no +32.
-   - With a `start_date` before the point's local today (the forecast's first date), the server reads the daily highs and lows from the Open-Meteo archive from `start_date` through the day before the forecast's first date, and adds two list lines:
-     `- **Since Sep 8 (through Dec 6, Open-Meteo archive):** <n> °F-days (<used> of <total> days).` and `- **Projected through Dec 13:** <n> °F-days.` The projection is the season total plus the 7-day total. An archive day with no value is counted as a missing day, never as 0. A total with no usable day reads `not available (0 of <total> days)`, and the projected line is left out when the season or the next 7 days have none.
-   - With a `start_date` on or after the point's local today, there is no archive request: `- **Since Dec 8 (forecast days only):** 152 °F-days through Dec 13 (6 of 6 days).` sums the forecast days from `start_date` on, names how many of them had usable temperatures (`not available` when none did), and there is no projected line.
-   - When the archive part fails: `- **Since Sep 8:** could not be retrieved from the Open-Meteo archive; the 7-day total above still stands.` and no projected line.
-4. **`## Soil Temperature (daily mean)`** — one row per day, the mean of the day's hourly values at `0 cm (surface)`, `6 cm`, `18 cm` and `54 cm`, as whole degrees (`36°F`). Under `inch` the headers add inches: `6 cm (2 in)`, `18 cm (7 in)`, `54 cm (21 in)`.
-5. **`## Soil Moisture (daily mean, % water by volume)`** — one row per day for the layers `0–1 cm`, `1–3 cm`, `3–9 cm`, `9–27 cm` and `27–81 cm`, as a whole percent of water by volume (`31%`).
-
-   A soil mean is computed only for a local date with 24 distinct hourly values, none repeated, so a day with a missing or repeated hour prints `—` in that column.
-6. `*ET0 is the FAO-56 reference evapotranspiration of a well-watered grass surface. A crop's water use is ET0 × that crop's coefficient, which is not computed here.*` ET0 is how much water a reference grass surface with ample water would lose to the air. It is not the water your crop uses, and not a deficit or an irrigation amount.
-7. `*Source: Open-Meteo (DWD ICON model)*`
-
-**Water, ice and no data.** When the model's grid cell at the point is water or ice (every soil moisture value in all five layers is exactly 0), both soil sections are replaced by one:
-`## Soil` / `No soil data: the model's grid cell at this point is water or ice. Soil temperatures are not shown, because they would be water-surface or ice temperatures.` The GDD, ET0 and precipitation still render. When the model gives no value at all for one soil section, that section keeps its heading and says `Not available from the model at this point.` It never says water.
-
-**Modelled, not measured.** Every value is from the DWD ICON model (`icon_seamless`) through Open-Meteo, for the model's grid cell. It is not a soil probe, a weather station or a field observation, and the soil can differ from it in your field. The season total is also modelled, from the Open-Meteo archive's reanalysis of the daily high and low.
-
-**Failure posture.**
-- The 7-day forecast is the answer. When it fails, or Open-Meteo returns a body the server cannot read (a series of the wrong length, a missing series, a unit other than °C, mm or m³/m³, other than exactly 7 consecutive dates), the reply is an error (`isError: true`). A refused body is never cached.
-- The season total is a part of the answer. When the archive request fails, or its body does not have exactly one row per date of the range, the reply is the full 7-day answer with the one fixed failure line above, and no `isError`. The line carries no error text.
-
-**Not in this tool:** crop coefficients, crop water use (ETc), a water balance or irrigation advice, planting, frost or spray verdicts, crops other than the four (use `base_temperature`), horizons other than 7 days, models other than ICON, season ET0 or rain totals, start dates more than 366 days back, and measured soil networks. `get_weather_summary` does not reach this tool, and no prompt directs it.
+GDD of a day is the mean of its high and low minus the base, and never below 0. With a cap, the high and the low are first held between base and cap. **The bases and caps are common conventions chosen by this project, not an official rating.**
 
 **Examples:**
 ```
-"Is the soil warm enough to plant corn in Ames?"            → city_name: "Ames, Iowa", crop: "corn"
-"How many growing degree days since I planted on May 1?"    → crop: "corn", start_date: "2026-05-01"
-"Soil moisture and ET0 in Nairobi, metric"                  → latitude: -1.29, longitude: 36.82, units: "metric"
-"GDD with a base of 41 °F"                                  → base_temperature: 41
+"Is the soil warm enough to plant corn in Ames?"           → city_name: "Ames, Iowa", crop: "corn"
+"How many growing degree days since I planted on May 1?"   → crop: "corn", start_date: "2026-05-01"
 ```
 
-**Note:** Data from Open-Meteo (api.open-meteo.com; the season total from archive-api.open-meteo.com), keyless. One forecast request per call, retried on a transient failure like other Open-Meteo forecast requests; at most one archive request after it. The parsed forecast is cached for 2 hours per point. A cached forecast read after local midnight leaves out the day that has ended. The answer then covers 6 days and says so, and its printed counts follow (`next 6 days`, `6-day total`, `Next 6 days`). The season range then runs through the day that ended, so there is no gap and no overlap. The parsed season days are cached on the historical-data rule; because the range always ends a day or two ago, that is 1 hour.
+**The answer:**
+
+- **`## Daily`**: GDD, ET0 and precipitation for each day, with a total.
+- **`## Growing Degree Days`**: the base used and the total. With `start_date` also `**Since Sep 8 (through Dec 6, Open-Meteo archive):**` and the total projected through the 7 days. When the archive fails, a line says so and the rest stands.
+- **`## Soil Temperature (daily mean)`** at 0, 6, 18 and 54 cm.
+- **`## Soil Moisture (daily mean, % water by volume)`** in five layers down to 81 cm.
+
+**What the answer does not say:**
+
+- **Everything is from a model** (DWD ICON through Open-Meteo), not measured in your field. The soil there can differ.
+- **ET0 is the water use of a reference grass surface**, not of your crop, and not an amount to irrigate.
+- There is no verdict on planting, frost, spraying or irrigation.
+- `—` is a day with no value. A total names the days that it counts, such as `6 of 7 days`.
+- `No soil data` means that the grid cell is water or ice. `Not available from the model at this point` is a missing value.
 
 ### 21. get_climate_trend
-The observed trend at any point on Earth: the change per decade in annual mean temperature and in annual total precipitation, from 1950 (or a later `start_year`) to the last complete year, with a 90 % range and a verdict. It answers "has it got warmer here since 1950?" and "is it getting wetter?". It describes the past. It is never a forecast or a projection of future climate.
 
-In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `climate_trend`, `climate` (`ENABLED_TOOLS=basic,+climate`).
+The change per decade in annual temperature and precipitation at a place, from 1950 or later to the last complete year. In the `full` and `all` presets, or with `ENABLED_TOOLS=basic,+climate`.
 
-**Parameters:**
-- `latitude` / `longitude` (optional): Coordinates of the point
-- `location_name` (optional): Name of a saved location
-- `city_name` (optional): Free-text place name to geocode
-- `start_year` (optional): The first year of the trend. Default 1950, the first ERA5 year. The maximum moves with the clock: it is 29 years before the last complete year, so that every trend has at least 30 years (1996 while the last complete year is 2025)
-- `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the temperature trend, range and mean. The precipitation unit sets the precipitation trend, range and mean (in: 2 decimals for the trend, 1 for the mean; mm: 1 decimal for the trend, 0 for the mean)
+**Parameters** (besides the [location](#common-parameters)):
 
-There is no `end_year`, `detail` or `source` parameter. The last year is always the last complete year, which is the previous calendar year in UTC. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `start_year` | 1950 to 29 years before the last complete year (1996 when that is 2025) | 1950 | First year of the trend, which needs at least 30 years |
+| `units`, `temperature_unit`, `precipitation_unit` | See [Units](#units--localization) | server | Units of the answer |
 
-A captured reply for New York since 1950 is in [`examples/historical-climate.md`](../examples/historical-climate.md).
+**Examples:**
+```
+"Has it got warmer here since 1950?"
+"How fast has Madrid warmed since 1979, in Celsius?"   → start_year: 1979, units: "metric"
+```
 
-**Parameter checks.** `start_year` and the unit parameters are checked before the location is resolved, so a refused value makes no geocode and no request. Each refusal is an error result:
-- out of range: `Invalid start_year: 1997. Must be between 1950 and 1996.`
-- not a whole number: `Invalid start_year: must be an integer, received 1950.5`
-- not a number (a string such as `"1980"`, or `null`): `Invalid start_year: must be a finite number, received string`
-
-**The reply, in this order** (New York City, imperial, the default `start_year`):
+**The answer** for New York (full text in [`examples/historical-climate.md`](../examples/historical-climate.md)):
 
 ```
-# Climate Trend
-
-*Observed trend for the ERA5 grid cell at this point, from annual values over 1950–2025.*
-
 ## Temperature (annual mean)
 
 - **Trend:** +0.40 °F per decade (90 % range +0.28 to +0.51): warming.
 - **Change along the fitted line:** +2.98 °F over 1950–2025.
 - **Period mean:** 53.8 °F.
 - **Years counted:** 76 complete years.
-
-## Precipitation (annual total)
-
-- **Trend:** +0.39 in per decade, +0.9 % of the period mean (90 % range -0.23 to +1.02 in): no clear trend.
-- **Change along the fitted line:** +2.96 in over 1950–2025.
-- **Period mean:** 43.4 in.
-- **Years counted:** 76 complete years.
-
-## About these numbers
-
-- **Source:** ERA5 reanalysis (ECMWF, Copernicus) through Open-Meteo, one grid cell of about 25-30 km. It is a model reconstruction, not a station record; a local station trend can differ (cities, coasts, terrain).
-- **Before 1979:** fewer observations constrain the reanalysis before the satellite era, and changes in the observing system can put steps in a reanalysis series.
-- **Precipitation:** trends in reanalysis precipitation are less reliable than temperature trends.
-- **Method:** ordinary least squares on annual values; the 90 % range allows for year-to-year persistence (lag-1 autocorrelation of the residuals).
-- **Not a projection:** a trend describes the past. It is not a forecast or a projection of future climate.
-
-**Data source:** Open-Meteo Historical Weather API (Reanalysis)
 ```
 
-- The header names `start_year` and the last complete year. The years after `over` in each section are the first and last years that section counted.
-- **Trend** is the fitted slope per decade. A temperature rate is a difference, so °F is °C × 1.8 with no +32. The precipitation trend also shows the rate as a share of the period mean; the share is left out when the mean is 0. The precipitation range carries its unit; the temperature range does not.
-- **Change along the fitted line** is the slope times the years between the first and last counted year, at the trend's decimals. It is the change of the fitted line, not the difference between the first and the last year.
-- **Period mean** is the mean of the counted annual values.
-- **Excluded years.** A year counts for a variable only when the archive has a value for every day of that year (365 or 366 days). A year that does not is left out of that variable's trend and named in its section: `- **Excluded (incomplete data):** 2025.` Past 10 years, the first 10 are listed, then `and N more`.
-- **Not enough years.** A variable with fewer than 30 counted years keeps its heading and has one line in place of the trend: `- **Not enough complete years:** 29 of the 30 needed for a trend.` The other variable is still fitted. This is an answer, not an error.
-- **Early January.** The last complete year changes on 1 January UTC. For the first days of January the archive may not yet hold the last days of that year. That year is then excluded and named, as above, and at the latest `start_year` the section reads `29 of the 30 needed`. This clears once the archive catches up.
-- The four disclosures and the method line are always present, in that order. Only numbers and years from the archive reach the reply.
+- **The word** (`warming`, `cooling`, `wetter`, `drier`) comes only when the whole 90 % range is on one side of 0. Otherwise it reads `no clear trend`. `uncertain` means that the years depend too strongly on each other for a range.
+- **Change along the fitted line** is not the difference between the first and the last year.
+- A year with missing days is left out and named. With fewer than 30 complete years there is no trend. In early January the last year can still be incomplete.
 
-**Method.** Ordinary least squares of the annual value against the year, over complete years only. The 90 % range allows for year-to-year persistence: the lag-1 autocorrelation `r1` of the residuals is taken over pairs of counted years exactly one year apart and floored at 0, and the effective number of years is `n × (1 − r1) / (1 + r1)`. The standard error of the slope uses that effective number, and the range is the slope ± the Student t quantile at 0.95 with `n_eff − 2` degrees of freedom, a real number and not rounded down. A trend needs at least 30 counted years. When the effective number of years is below 10, the range is withheld and the line reads `- **Trend:** … per decade — uncertain: strong year-to-year persistence (range withheld).`, with no verdict.
+**What the answer does not say:**
 
-**Verdicts.** The verdict is read from the two range bounds **as displayed**, in your unit: both above 0 gives `warming` or `wetter`, both below 0 gives `cooling` or `drier`, and anything else, a displayed bound of `0.00` included, gives `no clear trend`. So the word always agrees with the numbers on the line. At a rounding edge, imperial and metric can give different verdicts for the same place.
+- **It describes the past. It is not a forecast or projection.**
+- **ERA5 is a model reconstruction** for a grid cell of about 25–30 km, not a station record. A station can show another trend, above all in cities, on coasts and in mountains.
+- Values before 1979 rest on fewer observations, and precipitation trends are less reliable than temperature trends.
 
-**ERA5, not a station.** The values are ERA5 reanalysis (ECMWF, Copernicus) from the Open-Meteo archive, for a grid cell of about 25-30 km. ERA5 is a model reconstruction constrained by observations. It is not a weather station's record, and a station's own trend can differ, in a city, on a coast or in steep terrain. The four disclosures in the reply say this every time: the source, the years before 1979, the lower reliability of reanalysis precipitation trends, and that a trend is not a projection.
-
-**Request cost and rate limits.** An uncached call is one Open-Meteo archive request for every day from 1 January 1950 to the end of the last complete year, about 27,800 days of two daily variables. Open-Meteo weights a request by its days and variables, so one uncached trend counts as about 397 of the free tier's 600 requests per minute. Two uncached trends (two different places) inside one minute will likely see a rate-limit error. The free tier also allows 5,000 requests an hour and 10,000 a day per IP address, so about 12 uncached trends an hour and 25 a day. That daily allowance is shared with every other archive request from the same address: `get_historical_weather` when it reads the archive, climate normals (`include_normals`), and the season total of `get_agricultural_weather`. A refusal for the daily limit lasts until 00:00 UTC. The tool makes one attempt and never retries. That attempt may wait for the rest of the tool call's budget (`max(API_TIMEOUT_MS, 55 s)`, 55 s at the default) rather than `API_TIMEOUT_MS`, because a first request for a place can be slow. A direct connection that does not open within 5 s still fails at 5 s. A rate limit is an error result with this text:
-
-```
-Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, within the hour if the hourly limit is reached, or after 00:00 UTC if the daily limit is reached.
-```
-
-A repeat for the same place comes from the cache and costs nothing. The table is cached per 2-decimal coordinate and last year, for all years from 1950, and `start_year` slices it when it is read, so a different `start_year` at the same place is also free. Once every year in the table is complete and the last year ended more than 7 days ago, the table is also kept on disk in `~/.weather-mcp/archive-cache/` (about 6 KB per place), so a new session pays nothing for that place either (`WEATHER_ARCHIVE_DISK_CACHE`). A table with an incomplete year, or one fetched in the first days of January, stays in memory only. The file holds the coordinates rounded to 2 decimal places, so the directory records which places were asked about.
-
-**Failure posture.** The trend is the answer, so every failure is an error result (`isError: true`) and nothing is cached:
-- a rate limit, as above;
-- a server error, a timeout or a failed connection: the usual Open-Meteo message (see [Error Handling](ERROR_HANDLING.md#open-meteo-api-errors));
-- a body in units other than °C and mm: `Climate trend data is not in the expected units`;
-- a body the server cannot read (no daily block or series, series of different lengths, more days than the range has, a repeated date): `Climate trend data is not usable at this location`.
-
-**Not in this tool:** projections or scenarios, seasonal or monthly trends, other variables (extremes, snow, wind), station records, an end year, years before 1950, and any comparison with a global or national figure. `get_weather_summary` does not reach this tool, and no prompt directs it.
-
-**Examples:**
-```
-"Has it got warmer here since 1950?"                       → location_name: "home"
-"Is Chicago getting wetter?"                               → city_name: "Chicago, Illinois"
-"How fast has Madrid warmed since 1979, in Celsius?"       → city_name: "Madrid", start_year: 1979, units: "metric"
-```
-
-**Note:** Data from the Open-Meteo Historical Weather API (archive-api.open-meteo.com, `models=era5`), keyless. The request sends the coordinate rounded to 2 decimals and asks for daily mean temperature and daily precipitation with no unit parameter, so the archive answers in °C and mm, which the server checks; the server then averages and sums the days into years. The parsed annual table is cached with no expiry once the last complete year ended more than 7 days ago, and for 1 hour before that or when any year in it is incomplete. Concurrent calls for the same place share one request.
+**Limits.** One new place uses about two thirds of Open-Meteo's free requests for a minute, and about 4 % of those for a day. **Ask for one new place in a minute.** The same place again costs nothing. A rate limit is an error that says when to retry.
 
 ---
 
