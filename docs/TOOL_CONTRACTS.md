@@ -434,7 +434,7 @@ In TOOLS.md: `### 4. get_historical_weather`, with one `## Measured …` heading
 
 **Measured station sections, all countries**: garnish sections, last in the answer, 12 s wait.
 
-- Daily high and low from one station, and precipitation from its own nearest, through yesterday UTC. **Never called a record or a normal.**
+- Daily high and low from one station, and precipitation from its own nearest, through yesterday UTC (Japan: only days that were over in Japan). **Never called a record or a normal.**
 - Within 25 km, and 80 % of the due days. Rows up to 31 days; totals always, over the whole range whatever `limit` is. `no value` is a word.
 - No coordinate sent: station numbers (or codes) and dates only. No retry.
 - In every country but Sweden, a station must also be within 200 m of the elevation in the main answer. With no elevation there is no section.
@@ -451,6 +451,8 @@ COVERAGE.md, and in three places in ARCHITECTURE.md: the row of the shared runne
   limit). DMI: a daily value counts only when the station's own hourly values cover every hour and give the same number, because DMI does not mark its estimates.
   FMI: `-1` is none only beside a usable temperature, and `0` is a trace. ECCC: amounts with the flags `C`, `L`, `A` and `F` are `no value` and counted, and automatic
   aviation stations give no precipitation. JMA: a zero at an AMeDAS station can be a trace, and the text says so. GeoSphere Austria: joined series are never used.
+- **Fixed notes that a range can bring.** MeteoSwiss: for values from the last 62 days, for a range that starts before this year (the list gives only a station's present place) and for one that
+  starts before 1981 (measured by hand). FMI: a line for marks before 1958-07-01. GeoSphere Austria: a line for ranges that start before 2003, and one for values not checked by hand.
 - **CHMI**: a month file's 404 is `no value`; for last month's file, until the 7th only after its other folder was asked too.
 - **Refused as a whole.** FMI refuses a request with one unknown station number, so only stations in the newest day are asked for. A JMA page counts only when its
   breadcrumb and every day link name the station, its kind and the month asked for.

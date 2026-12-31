@@ -109,6 +109,8 @@ weather-mcp/
 │   └── live/              # Real upstreams, run by hand (npm run test:live)
 ├── docs/                  # User-facing documentation
 │   ├── TOOLS.md           # Per-tool reference
+│   ├── TOOL_CONTRACTS.md  # Per tool: what a change must keep
+│   ├── REQUESTS_AND_CACHING.md # Rules for requests, budgets and the cache
 │   ├── CLIENT_SETUP.md    # Setup for 8 MCP clients
 │   ├── CONFIGURATION.md   # Every setting and optional key
 │   ├── FEATURES.md        # What each feature does
