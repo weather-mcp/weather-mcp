@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **More times in `get_alerts` follow the 12-hour or 24-hour clock.** Some times that this server formats itself were always on the 24-hour clock: those of Google's alerts, the update time of Environment Canada's marine zones, and the times of the avalanche bulletins of Switzerland, Austria and Italy. With the 12-hour setting, which is the default, `valid until 2026-12-28 17:00 Swiss time` now reads `valid until 2026-12-28 5:00 PM Swiss time`. In `get_weather_summary` they also follow `time_format` and `units` of the call. The 24-hour text is unchanged, and so is every time that is shown as its source published it.
+
 ## [1.152.2] - 2026-12-31
 
 ### Fixed

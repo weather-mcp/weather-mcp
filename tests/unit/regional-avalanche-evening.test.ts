@@ -96,7 +96,7 @@ describe('get_alerts for Cortina', () => {
     const pending = ask(async () => warningList([])).then(answer => { text = answer; });
     await vi.advanceTimersByTimeAsync(3_000);
     await pending;
-    expect(text).toContain('3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid from 2026-12-29 00:00 to 2026-12-30 00:00 local time; the bulletin for today could not be read (see the note below).');
+    expect(text).toContain('3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid from 2026-12-29 12:00 AM to 2026-12-30 12:00 AM local time; the bulletin for today could not be read (see the note below).');
     expect(text).toContain('⚠️ **The bulletin for today could not be read (timed out), so a warning may be in force now. This is not an all-clear.**');
     expect(text).not.toContain('✅');
   });

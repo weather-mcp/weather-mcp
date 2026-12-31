@@ -300,6 +300,11 @@ says otherwise. Everything here that `get_alerts` shows, the summary shows too.
 follow its 12-hour or 24-hour setting; the tool has no clock parameter, and the summary passes the clock of its call. No
 decision reads the formatted text. NWS's own prose stays as published.
 
+**Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the
+alert; with no usable offset the time stays as published), the update time of an ECCC marine zone (UTC), and the validity
+and publication of the avalanche bulletins of SLF, Austria and Italy. The clock is a required argument on the way, so a
+caller cannot forget it. All other times print as published (`formatPublishedTime`), in both settings.
+
 **On every CAP source** (the national feeds and MeteoAlarm)
 
 - An expiry that names no certain moment never ends a warning.

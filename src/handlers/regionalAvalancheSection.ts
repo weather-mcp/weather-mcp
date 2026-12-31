@@ -22,7 +22,7 @@
  * ours in front (`withList`, G203).
  */
 
-import { defaultUnitPreferences, type DistanceUnit } from '../config/units.js';
+import { defaultUnitPreferences, type DistanceUnit, type TimeFormat } from '../config/units.js';
 import { RegionalAvalancheError, type RegionalAvalancheFailureReason } from '../services/regionalAvalanche.js';
 import { SectionWaitExpiredError } from '../utils/boundedSection.js';
 import type {
@@ -34,6 +34,7 @@ import type {
   RegionalProblem
 } from '../utils/regionalAvalanche.js';
 import type { SlfValidity } from '../utils/slfBulletin.js';
+import { clockText } from '../utils/timezone.js';
 import { heightsText, withList, type AvalancheParts } from './avalancheSection.js';
 import { PERIOD_TEXT, clockLine } from './slfSection.js';
 
@@ -67,9 +68,9 @@ function localParts(ms: number): { date: string; time: string } {
   return { date: `${part('year')}-${part('month')}-${part('day')}`, time: `${part('hour')}:${part('minute')}` };
 }
 
-function localTime(ms: number): string {
+function localTime(ms: number, timeFormat: TimeFormat): string {
   const { date, time } = localParts(ms);
-  return `${date} ${time}`;
+  return `${date} ${clockText(time, timeFormat)}`;
 }
 
 const lookAt = ({ link }: AvalancheService): string => `Look at the service's page: ${link}`;
@@ -146,7 +147,7 @@ function todayUnreadLines({ todayUnread = [], region }: OnRegions): string {
 const isOtherRegion = (next: NextBulletin, { region }: OnRegions): boolean => next.region.id !== region.id;
 
 /** The line on the next bulletin. */
-function nextLine(answer: OnRegions, distance: DistanceUnit): string {
+function nextLine(answer: OnRegions, distance: DistanceUnit, timeFormat: TimeFormat): string {
   const { next } = answer;
   if (next === undefined) {
     return '';
@@ -162,36 +163,36 @@ function nextLine(answer: OnRegions, distance: DistanceUnit): string {
     .map(others => ` The file has a second bulletin for this region, with other levels: ${levelsText(others, distance)}. The more cautious one is given.`)
     .join('');
   const beside = next.beside
-    .map(other => ` This place is also at the edge of ${other.region.name} (${other.region.service.area}), which has ${levelsText(other.levels, distance)} until ${localTime(other.endMs)}.`)
+    .map(other => ` This place is also at the edge of ${other.region.name} (${other.region.service.area}), which has ${levelsText(other.levels, distance)} until ${localTime(other.endMs, timeFormat)}.`)
     .join('');
   return (
-    `**Next bulletin${where}, valid from ${localTime(startMs)} to ${localTime(endMs)} local time:** ${levelsText(levels, distance)}` +
+    `**Next bulletin${where}, valid from ${localTime(startMs, timeFormat)} to ${localTime(endMs, timeFormat)} local time:** ${levelsText(levels, distance)}` +
     `${next.mayBeHigher ? MAY_BE_HIGHER : ''}. Its texts are not shown here.${second}${beside}\n`
   );
 }
 
 /** The end of the line at the top: the levels of the next bulletin. */
-function nextInTopLine(next: NextRated, answer: Rated): string {
+function nextInTopLine(next: NextRated, answer: Rated, timeFormat: TimeFormat): string {
   const { levels, startMs } = next.bulletin;
-  const from = startMs === answer.bulletin.endMs ? 'from then' : `from ${localTime(startMs)}`;
+  const from = startMs === answer.bulletin.endMs ? 'from then' : `from ${localTime(startMs, timeFormat)}`;
   const where = isOtherRegion(next, answer) ? ` (for ${next.region.name}, at the edge too)` : '';
   const higher = next.beside
     .filter(({ isHigher }) => isHigher)
-    .map(({ region, levels: others, endMs }) => ` (${region.name}, at the edge too, has ${levelsText(others, 'km')} until ${localTime(endMs)})`)
+    .map(({ region, levels: others, endMs }) => ` (${region.name}, at the edge too, has ${levelsText(others, 'km')} until ${localTime(endMs, timeFormat)})`)
     .join('');
   return `; ${from}${where} ${levelsText(levels, 'km')}${next.mayBeHigher ? MAY_BE_HIGHER : ''}${higher}`;
 }
 
 /** The lines on a region beside this one with a higher level that is over or has not begun. */
-function higherLines({ higherNotInForce }: Rated, nowMs: number, distance: DistanceUnit): string {
+function higherLines({ higherNotInForce }: Rated, nowMs: number, distance: DistanceUnit, timeFormat: TimeFormat): string {
   return higherNotInForce
     .map(({ region: { name, service }, bulletin: { levels, startMs, endMs }, others }) => {
       const second = others
         .map(other => ` Its file has a second bulletin for that region, with other levels: ${levelsText(other, distance)}. The more cautious one is given.`)
         .join('');
       const clock = nowMs < startMs
-        ? `is valid from ${localTime(startMs)} local time`
-        : `ended on ${localTime(endMs)} local time, and no newer one in force was read, so the danger may be higher than the level above`;
+        ? `is valid from ${localTime(startMs, timeFormat)} local time`
+        : `ended on ${localTime(endMs, timeFormat)} local time, and no newer one in force was read, so the danger may be higher than the level above`;
       return (
         `⚠️ *This place is also at the edge of ${name} (${service.area}), whose bulletin has ${levelsText(levels, distance)}.${second} ` +
         `By this computer's clock that bulletin ${clock}. ${lookAt(service)}*\n`
@@ -201,16 +202,16 @@ function higherLines({ higherNotInForce }: Rated, nowMs: number, distance: Dista
 }
 
 /** The same at the end of the line at the top, which can be read alone. */
-function higherInTopLine({ higherNotInForce }: Rated, nowMs: number): string {
+function higherInTopLine({ higherNotInForce }: Rated, nowMs: number, timeFormat: TimeFormat): string {
   return higherNotInForce
     .map(({ region, bulletin: { levels, startMs, endMs } }) => {
       const text = levelsText(levels, 'km');
-      return `; ${region.name}, at the edge too, ${nowMs < startMs ? `has ${text} from ${localTime(startMs)}` : `had ${text} until ${localTime(endMs)}, no longer valid`}`;
+      return `; ${region.name}, at the edge too, ${nowMs < startMs ? `has ${text} from ${localTime(startMs, timeFormat)}` : `had ${text} until ${localTime(endMs, timeFormat)}, no longer valid`}`;
     })
     .join('');
 }
 
-function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
+function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit, timeFormat: TimeFormat): string {
   const { region, bulletin, mayBeHigher, sameLevel, others } = answer;
   const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment, unusableTexts = [] } = bulletin;
   const where = (heights: string | undefined, period: keyof typeof PERIOD_TEXT): string =>
@@ -229,9 +230,9 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
     const places = same.map(level => where(levelHeights(level, same, distance), level.period)).join('; ');
     output += `*This place is also at the edge of ${other.name} (${other.service.area}), which has ${same[0].level} ${same[0].name} too: ${places}.*\n`;
   }
-  output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
-  output += clockLine([bulletin], nowMs, lookAt(region.service)) + higherLines(answer, nowMs, distance);
-  output += todayUnreadLines(answer) + nextLine(answer, distance);
+  output += `**Valid:** ${localTime(startMs, timeFormat)} to ${localTime(endMs, timeFormat)} local time\n`;
+  output += clockLine([bulletin], nowMs, lookAt(region.service)) + higherLines(answer, nowMs, distance, timeFormat);
+  output += todayUnreadLines(answer) + nextLine(answer, distance, timeFormat);
   output += others
     .map(other => `*The same file has a second bulletin for this region, with other levels: ${levelsText(other, distance)}. The more cautious one is shown.*\n`)
     .join('');
@@ -244,23 +245,23 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
     const textLine = (label: string, name: 'highlights' | 'comment', text: string | undefined): string =>
       unusableTexts.includes(name) ? `**${label}:** ${NOT_USABLE}\n` : text === undefined ? '' : `**${label}:** ${text}\n`;
     output += textLine('In short', 'highlights', highlights) + textLine('Danger description', 'comment', comment);
-    output += publishedMs === undefined ? '' : `**Published:** ${localTime(publishedMs)} local time\n`;
+    output += publishedMs === undefined ? '' : `**Published:** ${localTime(publishedMs, timeFormat)} local time\n`;
   }
   return `${output.trimEnd()}\n\n${closingText(answer, detail)}`;
 }
 
 /** Metres only: the feet stand in the section. */
-function topLine(answer: Rated, nowMs: number): string {
+function topLine(answer: Rated, nowMs: number, timeFormat: TimeFormat): string {
   const { region, bulletin, mayBeHigher, next } = answer;
   const higher = mayBeHigher ? MAY_BE_HIGHER : '';
   const note = clockLine([bulletin], nowMs) === '' ? '' : ' (see the note below)';
   // Without today's file the level is that of the next bulletin: the line itself says so, because it can be read alone.
   const notToday = answer.todayUnread && nowMs < bulletin.startMs;
-  const from = notToday ? `valid from ${localTime(bulletin.startMs)} to` : 'valid until';
+  const from = notToday ? `valid from ${localTime(bulletin.startMs, timeFormat)} to` : 'valid until';
   const today = notToday ? '; the bulletin for today could not be read' : '';
   return (
     `**Avalanche danger (${region.service.area}), ${region.name}:** ${levelsText(bulletin.levels, 'km')}${higher}, ` +
-    `${from} ${localTime(bulletin.endMs)} local time${today}${note}${next?.state === 'rated' ? nextInTopLine(next, answer) : ''}${higherInTopLine(answer, nowMs)}. Details below.\n\n`
+    `${from} ${localTime(bulletin.endMs, timeFormat)} local time${today}${note}${next?.state === 'rated' ? nextInTopLine(next, answer, timeFormat) : ''}${higherInTopLine(answer, nowMs, timeFormat)}. Details below.\n\n`
   );
 }
 
@@ -276,11 +277,11 @@ function reasonOf(failure: { error: unknown } | undefined): RegionalAvalancheFai
 }
 
 /** The lines that follow the text of a state without a level, each in a paragraph of its own. */
-function linesAfter(answer: RegionalAnswer, distance: DistanceUnit): string {
+function linesAfter(answer: RegionalAnswer, distance: DistanceUnit, timeFormat: TimeFormat): string {
   if (answer.state === 'outside') {
     return '';
   }
-  const lines = todayUnreadLines(answer) + nextLine(answer, distance) + (answer.inMargin ? `*${IN_MARGIN}.*\n` : '');
+  const lines = todayUnreadLines(answer) + nextLine(answer, distance, timeFormat) + (answer.inMargin ? `*${IN_MARGIN}.*\n` : '');
   return lines.replaceAll('\n', '\n\n');
 }
 
@@ -375,18 +376,19 @@ const creditLine = ({ credit, link }: AvalancheService): string =>
   `*Avalanche danger: ${credit}, ${link} (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Not all fields shown; ` +
   'this server picks the region and takes out the HTML marks. Not an official publication of the service.*\n';
 
-/** The parts of the answer. `distance` decides only on the feet. */
+/** The parts of the answer. `timeFormat` is the form of the times; `distance` decides only on the feet. */
 export function regionalAvalancheParts(
   answer: RegionalAnswer,
   detail: Detail,
   nowMs: number,
+  timeFormat: TimeFormat,
   distance: DistanceUnit = defaultUnitPreferences.distance
 ): AvalancheParts {
   const isRated = answer.state === 'rated';
   const quietText = quietTextOf(answer, nowMs);
   return {
-    topLine: isRated ? topLine(answer, nowMs) : '',
-    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs) + linesAfter(answer, distance)}`,
+    topLine: isRated ? topLine(answer, nowMs, timeFormat) : '',
+    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance, timeFormat) : otherSection(answer, nowMs) + linesAfter(answer, distance, timeFormat)}`,
     footer: answer.credited.map(creditLine).join(''),
     allClear: answer.allClear,
     ...(answer.state === 'unread' ? { unreadText: `The avalanche bulletin of the ${answer.region.service.title}` } : {}),

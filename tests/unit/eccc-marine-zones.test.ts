@@ -88,7 +88,7 @@ describe('matchMarineZones on live fixtures', () => {
 
   it('Strait of Georgia renders the whole section as one string', () => {
     const zones = matchMarineZones(49.2, -123.7, fixture('georgia'));
-    expect(formatMarineSection({ ok: true, zones }, { attribution: false })).toBe(
+    expect(formatMarineSection({ ok: true, zones }, { attribution: false, timeFormat: '24h' })).toBe(
       [
         '## Marine warnings — Environment Canada',
         '### Strait of Georgia',
@@ -110,7 +110,7 @@ describe('matchMarineZones on live fixtures', () => {
     const zones = matchMarineZones(43.6, -77.5, fixture('ontario'));
     expect(zones.map((z) => z.name)).toEqual(['Lake Ontario']);
     expect(zones[0].distanceKm).toBeGreaterThan(0);
-    const text = formatMarineSection({ ok: true, zones }, { attribution: false });
+    const text = formatMarineSection({ ok: true, zones }, { attribution: false, timeFormat: '24h' });
     expect(text).toContain(`### Lake Ontario\n\n${MARINE_NEAR_OUTLINE}\n\n`);
     expect(MARINE_NEAR_OUTLINE).toBe(
       "*Matched within 10 km of this zone's outline; the point is outside it.*"
@@ -121,7 +121,7 @@ describe('matchMarineZones on live fixtures', () => {
     const zones = matchMarineZones(70.5, -135, fixture('beaufort'));
     const mackenzie = zones.find((z) => z.name === 'Mackenzie');
     expect(mackenzie?.distanceKm).toBeLessThan(MARINE_ON_OUTLINE_KM);
-    const text = formatMarineSection({ ok: true, zones }, { attribution: false });
+    const text = formatMarineSection({ ok: true, zones }, { attribution: false, timeFormat: '24h' });
     expect(text).not.toContain(MARINE_NEAR_OUTLINE);
     expect(MARINE_ON_OUTLINE_KM).toBe(0.01);
   });
@@ -257,7 +257,7 @@ describe('event status and names', () => {
   it('an ENDED-only zone says none in effect and never names the event', () => {
     const zone = zoneFor([gale({ en: ' ended ' }, { en: 'Storm warning' })]);
     expect(zone.parts).toEqual([]);
-    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false });
+    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h' });
     expect(text).toBe(
       `${MARINE_HEAD}\n\n### Test Zone\n\n` +
         "No marine warning is in effect for Test Zone on Environment Canada's marine page (updated 2026-12-17 18:05 UTC).\n\n"
@@ -274,7 +274,7 @@ describe('event status and names', () => {
   it('an unknown status word is kept and printed verbatim, not read as ended', () => {
     const zone = zoneFor([gale({ en: 'UPGRADED' })]);
     expect(zone.parts[0].events[0].status).toEqual({ other: 'UPGRADED' });
-    expect(formatMarineSection({ ok: true, zones: [zone] }, { attribution: false })).toContain(
+    expect(formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h' })).toContain(
       '- **Gale warning** — Part A (status: UPGRADED)\n\n'
     );
   });
@@ -283,7 +283,7 @@ describe('event status and names', () => {
     for (const status of [undefined, null, {}, { en: '' }, { en: null }, 'IN EFFECT']) {
       const zone = zoneFor([gale(status)]);
       expect(zone.parts[0].events[0].status).toBe('unpublished');
-      expect(formatMarineSection({ ok: true, zones: [zone] }, { attribution: false })).toContain(
+      expect(formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h' })).toContain(
         '- **Gale warning** — Part A (status not published)\n\n'
       );
     }
@@ -321,7 +321,7 @@ describe('event status and names', () => {
         ]
       })
     ]);
-    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false });
+    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h' });
     // The whole ordered list, so a dropped or reordered event cannot hide behind indexOf(-1).
     const eventLines = text.split('\n').filter(line => /\*\*(First|Second|Third)\*\*/.test(line));
     expect(eventLines.map(line => /\*\*(First|Second|Third)\*\*/.exec(line)?.[1])).toEqual([
@@ -362,11 +362,11 @@ describe('the update time (I9)', () => {
     const withEvents = matchMarineZones(50.5, -99.5, [
       square({ lastUpdated: null }, { locations: [part('P', [gale()])] })
     ]);
-    expect(formatMarineSection({ ok: true, zones: withEvents }, { attribution: false })).toContain(
+    expect(formatMarineSection({ ok: true, zones: withEvents }, { attribution: false, timeFormat: '24h' })).toContain(
       '*Environment Canada marine page for this zone: update time not published.*\n\n'
     );
     const none = matchMarineZones(50.5, -99.5, [square({ lastUpdated: null })]);
-    expect(formatMarineSection({ ok: true, zones: none }, { attribution: false })).toContain(
+    expect(formatMarineSection({ ok: true, zones: none }, { attribution: false, timeFormat: '24h' })).toContain(
       "No marine warning is in effect for Test Zone on Environment Canada's marine page (update time not published).\n\n"
     );
   });
@@ -374,14 +374,14 @@ describe('the update time (I9)', () => {
 
 describe('formatMarineSection', () => {
   it('is empty for a successful read with no zone, with or without attribution', () => {
-    expect(formatMarineSection({ ok: true, zones: [] }, { attribution: false })).toBe('');
-    expect(formatMarineSection({ ok: true, zones: [] }, { attribution: true })).toBe('');
+    expect(formatMarineSection({ ok: true, zones: [] }, { attribution: false, timeFormat: '24h' })).toBe('');
+    expect(formatMarineSection({ ok: true, zones: [] }, { attribution: true, timeFormat: '24h' })).toBe('');
     expect(hasMarineSection({ ok: true, zones: [] })).toBe(false);
   });
 
   it('a failed read is HEAD then the failure line, and counts as a section', () => {
     expect(hasMarineSection({ ok: false })).toBe(true);
-    expect(formatMarineSection({ ok: false }, { attribution: false })).toBe(
+    expect(formatMarineSection({ ok: false }, { attribution: false, timeFormat: '24h' })).toBe(
       `## Marine warnings — Environment Canada\n\n${MARINE_FAIL}\n\n`
     );
     expect(MARINE_FAIL).toBe(
@@ -391,12 +391,12 @@ describe('formatMarineSection', () => {
 
   it('attribution is the last line of the block, only when asked', () => {
     const zones = matchMarineZones(50.5, -99.5, [square()]);
-    const text = formatMarineSection({ ok: true, zones }, { attribution: true });
+    const text = formatMarineSection({ ok: true, zones }, { attribution: true, timeFormat: '24h' });
     expect(text.endsWith(`${MARINE_ATTRIBUTION}\n\n`)).toBe(true);
     expect(MARINE_ATTRIBUTION).toBe(
       '*Marine warnings: Environment and Climate Change Canada (MSC GeoMet), shown unaltered.*'
     );
-    expect(formatMarineSection({ ok: true, zones }, { attribution: false })).not.toContain('Marine warnings:');
+    expect(formatMarineSection({ ok: true, zones }, { attribution: false, timeFormat: '24h' })).not.toContain('Marine warnings:');
   });
 
   it('a zone, part, event and status holding a newline and a heading stay on one line (G203)', () => {
@@ -408,7 +408,7 @@ describe('formatMarineSection', () => {
         { value: { en: evil } }
       )
     ]);
-    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false });
+    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h' });
     for (const line of text.split('\n')) {
       expect(line.startsWith('# ')).toBe(false);
     }
