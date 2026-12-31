@@ -111,6 +111,8 @@ const GOOGLE_404_OLD =
   'The Google Weather API does not cover this area, so **this is not an all-clear** — ' +
   'no check for active weather could be made here. A national or local weather service ' +
   'may still be issuing warnings.\n\n';
+const WMO =
+  'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\n';
 const GOOGLE_404_NEW = 'Google Weather does not cover this location. This is not an all-clear.\n\n';
 const NOT_COVERED_OLD = 'Weather alerts are not yet available for this location.';
 const NOT_COVERED_NEW = 'Public weather alerts are unavailable for this location.';
@@ -507,7 +509,7 @@ describe('70.50, -135.00 (Beaufort Sea, in the Alaska box): the NOAA arm with NW
     expect(text).toBe(base.replace(NWS_REFUSAL_OLD, NWS_REFUSAL_VARIANT) + BEAUFORT_SECTION);
     expect(text).toBe(
       '# Weather Alerts\n\n**Location:** 70.5000, -135.0000\n\n' +
-        `${NWS_REFUSAL_VARIANT}\n\n---\n*Data source: NOAA National Weather Service*\n` +
+        `${NWS_REFUSAL_VARIANT}\n\n${WMO}---\n*Data source: NOAA National Weather Service*\n` +
         BEAUFORT_SECTION
     );
     expect(text).not.toContain('No other official alert source was checked');
@@ -544,7 +546,7 @@ describe('70.50, -135.00 (Beaufort Sea, in the Alaska box): the NOAA arm with NW
     });
     expect(text).toBe(
       '# Weather Alerts\n\n**Location:** 70.5000, -135.0000\n\n' +
-        `${NWS_REFUSAL_VARIANT}\n\n---\n*Data source: NOAA National Weather Service*\n` +
+        `${NWS_REFUSAL_VARIANT}\n\n${WMO}---\n*Data source: NOAA National Weather Service*\n` +
         `\n${MARINE_HEAD}\n\n${MARINE_FAIL}\n`
     );
   });
@@ -602,7 +604,7 @@ describe('71.50, -135.00 (outside the US boxes), null lookup, synthetic enclosin
       country: null,
       google: googleFake('notcovered')
     });
-    expect(base).toContain(GOOGLE_404_OLD);
+    expect(base).toContain(GOOGLE_404_OLD + WMO);
     expect(text).toBe(base.replace(GOOGLE_404_OLD, GOOGLE_404_NEW) + section);
   });
 

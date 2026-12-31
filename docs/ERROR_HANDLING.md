@@ -394,6 +394,8 @@ show a not-covered answer instead:
 The National Weather Service answered that this point is outside its alert area. No other official alert source was checked for this answer.
 
 ⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.
+
+Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.
 ```
 
 No other source is tried, and the answer is reused for 5 minutes. The one
@@ -409,6 +411,8 @@ does not say that no other source was checked. It reads:
 
 ```
 The National Weather Service answered that this point is outside its alert area. This is not an all-clear.
+
+Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.
 ```
 
 and the marine warnings section follows the NOAA footer. Any other
@@ -586,7 +590,7 @@ URL. See
 The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
 Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
 (SMHI), Switzerland (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia
-(LVĢMC), Belgium (RMI), the Netherlands (KNMI) and Norway (MET Norway) comes from one request to FMI, or from two to DMI or
+(LVĢMC), Belgium (RMI), the Netherlands (KNMI), Norway (MET Norway) and South Tyrol in Italy (its province) comes from one request to FMI, or from two to DMI or
 GeoSphere Austria: the readings and the station list. SMHI gets one request for the
 temperatures of all its stations and, when a station with a current one is near, one each for wind speed,
 wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
@@ -596,8 +600,8 @@ main report has given its elevation, three for the files of one station: tempera
 humidity, wind, and precipitation. When the newest temperature of that station cannot be
 read or used, or is too far from the main report's, the files of a second one follow. ARSO gets one request for the station list and
 CHMI two, for the stations and for what each one measures; then each gets one for the file of one
-station, and one more for a second station in the same case. LVĢMC and RMI get two each: the readings of the
-country and the station list. For the Netherlands and Norway, EUMETNET's MeteoGate gets one request for the
+station, and one more for a second station in the same case. LVĢMC, RMI and the province of South Tyrol get two each: all
+readings and the station list. For the Netherlands and Norway, EUMETNET's MeteoGate gets one request for the
 station list of the country, Open-Meteo then gets one for the terrain heights at the nearest
 stations, and MeteoGate one for the values of one station, and one more for a second station in the same case as above. The whole section is left out with no message when a
 request fails, takes too long, or returns an answer that is too large or not usable. One
@@ -617,11 +621,19 @@ missing section says nothing about the weather. When the main report itself fail
 error is the same as before and no reading is shown.
 
 Two of the sources have gaps of their own. ARSO rewrites its station list in place, so for some minutes at a
-time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of the 102 it is refused as not
-usable. With 80 to 99 it is used and kept for 10 minutes, so for that time a station farther away can stand in for the
-nearest one; the answer names the station and its distance. The Latvian portal answers with status 404
+time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of about 100 it is refused as not
+usable; with more it is used, and kept for 10 minutes while it lacks a station of the copy in this server.
+The stations that are missing come from that copy, and so do all of them when the list is refused or its request fails. So the
+section stays, with the nearest station. When such a station gives no reading, for example because ARSO has closed it, it is not
+asked for again for an hour. The Latvian portal answers with status 404
 while it loads new readings, for a minute or two. Ask again a few minutes later. MeteoGate answers with status 404
 for a station that has nothing in the time asked for. That is logged as a failed request, and the second station is tried.
+
+The times of South Tyrol are local, each with `CET` or `CEST`. A reading whose word is not the one in force on that date
+is not used, because its age would be wrong by an hour. When that is so for all of them, the answer counts as not usable.
+So does one with fewer than 50 stations with a usable temperature (98 were seen) and a station list with fewer than 100
+stations (231 were seen). A list with 100 to 219 is used and kept for 10 minutes only, because the nearest station can be
+missing from it; the answer names the station and its distance.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours, as are the terrain heights, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
@@ -637,7 +649,8 @@ failed` and the same line for `winds`, `wind directions`, `humidities` and
 `Slovenian station readings request failed`, `Czech station list request failed`, `Czech station
 quantities request failed`, `Czech station readings request failed`, `Latvian station list request
 failed`, `Latvian station readings request failed`, `Belgian station list request failed`, `Belgian station
-readings request failed`, `Dutch station list request failed` and the same line for `heights` and
+readings request failed`, `South Tyrolean station list request failed`, `South Tyrolean station readings
+request failed`, `Dutch station list request failed` and the same line for `heights` and
 `readings`, or `Norwegian station list request failed` and the same for those two. Any other failure in the section is logged once
 as `Measured station section omitted`, with the error class and code. A failed country
 lookup logs its own warning. An expired wait is one info line, `Measured station section
@@ -1004,6 +1017,13 @@ Please verify:
 - Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)
 - Date range is valid (1940 to today)
 - Parameters are correctly formatted
+```
+
+One reason has its own text: the place is valid and the model does not cover it, such as
+waves at 85° S or river flow in Antarctica:
+
+```
+Open-Meteo API Error: Open-Meteo has no data for this place: its model does not cover it. This says nothing about the conditions there.
 ```
 
 Any other refused status that is not a rate limit, a server error or a redirect reads
@@ -1842,7 +1862,7 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
 answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands, Austria,
-Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway has a limit as well, with the same result, except that an oversize answer
+Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway and South Tyrol has a limit as well, with the same result, except that an oversize answer
 of SMHI for wind, direction, humidity or precipitation, or of DWD for wind or precipitation, leaves out
 only that value. The
 MET Malaysia district forecast section does the same

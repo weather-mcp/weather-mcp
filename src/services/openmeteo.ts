@@ -268,6 +268,11 @@ export function noHistoricalDataError(startDate: string, endDate: string, useHou
 /** The fixed user-facing sentence of an oversize answer from any Open-Meteo client. */
 const OPENMETEO_TOO_LARGE_MESSAGE = 'Open-Meteo response too large';
 
+/** The `reason` of a 400 for a valid place that the model's grid leaves out, seen 2026-12-31 (marine at 85° S, flood at 75° S). */
+const OPENMETEO_NO_DATA_REASON = 'No data is available for this location';
+const OPENMETEO_NO_DATA_MESSAGE =
+  'Open-Meteo has no data for this place: its model does not cover it. This says nothing about the conditions there.';
+
 const OPENMETEO_HELP_LINKS = [
   'https://open-meteo.com/en/docs',
   'https://github.com/open-meteo/open-meteo/issues'
@@ -530,7 +535,7 @@ export class OpenMeteoService {
         });
         const badRequest = new InvalidLocationError(
           'OpenMeteo',
-          `Invalid request parameters\n\nPlease verify:\n` +
+          upstreamReason === OPENMETEO_NO_DATA_REASON ? OPENMETEO_NO_DATA_MESSAGE : `Invalid request parameters\n\nPlease verify:\n` +
           `- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n` +
           `- Date range is valid (1940 to today)\n` +
           `- Parameters are correctly formatted`
@@ -1579,7 +1584,9 @@ export class OpenMeteoService {
       'precipitation_probability_max',
       'wind_speed_10m_max',
       'wind_gusts_10m_max',
-      'wind_direction_10m_dominant'
+      'wind_direction_10m_dominant',
+      // Only the daily list prints a word for the day's sky (`dailySky.ts`), so the hourly request stays as it is.
+      ...(hourly ? [] : ['cloud_cover_mean'])
     ].join(',');
 
     // Optionally include hourly data

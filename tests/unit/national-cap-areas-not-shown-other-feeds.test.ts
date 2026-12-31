@@ -13,6 +13,7 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
 import { logger } from '../../src/utils/logger.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 const COUNTRIES = [
   {
@@ -63,7 +64,7 @@ async function ask({ code, point }: (typeof COUNTRIES)[number], detail: string):
     { ...point, detail }, {} as unknown as NOAAService, { get: () => undefined } as unknown as LocationStore,
     {} as unknown as GeocodingService, undefined, undefined, nominatimAnswering(code), undefined, cap
   );
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 const block = (n: number): string =>

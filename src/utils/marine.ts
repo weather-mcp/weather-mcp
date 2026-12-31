@@ -393,6 +393,9 @@ export function getWaveHeightCategory(meters: number | undefined): WaveHeightCat
   };
 }
 
+/** From this printed swell period (seconds) the text says that the swell comes from distant systems (project limit). */
+const DISTANT_SWELL_MIN_PERIOD_S = 8;
+
 /**
  * Overall safety assessment based on multiple factors
  */
@@ -406,7 +409,8 @@ export function getSafetyAssessment(
   totalWaveHeight: number | undefined,
   windWaveHeight: number | undefined,
   swellHeight: number | undefined,
-  wavePeriod: number | undefined
+  wavePeriod: number | undefined,
+  swellPeriod?: number
 ): SafetyAssessment {
   if (totalWaveHeight === undefined || totalWaveHeight === null) {
     return {
@@ -433,11 +437,15 @@ export function getSafetyAssessment(
 
   // Add context about wind vs swell
   let context = '';
-  if (windWaveHeight !== undefined && swellHeight !== undefined) {
+  // Two heights that both print as 0.0 have nothing to compare.
+  const hasShownPart = [windWaveHeight, swellHeight].some(part => part !== undefined && displayValue(part, 1) > 0);
+  if (windWaveHeight !== undefined && swellHeight !== undefined && hasShownPart) {
     if (windWaveHeight > swellHeight * 1.5) {
       context = ' Conditions dominated by local wind waves.';
     } else if (swellHeight > windWaveHeight * 1.5) {
-      context = ' Conditions dominated by swell from distant systems.';
+      // A short period is young swell from near by, or no swell at all, as on a lake or a river. An unknown one proves nothing.
+      const isDistant = swellPeriod !== undefined && displayValue(swellPeriod, 1) >= DISTANT_SWELL_MIN_PERIOD_S;
+      context = ` Conditions dominated by swell${isDistant ? ' from distant systems' : ''}.`;
     } else {
       context = ' Mixed wind and swell conditions.';
     }

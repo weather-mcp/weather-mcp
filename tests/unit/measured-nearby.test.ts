@@ -162,7 +162,20 @@ describe('measuredProvidersAt', () => {
     ['Amsterdam', 52.37, 4.9, ['knmi']],
     ['Groningen', 53.22, 6.57, ['dwd', 'knmi']],
     ['Cologne', 50.94, 6.96, ['dwd', 'knmi']],
-    ['Aachen', 50.78, 6.08, ['dwd', 'rmi', 'knmi']]
+    ['Aachen', 50.78, 6.08, ['dwd', 'rmi', 'knmi']],
+    ['Bolzano', 46.5, 11.35, ['geosphere', 'southtyrol']],
+    ['Vetta d’Italia, the northernmost place of Italy', 47.09, 12.18, ['geosphere', 'southtyrol']],
+    ['Trento', 46.07, 11.12, ['southtyrol']],
+    ['Bormio', 46.47, 10.37, ['geosphere', 'meteoswiss', 'southtyrol']],
+    ['Cortina d’Ampezzo', 46.54, 12.14, ['geosphere', 'southtyrol']],
+    ['Müstair', 46.62, 10.45, ['geosphere', 'meteoswiss', 'southtyrol']],
+    // Austria, outside: the same requests as before South Tyrol was added.
+    ['Innsbruck', 47.27, 11.39, ['geosphere', 'dwd']],
+    ['Matrei in Osttirol', 47.0, 12.54, ['geosphere']],
+    ['Lienz', 46.83, 12.77, ['geosphere']],
+    ['Scuol', 46.8, 10.3, ['geosphere', 'meteoswiss', 'southtyrol']],
+    ['Verona', 45.44, 10.99, []],
+    ['Milan', 45.46, 9.19, []]
   ];
 
   it.each(POINTS)('%s', (_name, latitude, longitude, expected) => {
@@ -192,7 +205,7 @@ describe('measuredProvidersAt', () => {
   });
 
   it('holds each box to its edges', () => {
-    const corners: Record<MeasuredProvider, number[][]> = {
+    const corners: Record<Exclude<MeasuredProvider, 'southtyrol'>, number[][]> = {
       fmi: [[59.6, 70.2, 19.0, 31.7]],
       dmi: [
         [54.5, 57.9, 7.9, 15.3],
@@ -213,7 +226,8 @@ describe('measuredProvidersAt', () => {
         [76.0, 81.0, 10.0, 34.0]
       ]
     };
-    expect(Object.keys(corners).sort()).toEqual([...MEASURED_PROVIDERS].sort());
+    // Its two boxes share an edge, so they have a test of their own.
+    expect([...Object.keys(corners), 'southtyrol'].sort()).toEqual([...MEASURED_PROVIDERS].sort());
     for (const [provider, boxes] of Object.entries(corners)) {
       for (const [south, north, west, east] of boxes) {
         for (const latitude of [south, north]) {
@@ -226,6 +240,19 @@ describe('measuredProvidersAt', () => {
         expect(measuredProvidersAt(south, west - 0.01)).not.toContain(provider);
         expect(measuredProvidersAt(north, east + 0.01)).not.toContain(provider);
       }
+    }
+  });
+});
+
+describe('the two boxes of South Tyrol', () => {
+  const inside = (latitude: number, longitude: number): boolean => measuredProvidersAt(latitude, longitude).includes('southtyrol');
+
+  it('are wide in the south and narrow in the north, edges included', () => {
+    for (const [latitude, longitude] of [[46.0, 10.1], [46.0, 12.7], [46.8, 10.1], [46.8, 12.7], [47.1, 10.4], [47.1, 12.31], [46.8403, 12.3062]]) {
+      expect(inside(latitude, longitude)).toBe(true);
+    }
+    for (const [latitude, longitude] of [[45.99, 11], [47.11, 11], [46.5, 10.09], [46.5, 12.71], [46.81, 10.39], [46.81, 12.32]]) {
+      expect(inside(latitude, longitude)).toBe(false);
     }
   });
 });
@@ -265,7 +292,8 @@ describe('the three new providers', () => {
     ['rmi', 'be', ['nl', 'fr', 'lu', 'de']],
     ['knmi', 'nl', ['be', 'de', 'aw', 'bq']],
     ['metno', 'no', ['se', 'fi', 'ru', 'ee', 'dk']],
-    ['metno', 'sj', ['se', 'fi', 'ru', 'ee', 'dk']]
+    ['metno', 'sj', ['se', 'fi', 'ru', 'ee', 'dk']],
+    ['southtyrol', 'it', ['at', 'ch', 'si', 'sm', 'va', 'fr']]
   ] as const)('%s accepts %s only', (provider, code, others) => {
     expect(isCodeOfProvider(code, provider)).toBe(true);
     expect(isCodeOfProvider(code.toUpperCase(), provider)).toBe(true);
@@ -467,7 +495,8 @@ describe('selectMeasuredReading', () => {
     ['lvgmc', 5_400_000],
     ['rmi', 3_600_000],
     ['knmi', 3_600_000],
-    ['metno', 5_400_000]
+    ['metno', 5_400_000],
+    ['southtyrol', 3_600_000]
   ] as const)('the age limit of %s is %i ms', (provider, expected) => {
     expect(measuredMaxAgeMs(provider)).toBe(expected);
   });
@@ -721,7 +750,9 @@ describe('formatMeasuredSection', () => {
     ['knmi', 'Royal Netherlands Meteorological Institute', ' The service states no quality check for the values.',
       'Source: Royal Netherlands Meteorological Institute (KNMI), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'],
     ['metno', 'Norwegian Meteorological Institute', ' The service states no quality check for the values.',
-      'Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).']
+      'Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'],
+    ['southtyrol', 'Autonomous Province of Bolzano – South Tyrol', ' The values are raw and not checked.',
+      'Source: Autonomous Province of Bolzano – South Tyrol, Agency for Civil Protection, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).']
   ])('names %s, its check and its licence', (provider, name, note, credit) => {
     const lines = formatMeasuredSection(provider, { ...KALS, distanceKm: 1, ageMinutes: 7 }, METRIC_24H, 'UTC').split('\n');
     expect(lines[0]).toBe(`## Measured nearby (${name})`);

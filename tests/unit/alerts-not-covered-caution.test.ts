@@ -25,6 +25,8 @@ const LABRADOR_SEA = { latitude: 56, longitude: -58 };
 const COVERAGE =
   'Current alert coverage: the United States (NOAA National Weather Service), Canada (Environment and Climate Change Canada), the European MeteoAlarm member countries (matched at country level), and — via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), matched to your point by warning area.\n';
 const CAUTION = 'No public weather warnings were checked here. **This is not an all-clear.**';
+const WMO =
+  'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.';
 const ASK_AGAIN =
   ' The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.';
 const LOOKUP_NOTE =
@@ -81,21 +83,21 @@ describe('the not-covered answer is no all-clear', () => {
   it('a known country', async () => {
     expect(await ask(NAIROBI, nominatimAnswering('ke'))).toBe(
       '# Weather Alerts\n\n**Location:** -1.2921, 36.8219\n\n' +
-        `Weather alerts are not yet available for Kenya.\n\n${CAUTION}\n\n${COVERAGE}`
+        `Weather alerts are not yet available for Kenya.\n\n${CAUTION}\n\n${WMO}\n\n${COVERAGE}`
     );
   });
 
   it('no country', async () => {
     expect(await ask(NAIROBI, nominatimAnswering(null))).toBe(
       '# Weather Alerts\n\n**Location:** -1.2921, 36.8219\n\n' +
-        `Weather alerts are not yet available for this location.\n\n${CAUTION}\n\n${COVERAGE}`
+        `Weather alerts are not yet available for this location.\n\n${CAUTION}\n\n${WMO}\n\n${COVERAGE}`
     );
   });
 
   it('a failed lookup: ask again', async () => {
     expect(await ask(NAIROBI, nominatimFailing())).toBe(
       '# Weather Alerts\n\n**Location:** -1.2921, 36.8219\n\n' +
-        `Weather alerts are not yet available for this location.\n\n${CAUTION}${ASK_AGAIN}\n\n${COVERAGE}${LOOKUP_NOTE}`
+        `Weather alerts are not yet available for this location.\n\n${CAUTION}${ASK_AGAIN}\n\n${WMO}\n\n${COVERAGE}${LOOKUP_NOTE}`
     );
   });
 
@@ -103,7 +105,7 @@ describe('the not-covered answer is no all-clear', () => {
     const text = await ask(LABRADOR_SEA, nominatimAnswering(null), marineOnly([MARINE_ZONE]));
     expect(text.startsWith(
       '# Weather Alerts\n\n**Location:** 56.0000, -58.0000\n\n' +
-        `Public weather alerts are unavailable for this location.\n\n${CAUTION}\n\n${COVERAGE}`
+        `Public weather alerts are unavailable for this location.\n\n${CAUTION}\n\n${WMO}\n\n${COVERAGE}`
     )).toBe(true);
     expect(text).toContain('- **Gale warning** — Test Shelf - all\n');
   });
@@ -112,7 +114,7 @@ describe('the not-covered answer is no all-clear', () => {
     const text = await ask(LABRADOR_SEA, nominatimFailing(), marineOnly('fail'));
     expect(text.startsWith(
       '# Weather Alerts\n\n**Location:** 56.0000, -58.0000\n\n' +
-        `Public weather alerts are unavailable for this location.\n\n${CAUTION}${ASK_AGAIN}\n\n${COVERAGE}${LOOKUP_NOTE}`
+        `Public weather alerts are unavailable for this location.\n\n${CAUTION}${ASK_AGAIN}\n\n${WMO}\n\n${COVERAGE}${LOOKUP_NOTE}`
     )).toBe(true);
     expect(text).toContain('⚠️ Environment Canada marine warnings could not be read');
   });
@@ -123,7 +125,7 @@ describe('the not-covered answer is no all-clear', () => {
       '# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n' +
         'Weather alerts are not yet available for Réunion.\n\n' +
         'The MeteoAlarm feed for France covers only mainland France and Corsica, so no warnings were checked here. **This is not an all-clear.** Official warnings: Météo-France, https://vigilance.meteofrance.fr/fr/la-reunion\n\n' +
-        COVERAGE
+        `${WMO}\n\n${COVERAGE}`
     );
   });
 });

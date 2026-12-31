@@ -89,6 +89,14 @@ function bySeverity(alerts: readonly GeoMetAlertFeature[], latitude: number, lon
     .map(({ alert }) => alert);
 }
 
+/**
+ * The alerts by colour and then type. For a line that names hazards and has a limit, so that a Red advisory, or one with
+ * no colour or an unknown one, is not left out behind many Yellow warnings.
+ */
+export function geoMetByColourThenType(alerts: readonly GeoMetAlertFeature[]): GeoMetAlertFeature[] {
+  return [...alerts].sort((a, b) => colourRank(a) - colourRank(b) || severityRank(a) - severityRank(b));
+}
+
 /** What an answer shows of a list of alerts. Every alert is in one of the three. */
 export interface GeoMetSelection {
   /** The first `limit` alerts. */

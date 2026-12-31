@@ -28,6 +28,7 @@ import { DisplayThresholds } from '../config/displayThresholds.js';
 import { alertsToolPointer } from './alertsToolPointer.js';
 import { capInstantMs } from './capTime.js';
 import { nwsTestStatusLabel, type NwsTestStatus } from './nwsTestStatus.js';
+import type { TimeFormat } from '../config/units.js';
 import { formatInTimezone } from './timezone.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 
@@ -258,14 +259,14 @@ export function selectCriticalAlert(
  * correct time under an explicit zone label is more useful than silence, and a
  * caller that forgets to pass a zone should not silently lose the expiry.
  */
-function formatExpiry(a: CriticalAlertCandidate, timezone?: string): string | undefined {
+function formatExpiry(a: CriticalAlertCandidate, timezone: string | undefined, timeFormat: TimeFormat): string | undefined {
   const moments = [a.ends, a.expires].map(capInstantMs).filter(ms => ms !== undefined);
   if (moments.length === 0) {
     return undefined;
   }
 
   const zone = timezone && isSupportedTimezone(timezone) ? timezone : 'UTC';
-  const formatted = formatInTimezone(new Date(Math.max(...moments)).toISOString(), zone, 'full');
+  const formatted = formatInTimezone(new Date(Math.max(...moments)).toISOString(), zone, 'full', timeFormat);
 
   // formatInTimezone never throws — it falls back to `new Date(...)`, which
   // renders "Invalid Date" for anything it cannot parse. Catching that here is
@@ -313,11 +314,13 @@ export function isCriticalAlertBanner(text: string): boolean {
  * @param a The alert to warn about, or `undefined` for "nothing to say"
  * @param totalActive How many real alerts are active at the point, for the closing line
  * @param timezone IANA zone the expiry is rendered in; UTC when omitted
+ * @param timeFormat The form of the clock in the expiry; nothing else reads it
  */
 export function formatCriticalAlertBanner(
   a: CriticalAlertCandidate | undefined,
   totalActive: number,
-  timezone?: string
+  timezone?: string,
+  timeFormat: TimeFormat = '12h'
 ): string {
   if (!a) {
     return '';
@@ -325,7 +328,7 @@ export function formatCriticalAlertBanner(
 
   const event = sanitizeField(a.event);
   const senderName = sanitizeField(a.senderName);
-  const expiry = formatExpiry(a, timezone);
+  const expiry = formatExpiry(a, timezone, timeFormat);
   const response =
     typeof a.response === 'string' && CAP_RESPONSE_VALUES.includes(a.response)
       ? a.response

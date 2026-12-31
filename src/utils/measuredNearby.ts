@@ -1,11 +1,12 @@
 /**
  * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden,
- * Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway: pure, zero-I/O middle layer of
- * the `## Measured nearby (…)` section of `get_current_conditions`.
+ * Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway and South Tyrol (Italy): pure,
+ * zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
  *
  * Small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`, `smhiCurrent.ts`,
  * `meteoSwissCurrent.ts`, `dwdObservations.ts`, `arsoObservations.ts`, `chmiObservations.ts`,
- * `lvgmcObservations.ts`, `rmiObservations.ts`, `meteoGateObservations.ts`) turn their provider's answer into
+ * `lvgmcObservations.ts`, `rmiObservations.ts`, `meteoGateObservations.ts`,
+ * `southTyrolObservations.ts`) turn their provider's answer into
  * `StationReading[]`. Everything after that is here, once: the limits, the request
  * boxes and country codes of each provider, the choice of one station and the text. The readers, the
  * services and the section import these constants, never the reverse.
@@ -100,6 +101,7 @@ export const MEASURED_RANGES = SWOB_RANGES;
 export const MEASURED_ELEVATION_RANGE_M = SWOB_ELEVATION_RANGE_M;
 
 const CC_BY = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
+const CC0 = 'CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)';
 
 export interface RequestBox {
   readonly minLat: number;
@@ -219,8 +221,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     boxes: [LVGMC_BOX],
     countryCodes: new Set(['lv']),
     name: 'Latvian Environment, Geology and Meteorology Centre',
-    credit:
-      'Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).',
+    credit: `Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), ${CC0}.`,
     maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
     checkNote: ' The values had only a basic check.'
   },
@@ -255,6 +256,20 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     credit: `Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, ${CC_BY}.`,
     maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
     checkNote: NO_CHECK_STATED
+  },
+  southtyrol: {
+    // Every place in Italy within 25 km of a station, so a part of Trentino, Belluno and Lombardy too. Two boxes,
+    // because one would hold more of the Engadine, the Ötztal and East Tyrol. The rest of Italy is in no box of this one.
+    boxes: [
+      { minLat: 46.0, maxLat: 46.8, minLon: 10.1, maxLon: 12.7 },
+      { minLat: 46.8, maxLat: 47.1, minLon: 10.4, maxLon: 12.31 }
+    ],
+    // The code is that of the whole country. The heading and the credit name the province, whose stations these are.
+    countryCodes: new Set(['it']),
+    name: 'Autonomous Province of Bolzano – South Tyrol',
+    credit: `Source: Autonomous Province of Bolzano – South Tyrol, Agency for Civil Protection, ${CC0}.`,
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: RAW_VALUES
   }
 };
 

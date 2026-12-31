@@ -19,7 +19,8 @@
  *    and only a station **in the point's own time zone**: a station across a border of zones is most likely in
  *    another country, and a lookup would only say so. That keeps an answer outside these countries at one request.
  * 4. The country, by a positive test, then the choice again among its own centre's reports. A supplied code
- *    short-circuits the lookup. No lookup starts once the wait is over (G293).
+ *    short-circuits the lookup, and the handler hands in one lookup that this section shares with the measured one,
+ *    so an answer has one at most, a failed one included (G401). No lookup starts once the wait is over (G293).
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for a
  * failure nobody logged, with class and code only. No coordinate, station or URL in any log line.
@@ -29,7 +30,7 @@ import type { UnitPreferences } from '../config/units.js';
 import type { NominatimService } from '../services/nominatim.js';
 import type { Wis2ObservationsService } from '../services/wis2Observations.js';
 import { runBoundedSection } from '../utils/boundedSection.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { resolveCountryCode, type CountryLookup } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { MEASURED_SECTION_WAIT_MS, selectMeasuredReading, type MeasuredReading } from '../utils/measuredNearby.js';
@@ -72,6 +73,8 @@ function choose(hand: Omit<Wis2InHand, 'countryCode'>, nowMs: number): MeasuredR
  * Starts the read for a point, or returns `undefined` when nothing is sent for it.
  *
  * @param resolvedCountryCode The place's country code when the resolver already knows it, in any casing.
+ * @param lookupCountry The country of the point by its coordinates, for sections that share one lookup. Called only
+ *   when no code is known. Default a lookup of its own.
  * @returns A function to call once, when the main answer is there, with its elevation and its unrounded temperature
  *   in °C. When the main request fails, call it with `undefined`: that ends the section and stops every further
  *   request of it.
@@ -81,7 +84,9 @@ export function startWis2Nearby(
   nominatimService: NominatimService | undefined,
   latitude: number,
   longitude: number,
-  resolvedCountryCode: string | undefined
+  resolvedCountryCode: string | undefined,
+  lookupCountry: CountryLookup = () =>
+    resolveCountryCode(undefined, latitude, longitude, nominatimService)
 ): ((elevationM: unknown, mainTemperatureC?: unknown) => Promise<Wis2InHand | null>) | undefined {
   const zone = zoneNameFromCoords(latitude, longitude);
   const route = wis2Route(latitude, longitude, resolvedCountryCode, zone);
@@ -93,7 +98,7 @@ export function startWis2Nearby(
   // The async frame turns a synchronous throw into a rejection.
   const pending = (async (): Promise<Wis2Reading[]> => {
     if (route === 'country-first') {
-      const { countryCode } = await resolveCountryCode(undefined, latitude, longitude, nominatimService);
+      const { countryCode } = await lookupCountry();
       if (countryCode === null || wis2CentreOf(countryCode) === undefined || isOver()) return [];
       knownCode = countryCode;
     }
@@ -122,7 +127,9 @@ export function startWis2Nearby(
         // Nothing to show: no country lookup.
         if (choose({ ...base, readings: near }, Date.now()) === null || state.isOver()) return '';
         // The country, a positive test. The resolver warns on a failed lookup itself.
-        const { countryCode } = await resolveCountryCode(knownCode, latitude, longitude, nominatimService);
+        const { countryCode } = await (knownCode
+          ? resolveCountryCode(knownCode, latitude, longitude, nominatimService)
+          : lookupCountry());
         // The lookup can end past the limit, before the timer has run (G293).
         if (state.isOver() || countryCode === null) return '';
         // `undefined` for a country that is not served here: no report has that centre.

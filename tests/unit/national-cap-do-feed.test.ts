@@ -44,6 +44,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 const FOLDER = 'https://cap-sources.s3.amazonaws.com/do-indomet-es';
 const INDEX = `${FOLDER}/rss.xml`;
@@ -236,7 +237,7 @@ async function textOf(call: Caller, detail: Detail): Promise<string> {
   expect(text.replace(/```\n[\s\S]*?\n```/g, '')).not.toContain('✅');
   expect(count(text, REASON)).toBe(1);
   expect(text).toContain('# Weather Alerts — Dominican Republic\n\n**Location:** 18.4700, -69.9000\n\n');
-  return text;
+  return withoutHazardCounts(text);
 }
 
 const logged: unknown[] = [];

@@ -255,9 +255,10 @@ are in `measuredNearby.ts`. Easy to break:
   fills the cache for the next call.
 - SMHI's other four lists are asked for only when a station within 25 km has a current temperature.
 - DWD's precipitation indicator 1 beside an amount that prints as 0 is said in the line.
-- ARSO's national file serves as the station list only: the publisher serves a part of it while it rewrites it. What a
-  list under 100 stations lacks, or a failed list, comes from the committed `src/data/arsoStations.ts`; a whole list is
-  used alone. Readings always come from the station's own file. A station that reports every 30 minutes gives no wind
+- ARSO's national file serves as the station list only: the publisher serves a part of it while it rewrites it. A list
+  under 80 stations is refused. What a list lacks, or a failed list, comes from the committed `src/data/arsoStations.ts`,
+  and such a station whose file gives no reading is not asked again for an hour. Readings always come from the station's
+  own file. A station that reports every 30 minutes gives no wind
   and no rain. Its credit `Vir: Agencija Republike Slovenije za okolje` is exact.
 - LVĢMC's wind is an hourly mean and is labelled so. RMI's values are not validated, and the text says so. The query for
   RMI's values always has a time filter.
@@ -268,7 +269,8 @@ are in `measuredNearby.ts`. Easy to break:
   stations are those of the province's own service, and the heading and credit name the province. Temperature and
   humidity only, because no period is stated for wind and rain. Two reads of the whole province, no coordinate sent. A
   stamp counts only when its `CET` or `CEST` is the one in force at that instant. The values are raw, and the text says
-  so.
+  so. The newest row decides, usable or not, so an older value never comes back. A station list under 100 stations or an
+  answer under 50 temperatures is refused, and a list under 220 is held for 10 minutes only.
 
 **Station reports in 48 more countries (WIS2)**: the same garnish section, on the Open-Meteo path only. The country
 table is in `src/utils/wis2Observations.ts`.
@@ -280,6 +282,7 @@ table is in `src/utils/wis2Observations.ts`.
 - Humidity or dew point as sent, wind only as a 10-minute mean, no rain.
 - A known other country, the open sea, and the US, Canadian and Singapore boxes make no request. A point with no country
   code, in a country outside the table, costs one request and, except in a border strip, no lookup.
+- It shares one country lookup with the measured section above for each answer, a failed one included.
 
 ## get_alerts
 

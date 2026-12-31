@@ -24,7 +24,8 @@ const NOTE =
 const NO_CHECK = `ℹ️ **No active alerts listed for this location via the Google Weather API.**\n\n${NOTE}\n\n`;
 const CHECK = '✅ **No active weather alerts found for this location via the Google Weather API.**\n\n';
 const NOT_COVERED =
-  'ℹ️ **No alert coverage for this location.**\n\nThe Google Weather API does not cover this area, so **this is not an all-clear** — no check for active weather could be made here. A national or local weather service may still be issuing warnings.\n\n';
+  'ℹ️ **No alert coverage for this location.**\n\nThe Google Weather API does not cover this area, so **this is not an all-clear** — no check for active weather could be made here. A national or local weather service may still be issuing warnings.\n\n' +
+  'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\n';
 const CREDIT =
   '---\n*Data source: official national weather services, aggregated by the Google Weather API. Alert text is shown in its source language, as issued. Source: Includes weather data from Google*\n';
 const COVERED_TAIL =

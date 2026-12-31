@@ -48,6 +48,7 @@ import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
@@ -632,6 +633,8 @@ describe('upstream response bounds on the real transport', () => {
     ['Latvian river readings', 1_048_576, baseUrl => new LvgmcRiversService({ baseUrl }).getReadings()],
     ['Swiss river station list', 2_097_152, baseUrl => new FoenRiversService({ baseUrl }).getStations()],
     ['Swiss river readings', 1_048_576, baseUrl => new FoenRiversService({ baseUrl }).getReadings(['2135'])],
+    ['South Tyrolean station readings', 2_097_152, baseUrl => new SouthTyrolObservationsService({ baseUrl }).getRows()],
+    ['South Tyrolean station list', 1_048_576, baseUrl => new SouthTyrolObservationsService({ baseUrl }).getStations()],
     ['Belgian station readings', 1_048_576, baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
     ['Belgian station list', 131_072, baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
     ['WIS2 station reports', 4_194_304, baseUrl => new Wis2ObservationsService({ baseUrl }).getReadingsNear(-28.42, 21.26)],

@@ -268,6 +268,33 @@ export function uncorrectedZoneFromCoords(latitude: number, longitude: number): 
   }
 }
 
+/** How far around a place other clocks are looked for, in degrees of latitude (11 and 28 km). A project choice. */
+const BORDER_RADII_DEG = [0.1, 0.25];
+
+/**
+ * Whether our zone for a place can have the wrong clock at `nowMs`, so that a source that knows its own zone is worth a
+ * question: where another clock is in force close by, and in all of Xinjiang, where two clocks are in use and Open-Meteo
+ * has `Asia/Shanghai`. Measured 2026-12-30 with the towns of GeoNames ahead of UTC: true for 7,334 of 165,234 (4.4 %),
+ * among them all 433 in Xinjiang and 36 of the 76 others whose clock the polygons of geo-tz reject. Nearly all of the
+ * other 40 are in western Mongolia, where the sources disagree. No I/O.
+ */
+export function canHaveOtherClock(latitude: number, longitude: number, nowMs: number): boolean {
+  const zone = zoneNameFromCoords(latitude, longitude);
+  if (zone === 'Asia/Urumqi') return true;
+  const offsetOf = (name: string): number => DateTime.fromMillis(nowMs, { zone: presentZone(name, nowMs, process.versions.tz) }).offset;
+  const ours = offsetOf(zone);
+  const widening = 1 / Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
+  return BORDER_RADII_DEG.some(radius =>
+    [0, 45, 90, 135, 180, 225, 270, 315].some(degrees => {
+      const angle = (degrees * Math.PI) / 180;
+      const lat = Math.max(-90, Math.min(90, latitude + radius * Math.sin(angle)));
+      const lon = ((longitude + radius * widening * Math.cos(angle) + 540) % 360) - 180;
+      const near = zoneNameFromCoords(lat, lon);
+      return near !== zone && offsetOf(near) !== ours;
+    })
+  );
+}
+
 /**
  * The zone an upstream answer names, or the zone of the coordinates when it names none that can be read.
  * Luxon reads a missing zone and `local` as the zone of this computer, so only a real IANA name counts (G297).

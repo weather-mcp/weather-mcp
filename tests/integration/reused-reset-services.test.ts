@@ -23,6 +23,7 @@ import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
@@ -256,6 +257,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
   ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),
     baseUrl => atClock(LVGMC_RECORDED, () => new LvgmcObservationsService({ baseUrl }).getStations())],
+  ['South Tyrolean station readings', 'the South Tyrolean station readings service', () => fixture('south-tyrol-observations/sensors.json'),
+    baseUrl => new SouthTyrolObservationsService({ baseUrl }).getRows()],
+  ['South Tyrolean station list', 'the South Tyrolean station readings service', () => fixture('south-tyrol-observations/stations.json'),
+    baseUrl => new SouthTyrolObservationsService({ baseUrl }).getStations()],
   ['Latvian river station list', 'the Latvian river gauge service', () => fixture('lvgmc-rivers/stations.json'),
     baseUrl => atClock(LVGMC_RIVERS_RECORDED, () => new LvgmcRiversService({ baseUrl }).getStations())],
   ['Latvian river readings', 'the Latvian river gauge service', () => fixture('lvgmc-rivers/readings.json'),

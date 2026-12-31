@@ -23,6 +23,7 @@ import { runWithCallerAudience } from '../../src/utils/callerAudience.js';
 import { logger } from '../../src/utils/logger.js';
 import { readMetAlerts } from '../../src/utils/metAlertsMatch.js';
 import { exchange } from '../helpers/meteoAlarmShortList.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 interface Point {
   latitude: number;
@@ -133,7 +134,7 @@ async function ask(point: Point, { meteoAlarm = down(), metAlerts, country = 'no
     metAlerts
   );
   expect(result).not.toHaveProperty('isError');
-  return result.content.map(({ text }) => text).join('');
+  return withoutHazardCounts(result.content.map(({ text }) => text).join(''));
 }
 /** The text of the error, or a text that no test expects. */
 const errorOf = (point: Point, asked: Asked, args: Record<string, unknown> = {}): Promise<string> =>
@@ -159,7 +160,7 @@ async function summary(point: Point, metAlerts: MetNorway | undefined, detail: s
     undefined,
     metAlerts as MetAlertsService | undefined
   );
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 beforeEach(() => {

@@ -38,6 +38,7 @@ import {
 } from './tides.js';
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
 import { singleLineText } from './upstreamText.js';
+import { defaultUnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/coops-water-temp.test.ts, G160)
@@ -266,7 +267,7 @@ export function formatWaterTempLines(
     WATER_TEMP_PART_HEADING,
     `**Station:** ${safeLabel(near.station)}, ${formatStationDistance(near.distanceKm, near.bearing)}`,
     `**Water temperature:** ${formatTemperature(reading.celsius)}`,
-    `**Observed:** ${formatInTimezoneWithZone(new Date(reading.timeMs).toISOString(), timezone)} (${formatObservationAge(ageMinutes)})`,
+    `**Observed:** ${formatInTimezoneWithZone(new Date(reading.timeMs).toISOString(), timezone, 'medium', defaultUnitPreferences.timeFormat)} (${formatObservationAge(ageMinutes)})`,
   ].join('\n');
 }
 

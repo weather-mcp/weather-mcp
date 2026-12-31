@@ -12,7 +12,14 @@ import type { DroughtOutlookSource } from '../services/cpcDroughtOutlook.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import { resolveLocationAsync, formatLocationLine, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
+import {
+  resolveCountryCode,
+  resolveLocationAsync,
+  formatLocationLine,
+  prependLocationLine,
+  prependCriticalAlertBanner,
+  type CountryLookup
+} from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { resolveDroughtOutlookLine } from './droughtOutlookLine.js';
@@ -323,7 +330,8 @@ export async function handleGetCurrentConditions(
     ? resolveCriticalAlertBanner(
         noaaService,
         resolved,
-        guessTimezoneFromCoords(latitude, longitude)
+        guessTimezoneFromCoords(latitude, longitude),
+        prefs.timeFormat
       )
     : undefined;
 
@@ -351,17 +359,22 @@ export async function handleGetCurrentConditions(
     ? buildSwobSection(swobService, nominatimService, latitude, longitude, resolved.country_code, prefs)
     : undefined;
 
+  // The country of the point, looked up at most once for the two sections below (G401): a place can be in the boxes
+  // of both. Asked for only when one of them needs it, and remembered whatever it gave.
+  let country: ReturnType<CountryLookup> | undefined;
+  const lookupCountry: CountryLookup = () =>
+    (country ??= resolveCountryCode(undefined, latitude, longitude, nominatimService));
   // The measured readings of the Nordic countries, Austria, Switzerland, Germany, Slovenia, Czechia,
   // Latvia, Belgium, the Netherlands and Norway start here on the same terms, but only where
   // Open-Meteo can answer: the choice of a station needs the elevation in its answer, and
   // compares the station's temperature with the one there. A METAR
   // report has none, and `noaa` has no coverage there, so neither sends a request.
   const finishMeasured = measuredSources && requestedSource !== 'metar' && requestedSource !== 'noaa'
-    ? startMeasuredNearby(measuredSources, nominatimService, latitude, longitude, resolved.country_code)
+    ? startMeasuredNearby(measuredSources, nominatimService, latitude, longitude, resolved.country_code, lookupCountry)
     : undefined;
   // The station reports of many other countries, through WIS2, on the same terms and with the same needs.
   const finishWis2 = wis2Service && requestedSource !== 'metar' && requestedSource !== 'noaa'
-    ? startWis2Nearby(wis2Service, nominatimService, latitude, longitude, resolved.country_code)
+    ? startWis2Nearby(wis2Service, nominatimService, latitude, longitude, resolved.country_code, lookupCountry)
     : undefined;
   let elevationM: unknown;
   let mainTemperatureC: number | undefined;
@@ -1497,7 +1510,8 @@ async function formatNOAACurrentConditions(
           const heightFt = layer.base.unitCode.includes('m')
             ? layer.base.value * 3.28084
             : layer.base.value;
-          return `${desc} at ${formatHeightFromFt(heightFt, prefs)}`;
+          // The height beside CLR is how far up the sensor looks, not a layer.
+          return `${desc} ${layer.amount === 'CLR' ? 'below' : 'at'} ${formatHeightFromFt(heightFt, prefs)}`;
         }
         return desc;
       });

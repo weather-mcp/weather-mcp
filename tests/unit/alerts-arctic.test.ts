@@ -23,6 +23,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { readMetAlerts } from '../../src/utils/metAlertsMatch.js';
 import { RECORDED_MET_ALERTS, recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 import { nominatimAnswering, nominatimFailing } from '../helpers/nominatimFakes.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 interface Point {
   latitude: number;
@@ -116,7 +117,7 @@ async function ask(point: Point, sources: Fakes, { country = 'no', nominatim, sa
     sources.metAlerts as unknown as MetAlertsService
   );
   expect(result).not.toHaveProperty('isError');
-  return result.content.map(block => block.text).join('');
+  return withoutHazardCounts(result.content.map(block => block.text).join(''));
 }
 
 async function summary(point: Point, sources: Fakes, args: Record<string, unknown> = {}): Promise<string> {
@@ -138,7 +139,7 @@ async function summary(point: Point, sources: Fakes, args: Record<string, unknow
     undefined,
     sources.metAlerts as unknown as MetAlertsService
   );
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 // Tied to the time of the recorded list, 2026-12-25 21:39 UTC: more than 3 hours later the answer calls it old.

@@ -145,6 +145,8 @@ describe('hourly rows', () => {
     pretendZoneData('2026a');
     at('2027-03-12T18:10:00Z');
     const list = rows(await forecast(fake(body({ zone: 'America/Vancouver', offsetSeconds: -25200, from: '2027-03-12', days: 4 }))));
+    // The running hour has the present rules too: old ones would start the list at 10 AM.
+    expect(list[0]).toBe('Mar 12, 2027, 11:00 AM | 18');
     expect(from(list, 'Mar 14, 2027, 1:00 AM', 3)).toEqual([
       'Mar 14, 2027, 1:00 AM | 8', 'Mar 14, 2027, 2:00 AM | 9', 'Mar 14, 2027, 3:00 AM | 10'
     ]);

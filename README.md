@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-43%2C204%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-43%2C581%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -60,7 +60,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 43,204 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 43,581 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in. A bare place name (`London`) goes to Open-Meteo's geocoder as well as to the others, so that the answer can name other towns of that name; [SECURITY.md](SECURITY.md) lists what is sent where.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -131,7 +131,7 @@ All free, all public, no authentication required.
 | Topic | Main sources |
 |-------|--------------|
 | [Forecasts and history](./docs/DATA_SOURCES.md#worldwide-models-and-place-names) | NOAA, Open-Meteo, MET Norway |
-| [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss, the Finnish and Danish Meteorological Institutes, GeoSphere Austria, Deutscher Wetterdienst, Slovenia's ARSO, Czechia's CHMI, Latvia's LVĢMC, Belgium's RMI, the Netherlands' KNMI, MET Norway |
+| [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss, the Finnish and Danish Meteorological Institutes, GeoSphere Austria, Deutscher Wetterdienst, Slovenia's ARSO, Czechia's CHMI, Latvia's LVĢMC, Belgium's RMI, the Netherlands' KNMI, MET Norway, and the province of South Tyrol (Italy) |
 | [Official warnings](./docs/DATA_SOURCES.md#official-warnings) | NOAA, Environment and Climate Change Canada, EUMETNET MeteoAlarm, the Japan Meteorological Agency and 29 more national feeds |
 | [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, Hub'Eau, SMHI, CHMI, FOEN, LVĢMC, IMOS/AODN, Open-Meteo |
 | [Wildfires](./docs/DATA_SOURCES.md#wildfires) | NIFC, NASA FIRMS, Copernicus EFFIS |
@@ -280,7 +280,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 43,204 tests
+npm test && npm run test:live   # Run all 43,581 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
@@ -328,7 +328,7 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 ---
 
-*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, the Norwegian Water Resources and Energy Directorate (NVE, www.varsom.no), USGS, NIFC, Copernicus EFFIS, the German Federal Waterways and Shipping Administration (WSV PEGELONLINE), the Environment Agency (England), Hub'Eau (hubeau.eaufrance.fr: PHyC, Service central Vigicrues and the station operators, Licence Ouverte), Australia's Integrated Marine Observing System (IMOS) and the Australian Ocean Data Network (AODN), Singapore's National Environment Agency (NEA), MET Malaysia, Environment and Climate Change Canada, the Swedish Meteorological and Hydrological Institute (SMHI), the Swiss Federal Office of Meteorology and Climatology (MeteoSwiss), the [WSL Institute for Snow and Avalanche Research SLF](https://www.slf.ch), the avalanche warning services of six Austrian states, South Tyrol and Trentino, AINEVA with the services of five more areas of Italy, the Finnish Meteorological Institute, the Danish Meteorological Institute (DMI), GeoSphere Austria, the Deutscher Wetterdienst (DWD), the Slovenian Environment Agency (ARSO), the Czech Hydrometeorological Institute (ČHMÚ, CHMI in English), the Latvian Environment, Geology and Meteorology Centre (LVĢMC), the Royal Meteorological Institute of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI), EUMETNET MeteoGate, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*
+*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, the Norwegian Water Resources and Energy Directorate (NVE, www.varsom.no), USGS, NIFC, Copernicus EFFIS, the German Federal Waterways and Shipping Administration (WSV PEGELONLINE), the Environment Agency (England), Hub'Eau (hubeau.eaufrance.fr: PHyC, Service central Vigicrues and the station operators, Licence Ouverte), Australia's Integrated Marine Observing System (IMOS) and the Australian Ocean Data Network (AODN), Singapore's National Environment Agency (NEA), MET Malaysia, Environment and Climate Change Canada, the Swedish Meteorological and Hydrological Institute (SMHI), the Swiss Federal Office of Meteorology and Climatology (MeteoSwiss), the [WSL Institute for Snow and Avalanche Research SLF](https://www.slf.ch), the avalanche warning services of six Austrian states, South Tyrol and Trentino, AINEVA with the services of five more areas of Italy, the Finnish Meteorological Institute, the Danish Meteorological Institute (DMI), GeoSphere Austria, the Deutscher Wetterdienst (DWD), the Slovenian Environment Agency (ARSO), the Czech Hydrometeorological Institute (ČHMÚ, CHMI in English), the Latvian Environment, Geology and Meteorology Centre (LVĢMC), the Royal Meteorological Institute of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI), EUMETNET MeteoGate, the Autonomous Province of Bolzano – South Tyrol, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*
 
 *Australian wave buoy data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National Collaborative Research Infrastructure strategy (NCRIS). AODN, CC BY 4.0. The buoys belong to several operators, among them the University of Western Australia, Deakin University (with the Victorian Coastal Monitoring Program), the NSW Nearshore Wave Data Program, and Flinders University with the South Australian Research and Development Institute (SARDI). The [AODN metadata record](https://catalogue-imos.aodn.org.au/geonetwork/srv/api/records/b299cdcd-3dee-48aa-abdd-e0fcdbb9cadc) lists every contributor and the credit each one asks for.*
 

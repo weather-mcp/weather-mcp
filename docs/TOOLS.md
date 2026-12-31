@@ -621,7 +621,7 @@ report does not change. See
 
 **Measured station reading in Finland, Denmark, Greenland, the Faroe Islands,
 Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
-Netherlands and Norway (automatic, on the Open-Meteo source only).** Near a station of the national weather service, the answer ends with a `## Measured nearby (…)` section:
+Netherlands, Norway and South Tyrol (automatic, on the Open-Meteo source only).** Near a station of the national weather service (in South Tyrol, of the province), the answer ends with a `## Measured nearby (…)` section:
 the temperature, humidity, wind and precipitation from one station within 25 km and
 within 200 m of your point's elevation, with its distance, elevation and age. There
 is no parameter, and the main report does not change. See
@@ -644,7 +644,7 @@ What's the weather right now in Tokyo?
 - 24-hour temperature range
 - Recent precipitation: the last 1, 3 and 6 hours, each when the NWS report has a value. A report sent between two hourly ones counts its amount only from the last hourly report, so that line reads `Since the last hourly report (an hour at most)`. The amounts of that hourly report, at most 90 minutes old and at most an hour before the report shown, then follow; else the first line stands alone. Only the minute of a report tells the two kinds apart, so an extra report sent in minutes 50 to 59 still reads `Last Hour`. An amount that NWS marks as rejected or questionable is not shown. `trace` means that the station recorded less than it can measure (under 0.127 mm, half of 0.01 in), or too little to show in your unit. A period with no value in the report has no line, and no line does not prove that it was dry. When the newest report names rain or snow and gives no amounts, they come from the same station's last hourly report, at most 90 minutes old. Each line from the last hourly report names the time at which its period ended (`Hour to Dec 24, 2026, 9:54 PM EST`), and rain or snow after that time is not counted
 - Cloud cover and visibility (the visibility descriptor — `clear`, `haze/mist`, `fog`, `dense fog` — is keyed on the figure **as displayed**, **in the unit the report prints**, so it follows the km figure under metric preferences rather than a hidden miles value)
-- The cloud cover line has the height of each layer above the ground. NWS often sends a report without its cloud layers although the raw METAR text of the same report names them. When that text can be read in full and every cloud group in it is certain, the line comes from the text and says so: `**Cloud Cover:** Overcast at 8005ft (read from the raw text of the same report)`. One damaged, contradictory or unknown group, and the line stays out. `Clear` means the same as in NWS's own layers: many automatic stations do not see clouds above 12,000 ft. No other line uses these clouds: the heat stress estimate still takes the sky as unknown, so it can say "assuming full sun" beside an overcast sky, and the `Conditions` line is not made up from them. No cloud line does not mean a clear sky
+- The cloud cover line has the height of each layer above the ground. NWS often sends a report without its cloud layers although the raw METAR text of the same report names them. When that text can be read in full and every cloud group in it is certain, the line comes from the text and says so: `**Cloud Cover:** Overcast at 8005ft (read from the raw text of the same report)`. One damaged, contradictory or unknown group, and the line stays out. `Clear` means the same as in NWS's own layers: many automatic stations do not see clouds above 12,000 ft. When NWS gives that height, the line has it: `Clear below 12500ft`. No other line uses these clouds: the heat stress estimate still takes the sky as unknown, so it can say "assuming full sun" beside an overcast sky, and the `Conditions` line is not made up from them. No cloud line does not mean a clear sky
 - Snow depth on ground (when available)
 - Climate normals comparison (when `include_normals=true`), plus the US record high/low for today's date with attribution "Records: NOAA Regional Climate Centers (ACIS)"
 - Fire weather indices (when `include_fire_weather=true`) — Haines Index, Grassland Fire Danger, Red Flag Threat, mixing height, transport winds, as published by NOAA
@@ -691,7 +691,7 @@ What's the weather right now in Tokyo?
 - The [measured station reading](#measured-station-readings-in-europe-and-greenland)
   near a national station in Finland, Denmark, Greenland, the Faroe Islands,
   Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
-  Netherlands and Norway (automatic)
+  Netherlands and Norway, or near one of South Tyrol in Italy (automatic)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -865,7 +865,7 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 
 **A not-covered answer is never an all-clear.** Where the server has no source for a point, it says that no public weather warnings were checked and that this is not an all-clear, then lists the areas it covers. When the country of the point could not be looked up, it also says to ask again in a few minutes, because the point can lie in a covered country.
 
-**A point NWS refuses gets a not-covered answer.** NWS answers some points the NOAA path reaches, for example Midway Atoll or most of Wake Island, with "this point is outside the alert area". The tool then says that the National Weather Service answered that the point is outside its alert area, and that no other official alert source was checked for this answer. It also says that this is not an all-clear and that the answer cannot tell you whether alerts are in effect at the point. The one difference is a point with no known country inside the Canadian-waters box above, where Environment Canada's marine zones were read: there the answer says only that the point is outside NWS's alert area and that this is not an all-clear, and the marine section follows. It is not an error result, and no other source is tried, with one exception. If the country lookup failed, the point reached NOAA only through the server's coordinate boxes, so it may be across a border. Then, when `GOOGLE_WEATHER_API_KEY` is set, the Google Weather API is asked instead. Its answer says *the National Weather Service answered that this point is outside its alert area, so the Google Weather API was asked instead*. A Google failure there fails the call, as it does on the Google path. A point whose country is known, such as one on Midway or a refused one on Wake, keeps the not-covered answer, and so does a point where the lookup answered with no country. NWS's answer decides, not a boundary drawn by this server. **The southern tip and the shore of Wake Island are different**: NWS answers them, but only from the marine zone around the island, and it has no public forecast zone for the land. A warning in that list is shown as anywhere else. When the list is empty, the answer has no ✅ and says why. The answer is reused for 5 minutes. `get_weather_summary` shows the same answer in its alerts section. Any other NOAA error at the point still fails the call. When the country lookup failed, every NOAA alerts answer, the refusal included, carries the note *the country lookup service was unavailable, so routing fell back to coordinate checks*.
+**A point NWS refuses gets a not-covered answer.** NWS answers some points the NOAA path reaches, for example Midway Atoll or most of Wake Island, with "this point is outside the alert area". The tool then says that the National Weather Service answered that the point is outside its alert area, and that no other official alert source was checked for this answer. It also says that this is not an all-clear and that the answer cannot tell you whether alerts are in effect at the point, and it links the World Meteorological Organization's map of official warnings. The one difference is a point with no known country inside the Canadian-waters box above, where Environment Canada's marine zones were read: there the answer says only that the point is outside NWS's alert area and that this is not an all-clear, with the same link, and the marine section follows. It is not an error result, and no other source is tried, with one exception. If the country lookup failed, the point reached NOAA only through the server's coordinate boxes, so it may be across a border. Then, when `GOOGLE_WEATHER_API_KEY` is set, the Google Weather API is asked instead. Its answer says *the National Weather Service answered that this point is outside its alert area, so the Google Weather API was asked instead*. A Google failure there fails the call, as it does on the Google path. A point whose country is known, such as one on Midway or a refused one on Wake, keeps the not-covered answer, and so does a point where the lookup answered with no country. NWS's answer decides, not a boundary drawn by this server. **The southern tip and the shore of Wake Island are different**: NWS answers them, but only from the marine zone around the island, and it has no public forecast zone for the land. A warning in that list is shown as anywhere else. When the list is empty, the answer has no ✅ and says why. The answer is reused for 5 minutes. `get_weather_summary` shows the same answer in its alerts section. Any other NOAA error at the point still fails the call. When the country lookup failed, every NOAA alerts answer, the refusal included, carries the note *the country lookup service was unavailable, so routing fell back to coordinate checks*.
 
 **The keyed fallback is the last branch only.** The US, Canada, the MeteoAlarm countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, Algeria, Malaysia, and Japan are jurisdictional authorities and stay first choice — they **never contact Google**, key or no key — except a point NWS refuses after a failed country lookup (see above). There is a second exception. When the country of a point is not known (the lookup failed, or it answered with no country) and the point is outside the US and NWS territory boxes, the point reaches this branch, and Google answers it when a key is set. The server then did not check the national services it reads directly, and one of them may cover the point. So that answer shows no ✅: it reads `ℹ️ No active alerts listed for this location via the Google Weather API.`, then says that the national alert services were not checked and that this is not an all-clear. An answer with alerts carries the same note after its count line, and so does the Google answer after an NWS refusal. Inside the Canadian-waters box, where Environment Canada's marine zones were read, the note says instead that the country is unknown, that Google's list may be incomplete and that this is not an all-clear (see the marine section above). There is a third exception: an overseas place that the MeteoAlarm feed of France, the Netherlands or Norway does not cover (listed below; not Svalbard and Jan Mayen, where MET Norway's own list is read and Google is never asked). Its country is known, but this server does not read its official warnings, so Google is asked when a key is set. No answer there shows a ✅, and each one says that the official warnings of the place were not read and that this is not an all-clear. There is a fourth exception, the Dominican Republic: with a key, Google is asked beside INDOMET, and both lists are shown (see "In the Dominican Republic, a Google key adds a second list" below). Without a key the elsewhere branch is byte-for-byte the message it has always returned, except where a marine section is shown and in those overseas places. Google's coverage list ([authoritative here](https://developers.google.com/maps/documentation/weather/coverage)) includes Australia among others; any list in these docs is representative, not exhaustive. Matching is by **provider polygon**, so Google's own caveat applies — "country and region coverage alignment may not be exact" — An uncovered region answers HTTP 404 and renders an explicit no-coverage note stating that **this is not an all-clear** — distinct from a covered region with nothing active, which renders a ✅ none-found result when the country of the point is known and the point is not in one of those overseas places (else the ℹ️ answer above); the coverage caveat is rendered either way. Alert text appears in the publisher's source language (only the title is translated — a provider restriction). Unlike the optional pollen key, a **key failure here surfaces loudly**: a rejected key, quota exhaustion, timeout, or network error returns an error rather than a possibly-false "no alerts", because alerts are this tool's entire answer.
 
@@ -878,6 +878,8 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 **`get_weather_summary` can name MeteoAlarm warnings that another read of the same call had.** When a part of the alerts could not be read, the summary asks again and shows one answer. A warning that only another of its reads listed is then named in a block below that answer, or directly above its ✅. The block says that the warning may be over, changed or replaced, and that this is not an all-clear. It names five warnings at most, the highest level first, and counts the rest, with their highest severity when it is above that of the five (`…and 2 more, including 1 Extreme`). A warning is left out only when its own end has passed or when the answer has it, also by name from MET Norway or NVE. One that was cancelled or replaced between two reads is named. `get_alerts` reads once and has no such block.
 
 **Every MeteoAlarm answer ends with MeteoAlarm's link and its notice about delays**, as its terms ask. In Great Britain the source line of the flood warnings follows it, and in mainland Norway the credit for MET Norway's own list. At `detail: "summary"` the counts are followed by the times of issue of the first and the last warning, for example `**Issued:** 2026-12-23 13:08 (+01:00) to 2026-12-25 07:55 (+01:00)`.
+
+**At `detail: "summary"` a `**By hazard:**` line names the hazards beside the counts**, the most severe first, for example `**By hazard:** Frost: 26 | Wind: 11`. This is the default level of `get_weather_summary`. The names are the publisher's own and in its language; Japanese ones have an English gloss where one is known. A name is cut after 80 characters with `…`. A name cannot change how the rest of the line reads: a character that formats text or stands between two names is printed as a similar one (`|` and a backslash as `/`, `[ ]` as `( )`, `< >` as `‹ ›`, a backtick as `'`, `_` as a space), and `*` and check marks are left out. Ordinary names such as `Rain & Snow` stay as published. At most ten are named and the rest are counted as `others`. In MET Norway's list each group has its own line, those for warnings of uncertain area and for warnings elsewhere too. In Canada the order is by colour and then type, and a warning with no colour, or one not known here, stands before the Yellow ones. An entry without a name is `not named`. MeteoAlarm, MET Norway's list, the national CAP feeds, Canada and Japan have the line. The names are those of the listed warnings only, so a hazard that is not there is not an all-clear.
 
 **In Sweden, Switzerland, the United Kingdom, Estonia and Latvia the warnings for your point come first.** The server reads the areas that these warnings draw and compares them with the point on your computer. Every warning in the list stays in the answer. For example, in Davos with `detail: "summary"`:
 
@@ -941,11 +943,15 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 - **NVE's landslide warnings have a section of their own** too, for the same reason. See *Landslide warnings in mainland Norway* below.
 - No coordinate is sent to any of the four services. NVE gets the number of a region for avalanches, and dates and the numbers of its own warnings for landslides. When MeteoAlarm failed, and only then, it gets the same for floods.
 
+**In a place that no source covers**, the answer says so and that this is not an all-clear. It links the World Meteorological Organization's map of official warnings (https://severeweather.wmo.int), which many countries take part in, but not all, so an empty map is not an all-clear either. The link also stands in the answer for an overseas place (below), where Google does not cover the place, and where the National Weather Service refuses the point. It is never in an answer for which a source was read. The server does not read that site.
+
 **Overseas places of France, the Netherlands and Norway are not covered.** These three MeteoAlarm feeds hold warnings for the European part of the country only. So the feed is not read for a point outside that part: Guadeloupe, Martinique, Saint-Martin, Saint-Barthélemy, French Guiana, Saint-Pierre and Miquelon, Réunion, Mayotte, New Caledonia, French Polynesia, Wallis and Futuna and the remote French islands; Aruba, Curaçao, Bonaire, Saba, Sint Eustatius and Sint Maarten; and Bouvet Island. (Svalbard and Jan Mayen have a source of their own, see the next paragraphs.) Without a Google key the answer names the place and says what was not checked:
 
 > Weather alerts are not yet available for Réunion.
 >
 > The MeteoAlarm feed for France covers only mainland France and Corsica, so no warnings were checked here. **This is not an all-clear.** Official warnings: Météo-France, https://vigilance.meteofrance.fr/fr/la-reunion
+>
+> Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.
 
 The official service is named, with a link to its page, for every place in this list except the remote French islands and Bouvet Island. It is not an error result, and a saved location or a `city_name` gets the same answer as the coordinates. The Canary Islands, Ceuta, Melilla, Madeira, the Azores and Åland are named in the feeds of Spain, Portugal and Finland, so they get the MeteoAlarm answer.
 
@@ -1226,7 +1232,7 @@ Alerts from all sources are sorted most-critical-first; European, Canadian, and 
 - Alert type and severity (Extreme → Severe → Moderate → Minor, where the source provides severity)
 - Urgency, certainty, and response type (US, Europe, and the national CAP feeds)
 - Event description and instructions, verbatim
-- Effective/issued and expiration times (international times shown as published by the source; Argentina's corrected ones are the exception, see above)
+- Effective/issued and expiration times (international times shown as published by the source; Argentina's corrected ones are the exception, see above). The times of US alerts are in the zone of the place and follow the server's 12-hour or 24-hour clock (`WEATHER_TIME_FORMAT`, or `WEATHER_UNITS=metric` for 24 hours); this tool has no `time_format` of its own. Times inside the text that the National Weather Service wrote stay as published
 - Affected geographic areas, and a note on a warning that is drawn beside the point and not over it (the national feeds matched by polygon, and the European countries matched to the point)
 - Recommended actions and safety information
 - Source attribution and, in the European countries whose warnings are matched by country only or for an alert without usable geometry in India/Indonesia/Mexico/Brazil/Argentina/Thailand/Colombia/Saudi Arabia/New Zealand, the country-level coverage note (and always in the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria); in Japan, a disclosure when the point falls in no warning area, when that area has no issuing office, when no bulletin was found for its office, when the resolved area is absent from the office's own bulletin, or when a caveat above the result already casts doubt on the feed (a stale feed, a feed timestamp that could not be read, feed entries that could not be identified, or a warning entry for the area that could not be read) and the area carries nothing — none of those five renders as an all-clear
@@ -1258,6 +1264,7 @@ The server automatically chooses the best data source based on your date range.
 `start_date` and `end_date` are calendar days at the location, for recent US dates too. A day counts from local midnight, also where UTC has not reached that date yet (9 AM in Tokyo, 11 AM in Sydney in summer).
 A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
 This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset and does not end after the UTC date.
+Near a border between two clocks, and in Xinjiang, the server asks the archive for its time zone before it refuses a date that begins within four hours. When the date has begun on that clock, it is answered. When the question fails, the date is refused.
 An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now. One that has begun neither there nor in UTC is refused in the same way: `End date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-23 (Pacific/Honolulu).`
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
@@ -1317,7 +1324,8 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
   names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
   An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
   the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
-  it. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
+  it. Near a border between two clocks, and in Xinjiang (China), the server always asks. It waits 5 seconds at
+  most, and when the question fails, its own zone stays. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
 - **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
   Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
   shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
@@ -2712,7 +2720,7 @@ The section is one extra request to Open-Meteo Marine, with the same coordinate 
 **Returns:**
 - Significant wave height (meters/feet) with safety category
 - Wind waves (locally generated) height and direction
-- Swell height, period, and direction (from distant systems)
+- Swell height, period, and direction. The `Sea state:` line says `from distant systems` only when the swell period is 8 seconds or more, a limit set by this server, and says nothing on wind waves and swell when both heights read 0.0
 - Ocean current velocity (m/s and knots) and direction. The velocity is converted by the unit that Open-Meteo's answer names; with no known unit it is left out and the direction stays. The direction is the one that the water flows toward; wave, swell and wind directions are the ones they come from. A speed of 0 has no direction
 - Sea state interpretation on WMO Code Table 3700 (the Douglas sea scale), `Calm` → `Phenomenal`. The header's severity marker, the header word, the wave-line category and the legend all derive from one nine-rung table, so they cannot name different rungs; the legend's five severity rows (🟢 🟡 🟠 🔴 🟣) are generated from that table with the true combined range of each tier's rungs. ⚪ marks a report with no wave-height data — it is not a severity and appears in no legend row. The category and the `Safety:` line are keyed on the wave height **as displayed** (metres, one decimal), and the words that the `Sea state:` line adds, such as `choppy`, on the height and the period as displayed, so a label can never disagree with the number beside it. An exact boundary height (a printed `4.0 m`) is placed in the higher rung — the cautious side — whereas WMO's own coding rule assigns it to the lower code figure. **Both render paths — Open-Meteo and the NOAA Great Lakes and coastal-bay path — produce the marker, the `Sea state:` line, the `Safety:` line and the legend from that same table, through one shared helper**, so the two cannot describe the same sea differently; the cross-path parity contract in `tests/unit/marine-render-parity.test.ts` compares the block from both reports field by field. On the NOAA path, a wave height of `0` inside a series that also has non-zero values is a reading and bands as `Calm`. A height series that is all zeros, or no height at the request time, means no NOAA report, and the Open-Meteo model answers instead. A NOAA wave period that displays as `0.0s` is left out, and so is a wave-direction series of all zeros.
 - A `**Safety:**` line inside the sea-state block, on **both** paths. It judges the wave height only, and
@@ -2977,7 +2985,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 
 **Returns (US path):**
 - Nearest river gauges with current water levels
-- Observed trend per gauge (rising/falling/steady with magnitude and window)
+- Observed trend per gauge (rising/falling/steady with magnitude and window). When the two newest readings are more than 24 hours apart, the line gives the change and no direction: `(+11.7 ft since the reading before it, 19 days earlier)`. With no current reading, it names the time of the newest one in the series when that is over 6 hours old
 - Flood thresholds (action, minor, moderate, major), one row per level NOAA actually publishes. A level is a stage in feet, with one decimal, or two where NOAA gives two (`7.45 ft`). A gauge that sends the flow first shows the flow of each level too (`9.0 ft / 30000 cfs`), and so does a gauge with no level in feet (`6000 cfs`). A stage is compared with stages and a flow with flows, never one with the other: `Current stage is 33% of action stage`, `Current flow is 22% of action flow`. A gauge that publishes all four shows four rows; a gauge that publishes only some shows only those, with no row for the levels NOAA leaves unset; and a gauge that publishes none **says so explicitly**, so an absence of published thresholds is distinguishable from a threshold lookup that failed. The published thresholds are NOAA's own values and are **not** rounded. The `**Flood Category:**` line comes from NOAA's own published status string, not from these thresholds, and is unaffected by whether the threshold lookup succeeds — a gauge whose lookup fails or is rate-limited renders without a flood-stage section and is otherwise unchanged. Where NOAA publishes no flood category for a gauge (it reports many as "not defined"), the line reads `⚪ no category published`. **That is not an all-clear**, and it never shows a green check. A gauge with neither thresholds nor a published category says so, and says that neither absence is an all-clear. Where thresholds are published, forecast-series points are labelled against them using the number **as displayed** (a stage with two decimals, a flow in whole cfs), so a point printing at its action level is labelled. A flow-first point with no flow, or at a gauge with levels in feet alone, is labelled by its stage where NOAA sends one, and then shows that stage. When nothing in a series can be compared, a line says that no flood level is marked and that this is not an all-clear; a gauge that sends the stage first and has levels in flow alone says so below the levels too. A series whose unit cannot be read is not listed: a line gives the number of its points and says that this is not an all-clear.
 - Current flood status and forecast (multi-point forecast series at `detail="full"` for gauges that have one — mostly tidal and major-river gauges). The series lists only times that are still ahead, 80 at most. The line for the rest counts them and names the highest flood level among them, with the time for which it is first forecast. Those that have passed are counted in one line, with the highest flood level among them (`3 forecast points whose time has passed are not listed. The highest level among them: …`). A single forecast whose time has passed has `(this time has passed)` and keeps its values. Its category keeps its word, with `(for a time that has passed)`, and never has a ✅. Points of a stage series that have a flow and no stage are counted in a line of their own, with the highest flood level of those flows (`1 forecast point has no stage and is not listed. That is not an all-clear. Its level: …`), or with the words that the server could not compare the flow when NOAA publishes no level for one. Where only some points could be compared with NOAA's levels, a line gives their number and a listed one ends with `(not compared)`. A series or a point that the server cannot read is named in a line, with "not an all-clear". Gauge status is at most 30 minutes old; NOAA updates most gauges about once an hour, and each reading prints its observation time
 - When NOAA's list holds gauges that this server cannot read (no name, no place or no status, for example), a line above the gauges counts those within the radius: `⚪ **Not shown: 2 gauges within 50 km that this server cannot read in NOAA's list. That is not an all-clear.**` One whose place cannot be read either is counted too, and the line says so. No gauge of such an answer has a ✅; the marks read ⚪ (`⚪ NO FLOODING`, `⚪ Active`). When every gauge of the list is like this, the answer is an error
@@ -3855,6 +3863,11 @@ There is no parameter.
   value and its band. The bands and their caveats are the same as the current-conditions lines (see
   *Thermal stress* under `get_current_conditions`). The bands are project heuristics, not agency
   ratings.
+- **Today.** When the worst hour of today is over, the line is for the worst hour still to come. If
+  no hour to come passes a band, the line of the whole day stays and ends with
+  `*That hour has passed.*` When an hour still to come has no data, a line says that a worse hour is possible.
+  An hour is over when the next clock hour begins. On the day when the clocks go back, the first 1 AM is over when
+  the second one begins.
 - **NWS HeatRisk (NOAA path).** NWS rates each day's heat 0–4 against the local climate. A date
   whose rating at local noon is 1–4 gets one line in NWS's own words, for example
   `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.`
@@ -3899,6 +3912,22 @@ There is no parameter.
   (Open-Meteo) or the gridpoint read (NOAA) fails, the forecast renders without them, HeatRisk
   included, and nothing says so.
 
+## Conditions word of a day
+
+On the Open-Meteo daily forecast, `**Conditions:**` describes the whole day.
+
+- **Sky.** `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` come from the day's mean cloud cover: under
+  20 %, from 20 %, from 50 % and from 80 %. These limits fit the words of the hourly forecast, and no agency sets
+  them. The mean is over all 24 hours, the night included.
+- **Sunshine limits the word.** A clear night must not make a grey day read `Clear sky`. So the word is not brighter
+  than the day's sunshine allows: `Clear sky` needs sun for at least 60 % of the daylight, `Mainly clear` 40 % and
+  `Partly cloudy` 20 %. These are limits of this project too. Much sunshine never makes a word brighter. With under
+  5.5 hours of daylight, or with no sunshine value, the mean alone decides, because the low winter sun gives little
+  sunshine under a cloudless sky too.
+- **Fog, rain, snow and storms.** The word is for the most significant hour of the day, so `Foggy` can stand for one hour.
+- **Elsewhere.** `compare_models`, `ensemble_spread` and past weather use the most significant hour for the sky too, so
+  they can read `Overcast` for a day that is `Mainly clear` here. When Open-Meteo gives no mean, so does this line.
+
 ## Precipitation type line
 
 On the Open-Meteo daily forecast, a day that is forecast to have snow, or whose weather code is
@@ -3907,7 +3936,7 @@ freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
 `**Precipitation Type:** snow 2.3 in, rain 0.10 in — freezing rain possible`
 
 - **Parts.** Snow is the day's snowfall in inches (imperial) or centimetres (metric). Rain is rain
-  plus showers in inches or millimetres. A part that rounds to zero is left out, so a trace of snow
+  plus showers in inches or millimetres. Showers that fall as snow count as snow only. A part that rounds to zero is left out, so a trace of snow
   can show in one unit system and not the other.
 - **Freezing.** "freezing drizzle possible" or "freezing rain possible" comes from the day's
   dominant weather code (WMO 56/57 or 66/67). It is a possibility, not a measured amount.
@@ -4655,15 +4684,16 @@ no-station answer. For example:
 ## Measured station readings in Europe and Greenland
 
 In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland,
-Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway (Svalbard
-included), `get_current_conditions` ends with the latest reading of one station of the national
-weather service: the Finnish Meteorological Institute (FMI), the Danish Meteorological
+Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway (Svalbard
+included) and South Tyrol in Italy, `get_current_conditions` ends with the latest reading of one station of the national
+weather service, in South Tyrol of the province: the Finnish Meteorological Institute (FMI), the Danish Meteorological
 Institute (DMI, also for Greenland and the Faroe Islands), GeoSphere Austria, SMHI
 (Sweden), MeteoSwiss, the Deutscher Wetterdienst (DWD), the Slovenian Environment
 Agency (ARSO), the Czech Hydrometeorological Institute (CHMI), the Latvian
 Environment, Geology and Meteorology Centre (LVĢMC), the Royal Meteorological Institute
-of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI) or the Norwegian
-Meteorological Institute (MET Norway). The values of the last two come through EUMETNET's
+of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI), the Norwegian
+Meteorological Institute (MET Norway) or the Autonomous Province of Bolzano – South Tyrol. The values of KNMI and MET
+Norway come through EUMETNET's
 MeteoGate, a hub of the European weather services. The section needs no parameter and no key. It follows the
 default Open-Meteo report only. With `source="metar"` or `source="noaa"` there is no
 section and no request. For example, for Heiligenblut in Austria with
@@ -4706,7 +4736,9 @@ section and no request. For example, for Heiligenblut in Austria with
   section says so. In the Netherlands and Norway, only the ten nearest stations that
   gave a temperature in the last three hours, and of them the nearest two that pass the rule for
   elevation. Norway's list also has stations of road authorities and others, so in a town
-  the reading can come from the side of a road.
+  the reading can come from the side of a road. In Italy, only the stations of South Tyrol count. A
+  place in Trentino, Belluno or Lombardy within 25 km of one can get its reading, for example Trento from
+  Salorno; the heading names the province. The rest of Italy has no section.
 - **A temperature that does not fit.** A station whose temperature is more than 25 °C
   away from the temperature in the main report is not used, because that is most
   likely a broken sensor. The next station that passes every rule takes its place. In
@@ -4729,10 +4761,10 @@ section and no request. For example, for Heiligenblut in Austria with
   Portorož among them) give wind and precipitation for half an hour only. They have
   neither line, but their temperature and humidity are shown. In the Netherlands and
   Norway there is no wind line, because MeteoGate does not say what time its wind values
-  cover. Some Belgian stations measure no wind or humidity and have no such line.
+  cover. South Tyrol has none either, for the same reason. Some Belgian stations measure no wind or humidity and have no such line.
 - **Precipitation** has its period in the label, with the time at which the period
   ended. In Austria, Switzerland, Germany, Slovenia, Czechia, Belgium and Norway it is 10 minutes, and
-  that time is the time of the reading. The Netherlands has no
+  that time is the time of the reading. The Netherlands and South Tyrol have no
   precipitation line. A Norwegian one appears only when the station gives an amount for the time of the
   reading; a station that reports every minute often does not. In the other six places it is a full hour, for example
   `Precipitation, hour to 06:00`, and that time can be earlier than the time of the
@@ -4743,7 +4775,7 @@ section and no request. For example, for Heiligenblut in Austria with
   precipitation. When it did and the amount prints as 0, the line says that instead, for example
   `0.0 mm, but the station detected precipitation too light to measure`, or
   `0.0 mm, but the station measured a trace of precipitation, less than 0.05 mm`.
-- **Raw values.** DMI, GeoSphere Austria and MeteoSwiss say that these values are not
+- **Raw values.** DMI, GeoSphere Austria, MeteoSwiss and South Tyrol say that these values are not
   checked, and the section says so too. From SMHI only values with its mark for checked
   and approved are used. DWD has not finished its quality check of these values, and the
   section says that. CHMI's check is not complete either, and LVĢMC's values had only a
@@ -4764,7 +4796,7 @@ section and no request. For example, for Heiligenblut in Austria with
   up with Nominatim, and only when a station has a reading to show. DWD, ARSO and CHMI
   get no coordinate either, but their readings come in files for one station, so they get
   the number of one or two stations near the place. RMI gets no coordinate and no
-  station number: the server asks for all Belgian stations at once. MeteoGate gets no
+  station number: the server asks for all Belgian stations at once, and in the same way for all those of South Tyrol. MeteoGate gets no
   coordinate of yours either: the server asks for the station list of the country, then for one or two
   stations by number. Open-Meteo gets the places of up to ten of those stations, for their
   heights. Where two boxes
@@ -4773,13 +4805,13 @@ section and no request. For example, for Heiligenblut in Austria with
   Austria and Germany, Prague, inside those around Germany and Czechia, and Riga, inside
   those around Sweden and Latvia, are examples. So are Brussels and Maastricht, inside those around
   Belgium and the Netherlands, Aachen, inside those and the one around Germany, and
-  Helsinki and Stockholm, inside the one around Norway.
+  Helsinki and Stockholm, inside the one around Norway, and Bolzano, inside those around Austria and South Tyrol.
 - **When it is absent.** The section is left out with no message when no station
   passes the rules above, when the main report has no elevation, when a request or
   the country lookup fails, or when the section is not ready 6 seconds after the main
   report. There is no retry. GeoSphere Austria is slow at times: an answer that comes
   later, up to 30 seconds after its request, is kept for the next call, so ask again
-  after half a minute. ARSO's station list and LVĢMC's readings are at times incomplete
+  after half a minute. LVĢMC's readings are at times incomplete
   or missing for some minutes while they are written. A missing section says nothing about the weather. When the main
   report itself fails, the error answer carries no section. See
   [Error handling](ERROR_HANDLING.md).
@@ -4788,7 +4820,7 @@ section and no request. For example, for Heiligenblut in Austria with
 - **Licence.** The last line of the section is the credit. ARSO publishes under
   [its own terms](https://meteo.arso.gov.si/met/sl/about/), which ask for the words `Vir: Agencija
   Republike Slovenije za okolje`. RMI asks to be named as the [official source of the raw
-  data](https://opendata.meteo.be/). LVĢMC's data is under
+  data](https://opendata.meteo.be/). LVĢMC's data and South Tyrol's are under
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), and that of the other
   nine services under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), for KNMI and MET
   Norway through EUMETNET MeteoGate.
@@ -4876,7 +4908,9 @@ Call `get_alerts` for the full official text (3 active alerts for this point).
 
 The time after "in effect until" is the later of the two that NWS gives: when the
 message ends or is renewed (`expires`), and when the danger ends (`ends`). With only
-one readable, that one is shown, and with none the words are left out.
+one readable, that one is shown, and with none the words are left out. The time follows
+the clock of the call (`time_format`, `units`) or else that of the server: with 24 hours
+it reads `September 3, 2026 at 20:30 EDT`.
 
 When the forecast or the observation fails, the banner stands above the error with
 the place that was used. A request with coordinates has no place line there, as on
@@ -5076,9 +5110,9 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 | `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall |
 | `pressure_unit` | `inHg`, `hPa` | Barometric pressure |
 | `distance_unit` | `mi`, `km` | Visibility, elevation |
-| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset) |
+| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset, the end time in the life-threatening alert banner, US alert times in `get_weather_summary`) |
 
-Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. Warning times shown as published keep their original clock and offset.
+Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. `get_alerts` takes no unit parameters, so its US alert times follow the server's clock. Warning times shown as published keep their original clock and offset.
 
 **Environment defaults:** `WEATHER_UNITS` (`imperial`\|`metric`), plus `WEATHER_TEMPERATURE_UNIT`, `WEATHER_WIND_SPEED_UNIT`, `WEATHER_PRECIPITATION_UNIT`, `WEATHER_PRESSURE_UNIT`, `WEATHER_DISTANCE_UNIT`, `WEATHER_TIME_FORMAT`.
 

@@ -45,6 +45,7 @@ import {
   type Replies,
   type Reply
 } from '../helpers/meteoAlarmShortList.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 const DE_BILT = { latitude: 52.11, longitude: 5.18 };
 const DETAILS = ['summary', 'standard', 'full'];
@@ -106,7 +107,7 @@ async function render(replies: Replies, { country = 'nl', service, ...args }: Op
   );
   expect(result).not.toHaveProperty('isError');
   const [block] = result.content;
-  return block?.type === 'text' ? block.text : '';
+  return withoutHazardCounts(block?.type === 'text' ? block.text : '');
 }
 
 /** The summary answer, with the country known from the saved place. */
@@ -133,7 +134,7 @@ async function summary(replies: Replies, detail?: string): Promise<string> {
     nominatim as unknown as NominatimService
   );
   const [block] = result.content;
-  return block?.type === 'text' ? block.text : '';
+  return withoutHazardCounts(block?.type === 'text' ? block.text : '');
 }
 
 const NOTHING: Replies = { [INDEX_PATH]: shortList([]) };

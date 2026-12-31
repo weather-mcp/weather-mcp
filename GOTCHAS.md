@@ -13123,6 +13123,9 @@ area. NVE deletes old versions of its service without notice.
 
 **Evidence:** 2026-12-27, drought-outlook: plan triage R4, confirmed by a red test. `src/handlers/droughtOutlookLine.ts` writes nothing about a failed county. 2026-12-28, river-gauges-czechia: plan review R2, before any code; the German and the Czech river section share one lookup (`tests/unit/river-czech-section.test.ts`, "one lookup for both sections").
 
+**Also:** a new request box can make two sections that did not meet before look up the same point. Check `wis2Route` when you
+add a box to `measuredProvidersAt`.
+
 **Status:** active.
 
 ---
@@ -13268,7 +13271,7 @@ area. NVE deletes old versions of its service without notice.
 **Trigger:** adding a national weather or river station source, or reading ARSO, CHMI or LVĢMC.
 
 **Rule:**
-1. A file that the publisher rewrites in place can be served as a part (ARSO: 25, 26, 27, 83 and 88 of 102 stations, for about 3.5 of 10 minutes). Refuse a small part and hold a large one for minutes only. One minimum count is not enough.
+1. A file that the publisher rewrites in place can be served as a part (ARSO: 25, 26, 27, 83 and 88 of 102 stations, for about 3.5 of 10 minutes). Refuse a small part and hold a large one for minutes only. One minimum count is not enough. For ARSO's current readings the committed list `src/data/arsoStations.ts` fills the gap: make it again (`npm run generate:arso-stations`) when stations change.
 2. One file can mix stations with 10- and 30-minute intervals. Read the interval before you name a period.
 3. A daily file can be missing for the first hour of the UTC day (CHMI, until about 01:02Z).
 4. `LATITUDE` in a station list can be degrees, minutes and seconds as one number (LVĢMC). Use `GEOGR2` and `GEOGR1`.
@@ -13903,6 +13906,86 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Rule:** name it as the primary period, and compare it with a buoy's dominant period (`DPD`), never with its average (`APD`).
 
 **Evidence:** 2026-12-30, number-leftovers: at 13 of 15 buoys on both coasts and Hawaii the grid was within 2 s of the dominant period, and 2 to 10 s above the average.
+
+**Status:** active. Not lintable.
+
+## G454 — Open-Meteo counts snow showers twice, and its daily weather code is the highest of any hour
+
+**Found:** 2026-12-30, question tour. **Trigger:** reading `showers_sum`, `snowfall_sum` or the daily `weather_code` of Open-Meteo.
+
+**Rule:** rain plus showers is not the liquid water of a day. `showers_sum` includes showers that fall as snow, and `snowfall_sum` has the same water again (0.7 cm for each mm, 7 in for each in). Compare the parts with `precipitation_sum`. The daily `weather_code` is the highest code of any hour, not the usual sky of the day.
+
+**Why:** Sapporo at -3 °C read `snow 3.9 cm, rain 2.20 mm`: `rain_sum` 0, `showers_sum` 2.2 mm, `snowfall_sum` 3.92 cm, `precipitation_sum` 5.5 mm. The daily code was the highest hourly code on 371 of 371 days in 53 places.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/precip-type-snow-showers.test.ts`.
+
+## G455 — Open-Meteo's archive has `Asia/Shanghai` in Xinjiang, and we have `Asia/Urumqi`
+
+**Found:** 2026-12-30, small faults. **Trigger:** putting hours that were asked for in UTC on the clock of a place.
+
+**Rule:** near a zone border and in Xinjiang the archive's clock can differ from ours by one or two hours. Where one answer must fit the archive's other days, ask it for its zone (`canHaveOtherClock`, `getArchiveZone`), and name the clock in the text.
+
+**Why:** for three places in Xinjiang the archive named `Asia/Shanghai`. Today's past weather there stood two hours off from that of every other day (433 towns).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/historical-today-ahead-of-utc.test.ts`. Related: [G359].
+
+## G456 — The open hydrology API of Finland (SYKE) has daily values only
+
+**Found:** 2026-12-30, research. **Trigger:** looking for Finnish river gauges.
+
+**Rule:** `Hydrologiarajapinta` 1.2 has one value for each station and day, stamped 00:00 with no zone. The newest day is there early with flag 108 (momentary values are missing). Never show it as a current reading.
+
+**Status:** active. Not lintable.
+
+## G457 — A zone word in a stamp is a claim, not a fact
+
+South Tyrol's documentation shows only `CET`. Its time series writes `CEST` in summer, and `sensors` was seen in winter only.
+Test the word against the zone at that instant and refuse the stamp when they differ: a fixed `CET` in summer would make a
+65-minute-old reading look 5 minutes old. One hour a year is not covered: in the repeated hour of October both words are valid.
+Seen 2026-12-31 (`southTyrolStampMs`).
+
+## G458 — Discarding the wrong unit can restore an older station value
+
+**Trigger:** picking the newest sample from a list that can repeat a station and quantity.
+
+**Rule:** find the rows by station and quantity first, and keep each dated one in the time order, also when its unit or
+value cannot be used: it then means "no value". A row with a value and an unreadable time can be the newest, so it takes
+the station away. A fixture that is cut to a few stations can hide this and give false "no station" expectations: keep the
+real length when the parser has a minimum.
+
+**Verify:** put a newer row with a null unit beside an older valid one, in both orders. Neither may show the old value.
+
+**Evidence:** South Tyrol, 2026-12-31 (`newestOf` in `src/utils/southTyrolObservations.ts`).
+
+**Status:** active. Related to G408. Not lintable.
+
+## G459 — A single labelled line can still format its neighbours
+
+**Trigger:** joining several publisher strings and counts on one Markdown line.
+
+**Rule:** a fixed label and `singleLineText` protect only the start of the block. Two names can still pair a mark (`~~`, `_`,
+a backtick) and strike out or restyle the names between them, and an entity such as `&#124;` shows as the separator. Replace
+the marks in each name, and break entities last, because a removed mark can complete one. A check mark in a name would read
+as our all-clear.
+
+**Verify:** render `['~~Storm', 'Flood', 'Snow~~']` with strikethrough on. Flood must stay plain, with its count.
+
+**Evidence:** sky-words, 2026-12-30 (`hazardName` in `src/handlers/alertsHandler.ts`). Related to G203 and G233.
+
+**Status:** active. Not lintable.
+
+## G460 — A formatter with a default clock form hides a caller that forgets the setting
+
+**Trigger:** printing a time through `formatInTimezone` or `formatInTimezoneWithZone`, or testing its 24-hour form.
+
+**Rule:** both default to `12h`, so a call without `timeFormat` compiles, passes every test and prints `9:00 PM` on a
+24-hour server. Pass the clock at every new call. In the test, pin each 12-hour line as literal text first: a comparison that
+only converts the 12-hour answer lets a line through that was in 24-hour form all along. Keep the publisher's own prose out of
+the conversion. Midnight must read `00:00`, never `24:00`.
+
+**Verify:** fix `'24h'` at the `Ends` line of `src/handlers/alertsHandler.ts`; `tests/unit/alert-clock-format.test.ts` goes red.
+
+**Evidence:** US alert times and the alert banner, 2026-12-30 (v1.152.1).
 
 **Status:** active. Not lintable.
 

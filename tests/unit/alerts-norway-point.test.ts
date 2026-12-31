@@ -25,6 +25,7 @@ import { logger } from '../../src/utils/logger.js';
 import { readMetAlerts } from '../../src/utils/metAlertsMatch.js';
 import { madeWarning, warningList, type ListFacts } from '../helpers/meteoAlarmAnswer.js';
 import { exchange } from '../helpers/meteoAlarmShortList.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 interface Point {
   latitude: number;
@@ -156,7 +157,7 @@ async function ask(point: Point, sources: Sources, args: Record<string, unknown>
     sources.metAlerts
   );
   expect(result).not.toHaveProperty('isError');
-  return result.content.map(({ text }) => text).join('');
+  return withoutHazardCounts(result.content.map(({ text }) => text).join(''));
 }
 
 async function summary(point: Point, sources: Sources, args: Record<string, unknown> = {}): Promise<string> {
@@ -179,7 +180,7 @@ async function summary(point: Point, sources: Sources, args: Record<string, unkn
     undefined,
     sources.metAlerts as MetAlertsService
   );
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 /** The events of the blocks between two texts, in order. */

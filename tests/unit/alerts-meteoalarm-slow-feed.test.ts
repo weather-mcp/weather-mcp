@@ -28,13 +28,17 @@ import { NominatimService } from '../../src/services/nominatim.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
 import {
-  alertsAnswer,
+  alertsAnswer as fullAnswer,
   madeWarning,
   meteoAlarmPoint,
-  summaryAnswer,
+  summaryAnswer as fullSummary,
   warningList,
   type ListFacts
 } from '../helpers/meteoAlarmAnswer.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
+
+const alertsAnswer = async (...args: Parameters<typeof fullAnswer>): Promise<string> => withoutHazardCounts(await fullAnswer(...args));
+const summaryAnswer = async (...args: Parameters<typeof fullSummary>): Promise<string> => withoutHazardCounts(await fullSummary(...args));
 
 const DETAILS = ['summary', 'standard', 'full'];
 const UPDATED = '2026-12-25T08:35:00Z';

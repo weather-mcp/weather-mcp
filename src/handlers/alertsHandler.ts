@@ -98,6 +98,7 @@
  * reaches (`src/utils/ecccForecastZones.ts`), 38 % of the land.
  */
 
+import { defaultUnitPreferences, type TimeFormat } from '../config/units.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
 import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -129,7 +130,7 @@ import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
-import { geoMetAlertType, geoMetColourCounts, geoMetLeftOut, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
+import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -208,7 +209,7 @@ import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { decodeDoubledAmpersand, fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
@@ -327,14 +328,14 @@ function isGiven(value: unknown): boolean {
  * A time of an NWS alert, read from unvalidated JSON. A missing time and one that cannot be read each have
  * their own words, and the damaged value itself is never printed: as a date, `null` would be 1 January 1970.
  */
-function nwsTime(value: unknown, timezone: string): string {
+function nwsTime(value: unknown, timezone: string, timeFormat: TimeFormat): string {
   if (!isGiven(value)) {
     return 'not given';
   }
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
     return 'could not be read';
   }
-  return formatInTimezoneWithZone(value, timezone);
+  return formatInTimezoneWithZone(value, timezone, 'medium', timeFormat);
 }
 
 export async function handleGetAlerts(
@@ -398,7 +399,11 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction. Read only in
   // Malaysia, where it is the whole answer, and threaded through
   // `get_weather_summary` (G19).
-  malaysiaWarningsService?: MalaysiaWarningsReader
+  malaysiaWarningsService?: MalaysiaWarningsReader,
+  // The 12-hour or 24-hour form of the times that this server formats, which are the NWS ones; every other
+  // source's times print as published. `get_weather_summary` passes the clock of its call. Not a tool
+  // input here: `get_alerts` has no unit parameters, so the server's own setting applies.
+  timeFormat: TimeFormat = defaultUnitPreferences.timeFormat
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -460,7 +465,7 @@ export async function handleGetAlerts(
   //    bounding boxes so US coastal waters keep their NOAA marine alerts.
   // No coordinate box on a territory code, unlike the banner: NOAA is the authority on what NOAA serves (nwsJurisdiction.ts).
   if (countryCode !== null && isNwsCountryCode(countryCode)) {
-    return handleNoaaAlerts(resolved, noaaService, active_only, detail);
+    return handleNoaaAlerts(resolved, noaaService, active_only, detail, timeFormat);
   }
 
   if (countryCode === 'ca' && geoMetService) {
@@ -507,6 +512,7 @@ export async function handleGetAlerts(
         noaaService,
         active_only,
         detail,
+        timeFormat,
         reverseLookupFailed,
         googleWeatherService,
         marine
@@ -590,6 +596,7 @@ export async function handleGetAlerts(
  * Every time it prints (`**Updated:**`, `**Effective:**`, `**Expires:**`,
  * `**Onset:**`, `**Ends:**`) ends in the zone abbreviation for that instant
  * (`formatInTimezoneWithZone`), so a DST straddle labels each end on its own.
+ * `timeFormat` changes the form of the clock in them and nothing else: no decision reads the text.
  * Everything else is unchanged; tests/unit/alerts-detail.test.ts, which asserts
  * no time, still passes unedited.
  *
@@ -634,6 +641,7 @@ async function handleNoaaAlerts(
   noaaService: NOAAService,
   active_only: boolean,
   detail: Detail,
+  timeFormat: TimeFormat,
   reverseLookupFailed?: boolean,
   googleWeatherService?: GoogleWeatherService,
   marine?: PendingMarine
@@ -704,6 +712,7 @@ async function handleNoaaAlerts(
       refused += refusedMarine
         ? `${nwsOutOfBoundsMarineCheckedText()}\n\n`
         : `${nwsOutOfBoundsAlertsText()}\n\n`;
+      refused += WMO_POINTER;
       refused += `---\n`;
       refused += `*Data source: NOAA National Weather Service*\n`;
       if (refusedMarine) {
@@ -735,7 +744,7 @@ async function handleNoaaAlerts(
     output += `**Status:** ${active_only ? 'Active alerts only' : 'All alerts'}\n`;
   }
   if (isGiven(alertsData.updated)) {
-    output += `**Updated:** ${nwsTime(alertsData.updated, timezone)}\n`;
+    output += `**Updated:** ${nwsTime(alertsData.updated, timezone, timeFormat)}\n`;
   }
   output += `\n`;
   if (reverseLookupFailed === true) {
@@ -861,15 +870,15 @@ async function handleNoaaAlerts(
 
       output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;
       output += `**Area:** ${singleLineText(props.areaDesc) ?? ''}\n`;
-      output += `**Effective:** ${nwsTime(props.effective, timezone)}\n`;
-      output += `**Expires:** ${nwsTime(props.expires, timezone)}\n`;
+      output += `**Effective:** ${nwsTime(props.effective, timezone, timeFormat)}\n`;
+      output += `**Expires:** ${nwsTime(props.expires, timezone, timeFormat)}\n`;
 
       if (isGiven(props.onset) && props.onset !== props.effective) {
-        output += `**Onset:** ${nwsTime(props.onset, timezone)}\n`;
+        output += `**Onset:** ${nwsTime(props.onset, timezone, timeFormat)}\n`;
       }
 
       if (isGiven(props.ends)) {
-        output += `**Ends:** ${nwsTime(props.ends, timezone)}\n`;
+        output += `**Ends:** ${nwsTime(props.ends, timezone, timeFormat)}\n`;
       }
 
       // Full NWS description text is verbose; include it only at detail=full.
@@ -1462,7 +1471,8 @@ function pointGroups(
   const country = withArticle(countryName);
   const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
-    ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`
+    ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n` +
+      (detail === 'summary' ? paragraph(hazardCountLine(forPoint.map(warning => singleLineText(warning.event)))) : '')
     : otherListMatches
       ? allRead
         ? "**For your point: none in MeteoAlarm's list.**\n\n"
@@ -1570,6 +1580,7 @@ function metNorwayParts(
   const named: MetAlertsEntry[] = detail === 'summary' ? [] : uncertain.slice(0, METALERTS_LINE_CAP);
   if (forPoint.length > 0) {
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
+    onlyHere += detail === 'summary' ? metAlertsHazards(forPoint) : '';
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
@@ -1582,7 +1593,7 @@ function metNorwayParts(
   }
   if (uncertain.length > 0) {
     onlyHere += `**Only in MET Norway's own list, area uncertain (may apply here):** ${colourCounts(uncertain)}\n\n`;
-    onlyHere += detail === 'summary' ? '' : metAlertsLines(uncertain, METALERTS_LINE_CAP, METALERTS_NO_AREA_MARK);
+    onlyHere += detail === 'summary' ? metAlertsHazards(uncertain) : metAlertsLines(uncertain, METALERTS_LINE_CAP, METALERTS_NO_AREA_MARK);
   }
 
   const box = mainlandNorwayBox();
@@ -1598,7 +1609,8 @@ function metNorwayParts(
     onlyHere,
     hasBlocks: forPoint.length > 0,
     elsewhere: elsewhere.length > 0
-      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
+      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n` +
+        (detail === 'summary' ? metAlertsHazards(elsewhere) : '')
       : '',
     footer: `*Also read: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).${updated ? ` List of ${updated}.` : ''}*\n`,
     named: namedIds(named)
@@ -2140,6 +2152,7 @@ async function handleMeteoAlarmAlerts(
           .map(([colour, count]) => `${capitalize(colour)}: ${count}`)
           .join(' | ')}\n`;
       }
+      output += hazardCountLine(sorted.map(warning => singleLineText(warning.event)));
       output += issuedRangeLine(listed);
       output += `\n${matched ?? ''}${COUNTS_ONLY_LINE}`;
     } else {
@@ -2495,11 +2508,14 @@ function renderMetAlerts(
   }
 
   if (detail === 'summary') {
+    output += metAlertsHazards(uncertain);
     if (over.length > 0) {
       output += `**For this point:** ${colourCounts(over)}\n\n`;
+      output += metAlertsHazards(over);
     }
     if (around.length > 0) {
       output += `**${capitalize(aroundPhrase)}:** ${colourCounts(around)}\n\n`;
+      output += metAlertsHazards(around);
     }
     if (ended.length > 0) {
       output += `**Cancelled, downgraded or test messages:** ${ended.length}\n\n`;
@@ -3892,6 +3908,11 @@ async function handleJmaAlerts(
       for (const [severity, count] of counts) {
         output += `- **${severity}:** ${count}\n`;
       }
+      output += hazardCountLine(activeKinds.map(({ kind }) => {
+        const name = singleLineText(kind.name);
+        const gloss = kind.name ? glossJmaWarningName(kind.name) : undefined;
+        return name !== undefined && gloss ? `${name} (${gloss})` : name;
+      })).replace(/^(?=.)/, '- ');
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -3974,7 +3995,75 @@ function correctedTimesLine(corrected: number, shown: number): string {
   return `*SMN Argentina's feed labels UTC times as Argentine time. ${times}*\n\n`;
 }
 
-/** Severity counts for one national-CAP block at detail="summary". */
+/** `line` with an empty line after it, or nothing. */
+const paragraph = (line: string): string => (line === '' ? '' : `${line}\n`);
+
+/** The hazards of one group of MET Norway's list, as a paragraph below the count of the group. */
+const metAlertsHazards = (entries: readonly MetAlertsEntry[]): string =>
+  paragraph(hazardCountLine(entries.map(entry => singleLineText(entry.event))));
+
+/** How many hazards a line of counts names, and how many characters of each name it prints. */
+const HAZARD_NAMES_CAP = 10;
+const HAZARD_NAME_CHARS = 80;
+
+/** What a name must not have on the line of hazards, and what stands there instead: the same look, but no Markdown. */
+const HAZARD_NAME_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/[|｜¦│∣]/g, '/'], // Stands between two names.
+  [/\\/g, '/'],
+  [/`/g, "'"],
+  [/\*|[✅✔✓☑🗸🗹]\uFE0F?/gu, ''], // A check mark is the sign of an all-clear in these answers.
+  [/_/g, ' '],
+  [/~/g, '∼'],
+  [/\[/g, '('],
+  [/\]/g, ')'],
+  [/</g, '‹'],
+  [/>/g, '›']
+];
+
+/**
+ * A publisher's name as the line of hazards prints it, but for its length: nothing in it formats, strikes out or looks
+ * like something outside it. An ordinary name stays as published. An entity (`&#124;`) would show as its character, so
+ * it is parted last, when no removed mark can complete one; `&amp;` is only a `&` that was escaped twice.
+ */
+function hazardName(name: string | undefined): string | undefined {
+  const plain = HAZARD_NAME_MARKS.reduce((text, [mark, instead]) => text.replace(mark, instead), decodeDoubledAmpersand(name ?? ''));
+  return singleLineText(plain)?.replace(/&(?=#?\w+;)/g, '& ');
+}
+
+/** `name` with at most `HAZARD_NAME_CHARS` characters. */
+function cutHazardName(name: string): string {
+  const chars = [...name];
+  return chars.length > HAZARD_NAME_CHARS ? `${chars.slice(0, HAZARD_NAME_CHARS).join('').trimEnd()}…` : name;
+}
+
+/**
+ * The hazards of `names` with their counts, for an answer at detail="summary". The caller gives the most severe first, so
+ * that `others` never hides one of them behind milder ones. A name is printed once for all its spellings in upper and
+ * lower case, as published but for `hazardName`; two long names that differ only after the cut stand twice. An entry with
+ * no name is counted as `not named`, so that the counts add up. It says only what the warnings are called: every count,
+ * note and ✅ stands beside it as before.
+ */
+function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
+  const byName = new Map<string, { name: string; count: number }>();
+  for (const name of published.map(hazardName)) {
+    const key = name?.toLowerCase() ?? '';
+    const known = byName.get(key);
+    if (known) {
+      known.count++;
+    } else {
+      byName.set(key, { name: name ?? 'not named', count: 1 });
+    }
+  }
+  const hazards = [...byName.values()];
+  if (hazards.length === 0 || (hazards.length === 1 && byName.has(''))) {
+    return '';
+  }
+  const rest = hazards.slice(HAZARD_NAMES_CAP).reduce((sum, { count }) => sum + count, 0);
+  const shown = hazards.slice(0, HAZARD_NAMES_CAP).map(({ name, count }) => `${cutHazardName(name)}: ${count}`);
+  return `**By hazard:** ${[...shown, ...(rest > 0 ? [`others: ${rest}`] : [])].join(' | ')}\n`;
+}
+
+/** Severity counts for one national-CAP block at detail="summary", and below them its hazards. `warnings` is sorted, the worst first. */
 function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]): string {
   if (warnings.length === 0) {
     return '';
@@ -3986,7 +4075,7 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
   }
   return `**${label}:** ${[...bySeverity.entries()]
     .map(([severity, count]) => `${severity}: ${count}`)
-    .join(' | ')}\n`;
+    .join(' | ')}\n${hazardCountLine(warnings.map(({ event, headline }) => singleLineText(event) ?? singleLineText(headline)))}`;
 }
 
 /** The areas of `warnings` by their spelling with case ignored: the first spelling, and the warnings that have the area. */
@@ -4300,6 +4389,10 @@ async function handleGeoMetAlerts(
       if (colours.length > 0) {
         output += `\n**By colour:** ${colours.map(({ colour, count }) => `${capitalize(colour)}: ${count}`).join(' | ')}\n`;
       }
+      const hazards = hazardCountLine(
+        geoMetByColourThenType(sorted).map(({ properties }) => singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en))
+      );
+      output += hazards === '' ? '' : `\n${hazards}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -4688,10 +4781,11 @@ function renderGoogleAlerts(
   marineShown = false
 ): string {
   let output = '';
-  if (alerts.length === 0 && !covered && marineShown) {
+  const notCovered = alerts.length === 0 && !covered;
+  if (notCovered && marineShown) {
     // Google's 404 beside a marine section: "no check could be made here" would contradict it (R1).
     output += `Google Weather does not cover this location. This is not an all-clear.\n\n`;
-  } else if (alerts.length === 0 && !covered) {
+  } else if (notCovered) {
     // Google answered "I do not cover this place" (HTTP 404). Nothing was
     // checked, so there is nothing to be reassured by: no ✅, and the text
     // says out loud that this is not an all-clear. The premise behind the
@@ -4860,10 +4954,20 @@ function renderGoogleAlerts(
     }
   }
 
+  output += notCovered ? WMO_POINTER : '';
   output += covered ? GOOGLE_COVERAGE_CAVEAT : GOOGLE_UNCOVERED_CAVEAT;
   output += GOOGLE_FOOTER;
   return output;
 }
+
+/**
+ * In every answer that says that a place is not covered, after the link to a service of its own where one is known, and
+ * never where a source was read. True for every country, and a link only: the server never asks this site. It is a map
+ * of the WMO members that take part and not a list of services, so its silence proves nothing either.
+ */
+const WMO_POINTER =
+  'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. ' +
+  'Not every country takes part, so an empty map is not an all-clear.\n\n';
 
 /**
  * The clean not-covered message (D1): names the region, states the current
@@ -4906,6 +5010,7 @@ function notCoveredResult(
       ? ` The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n`
       : `\n\n`;
   }
+  output += WMO_POINTER;
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;

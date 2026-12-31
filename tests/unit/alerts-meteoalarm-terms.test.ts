@@ -5,7 +5,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { COUNTRY_FEEDS } from '../../src/services/meteoalarm.js';
-import { alertsAnswer, madeWarning, summaryAnswer, warningList } from '../helpers/meteoAlarmAnswer.js';
+import { alertsAnswer as fullAnswer, madeWarning, summaryAnswer as fullSummary, warningList } from '../helpers/meteoAlarmAnswer.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
+
+const alertsAnswer = async (...args: Parameters<typeof fullAnswer>): Promise<string> => withoutHazardCounts(await fullAnswer(...args));
+const summaryAnswer = async (...args: Parameters<typeof fullSummary>): Promise<string> => withoutHazardCounts(await fullSummary(...args));
 
 const DETAILS = ['summary', 'standard', 'full'];
 const NOTICE =
