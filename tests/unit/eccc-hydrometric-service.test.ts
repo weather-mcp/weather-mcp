@@ -366,12 +366,62 @@ describe('EcccHydrometricService', () => {
       expect(cacheOf(service).get(Cache.generateKey('eccc', 'reading', 'B'))).toBeUndefined();
     });
 
-    it('rejects with the first failure when no station has a reading', async () => {
-      failFor(503, 'A', 'B');
-      await expect(new EcccHydrometricService().getLatestReadings(['A', 'B'])).rejects.toThrow(
-        'ECCC hydrometric server error (status 503)'
-      );
+    it.each([[503, 429, 'server error (status 503)'], [429, 503, 'rate limit exceeded']])(
+      'rejects with the failure of the first station (%s, then %s), also when the second one fails sooner', async (first, second, message) => {
+        mockGet.mockImplementation(async (_url: string, config: { params: { STATION_NUMBER: string } }) => {
+          const isFirst = config.params.STATION_NUMBER === 'A';
+          if (isFirst) await new Promise((resolve) => setTimeout(resolve, 5));
+          throw Object.assign(new Error('x'), { response: { status: isFirst ? first : second } });
+        });
+        await expect(new EcccHydrometricService().getLatestReadings(['A', 'B'])).rejects.toThrow(message);
+      });
+
+    /** One answer per station: a status that fails, or a page. */
+    const answers = (table: Record<string, number | object>) =>
+      mockGet.mockImplementation((_url: string, config: { params: { STATION_NUMBER: string } }) => {
+        const answer = table[config.params.STATION_NUMBER];
+        return typeof answer === 'number' ? Promise.reject(Object.assign(new Error('x'), { response: { status: answer } })) : ok(answer);
+      });
+    const NOW_STAMP = '2026-12-03T15:55:00Z';
+
+    it('a row with neither level nor discharge is no reading beside a failure, and a 0 is one', async () => {
+      const b = readingPage(NOW_STAMP, null, null, 'B');
+      Object.assign(b.features[0].properties, { LEVEL: 'bad', DISCHARGE: {} });
+      for (const page of [readingPage(NOW_STAMP, null, null, 'B'), b]) {
+        answers({ A: 503, B: page });
+        await expect(new EcccHydrometricService().getLatestReadings(['A', 'B'])).rejects.toThrow('status 503');
+      }
+      for (const [level, discharge] of [[0, null], [null, 0]] as const) {
+        answers({ A: 503, B: readingPage(NOW_STAMP, level, discharge, 'B') });
+        expect((await new EcccHydrometricService().getLatestReadings(['A', 'B'])).get('A')).toBe('unread');
+      }
     });
+
+    it('does not keep a reading too far ahead of the clock, so it never turns into a current one', async () => {
+      const service = new EcccHydrometricService();
+      answers({ B: readingPage('2026-12-03T16:06:00Z', 9, null, 'B') });
+      await service.getLatestReadings(['B']);
+      answers({ B: readingPage('2026-12-03T15:56:00Z', 1, null, 'B') });
+      vi.setSystemTime(new Date('2026-12-03T16:01:01Z')); // 9 m would be in the allowed 5 minutes now
+      expect((await service.getLatestReadings(['B'])).get('B')).toMatchObject({ level: 1 });
+      await service.getLatestReadings(['B']);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([['a 429', [429]], ['four failures', [503, 503, 503, 503]]])(
+      'after %s a station in the cache is still given, with no request', async (_label, [a, b, c, d]) => {
+        const empty = { type: 'FeatureCollection', features: [] };
+        const table = { A: a, B: b ?? empty, C: c ?? empty, D: d ?? empty, E: readingPage(NOW_STAMP, 7, null, 'E') };
+        const service = new EcccHydrometricService();
+        answers(table);
+        await service.getLatestReadings(['E']);
+        const result = await service.getLatestReadings(['A', 'B', 'C', 'D', 'E', 'F']);
+        expect(result.get('E')).toMatchObject({ level: 7 });
+        expect(result.get('F')).toBe('unread');
+        expect(mockGet).toHaveBeenCalledTimes(5);
+        await expect(new EcccHydrometricService().getLatestReadings(['A', 'B', 'C', 'D', 'E'])).rejects.toThrow('ECCC hydrometric');
+        expect(mockGet).toHaveBeenCalledTimes(9);
+      });
 
     it('rejects when one call failed and the other station has no reading', async () => {
       mockGet.mockImplementation((_url: string, config: { params: { STATION_NUMBER: string } }) =>

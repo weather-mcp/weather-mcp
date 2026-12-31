@@ -267,6 +267,11 @@ export const ECCC_UNREAD = 'unread';
 /** What was found for one station. */
 export type EcccReadingResult = EcccReading | null | typeof ECCC_UNREAD;
 
+/** Whether a level or a discharge was measured; 0 is a value. A row with neither is no reading beside a failed one. */
+export function hasMeasurement(result: EcccReadingResult): boolean {
+  return result !== null && result !== ECCC_UNREAD && (Number.isFinite(result.level) || Number.isFinite(result.discharge));
+}
+
 function realNumberOrNull(value: unknown): number | null {
   if (typeof value !== 'number') return null;
   return finiteOrNull(value);

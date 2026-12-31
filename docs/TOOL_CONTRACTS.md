@@ -1137,7 +1137,8 @@ forced source.
   not the US, one of its territories or Canada, and NOAA has no gauge in the radius, not even one that cannot be read. A
   note under the model caveat says that NOAA has none there and that this is not an all-clear. A failed or empty country
   lookup, a failed NOAA request and `source: "noaa"` keep the NOAA answer. No other lookup is made for it. When the
-  model then fails, the call is an error, as elsewhere.
+  model then fails, the NOAA answer stays, with the model's error under it, and the call is an error. A stored country
+  that is no two-letter code counts as unknown here.
 
 **Environment Agency (Great Britain)**: observed levels.
 
@@ -1239,8 +1240,8 @@ Easy to break:
 **ECCC**: a list that is partial names no station and gives no count. Rows that cannot be read are counted above the
 answer. A station whose reading failed, cannot be read or is over 5 minutes ahead of the clock keeps its block, which says
 so, and a line above the blocks counts these: not an all-clear. It is never shown as `not currently reported`. When no
-station has a reading and one could not be read, the answer is an error. After a 429, or when all of up to 4 requests sent
-together fail, no more is asked, and the rest count as not read. The value flags (ice, estimated) are shown. After a failed country lookup the note about `source: "eccc"` also
+station has a level or a discharge and one could not be read, the answer is an error. After a 429, or when all of up to 4 requests sent
+together fail, no more is asked; the rest come from the cache or count as not read. A reading ahead of the clock is not cached. The value flags (ice, estimated) are shown. After a failed country lookup the note about `source: "eccc"` also
 shows for Detroit and Seattle.
 
 **Flood model**

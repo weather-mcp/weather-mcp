@@ -7,6 +7,13 @@ import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHand
 import { deriveFloodLevel } from '../../src/utils/nwpsReading.js';
 import type { FloodCategories, NWPSGauge, StageFlowSeries } from '../../src/types/noaa.js';
 import type { EcccReadingResult } from '../../src/utils/ecccGauges.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { toolConfig } from '../../src/config/tools.js';
+import { createWeatherServer } from '../../src/server/weatherServer.js';
+import { NOAAService } from '../../src/services/noaa.js';
+import { NominatimService } from '../../src/services/nominatim.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { nominatimFailing, nominatimWithMock } from '../helpers/nominatimFakes.js';
 
 const NOW = '2026-12-31T18:00:00Z';
@@ -20,6 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const answer = async (...args: Parameters<typeof handleGetRiverConditions>): Promise<{ text: string; isError?: boolean }> => {
@@ -58,9 +66,15 @@ describe('Canada: a reading that cannot be read', () => {
 
   it.each([
     ['all unread', { A1: 'unread' as const, B2: 'unread' as const, C3: 'unread' as const }],
-    ['one ahead of the clock, the others with none', { A1: { ...good, observedAt: '2026-12-31T19:00:00Z' }, B2: null, C3: null }]
+    ['one ahead of the clock, the others with none', { A1: { ...good, observedAt: '2026-12-31T19:00:00Z' }, B2: null, C3: null }],
+    ['one unread, the others with no number', { A1: 'unread' as const, B2: { ...good, level: null, discharge: null }, C3: null }]
   ])('no station with a reading and one that could not be read is an error: %s', async (_label, readings) => {
     await expect(ask(readings)).rejects.toThrow('ECCC hydrometric reading was in an unexpected format');
+  });
+
+  it('a 0 is a reading', async () => {
+    const { text } = await ask({ A1: 'unread', B2: { ...good, level: null, discharge: 0 }, C3: null });
+    expect(text).toContain('of 1 of the 3 stations below could not be read');
   });
 
   it('says nothing more when every reading was read, also where a station has none', async () => {
@@ -146,6 +160,57 @@ describe('auto at a place abroad inside the US boxes', () => {
   });
 });
 
+describe('auto abroad: the stored country, and a failed model', () => {
+  const saved = (country_code: string) => {
+    const getRiverDischarge = vi.fn(async () => { throw new Error('no model'); });
+    const store = { get: () => ({ name: 'test', ...MONTERREY, country_code }), getAll: () => ({}) };
+    const lookup = nominatimWithMock(async () => 'mx');
+    return answer(
+      { location_name: 'test' }, { getNWPSGaugesInBoundingBox: async () => [] } as never, store as never, {} as never,
+      { getRiverDischarge } as never, lookup.service
+    ).then(result => ({ ...result, getRiverDischarge, reverseCountry: lookup.reverseCountry }));
+  };
+
+  it.each(['  ', ' US ', '?', 'mex', ' ca', '12'])('%j is no other country: the NOAA answer, with no request more', async code => {
+    const { text, isError, getRiverDischarge, reverseCountry } = await saved(code);
+    expect(text).toContain('National Water Prediction Service');
+    expect(isError).toBeUndefined();
+    expect(getRiverDischarge).not.toHaveBeenCalled();
+    expect(reverseCountry).not.toHaveBeenCalled();
+  });
+
+  it('" MX " is Mexico', async () => {
+    expect((await saved(' MX ')).getRiverDischarge).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed model leaves what NOAA said, with its own error, through the dispatch', async () => {
+    vi.spyOn(toolConfig, 'isEnabled').mockReturnValue(true); // the basic preset has no river tool
+    vi.spyOn(NOAAService.prototype, 'getNWPSGaugesInBoundingBox').mockResolvedValue([] as never);
+    vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('mx');
+    vi.spyOn(OpenMeteoService.prototype as unknown as { makeRequestToFlood: () => Promise<unknown> }, 'makeRequestToFlood').mockResolvedValue([]);
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createWeatherServer({ locationStore: {} as never }).connect(serverSide);
+    const client = new Client({ name: 'river-gaps-test', version: '0.0.0' });
+    await client.connect(clientSide);
+    const call = async (args: object) => {
+      const result = await client.callTool({ name: 'get_river_conditions', arguments: { ...MONTERREY, ...args } });
+      return { isError: result.isError, text: (result.content as Array<{ text: string }>)[0].text };
+    };
+    const noaaOnly = await call({ source: 'noaa' });
+    const modelOnly = await call({ source: 'openmeteo' });
+    const both = await call({});
+    await client.close();
+    expect(noaaOnly.isError).toBeUndefined();
+    expect(noaaOnly.text).toContain('that is an absence of coverage, not an all-clear. Rivers here may be in flood');
+    expect(both.isError).toBe(true);
+    expect(both.text.startsWith(noaaOnly.text.trimEnd())).toBe(true);
+    expect(both.text).toContain('⚠️ **The flood model was asked too and could not answer. That is not an all-clear.**');
+    expect(modelOnly.text).toContain('Open-Meteo API Error');
+    expect(both.text.trimEnd().endsWith(modelOnly.text.trimEnd())).toBe(true);
+    expect(both.text).not.toContain('This answer comes from the flood model');
+  });
+});
+
 describe('US forecast points under 0.5 cfs', () => {
   const flows = (action: number, minor = -9999): FloodCategories =>
     ({ action: { stage: -9999, flow: action }, minor: { stage: -9999, flow: minor } }) as FloodCategories;
@@ -163,6 +228,27 @@ describe('US forecast points under 0.5 cfs', () => {
     [0.5, flows(1), 'action'] // prints 1 cfs, as before
   ])('%s cfs', (cfs, categories, expected) => {
     expect(level(cfs, categories)).toBe(expected);
+  });
+
+  it.each([
+    [0.000035, 0.000035, 'action'], // 0.035 cfs both
+    [0.0000311, 0.0000311, 'action'],
+    [0.000035, 0.0000350001, null],
+    [0.0004, 0.0004, 'action'],
+    [0.0004, 0.0004004, null], // prints 0.4 cfs, published 0.4004 cfs
+    [0.0004, 0.00039999, 'action'],
+    [1.1, 1.1, 'action']
+  ])('%s kcfs at a level of %s kcfs', (flowKcfs, action, expected) => {
+    const flood = { stageUnits: 'ft', flowUnits: 'kcfs', categories: flows(action) };
+    expect(deriveFloodLevel({ first: 'flow', flowKcfs, unnamed: [] }, flood as never).level).toBe(expected);
+  });
+
+  it('a tie under 0.1 cfs is one, whatever the units', () => {
+    for (let i = 1; i < 500; i++) {
+      const cfs = i / 10_000;
+      expect(level(cfs, flows(cfs))).toBe('action');
+      expect(level(cfs, flows(cfs + 0.00001))).toBeNull();
+    }
   });
 
   it('never takes a mark away that the whole number gave', () => {

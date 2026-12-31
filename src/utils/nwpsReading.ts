@@ -227,8 +227,7 @@ function printedFlow(flow: number): number | undefined {
 
 /** The number that a flood mark compares: the printed one, or the flow as sent where only "under 0.1" is printed. */
 function comparedFlow(kcfs: number): number {
-  const flow = kcfs * 1000;
-  return printedFlow(flow) ?? flow;
+  return printedFlow(kcfs * 1000) ?? unroundedCfs(kcfs);
 }
 
 /** The same flow as text. */
@@ -236,9 +235,9 @@ export function flowCfsText(kcfs: number): string {
   return smallFlowText(kcfs * 1000, 'cfs') ?? `${flowCfs(kcfs)} cfs`;
 }
 
-/** kcfs as cfs with no rounding but that of float noise (1.1 * 1000 is 1100.0000000000002). */
+/** kcfs as cfs with no rounding but that of float noise (1.1 * 1000 is 1100.0000000000002), also far below 1 cfs. */
 function unroundedCfs(kcfs: number): number {
-  return Number((kcfs * 1000).toFixed(3));
+  return Number((kcfs * 1000).toPrecision(12));
 }
 
 type Flood = NonNullable<NWPSGauge['flood']>;

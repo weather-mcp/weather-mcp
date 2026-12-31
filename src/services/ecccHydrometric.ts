@@ -48,6 +48,8 @@ import {
   parseEcccLatestReading,
   parseEcccStations,
   ECCC_UNREAD,
+  hasMeasurement,
+  hasUsableReadingTime,
   type EcccReading,
   type EcccReadingResult,
   type EcccStationList
@@ -142,13 +144,15 @@ export class EcccHydrometricService {
   /**
    * Cache-then-in-flight-then-fetch. `CACHE_ENABLED=false` bypasses the cache on
    * read and write (G169); same-key callers still share one request. A fetcher
-   * that throws writes nothing, so a failure is never cached.
+   * that throws writes nothing, so a failure is never cached, nor is a value that
+   * `mayKeep` refuses.
    */
   private async pull<T>(
     cacheKey: string,
     ttlMs: number | ((value: T) => number),
     fetcher: () => Promise<T>,
-    operation: string
+    operation: string,
+    mayKeep: (value: T) => boolean = () => true
   ): Promise<T> {
     const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
     if (cached !== undefined) {
@@ -161,7 +165,7 @@ export class EcccHydrometricService {
       () =>
         (async (): Promise<T> => {
           const value = await fetcher();
-          if (CacheConfig.enabled) {
+          if (CacheConfig.enabled && mayKeep(value)) {
             this.cache.set(cacheKey, value, typeof ttlMs === 'function' ? ttlMs(value) : ttlMs);
           }
           return value;
@@ -235,9 +239,16 @@ export class EcccHydrometricService {
     }, 'getStations');
   }
 
-  /** The latest reading for one station, or `null` when it has none (cached). */
+  private readingKey(stationNumber: string): string {
+    return Cache.generateKey('eccc', 'reading', stationNumber);
+  }
+
+  /**
+   * The latest reading for one station, or `null` when it has none (cached). One too far ahead of the clock is not
+   * kept: the report refuses it now, and from the cache it would turn into a current one a few minutes later.
+   */
   private getLatestReading(stationNumber: string): Promise<EcccReading | null> {
-    const cacheKey = Cache.generateKey('eccc', 'reading', stationNumber);
+    const cacheKey = this.readingKey(stationNumber);
 
     return this.pull(cacheKey, CacheConfig.ttl.ecccReading, async () => {
       let response;
@@ -265,17 +276,18 @@ export class EcccHydrometricService {
         });
         throw error;
       }
-    }, 'getLatestReadings');
+    }, 'getLatestReadings', (reading) => reading === null || hasUsableReadingTime(reading.observedAt, new Date()));
   }
 
   /**
    * The latest reading per station, fanned out `ECCC_READING_FAN_OUT` at a time
    * in the order given. A station with no reading maps to `null`, one whose call
-   * failed to `ECCC_UNREAD`. When a call failed and no station has a reading, the
-   * first failure rejects the request (contract).
+   * failed to `ECCC_UNREAD`. When a call failed and no station has a level or a
+   * discharge, the first failure rejects the request (contract).
    *
-   * After a chunk with no answer at all, or a 429, no more is asked: the stations
-   * that are left are `ECCC_UNREAD` too.
+   * After a chunk with no answer at all, or a 429, no more is asked: of the stations
+   * that are left, those in the cache are given from there, and the others are
+   * `ECCC_UNREAD` too.
    */
   async getLatestReadings(stationNumbers: readonly string[]): Promise<Map<string, EcccReadingResult>> {
     const unique = [...new Set(stationNumbers)];
@@ -295,11 +307,14 @@ export class EcccHydrometricService {
       });
       failures.push(...failed);
       if (failed.length === chunk.length || failed.some((error) => error instanceof Error && error.message === RATE_LIMITED)) {
+        for (const number of CacheConfig.enabled ? unique.slice(i + ECCC_READING_FAN_OUT) : []) {
+          const cached = this.cache.get(this.readingKey(number)) as EcccReading | null | undefined;
+          if (cached !== undefined) readings.set(number, cached);
+        }
         break;
       }
     }
-    const hasReading = [...readings.values()].some((reading) => reading !== null && reading !== ECCC_UNREAD);
-    if (failures.length > 0 && !hasReading) {
+    if (failures.length > 0 && ![...readings.values()].some(hasMeasurement)) {
       throw failures[0];
     }
     return readings;
