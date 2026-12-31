@@ -617,9 +617,9 @@ missing section says nothing about the weather. When the main report itself fail
 error is the same as before and no reading is shown.
 
 Two of the sources have gaps of their own. ARSO rewrites its station list in place, so for some minutes at a
-time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of the 102 it is refused as not
-usable. With 80 to 99 it is used and kept for 10 minutes, so for that time a station farther away can stand in for the
-nearest one; the answer names the station and its distance. The Latvian portal answers with status 404
+time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of about 100 it is refused as not
+usable; with 80 to 99 it is used and kept for 10 minutes. The stations that are missing then come from a copy of the list
+in this server, and so do all of them when the list is refused or its request fails. So the section stays, with the nearest station. The Latvian portal answers with status 404
 while it loads new readings, for a minute or two. Ask again a few minutes later. MeteoGate answers with status 404
 for a station that has nothing in the time asked for. That is logged as a failed request, and the second station is tried.
 

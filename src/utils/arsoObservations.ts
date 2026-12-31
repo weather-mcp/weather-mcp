@@ -7,7 +7,7 @@
  * - **The national file can be served while it is being rewritten**: well-formed, with a part of its stations (25
  *   of 102 on 2026-12-28). A list with fewer than `ARSO_MIN_STATIONS` is refused. A larger part was seen too: 83,
  *   without the half-hourly stations. It is a list with true places, so it is used, but a list with fewer than
- *   `ARSO_WHOLE_LIST_STATIONS` is held for minutes only. No reading is ever taken from the national file.
+ *   `ARSO_WHOLE_LIST_STATIONS` is held for minutes only, and the service adds the committed stations. No reading is ever taken from the national file.
  * - **Stations report every 10 or every 30 minutes, in the same format.** Mean wind, gust and precipitation are of
  *   the interval, so they are read only when `validStart` to `validEnd` is the 10 minutes before the reading. A
  *   half-hourly station (17 of 102, Koper among them) keeps its temperature and humidity.

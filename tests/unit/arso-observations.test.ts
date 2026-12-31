@@ -19,6 +19,7 @@ vi.mock('axios', async (importOriginal) => {
   return { ...actual, default: { ...actual.default, create: mockCreate } };
 });
 
+import { ARSO_STATIONS } from '../../src/data/arsoStations.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import type { StationInfo, StationReading } from '../../src/types/measuredStation.js';
 import {
@@ -423,13 +424,52 @@ describe('ArsoObservationsService', () => {
     expect(mockGet).toHaveBeenCalledTimes(6);
   });
 
-  it('asks again after the part-written list, which is never kept', async () => {
+  it('chooses from the committed stations while the list is a part, and asks for the list again', async () => {
     const service = new ArsoObservationsService();
     bodies[LIST_URL] = PART;
-    await expect(ljubljana(undefined, undefined, service)).rejects.toThrow('Slovenian station list returned an unusable response');
+    expect(await ljubljana(undefined, undefined, service)).toEqual([EXPECTED]);
     bodies[LIST_URL] = LIST;
     expect(await ljubljana(undefined, undefined, service)).toEqual([EXPECTED]);
-    expect(urls()).toEqual([LIST_URL, LIST_URL, BEZIGRAD_URL]);
+    expect(urls()).toEqual([LIST_URL, BEZIGRAD_URL, LIST_URL]);
+  });
+
+  it.each<[string, string | Error]>([['is a page', '<html></html>'], ['fails', new Error('x')]])(
+    'chooses from the committed stations when the list %s', async (_name, body) => {
+      bodies[LIST_URL] = body;
+      expect(await ljubljana()).toEqual([EXPECTED]);
+      expect(urls()).toEqual([LIST_URL, BEZIGRAD_URL]);
+    }
+  );
+
+  it('a large part lacks Koper: the nearest station is Koper all the same, and not the next one of the part', async () => {
+    vi.setSystemTime(Date.parse('2026-12-28T00:33:00Z'));
+    const entries = (LIST.match(/<metData>.*<\/metData>\r?\n/g) as string[]).filter((entry) => !entry.includes('KOPER_KAPET-IJA_'));
+    bodies[LIST_URL] = `${LIST.slice(0, LIST.indexOf('<metData>'))}${entries.slice(0, 99).join('')}</data>`;
+    expect(await near(45.548, 13.73, Promise.resolve(5))).toMatchObject([{ stationId: 'KOPER_KAPET-IJA_', temperatureC: 11.3 }]);
+  });
+
+  it('a whole list is used alone: a station that ARSO has closed is not asked for', async () => {
+    bodies[LIST_URL] = swap(LIST, 'LJUBL-ANA_BEZIGRAD_', 'LJUBL-ANA_NEW_');
+    bodies[VIC_URL] = load('vic').replaceAll(' 0:20 UTC', ' 1:10 UTC');
+    expect(await ljubljana()).toMatchObject([{ stationId: 'LJUBL-ANA_VIC_' }]);
+    expect(urls()).not.toContain(BEZIGRAD_URL);
+  });
+
+  it('a committed station that has moved gives no reading, and the second one answers', async () => {
+    bodies[LIST_URL] = PART;
+    bodies[BEZIGRAD_URL] = swap(LJUBLJANA, '<domain_lat>46.0655<', '<domain_lat>46.1655<');
+    bodies[VIC_URL] = load('vic').replaceAll(' 0:20 UTC', ' 1:10 UTC');
+    expect(await ljubljana()).toMatchObject([{ stationId: 'LJUBL-ANA_VIC_' }]);
+  });
+
+  it('the committed list is whole, sorted, with numbers that can be asked for and no number twice', () => {
+    const ids = ARSO_STATIONS.map(({ stationId }) => stationId);
+    expect(ids.length).toBeGreaterThanOrEqual(100);
+    expect([...new Set(ids)].sort()).toEqual(ids);
+    expect(ids.every(isArsoStationId)).toBe(true);
+    for (const { latitude, longitude, elevationM } of ARSO_STATIONS) {
+      expect(latitude > 45.3 && latitude < 47 && longitude > 13.2 && longitude < 16.8 && (elevationM ?? -9) >= -5).toBe(true);
+    }
   });
 
   it('asks for no file without an elevation, or while it is not there', async () => {
