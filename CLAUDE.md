@@ -107,6 +107,7 @@ Tools 18 to 21 are in the `full` and `all` presets only, and `get_weather_summar
 6. **Register a new tool** in `src/server/weatherServer.ts` (`TOOL_DEFINITIONS` and the `CallToolRequestSchema` dispatch) and in `src/config/tools.ts` (`TOOL_NAMES`, presets). `TOOL_NAMES` is the single source; `ToolName` is derived from it. `tests/unit/tool-name-parity.test.ts` reads the dispatch **as text**, so write the arm as `case 'your_tool':` on one line, single-quoted.
 7. **Tests:** unit tests with fixture responses, and see [Testing](#testing).
 8. **Documentation:** `CHANGELOG.md` `[Unreleased]`, `docs/TOOLS.md`, the tool's section in `docs/TOOL_CONTRACTS.md`, the page of the topic (`docs/FEATURES.md`, `docs/COVERAGE.md`, `docs/DATA_SOURCES.md` or `docs/CONFIGURATION.md`), `README.md` only for a new tool, a main limit or a licence credit (npm shows its first 64 KB, so it stays short), `.devdocs/ROADMAP.md` status row, a `docs/ARCHITECTURE.md` row for each new module; this file only if architecture or a convention changed.
+   **Keep `docs/TOOLS.md` short**: parameters with limits and defaults, one example, what each part means, coverage, and every safety statement. How the server chooses, waits, counts and refuses goes in `docs/TOOL_CONTRACTS.md`; detail for one country goes in `docs/COVERAGE.md`. A new country is a table row, not a new block.
 
 ### Error Handling
 

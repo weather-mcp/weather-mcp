@@ -14078,6 +14078,22 @@ Severe among the 67 left out; the reader sorts first, and had left out 67 Modera
 
 **Status:** active. Not lintable. Related: [G311].
 
+## G467 — A guide grows by one block for each country until nobody can read it
+
+**Trigger:** adding a country, a source or a refusal rule to `docs/TOOLS.md`.
+
+**Rule:** a new country is a row in a table. What the server does inside goes in `docs/TOOL_CONTRACTS.md`. When a long text is made
+short, have it checked against the old text and against `src/` by someone who did not write it.
+
+**Why:** the guide had 600 KB on 2026-12-31. After it was cut to 126 KB, two readers found 36 faults: most were one short sentence
+that joined two rules and so said more than either, for example "a missing rain line means dry" for a source that never shows rain.
+
+**Verify:** for each "all", "always" and "every" in the changed text, find the line in `src/` that makes it true.
+
+**Evidence:** `.devdocs/reports/shorter-tools-guide-check-1-2027-01-01.md` and `-check-2-`.
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
