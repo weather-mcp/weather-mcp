@@ -44,6 +44,10 @@ const ROUNDING_SLACK = { mm: 0.15, inch: 0.01 } as const;
 /**
  * The showers that fell as rain. Snow showers are in `showers_sum` and again in `snowfall_sum`, so the water that
  * the three parts have over `precipitation_sum` is snow that was counted twice. Unchanged with no total.
+ *
+ * Light snow is as small as the rounding. So a day with no steady rain, whose snow alone makes the total, has no rain
+ * when at least one rounding step was counted twice, and a rest within the rounding is no rain either. `rain_sum`
+ * itself never changes.
  */
 function liquidShowers(
   showers: number,
@@ -53,8 +57,13 @@ function liquidShowers(
   unit: keyof typeof SNOW_PER_WATER
 ): number {
   if (total === undefined) return showers;
-  const excess = rain + showers + snow / SNOW_PER_WATER[unit] - total;
-  return excess > ROUNDING_SLACK[unit] ? Math.max(0, showers - excess) : showers;
+  const slack = ROUNDING_SLACK[unit];
+  const snowWater = snow / SNOW_PER_WATER[unit];
+  const excess = rain + showers + snowWater - total;
+  // 1e-9: 0.02 - 0.01 is a little over 0.01.
+  if (!isNonZero(rain.toFixed(2)) && excess > slack / 2 && snowWater >= total - slack - 1e-9) return 0;
+  if (excess <= slack) return showers;
+  return showers - excess > slack + 1e-9 ? showers - excess : 0;
 }
 
 /** True when a `toFixed` string is a non-zero amount. */

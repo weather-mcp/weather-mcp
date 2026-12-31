@@ -621,7 +621,7 @@ report does not change. See
 
 **Measured station reading in Finland, Denmark, Greenland, the Faroe Islands,
 Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
-Netherlands and Norway (automatic, on the Open-Meteo source only).** Near a station of the national weather service, the answer ends with a `## Measured nearby (…)` section:
+Netherlands, Norway and South Tyrol (automatic, on the Open-Meteo source only).** Near a station of the national weather service (in South Tyrol, of the province), the answer ends with a `## Measured nearby (…)` section:
 the temperature, humidity, wind and precipitation from one station within 25 km and
 within 200 m of your point's elevation, with its distance, elevation and age. There
 is no parameter, and the main report does not change. See
@@ -691,7 +691,7 @@ What's the weather right now in Tokyo?
 - The [measured station reading](#measured-station-readings-in-europe-and-greenland)
   near a national station in Finland, Denmark, Greenland, the Faroe Islands,
   Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
-  Netherlands and Norway (automatic)
+  Netherlands and Norway, or near one of South Tyrol in Italy (automatic)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -1264,6 +1264,7 @@ The server automatically chooses the best data source based on your date range.
 `start_date` and `end_date` are calendar days at the location, for recent US dates too. A day counts from local midnight, also where UTC has not reached that date yet (9 AM in Tokyo, 11 AM in Sydney in summer).
 A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
 This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset and does not end after the UTC date.
+Near a border between two clocks, and in Xinjiang, the server asks the archive for its time zone before it refuses a date that begins within four hours. When the date has begun on that clock, it is answered. When the question fails, the date is refused.
 An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now. One that has begun neither there nor in UTC is refused in the same way: `End date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-23 (Pacific/Honolulu).`
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
@@ -1323,7 +1324,8 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
   names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
   An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
   the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
-  it. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
+  it. Near a border between two clocks, and in Xinjiang (China), the server always asks. It waits 5 seconds at
+  most, and when the question fails, its own zone stays. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
 - **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
   Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
   shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
@@ -3863,7 +3865,9 @@ There is no parameter.
   ratings.
 - **Today.** When the worst hour of today is over, the line is for the worst hour still to come. If
   no hour to come passes a band, the line of the whole day stays and ends with
-  `*That hour has passed.*`
+  `*That hour has passed.*` When an hour still to come has no data, a line says that a worse hour is possible.
+  An hour is over when the next clock hour begins. On the day when the clocks go back, the first 1 AM is over when
+  the second one begins.
 - **NWS HeatRisk (NOAA path).** NWS rates each day's heat 0–4 against the local climate. A date
   whose rating at local noon is 1–4 gets one line in NWS's own words, for example
   `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.`
@@ -4680,15 +4684,16 @@ no-station answer. For example:
 ## Measured station readings in Europe and Greenland
 
 In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland,
-Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway (Svalbard
-included), `get_current_conditions` ends with the latest reading of one station of the national
-weather service: the Finnish Meteorological Institute (FMI), the Danish Meteorological
+Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway (Svalbard
+included) and South Tyrol in Italy, `get_current_conditions` ends with the latest reading of one station of the national
+weather service, in South Tyrol of the province: the Finnish Meteorological Institute (FMI), the Danish Meteorological
 Institute (DMI, also for Greenland and the Faroe Islands), GeoSphere Austria, SMHI
 (Sweden), MeteoSwiss, the Deutscher Wetterdienst (DWD), the Slovenian Environment
 Agency (ARSO), the Czech Hydrometeorological Institute (CHMI), the Latvian
 Environment, Geology and Meteorology Centre (LVĢMC), the Royal Meteorological Institute
-of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI) or the Norwegian
-Meteorological Institute (MET Norway). The values of the last two come through EUMETNET's
+of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI), the Norwegian
+Meteorological Institute (MET Norway) or the Autonomous Province of Bolzano – South Tyrol. The values of KNMI and MET
+Norway come through EUMETNET's
 MeteoGate, a hub of the European weather services. The section needs no parameter and no key. It follows the
 default Open-Meteo report only. With `source="metar"` or `source="noaa"` there is no
 section and no request. For example, for Heiligenblut in Austria with
@@ -4731,7 +4736,9 @@ section and no request. For example, for Heiligenblut in Austria with
   section says so. In the Netherlands and Norway, only the ten nearest stations that
   gave a temperature in the last three hours, and of them the nearest two that pass the rule for
   elevation. Norway's list also has stations of road authorities and others, so in a town
-  the reading can come from the side of a road.
+  the reading can come from the side of a road. In Italy, only the stations of South Tyrol count. A
+  place in Trentino, Belluno or Lombardy within 25 km of one can get its reading, for example Trento from
+  Salorno; the heading names the province. The rest of Italy has no section.
 - **A temperature that does not fit.** A station whose temperature is more than 25 °C
   away from the temperature in the main report is not used, because that is most
   likely a broken sensor. The next station that passes every rule takes its place. In
@@ -4754,10 +4761,10 @@ section and no request. For example, for Heiligenblut in Austria with
   Portorož among them) give wind and precipitation for half an hour only. They have
   neither line, but their temperature and humidity are shown. In the Netherlands and
   Norway there is no wind line, because MeteoGate does not say what time its wind values
-  cover. Some Belgian stations measure no wind or humidity and have no such line.
+  cover. South Tyrol has none either, for the same reason. Some Belgian stations measure no wind or humidity and have no such line.
 - **Precipitation** has its period in the label, with the time at which the period
   ended. In Austria, Switzerland, Germany, Slovenia, Czechia, Belgium and Norway it is 10 minutes, and
-  that time is the time of the reading. The Netherlands has no
+  that time is the time of the reading. The Netherlands and South Tyrol have no
   precipitation line. A Norwegian one appears only when the station gives an amount for the time of the
   reading; a station that reports every minute often does not. In the other six places it is a full hour, for example
   `Precipitation, hour to 06:00`, and that time can be earlier than the time of the
@@ -4768,7 +4775,7 @@ section and no request. For example, for Heiligenblut in Austria with
   precipitation. When it did and the amount prints as 0, the line says that instead, for example
   `0.0 mm, but the station detected precipitation too light to measure`, or
   `0.0 mm, but the station measured a trace of precipitation, less than 0.05 mm`.
-- **Raw values.** DMI, GeoSphere Austria and MeteoSwiss say that these values are not
+- **Raw values.** DMI, GeoSphere Austria, MeteoSwiss and South Tyrol say that these values are not
   checked, and the section says so too. From SMHI only values with its mark for checked
   and approved are used. DWD has not finished its quality check of these values, and the
   section says that. CHMI's check is not complete either, and LVĢMC's values had only a
@@ -4789,7 +4796,7 @@ section and no request. For example, for Heiligenblut in Austria with
   up with Nominatim, and only when a station has a reading to show. DWD, ARSO and CHMI
   get no coordinate either, but their readings come in files for one station, so they get
   the number of one or two stations near the place. RMI gets no coordinate and no
-  station number: the server asks for all Belgian stations at once. MeteoGate gets no
+  station number: the server asks for all Belgian stations at once, and in the same way for all those of South Tyrol. MeteoGate gets no
   coordinate of yours either: the server asks for the station list of the country, then for one or two
   stations by number. Open-Meteo gets the places of up to ten of those stations, for their
   heights. Where two boxes
@@ -4798,13 +4805,13 @@ section and no request. For example, for Heiligenblut in Austria with
   Austria and Germany, Prague, inside those around Germany and Czechia, and Riga, inside
   those around Sweden and Latvia, are examples. So are Brussels and Maastricht, inside those around
   Belgium and the Netherlands, Aachen, inside those and the one around Germany, and
-  Helsinki and Stockholm, inside the one around Norway.
+  Helsinki and Stockholm, inside the one around Norway, and Bolzano, inside those around Austria and South Tyrol.
 - **When it is absent.** The section is left out with no message when no station
   passes the rules above, when the main report has no elevation, when a request or
   the country lookup fails, or when the section is not ready 6 seconds after the main
   report. There is no retry. GeoSphere Austria is slow at times: an answer that comes
   later, up to 30 seconds after its request, is kept for the next call, so ask again
-  after half a minute. ARSO's station list and LVĢMC's readings are at times incomplete
+  after half a minute. LVĢMC's readings are at times incomplete
   or missing for some minutes while they are written. A missing section says nothing about the weather. When the main
   report itself fails, the error answer carries no section. See
   [Error handling](ERROR_HANDLING.md).
@@ -4813,7 +4820,7 @@ section and no request. For example, for Heiligenblut in Austria with
 - **Licence.** The last line of the section is the credit. ARSO publishes under
   [its own terms](https://meteo.arso.gov.si/met/sl/about/), which ask for the words `Vir: Agencija
   Republike Slovenije za okolje`. RMI asks to be named as the [official source of the raw
-  data](https://opendata.meteo.be/). LVĢMC's data is under
+  data](https://opendata.meteo.be/). LVĢMC's data and South Tyrol's are under
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), and that of the other
   nine services under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), for KNMI and MET
   Norway through EUMETNET MeteoGate.

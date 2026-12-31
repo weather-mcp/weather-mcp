@@ -312,12 +312,13 @@ export interface TimedValue {
 
 /**
  * The two readings that a trend compares: the latest, and the earliest inside the lookback window (or the nearest
- * one before it when the series is sparse), with the hours between them. `undefined` with fewer than two readings.
+ * one before it when the series is sparse), with the hours between them, rounded for the text. `farApartMs` is the
+ * exact time between them when that is more than a day. `undefined` with fewer than two readings.
  */
 export function pickTrendWindow(
   points: readonly TimedValue[],
   windowHours: number
-): { latest: TimedValue; baseline: TimedValue; hours: number } | undefined {
+): { latest: TimedValue; baseline: TimedValue; hours: number; farApartMs?: number } | undefined {
   const sorted = [...points].sort((a, b) => a.time - b.time);
   if (sorted.length < 2) {
     return undefined;
@@ -331,19 +332,27 @@ export function pickTrendWindow(
   if (baseline.time >= latest.time) {
     return undefined;
   }
-  return { latest, baseline, hours: Math.max(1, Math.round((latest.time - baseline.time) / 3600_000)) };
+  const elapsedMs = latest.time - baseline.time;
+  return {
+    latest,
+    baseline,
+    hours: Math.max(1, Math.round(elapsedMs / 3600_000)),
+    ...(elapsedMs > TREND_MAX_MS ? { farApartMs: elapsedMs } : {})
+  };
 }
 
-/** Up to this many hours between its two readings, a trend says what the river does now (project limit). */
-const TREND_MAX_HOURS = 24;
+/** Up to this long between its two readings, a trend says what the river does now (project limit: a day). */
+const TREND_MAX_MS = 24 * 3600_000;
 
 /**
  * The clause for two readings that are too far apart for "rising", "falling" or "steady": the river can have gone up
- * and down between them. `undefined` when they are close enough. `change` is the signed amount with its unit.
+ * and down between them. `undefined` when they are close enough (no `farApartMs`). `change` is the signed amount with
+ * its unit.
  */
-export function farApartChange(change: string, hours: number): string | undefined {
-  if (hours <= TREND_MAX_HOURS) return undefined;
-  const span = hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`;
+export function farApartChange(change: string, farApartMs: number | undefined): string | undefined {
+  if (farApartMs === undefined) return undefined;
+  const hours = farApartMs / 3600_000;
+  const span = hours < 48 ? `${Math.round(hours)} hours` : `${Math.floor(hours / 24)} days`;
   return `(${change} since the reading before it, ${span} earlier)`;
 }
 
@@ -363,5 +372,5 @@ export function flowTrend(points: readonly TimedValue[], windowHours: number): s
   const word = steady ? '→ steady' : delta > 0 ? '↗ rising' : '↘ falling';
   const amount = Number(delta.toFixed(0));
   const change = `${amount < 0 ? '-' : '+'}${Math.abs(amount)} cfs`;
-  return farApartChange(change, window.hours) ?? `${word} (${change} / ${window.hours}h)`;
+  return farApartChange(change, window.farApartMs) ?? `${word} (${change} / ${window.hours}h)`;
 }

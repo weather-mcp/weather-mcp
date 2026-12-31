@@ -222,6 +222,7 @@ export interface StageTrend {
   direction: 'rising' | 'falling' | 'steady';
   delta: number; // ft, latest minus baseline
   windowHours: number; // actual window used (may differ from TREND_WINDOW_HOURS)
+  farApartMs?: number; // exact time between the two readings, only when it is more than a day
 }
 
 /**
@@ -253,7 +254,7 @@ export function computeStageTrend(
   const direction: StageTrend['direction'] =
     Math.abs(delta) < TREND_STEADY_THRESHOLD_FT ? 'steady' : delta > 0 ? 'rising' : 'falling';
 
-  return { direction, delta, windowHours: window.hours };
+  return { direction, delta, windowHours: window.hours, farApartMs: window.farApartMs };
 }
 
 /**
@@ -261,8 +262,10 @@ export function computeStageTrend(
  * Steady trends omit the near-zero magnitude. Readings more than a day apart get the change without a direction.
  */
 export function formatStageTrend(trend: StageTrend): string {
-  const signed = `${trend.delta >= 0 ? '+' : ''}${trend.delta.toFixed(1)}`;
-  const farApart = farApartChange(`${signed} ft`, trend.windowHours);
+  // The sign is that of the printed number: a fall of 0.04 ft is no `-0.0`.
+  const shown = displayValue(trend.delta, 1);
+  const signed = `${shown < 0 ? '-' : '+'}${Math.abs(shown).toFixed(1)}`;
+  const farApart = farApartChange(`${signed} ft`, trend.farApartMs);
   if (farApart !== undefined) return farApart;
   if (trend.direction === 'steady') {
     return `→ steady (last ${trend.windowHours}h)`;
@@ -2165,9 +2168,9 @@ function formatOpenMeteoFooter(): string {
   return output;
 }
 
-/** A gauge time in the clock that the place had at that time. */
+/** A gauge time in the clock that the place had at that time, in the server's 12-hour or 24-hour form. */
 function formatStamp(validTime: string, timezone: string): string {
-  return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)));
+  return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)), 'medium', resolveUnitPreferences(undefined).timeFormat);
 }
 
 /**

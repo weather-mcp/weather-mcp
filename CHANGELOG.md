@@ -13,13 +13,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_weather_summary` names the hazards beside the counts of warnings.** In Europe, Canada, Japan and the countries with a national CAP feed, the summary gave only numbers and colours. A line such as `**By hazard:** Frost: 26 | Wind: 11` now stands beside them, with the publisher's own names and the most severe first. A character in a name that would format its neighbours or look like an all-clear is replaced or left out. `get_alerts` has it at `detail: "summary"`. Every count, note and ✅ is as before.
 - **`get_alerts` says where to look in a place that it does not cover.** The answer now has a link to the World Meteorological Organization's map of official warnings, and says that an empty map is not an all-clear. This includes overseas places such as Réunion, where the link to the place's own service stays first, places that Google does not cover, and points that the US National Weather Service refuses.
 
+## [1.151.0] - 2026-12-30
+
+### Added
+
+- **A measured reading for places in South Tyrol (Italy), with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest temperature and humidity of one nearby station of the Autonomous Province of Bolzano – South Tyrol, with its distance, elevation and age. A place in Trentino, Belluno or Lombardy near the border of the province can get it too, for example Trento from Salorno, 19 km away; the heading says whose station it is. The places that had such a reading already have the same answers as before.
+  - **Which station.** The nearest one within 25 km that is within 200 m of the elevation of your place, with a reading at most 60 minutes old. The stations stand from 212 m to 3,399 m, but on many slopes and passes none is near enough in height.
+  - **No wind and no precipitation.** The province does not say what time these values cover, so they are not shown. It calls its values raw and not validated, and the answer says that they are not checked.
+  - Outside these places, Italy has no such section. A missing section says nothing about the weather.
+
+## [1.150.1] - 2026-12-30
+
 ### Fixed
 
-- **`get_forecast` no longer warns about an hour that is over.** The heat and frostbite lines of today named the worst hour of the whole day, so an afternoon forecast could read `wind chill -23°F around 9:00 AM`. The line is now for the worst hour still to come. When no hour to come passes a band, the line stays and ends with `That hour has passed.` The lines of other days are unchanged.
+- **`get_marine_conditions` and the US gauges of `get_river_conditions` follow the 24-hour clock in all their times.** With `WEATHER_TIME_FORMAT=24h`, or with `WEATHER_UNITS=metric` and no clock setting, the time of the report, tides, water level, water temperature, buoys, rip current issue time and US river gauges still read `4:00 PM`, in one marine answer beside wave ranges such as `12:00 – 17:00`. They now read `16:00`. Text quoted from the NWS, such as a rip current headline, stays as published. The 12-hour text is unchanged.
+- **A place that an Open-Meteo model does not cover is named as that.** For waves at 85° S or river flow in Antarctica, the answer told you to check your coordinates and a date range, although both were right. It now says that Open-Meteo has no data for this place, and that this says nothing about the conditions there.
+- **`get_current_conditions` in Slovenia keeps its measured section while ARSO rewrites its station list.** For about four of every ten minutes ARSO's list holds only a part of its stations. A server that had just started then often showed no `## Measured nearby` section, or a station farther away than the nearest one. The server now has a copy of the list (104 stations) and uses it for the stations that are missing. The readings still come from ARSO at the time of the question.
+- **`get_historical_weather` for today uses the right clock near a border between two time zones.** Before UTC reaches the date of the place, the hours were on the clock that this server finds for the point. Near some borders that is the neighbour's clock: in Tornio (Finland) one hour off, and in Xinjiang (China) two hours off from the answers for every other day. For such places the server now asks the archive for its time zone first. That is one more small request, kept for a day. If it fails, the hours stay on the former clock. Today is also no longer refused as a future date there while the server's own clock is still on the day before (up to two hours a day in Xinjiang). In all cases the `Timezone` line names the clock. Elsewhere the answers and the number of requests are unchanged.
+- **`get_forecast` no longer warns about an hour that is over.** The heat and frostbite lines of today named the worst hour of the whole day, so an afternoon forecast could read `wind chill -23°F around 9:00 AM`. The line is now for the worst hour still to come. When no hour to come passes a band, the line stays and ends with `That hour has passed.` When an hour still to come has no data, it says that a worse hour is possible. The lines of other days are unchanged.
 - **`get_forecast` no longer calls snow showers rain.** Open-Meteo counts the water of snow showers in its shower amount and again in its snow amount. A day at -3 °C in Sapporo read `snow 3.9 cm, rain 2.20 mm` and now reads `snow 3.9 cm`. The same goes for `get_weather_summary`.
 - **`get_river_conditions` no longer calls a change over many days a trend.** Some US gauges report only now and then, and a line could read `↗ rising (+11.7 ft / 458h)`. When the two readings are more than 24 hours apart, it now reads `(+11.7 ft since the reading before it, 19 days earlier)`. When a gauge has no current reading and its newest one is over 6 hours old, the trend line gives the time of that reading.
 - **`get_current_conditions` says `Clear below 12500ft`, not `Clear at 12500ft`.** The height is how far up the station's sensor looks.
-- **`get_marine_conditions` no longer speaks of distant swell where there is none.** A flat river with waves of 0.0 m read `Conditions dominated by swell from distant systems.` That text now needs a swell period of 8 seconds or more. With a shorter one it reads `Conditions dominated by swell.`, and with both heights at 0.0 it is left out.
+- **`get_marine_conditions` no longer speaks of distant swell where there is none.** A flat river with waves of 0.0 m read `Conditions dominated by swell from distant systems.` That text now needs a swell period of 8 seconds or more. With a shorter or unknown one it reads `Conditions dominated by swell.`, and with both heights at 0.0 it is left out.
 - **`get_air_quality` gives the elevation in your unit.** It was in metres also on a server set to miles. The summary follows the units of the call.
 
 ## [1.150.0] - 2026-12-30
@@ -5831,7 +5846,9 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...HEAD
+[1.151.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...v1.151.0
+[1.150.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...v1.150.1
 [1.150.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...v1.150.0
 [1.149.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...v1.149.0
 [1.148.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...v1.148.0

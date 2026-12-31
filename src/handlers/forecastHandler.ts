@@ -1531,6 +1531,9 @@ async function formatNOAAForecast(
   const deliveredDays = countDays(published);
   const deliveredHours = published.filter(isPeriodObject).length;
 
+  // Before the thermal lines, whose clock is read after their own read of the same key: no wait follows them here.
+  const gridpointRead = decidingRead ?? await readGridpoint();
+
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
   // catch, which would turn it into a false Open-Meteo fallback. Hourly gates on the
   // requested range, not the display cap, as the Open-Meteo hourly block does. The
@@ -1549,8 +1552,6 @@ async function formatNOAAForecast(
     : new Map<string, string>();
   /** The index of the period that prints the lines of a local date. */
   const thermalPeriodOf = new Map<string, number>();
-
-  const gridpointRead = decidingRead ?? await readGridpoint();
 
   const amounts = periodAmounts(gridpointRead);
 
@@ -2526,8 +2527,11 @@ async function formatOpenMeteoForecast(
 
   // Per-day heat-stress / frostbite lines: gated, garnish, never rejects. Empty
   // (and no extra request) unless a day's high or low passes its gate.
+  // One clock for these lines and the rows below, read after the last wait.
+  let readAtMs: number | undefined;
+  const clock = (): number => (readAtMs ??= Date.now());
   const thermalLines = thermalStress
-    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs, listsHours)
+    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs, clock)
     : new Map<string, string>();
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
@@ -2539,7 +2543,7 @@ async function formatOpenMeteoForecast(
   // One zone for the whole answer, always one that can be read. The hourly list starts at the running hour, so there
   // the offset of the answer decides where the name cannot be read. The heat and cold resolver above does the same for
   // its own answer. The offset of a stored answer is the one of its arrival. The clock is read after the wait.
-  const nowMs = Date.now();
+  const nowMs = clock();
   const timezone = listsHours
     ? clockZoneOfAnswer(forecast.timezone, forecast.utc_offset_seconds, latitude, longitude, forecast.receivedAt ?? nowMs)
     : readableTimezone(forecast.timezone, latitude, longitude);
