@@ -228,8 +228,8 @@ export async function secondLookBanner(
   first: string,
   alerts: Awaited<ReturnType<NOAAService['getAlerts']>>,
   resolved: ResolvedLocation,
-  timezone?: string,
-  timeFormat: TimeFormat = defaultUnitPreferences.timeFormat
+  timezone: string | undefined,
+  timeFormat: TimeFormat
 ): Promise<string> {
   if (isCriticalAlertBanner(first)) {
     return first;
