@@ -14062,6 +14062,22 @@ copy of the first station from before it hid the valid days of the second one fo
 
 **Status:** active. Not lintable. Related: [G280], [G306].
 
+## G466 — A limit on a list needs its order of reading checked too
+
+**Trigger:** reading at most N documents of a list, or stopping by the clock.
+
+**Rule:** decide what a limit leaves out. Read the most severe first, and what has an unknown severity with them: ranked last, it is the
+first to be cut. Measure what is left out by running the reader on a saved list, not by cutting the raw file.
+
+**Why:** on 2026-12-31 the short MeteoAlarm list of Switzerland named 267 warnings and the limit was 200. Cutting the raw file gave 24
+Severe among the 67 left out; the reader sorts first, and had left out 67 Moderate.
+
+**Verify:** a list longer than the limit, with the extreme and the unknown ones at its end: both are read.
+
+**Evidence:** `readOrder` in `src/utils/meteoAlarmIndex.ts`, plan `storm-day-list`.
+
+**Status:** active. Not lintable. Related: [G311].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
