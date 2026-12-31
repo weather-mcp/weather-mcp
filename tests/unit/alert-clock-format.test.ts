@@ -18,13 +18,13 @@ import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 type Form = '12h' | '24h';
 const PLACE = { latitude: 41.88, longitude: -87.63 };
 const ZONE = 'America/Chicago';
-/** NWS's own words: they must stay, in both forms. */
-const PROSE = 'Tornado Warning until 9:15 PM CST by NWS Chicago';
+/** NWS's own words: they must stay, in both forms, also where they look like a line of the server. */
+const PROSE = 'Tornado Warning in effect until 9:15 PM CST by NWS Chicago';
 
 const TORNADO = {
   id: 'urn:oid:1', event: 'Tornado Warning', severity: 'Extreme', urgency: 'Immediate', certainty: 'Observed', status: 'Actual',
   messageType: 'Alert', response: 'Shelter', senderName: 'NWS Chicago IL', areaDesc: 'Cook, IL', headline: PROSE,
-  description: 'At 8:42 PM CST, a tornado was seen.', instruction: 'TAKE COVER NOW. Stay until 9:15 PM.',
+  description: 'At 8:42 PM CST, a tornado was seen.\n**Ends:** 9:45 PM', instruction: 'TAKE COVER NOW. Stay until 9:15 PM.',
   effective: '2026-12-30T20:42:00-06:00', onset: '2026-12-30T20:45:00-06:00',
   expires: '2026-12-30T21:15:00-06:00', ends: '2026-12-31T00:05:00-06:00'
 };
@@ -32,9 +32,23 @@ const TORNADO = {
 const twelve = /\b(\d{1,2}):(\d{2})[ \u202F\u00A0]([AP])M\b/g;
 const toDay = (text: string): string => text.replace(twelve, (_, h: string, m: string, half: string) =>
   `${String((Number(h) % 12) + (half === 'P' ? 12 : 0)).padStart(2, '0')}:${m}`);
-/** The 12-hour answer in the other form: the server's own lines only. */
-const asDay = (text: string): string => text.split('\n')
-  .map(line => (/^\*\*(Updated|Effective|Expires|Onset|Ends):\*\*|in effect until/i.test(line) ? toDay(line) : line)).join('\n');
+const TIME_LINE = /^\*\*(Updated|Effective|Expires|Onset|Ends):\*\*/;
+/** Each line, and whether it stands inside a code fence, which holds NWS's own text. */
+function linesOf(text: string): Array<{ line: string; fenced: boolean }> {
+  let fence: string | undefined;
+  return text.split('\n').map(line => {
+    const mark = /^`{3,}$/.exec(line)?.[0];
+    const fenced = fence !== undefined || mark !== undefined;
+    if (mark !== undefined && (fence === undefined || fence === mark)) fence = fence === undefined ? mark : undefined;
+    return { line, fenced };
+  });
+}
+/** The server's own time lines. The space before AM and PM depends on the ICU version, so it is made plain. */
+const timeLines = (text: string): string[] => linesOf(text).filter(({ line, fenced }) => !fenced && TIME_LINE.test(line))
+  .map(({ line }) => line.replace(/[\u202F\u00A0]/g, ' '));
+/** The 12-hour answer in the other form: the server's own time lines and the banner's second line, nothing else. */
+const asDay = (text: string): string => linesOf(text)
+  .map(({ line, fenced }) => (!fenced && (TIME_LINE.test(line) || /^Issued by .*, in effect until /.test(line)) ? toDay(line) : line)).join('\n');
 
 const noaa = (features: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}): NOAAService => ({
   getStations: async () => ({ features: [{ properties: { timeZone: ZONE } }] }),
@@ -63,10 +77,17 @@ afterEach(() => {
 });
 
 describe('get_alerts, the times of an NWS alert', () => {
-  it('has every one of its five times in 24-hour form, and changes nothing else', async () => {
+  it('has every one of its five times in the form that is set, and changes nothing else', async () => {
     const half = await alerts(noaa([TORNADO]), '12h');
+    expect(timeLines(half)).toEqual([
+      '**Updated:** Dec 30, 2026, 8:43 PM CST',
+      '**Effective:** Dec 30, 2026, 8:42 PM CST',
+      '**Expires:** Dec 30, 2026, 9:15 PM CST',
+      '**Onset:** Dec 30, 2026, 8:45 PM CST',
+      '**Ends:** Dec 31, 2026, 12:05 AM CST'
+    ]);
     const day = await alerts(noaa([TORNADO]), '24h');
-    expect(day.split('\n').filter(line => /^\*\*(Updated|Effective|Expires|Onset|Ends):/.test(line))).toEqual([
+    expect(timeLines(day)).toEqual([
       '**Updated:** Dec 30, 2026, 20:43 CST',
       '**Effective:** Dec 30, 2026, 20:42 CST',
       '**Expires:** Dec 30, 2026, 21:15 CST',
@@ -74,7 +95,10 @@ describe('get_alerts, the times of an NWS alert', () => {
       '**Ends:** Dec 31, 2026, 00:05 CST'
     ]);
     expect(day).toBe(asDay(half));
-    for (const words of [PROSE, TORNADO.description, TORNADO.instruction]) expect(day).toContain(words);
+    for (const words of [PROSE, TORNADO.description, TORNADO.instruction]) {
+      expect(half).toContain(words);
+      expect(day).toContain(words);
+    }
   });
 
   it.each([
@@ -205,12 +229,15 @@ describe('the banner takes the clock of the call', () => {
     expect(await summary({ units: 'metric' }, first, [TORNADO])).toBe(day);
   });
 
-  /** The first country lookup fails, so the alerts are asked again, and one of two NWS answers is chosen. */
-  async function twoTries(clock: Record<string, unknown>, lists: Array<Array<Record<string, unknown>>>): Promise<string> {
+  /** The first country lookup fails, so the alerts are asked again, and one of two NWS answers is chosen. A list `null` is a failed request. */
+  async function twoTries(clock: Record<string, unknown>, lists: Array<Array<Record<string, unknown>> | null>): Promise<string> {
     let tries = 0;
     let lookups = 0;
     const client = noaa([], {
-      getAlerts: async () => ({ features: lists[tries++].map(properties => ({ properties })), updated: '2026-12-31T02:43:00+00:00' })
+      getAlerts: async () => {
+        const list = lists[tries++];
+        return list === null ? down() : { features: list.map(properties => ({ properties })), updated: '2026-12-31T02:43:00+00:00' };
+      }
     });
     const reverseCountry = async (): Promise<string> => (lookups++ === 0 ? down() : 'us');
     const result = await handleGetWeatherSummary(
@@ -221,12 +248,21 @@ describe('the banner takes the clock of the call', () => {
     return result.content[0].text;
   }
 
-  it.each([['more', false], ['less', true]])('get_weather_summary chooses the same of two tries when the second has a warning %s', async (_name, isLess) => {
-    const other = { ...TORNADO, id: 'urn:oid:2', event: 'Flash Flood Warning' };
-    const lists = isLess ? [[TORNADO, other], [TORNADO]] : [[TORNADO], [TORNADO, other]];
+  const FLOOD = { ...TORNADO, id: 'urn:oid:2', event: 'Flash Flood Warning' };
+  const ONE = ['⚠️ **1 active alert found**', '🔴 **Tornado Warning**'];
+  const BOTH = ['⚠️ **2 active alerts found**', '🔴 **Tornado Warning**', '🔴 **Flash Flood Warning**'];
+  it.each([
+    ['has a warning more', [[TORNADO], [TORNADO, FLOOD]], BOTH],
+    ['has a warning less', [[TORNADO, FLOOD], [TORNADO]], ONE],
+    ['fails, so the first one is shown', [[TORNADO, FLOOD], null], BOTH]
+  ])('get_weather_summary chooses the same of two tries when the second %s', async (_name, lists, shown) => {
+    const half = await twoTries({}, lists);
     const day = await twoTries({ time_format: '24h' }, lists);
-    expect(day).toBe(asDay(await twoTries({}, lists)));
-    expect(day).toContain('**Tornado Warning**');
-    expect(day).toContain('**Effective:** Dec 30, 2026, 20:42 CST');
+    for (const text of [half, day]) {
+      expect(linesOf(text).filter(({ line, fenced }) => !fenced && /^(⚠️|🔴|🟠|🟡|🔵|⚪|ℹ️|✖️|✅) \*\*/u.test(line)).map(({ line }) => line)).toEqual(shown);
+    }
+    expect(timeLines(half)).toContain('**Effective:** Dec 30, 2026, 8:42 PM CST');
+    expect(timeLines(day)).toContain('**Effective:** Dec 30, 2026, 20:42 CST');
+    expect(day).toBe(asDay(half));
   });
 });
