@@ -3111,9 +3111,10 @@ is never rendered as "no station found".
 
 One ECCC reading that fails does not fail the report. The other stations are shown, the block of that station
 reads `**Level and discharge:** could not be read, so not known. That is not an all-clear.`, and a line above the
-blocks counts such stations. The answer is an error when no station has a reading and at least one could not be read.
+blocks counts such stations. The answer is an error when no station has a level or a discharge and at least one could not be read.
 With `source: "auto"` near the US, in another country, the flood model answers where NOAA has no gauge; a failed NOAA
-request there is still an error, and so is a failed model request.
+request there is still an error. When the model fails, the answer is an error that keeps the NOAA text (no gauge, not an
+all-clear) and has the model's error under it.
 
 When only some rows of ECCC's station list cannot be read, the result is a normal report with this line above
 the answer: `⚠️ *1 row of ECCC's station list could not be read, so a station near this point may be missing — this

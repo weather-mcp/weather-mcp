@@ -227,8 +227,16 @@ function printedFlow(flow: number): number | undefined {
 
 /** The number that a flood mark compares: the printed one, or the flow as sent where only "under 0.1" is printed. */
 function comparedFlow(kcfs: number): number {
-  const flow = kcfs * 1000;
-  return printedFlow(flow) ?? flow;
+  return printedFlow(kcfs * 1000) ?? onLevelScale(kcfs * 1000);
+}
+
+/**
+ * The one scale on which a flow and its flood level are compared: cfs with three decimals, so that a tie is a tie in
+ * either unit. A level up to 0.001 cfs above the flow can so count as met (1 cfs at 1.0004): the cautious side, and
+ * no mark is lost. What would round to 0 stays as sent, or a dry river would be at a level of 0.0004 cfs.
+ */
+function onLevelScale(cfs: number): number {
+  return Number(cfs.toFixed(3)) || Number(cfs.toPrecision(12));
 }
 
 /** The same flow as text. */
@@ -292,7 +300,7 @@ export interface FloodLevelResult {
  *
  * What NOAA sends first is compared. A flow-first reading falls back to its stage when it has no flow or the gauge has
  * no usable flow threshold; a stage-first one never uses its flow. The reading is rounded as it is printed, and the
- * thresholds stay as published, because rounding them would move the official level. A level that NOAA leaves out is
+ * thresholds stay as published (a flow to 0.001 cfs, `onLevelScale`), because rounding them would move the official level. A level that NOAA leaves out is
  * skipped: on a gauge with action and minor only, a reading above minor is MINOR.
  */
 export function deriveFloodLevel(reading: NwpsReading, flood: Flood | undefined): FloodLevelResult {
@@ -302,7 +310,8 @@ export function deriveFloodLevel(reading: NwpsReading, flood: Flood | undefined)
   if (first === 'flow' && flowKcfs !== undefined) {
     const thresholds = LEVELS_WORST_FIRST.map(level => [level, flowThresholdCfs(flood, level)] as const);
     if (thresholds.some(([, threshold]) => threshold !== undefined)) {
-      return { comparedAs: 'flow', level: highestMet(comparedFlow(flowKcfs), thresholds) };
+      const scaled = thresholds.map(([level, cfs]) => [level, cfs === undefined ? undefined : onLevelScale(cfs)] as const);
+      return { comparedAs: 'flow', level: highestMet(comparedFlow(flowKcfs), scaled) };
     }
   }
 

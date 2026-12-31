@@ -98,6 +98,7 @@ import {
   ECCC_MAX_RADIUS_KM,
   ECCC_READING_UNUSABLE_MESSAGE,
   ECCC_UNREAD,
+  hasMeasurement,
   hasUsableReadingTime,
   isStaleReading,
   readingAgeMinutes,
@@ -116,8 +117,8 @@ import { fetchFrenchGaugeSection, frenchGaugeSectionText, type FrenchGaugeParts 
 import { fetchSwedishFlowSection, swedishFlowSectionText } from './swedishFlowSection.js';
 import type { SmhiFlowStation } from '../utils/smhiFlow.js';
 import { singleLineText } from '../utils/upstreamText.js';
-import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
-import { logger } from '../utils/logger.js';
+import { RateLimitError, errorTextForCaller, formatErrorForUser } from '../errors/ApiError.js';
+import { describeErrorForLogging, logger } from '../utils/logger.js';
 import type { NWPSGauge, GaugeStatus, NWPSStageFlowResponse, StageFlowDataPoint, StageFlowSeries, FloodCategories } from '../types/noaa.js';
 import type { DetailLevel } from '../utils/validation.js';
 import { toolText } from '../utils/toolMention.js';
@@ -484,10 +485,18 @@ export async function handleGetRiverConditions(
     const noaaCountryCode = canadaArmCountryCode ?? resolved.country_code;
     const noaaAnswer = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService, canadaArmFailedAfterQueue, canadaArmUnanswered);
     if (requestedSource === 'auto' && noaaAnswer.noGaugeAbroad && openMeteoService) {
-      const modelAnswer = await fetchOpenMeteoRiverConditions(
-        openMeteoService, latitude, longitude, args, detail, [noaaAnswer.noGaugeAbroad]
-      );
-      output = modelAnswer(new Date());
+      try {
+        const modelAnswer = await fetchOpenMeteoRiverConditions(
+          openMeteoService, latitude, longitude, args, detail, [noaaAnswer.noGaugeAbroad]
+        );
+        output = modelAnswer(new Date());
+      } catch (error) {
+        // What NOAA said stays: without it the answer would lose that no gauge is not an all-clear.
+        logger.warn('Flood model failed after an empty NOAA answer abroad', { ...describeErrorForLogging(error) });
+        output = `${noaaAnswer.text}\n⚠️ **The flood model was asked too and could not answer. That is not an all-clear.**\n\n`;
+        output += `${formatErrorForUser(error instanceof Error ? error : new Error('The flood model failed'))}\n`;
+        failed = true;
+      }
     } else {
       ({ text: output, failed } = noaaAnswer);
     }
@@ -824,7 +833,9 @@ async function formatNOAARiverConditions(
         && countryCode === null
         && (skipEmptyListLookup === true || lookup.lookupFailed);
 
-      if (countryCode !== null && !NOAA_ANSWER_STAYS.has(countryCode) && unusable.length === 0) {
+      // A saved place can hold any text as its country: only a real code says that the point is abroad.
+      const code = countryCode?.trim().toLowerCase() ?? '';
+      if (/^[a-z]{2}$/.test(code) && !NOAA_ANSWER_STAYS.has(code) && unusable.length === 0) {
         noGaugeAbroad = noGaugeAbroadNote(radius);
       }
 
@@ -1914,7 +1925,7 @@ async function formatECCCRiverConditions(
     return reading === null || reading === ECCC_UNREAD || hasUsableReadingTime(reading.observedAt, now) ? reading : ECCC_UNREAD;
   });
   const unread = results.filter(result => result === ECCC_UNREAD).length;
-  if (unread > 0 && results.every(result => result === null || result === ECCC_UNREAD)) {
+  if (unread > 0 && !results.some(hasMeasurement)) {
     throw new Error(ECCC_READING_UNUSABLE_MESSAGE);
   }
 
