@@ -1,36 +1,51 @@
 # Tool Reference
 
-Complete reference for all 21 MCP tools provided by the Weather MCP Server.
+Complete reference for all 21 MCP tools provided by the Weather MCP Server: what each tool does, its parameters, an example of the answer, what the parts of the answer mean, and what the answer does not say.
 
-> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](./CONFIGURATION.md#tool-selection). A description, an answer or an error names another tool only while that tool is enabled, so with a shorter list some texts quoted here lose the sentence, or the example call, that names one.
+How the server gets its data (waits, retries, station choice, caching, failure rules) is in [TOOL_CONTRACTS.md](./TOOL_CONTRACTS.md), [ERROR_HANDLING.md](./ERROR_HANDLING.md) and [ARCHITECTURE.md](./ARCHITECTURE.md). Coverage by country is in [COVERAGE.md](./COVERAGE.md), licences and credits in [DATA_SOURCES.md](./DATA_SOURCES.md).
 
-> **Common parameters (all location-based tools):** Every weather tool accepts the location in one of three ways — `latitude`+`longitude`, a saved `location_name` (e.g. `"home"`), or a free-text `city_name` (e.g. `"Bend, Oregon"`, geocoded on demand). Precedence: coordinates > `location_name` > `city_name`. When a name is used, the response echoes the resolved place in a `**Location:**` header. A place whose own name is missing or cannot be read shows its coordinates there, with `(this place has no readable name)`. When a `city_name` is a bare name (no comma, no digit, at most 100 characters) that well-known towns in other countries share, a line under that header names up to three of them, the largest first; to get one of them, add the country to the name (`"Río Grande, Argentina"`). The line does not change which place is used. **No line does not prove that a name is unique**: towns in the same country, small towns and other spellings are not named, and the lookup behind the line can fail without a note. If the server sets `WEATHER_DEFAULT_LOCATION`, all location parameters may be omitted — the configured default is used and disclosed as `— server default` in that header. The high-volume tools (`get_forecast`, `get_alerts`, `get_weather_imagery`, `get_river_conditions`, `get_wildfire_info`, `get_lightning_activity`) also accept `detail`: `summary` | `standard` (default) | `full`.
->
-> **Coordinates are a pair of numbers.** Send `latitude` and `longitude` together, both as JSON numbers. A single coordinate, or a quoted number such as `"47.6"`, is an error. It never falls back to `location_name`, `city_name` or `WEATHER_DEFAULT_LOCATION`, because that would answer for a place you did not ask about. Leave both out to use a name or the server default.
->
-> **Names are text.** A `location_name` or `city_name` that is not text, such as an object, a list or a number, is an error too. It does not fall back to the next input or to the server default. `null` and an empty string count as not given.
->
-> **The place must use a parameter that the tool has.** A place sent only under a common wrong name, such as `city`, `location`, `lat`, `alias`, `icao` or `station_id`, is an error that says which parameters to use. The server default does not answer in its place. When the call also has a place that the tool can read, the unknown name is ignored, and so is any unknown name that is no word for a place, such as `foo`.
+> **Tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](./CONFIGURATION.md#tool-selection). A text names another tool only while that tool is enabled, so with a shorter list some answers quoted here lose a sentence.
+
+## Common parameters
+
+**Location.** Every weather tool accepts the place in one of three ways. Precedence: coordinates > `location_name` > `city_name`.
+
+| Parameter | Meaning |
+|---|---|
+| `latitude`, `longitude` | Numbers, -90 to 90 and -180 to 180. Send both |
+| `location_name` | Alias of a [saved location](#14-save_location), such as `"home"` |
+| `city_name` | Free text to look up, such as `"Bend, Oregon"` or `"Paris, France"` |
+
+- **Header.** When a name is used, the answer shows the place it found in a `**Location:**` line. A place with no readable name shows its coordinates there.
+- **Same name elsewhere.** For a bare `city_name` (no comma, no digit, at most 100 characters) a line can name up to three well-known towns of that name in other countries. Add the country to get one of them (`"Río Grande, Argentina"`). **No line does not prove that a name is unique.**
+- **Server default.** With `WEATHER_DEFAULT_LOCATION` set, you can leave out all location parameters. The header then says `— server default`.
+- **Errors, never a silent fallback.** These are refused, because the answer would be for a place you did not ask about: one coordinate without the other, a quoted number such as `"47.6"`, a name that is not text, and a place sent only under a wrong name (`city`, `location`, `lat`, `alias`, `icao`, `station_id`). `null` and an empty string count as not given.
+
+**`detail`** (`get_forecast`, `get_weather_summary`, `get_alerts`, `get_weather_imagery`, `get_river_conditions`, `get_wildfire_info`, `get_lightning_activity`): `"summary"`, `"standard"` (default; `get_weather_summary`: `"summary"`) or `"full"`.
+
+**Units and clock**: `units`, `temperature_unit`, `wind_speed_unit`, `precipitation_unit`, `pressure_unit`, `distance_unit`, `time_format`. See [Units & Localization](#units--localization), which also says which tools take them.
+
+**Sections that appear by themselves.** Many answers get an extra section or line where a source covers the place. **A missing section says nothing**: the source can have no data there, or it can have failed. It is never an all-clear.
 
 ## Contents
 
 **Core Weather**
 1. [get_forecast](#1-get_forecast) — Forecasts, global
 2. [get_current_conditions](#2-get_current_conditions) — Current weather, global
-3. [get_alerts](#3-get_alerts) — Watches/warnings/advisories: US, Canada, Europe, India, Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, Solomon Islands, Turks and Caicos, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, Dominican Republic, Algeria, Malaysia, Japan (+ ~45 more territories with an optional key)
-4. [get_historical_weather](#4-get_historical_weather) — 1940–present, global
-5. [get_weather_summary](#5-get_weather_summary) — One-call combined overview, global
+3. [get_alerts](#3-get_alerts) — Official warnings, by country
+4. [get_historical_weather](#4-get_historical_weather) — 1940 to today, global
+5. [get_weather_summary](#5-get_weather_summary) — One-call overview, global
 6. [search_location](#6-search_location) — Geocoding, global
 7. [check_service_status](#7-check_service_status) — API health checks
 
 **Environment & Safety**
 
-8. [get_air_quality](#8-get_air_quality) — AQI + pollutants, global
-9. [get_marine_conditions](#9-get_marine_conditions) — Waves/swell/currents, modelled tide windows and sea temperature, global
-10. [get_weather_imagery](#10-get_weather_imagery) — Radar, precipitation, and satellite imagery
+8. [get_air_quality](#8-get_air_quality) — AQI, pollutants, pollen, global
+9. [get_marine_conditions](#9-get_marine_conditions) — Waves, swell, currents, tides, global
+10. [get_weather_imagery](#10-get_weather_imagery) — Radar, precipitation and satellite images
 11. [get_lightning_activity](#11-get_lightning_activity) — Strike detection, global
-12. [get_river_conditions](#12-get_river_conditions) — River levels/flooding, global (Germany, France, Sweden, Czechia, Switzerland and Latvia: modeled discharge, with measured gauges below it)
-13. [get_wildfire_info](#13-get_wildfire_info) — Active fires, global (US: NIFC incidents; elsewhere: NASA FIRMS satellite detections, with the EFFIS fire danger forecast for Europe, North Africa and much of the Middle East)
+12. [get_river_conditions](#12-get_river_conditions) — River levels and flow, global
+13. [get_wildfire_info](#13-get_wildfire_info) — Active fires, global
 
 **Saved Locations**
 
@@ -39,166 +54,110 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 16. [get_saved_location](#16-get_saved_location)
 17. [remove_saved_location](#17-remove_saved_location)
 
-**Aviation**
+**Specialist tools** (`full` and `all` presets only)
 
-18. [get_aviation_weather](#18-get_aviation_weather) — SIGMET and G-AIRMET hazards at the point, TAF, METAR and pilot reports, worldwide (G-AIRMETs: contiguous US only)
+18. [get_aviation_weather](#18-get_aviation_weather) — SIGMETs, G-AIRMETs, TAF, METAR, pilot reports
+19. [get_space_weather](#19-get_space_weather) — Kp, storm scales, aurora probability
+20. [get_agricultural_weather](#20-get_agricultural_weather) — Growing degree days, ET0, soil
+21. [get_climate_trend](#21-get_climate_trend) — Temperature and precipitation trend since 1950
 
-**Space Weather**
+**Parts of `get_forecast`**: [heat stress and frostbite](#forecast-heat-stress-and-frostbite) · [conditions word](#conditions-word-of-a-day) · [precipitation type](#precipitation-type-line) · [hours with precipitation](#hours-with-precipitation-line) · [solar](#solar-radiation-section) · [SPC outlook](#spc-convective-outlook-line) · [CPC outlooks](#cpc-6-10-and-8-14-day-outlook-section) · [hourly rows](#hourly-forecast-start-hour-pressure-and-visibility) · [hourly snow and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level) · [MET Malaysia](#met-malaysia-district-forecast-section) · [Environment Canada](#environment-canada-city-forecast-section) · [Singapore](#singapore-two-hour-forecast-section)
 
-19. [get_space_weather](#19-get_space_weather) — Planetary Kp, geomagnetic storm scale and aurora overhead probability, global
+**Parts of `get_current_conditions`**: [US Drought Monitor](#us-drought-monitor-line) · [drought outlook](#drought-outlook) · [mountain snowpack](#mountain-snowpack-section) · [Singapore readings](#singapore-readings-section) · [Canadian stations](#canadian-station-readings-section) · [Europe and Greenland](#measured-station-readings-in-europe-and-greenland) · [48 more countries](#station-reports-in-48-more-countries)
 
-**Agriculture**
-
-20. [get_agricultural_weather](#20-get_agricultural_weather) — Growing degree days, reference evapotranspiration, soil temperature and moisture by depth (modelled), global
-
-**Climate**
-
-21. [get_climate_trend](#21-get_climate_trend) — Observed temperature and precipitation trend per decade since 1950 (ERA5 reanalysis), global
-
-Also in this document:
-- [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility)
-- [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level)
-- [MET Malaysia district forecast section](#met-malaysia-district-forecast-section)
-- [Environment Canada city forecast section](#environment-canada-city-forecast-section)
-- [Singapore two-hour forecast section](#singapore-two-hour-forecast-section)
-- [US Drought Monitor line](#us-drought-monitor-line)
-- [Mountain snowpack section](#mountain-snowpack-section)
-- [Singapore readings section](#singapore-readings-section)
-- [Canadian station readings section](#canadian-station-readings-section)
-- [Measured station readings in Europe and Greenland](#measured-station-readings-in-europe-and-greenland)
-- [Station reports in 48 more countries](#station-reports-in-48-more-countries)
-- [Life-threatening alert banner](#life-threatening-alert-banner)
-- [Tool titles and approval hints](#tool-titles-and-approval-hints)
-- [Finding Coordinates](#finding-coordinates)
-- [Using Saved Locations with Weather Tools](#using-saved-locations-with-weather-tools)
-- [Units & Localization](#units--localization)
-- [Error Handling & Service Status](#error-handling--service-status)
+**For all tools**: [alert banner](#life-threatening-alert-banner) · [titles and approval hints](#tool-titles-and-approval-hints) · [prompts](#prompts-and-server-instructions) · [finding coordinates](#finding-coordinates) · [using saved locations](#using-saved-locations-with-weather-tools) · [units](#units--localization) · [errors and service status](#error-handling--service-status)
 
 ---
 
 ### 1. get_forecast
-Get weather forecast for any location worldwide.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location (e.g., "home") — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode (e.g., "Paris, France", "Bend, Oregon") — use instead of coordinates when you only have a place name
-- `days` (optional): Number of days in forecast (1-16, default: 7). **NOAA's own horizon is shorter than the maximum:** in the US it publishes a 7-day daily forecast and about 6.5 days (156 hours) of hourly forecast. A larger `days` on the NOAA path renders everything NOAA published that is not over yet, plus a line disclosing the shortfall; Open-Meteo (`source: "openmeteo"`, and every point outside the US) accepts requests for up to 16 days, worldwide. The list can end earlier when the model runs out of values: it ends at the last hour or day with a value that this list shows, and a line below it says how many were left out. `**Forecast Days:**` stays the range you asked for
-- `granularity` (optional): "daily", "hourly", "minutely" or "seasonal" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe; in Norway, Sweden, Finland and Denmark it gives 5-minute rates from MET Norway's radar where the radar reaches — see **15-minute nowcast** below. `"seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, global) with the current ENSO status (NOAA CPC) — see **Seasonal outlook** below
-- `include_precipitation_probability` (optional): Include rain chances when the source has them (default: true). The radar nowcast has none
-- `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false). They come only with the official NWS forecast; any other answer, `compare_models` and `minutely` included, says in one line that none are shown, and that this is not an all-clear. NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk. Every wind chance above 0 has its own line, strongest wind first, so a small chance of a rare wind does not hide a likely weaker one. When a chance of 20% or less for gusts of 30+ mph would be the only line, the note that there is nothing to show names it instead. NWS sets the limits in mph. With another wind unit, the limit is also given in that unit, such as "60+ mph, 97+ km/h". A value outside 0 to 100, or one whose time cannot be read, is not used, and of a list longer than 500 entries only the first 500 are read: the highest readable chance then shows as a lower bound, such as "at least 90% chance", and with no readable chance above 0 the answer names it as unknown. A chance in a unit other than percent is unknown too. Lightning activity is in the words of NWS for levels 2 to 5. Level 1 means no thunderstorms and prints no line, and level 6 is dry lightning, on a line of its own. If a level could not be read, a sentence says so.
-- `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**. For a point in the US — a place resolved to another country by name (a saved location or a `city_name`) uses the Open-Meteo normals — the first source that answers is used: NCEI's own service when an `NCEI_API_TOKEN` is configured, which serves NCEI's 1981-2010 normals (a token NCEI rejects falls through to the next source, with a note saying so); then, with no key, NCEI's 1991-2020 station normals from RCC ACIS, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low; then 1991-2020 normals computed from the Open-Meteo archive. Outside the US the Open-Meteo normals are the only source. An ACIS answer reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. An NCEI answer reads `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`, followed by the same station line (the elevation only when NCEI gives it in metres). A station that publishes no precipitation normal for the date (or only a trace) shows no `Normal Precipitation` line. The precipitation normal is for one day. The station search does not cross the antimeridian. When ACIS has no qualifying station, or fails, the Open-Meteo normals render with no note about it. An Open-Meteo answer costs one 1991-2020 archive pull per location, reused for every date there. The Open-Meteo normals count days in the standard time of the place. The table is kept on disk after its first fetch, so later sessions reuse it too (`WEATHER_ARCHIVE_DISK_CACHE`). For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS); when the place was resolved by name, the record station is in the place's own country. The records line ends `records since <year>`, or, for a station whose data ended before last year, its first and last years (`records 1840–2003` for Toronto). A `**Records station:**` line below it names the station and its distance, for example `**Records station:** CHICAGO MIDWAY AP — 9.2 mi away`. A US forecast is compared only with the periods that start on its first date. In the evening the NWS list starts with "Tonight", so the answer shows the low departure and no high departure
-- `include_discussion` (optional): Append the latest Area Forecast Discussion (AFD) and Hazardous Weather Outlook (HWO) from the point's National Weather Service office, verbatim inside a code block, with each product's issue time in the point's time zone (default: false). It works on every forecast mode (NOAA, Open-Meteo, the MET Norway fallback, `compare_models`, `ensemble_spread`, `granularity: "minutely"`) except `granularity: "seasonal"`, where it is a validation error. Each product renders one of three ways: the text; `<office> does not publish a Hazardous Weather Outlook through the NWS API.` (many offices publish none; this is not a statement that there are no hazards); or `The latest <product> could not be retrieved.` When the office itself cannot be found, one line says so. Outside the area US NWS offices serve, one line says that and no NWS request is made. A product longer than 32 KB is cut at a line break with a link to the full text. Not forwarded by `get_weather_summary`
-- `include_solar` (optional): Append a `## Solar` section with each forecast day's solar irradiation in kWh/m² (equal to peak sun hours, the figure PV sizing multiplies by a system's kW) and its sunshine of daylight hours (default: false). It works on the NOAA and Open-Meteo paths, daily and hourly, from one Open-Meteo request. The figure is horizontal irradiation before panel tilt, orientation, shading and system losses, not panel output. With `granularity: "minutely"`, `granularity: "seasonal"`, `compare_models` or `ensemble_spread` it is a validation error. Not forwarded by `get_weather_summary`. See [Solar radiation section](#solar-radiation-section)
-- `include_astronomy` (optional): Include a per-day astronomy block — moon phase name, illumination %, moonrise/moonset, and civil/nautical/astronomical twilight times — plus one next-full-moon / next-new-moon line per response (default: false, daily forecasts only; computed locally, no API calls). The times cover the whole local day, also on a day when the clocks change and the day has 23 or 25 hours. A twilight that does not come has its own words: "none (polar day)" when the sun stays up all day, "none (it does not get dark enough)" when the sun sets but the sky stays too light, as in London in June, and "none (polar night)" when the sun stays too low; when only the dawn or only the dusk is missing, that half reads "none"
-- `compare_models` (optional): Compare five global weather models and summarize their agreement instead of returning a single forecast (default: false) — see **Model comparison** below
-- `ensemble_spread` (optional): Summarize one model's ensemble members instead of returning a single forecast (default: false) — see **Ensemble spread** below. Mutually exclusive with `compare_models`
-- `source` (optional): "auto" (default), "noaa" (US only), or "openmeteo" (global). **There is no `"metno"` value** — MET Norway answers on `auto` only, as an outage fallback (see the Description below) and with its radar nowcast at `granularity: "minutely"` in the Nordic countries; it is never a source you can ask for. A forced `source: "openmeteo"` therefore does **not** fall back: you named that authority and you get its error. **At `granularity: "hourly"` the choice is worth knowing about**, and `auto` now says which product answered. NOAA's hourly precipitation probability is a *human-adjusted* chance over the whole grid box, republished on the forecaster's cadence rather than a model run's — the `**Updated:**` line in the response header is that cadence's last tick. `source: "openmeteo"` gives a model view on a faster cadence. The two can legitimately disagree at hourly resolution and neither is wrong, so the tool discloses the choice rather than making it silently. Daily forecasts are unaffected: the NOAA daily product is the forecaster's own on a cadence that suits a day-ahead question. **At sea and on the Great Lakes** the National Weather Service has no daily or hourly point forecast: `source: "noaa"` is then an error that says so, and `"auto"` answers from Open-Meteo with a note. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
-- `detail` (optional): `"summary"`, `"standard"` (default) or `"full"`. For `granularity: "hourly"` it sets the hours shown: up to 24, up to 48, or the whole range you asked for. On a daily NOAA forecast, `"summary"` leaves out the long NWS text. For `compare_models` and `ensemble_spread` see their tables below. With `granularity: "seasonal"` any value but `"standard"` is a validation error
-- `units` (optional): "imperial" (default) or "metric" — see [Units & Localization](#units--localization)
-- Unit overrides (optional): `temperature_unit`, `wind_speed_unit`, `precipitation_unit`, `pressure_unit`, `distance_unit`, `time_format`
+Weather forecast for any place. NOAA answers for the US, Open-Meteo elsewhere, and MET Norway when Open-Meteo is out. The answer names its source.
 
-*Coordinates not required when `location_name` or `city_name` is provided. Precedence: coordinates > `location_name` > `city_name`.
+**Parameters** (besides [location and units](#common-parameters)):
 
-**Description:**
-Automatically selects the best data source: NOAA for US locations (more detailed) or Open-Meteo for international locations, with **MET Norway as an outage fallback behind the standard daily or hourly Open-Meteo forecast on `auto`**, including the one that answers after a NOAA rejection (not the seasonal, minutely, `compare_models` or `ensemble_spread` paths) — and on a US **hourly** request it names the product it picked, because NOAA's human-adjusted grid and Open-Meteo's model output can disagree at that resolution, with `source: "openmeteo"` one parameter away. At `granularity: "minutely"` in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast is asked first on `auto`. Supports extended forecasts up to 16 days on the Open-Meteo path — NOAA publishes 7 days daily and about 6.5 days hourly, and a request beyond that renders what NOAA has plus a disclosure line naming the delivered and requested counts. Includes sunrise/sunset times, daylight duration, temperature, precipitation, wind, and UV index. When a location is resolved from `location_name` or `city_name`, the matched place is shown in a `**Location:**` header so ambiguous names are transparent.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `days` | 1–16 | 7 | Days of forecast. NOAA publishes 7 days daily and about 6.5 days (156 hours) hourly; Open-Meteo up to 16. A longer request shows what exists, with a line on the shortfall |
+| `granularity` | `daily`, `hourly`, `minutely`, `seasonal` | `daily` | `minutely` is a [2-hour rain nowcast](#minutely), `seasonal` a [monthly outlook](#seasonal) |
+| `source` | `auto`, `noaa`, `openmeteo` | `auto` | `noaa` is US only. A named source never falls back to another one. MET Norway cannot be asked for by name |
+| `detail` | `summary`, `standard`, `full` | `standard` | Hourly: up to 24 hours, up to 48, or the whole range. Daily NOAA: `summary` leaves out the long NWS text |
+| `include_precipitation_probability` | boolean | `true` | Chance of precipitation where the source has one (the radar nowcast has none) |
+| `include_severe_weather` | boolean | `false` | [NWS severe weather chances](#severe-weather-chances) for the next 48 hours, US only |
+| `include_normals` | boolean | `false` | [Climate normals](#climate-normals), and US daily records. Daily only |
+| `include_astronomy` | boolean | `false` | Per day: moon phase and illumination, moonrise and moonset, civil, nautical and astronomical twilight; the next full and new moon. Daily only |
+| `include_discussion` | boolean | `false` | The [NWS forecast discussion](#nws-discussion), verbatim, US only |
+| `include_solar` | boolean | `false` | Daily irradiation and sunshine: [Solar radiation section](#solar-radiation-section) |
+| `compare_models` | boolean | `false` | [Agreement of five global models](#model-comparison), instead of one forecast |
+| `ensemble_spread` | boolean | `false` | [Spread of one model's ensemble](#ensemble-spread), instead of one forecast |
 
-**Routing, including the fallback branch.** `auto` sends US points to NOAA and
-everything else to Open-Meteo. Three branches then catch a failure rather than
-propagating it. The first two answer **opposite** questions:
+**Which options go together.** An error comes before any request.
 
-| branch | fires when | answered by |
+| Option | Error with | No effect with |
 |---|---|---|
-| NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here; or the point resolved at NOAA and the NOAA forecast request (daily or hourly) then fails with a 404 or other 4xx, or returned no periods that can be read | Open-Meteo, with a note saying so. After a coverage rejection the note says NOAA does not cover this location; after a failed or empty forecast it says `NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.` and makes no coverage claim. After a failed or empty forecast, a line under the forecast also says that any NWS ice amounts are missing, and that this does not mean that no ice is expected; on an hourly forecast it names snow and ice amounts, because the hourly rows of Open-Meteo have no snow amount. After a coverage rejection there is no such line |
-| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a daily or hourly Open-Meteo limit is not retried, so MET Norway is asked at once; a request that reaches its deadline is not retried, a connection that times out while it opens is retried first, and a retry the time left cannot fit is skipped, so MET Norway is asked at once). Also, on `auto`, Open-Meteo has not produced its forecast 8 seconds before the tool's time budget ends: MET Norway then starts beside it and the first forecast wins. Open-Meteo is not cut, so if MET Norway fails, a late Open-Meteo forecast is still served. Any Open-Meteo failure in those last 8 seconds waits on MET Norway, which starts then if it has not already. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point, and a line under the forecast says that any NWS snow and ice amounts are missing) |
-| NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when the last 8 seconds of the tool's time budget start, for example a slow first lookup of the point followed by a slow forecast request; or NOAA fails after that point. A NOAA retry skipped because its wait would have reached that point (the time left could not fit the wait and the retry) counts as a failure after it. MET Norway starts beside NOAA, and NOAA is not cut. A NOAA timeout or failure earlier in the call still returns the NOAA error, except in `get_weather_summary`: there a NOAA timeout, or a NOAA connection that never opens, starts MET Norway at once | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.`, if it answers first, and a line under the forecast that any NWS snow and ice amounts are missing. If MET Norway fails, you get NOAA's forecast when it arrives, or the NOAA error |
+| `granularity: "minutely"` | `source: "noaa"`, `compare_models`, `ensemble_spread`, `include_solar` | `days`, `detail`, `include_normals`, `include_astronomy` |
+| `granularity: "seasonal"` | `source: "noaa"`, and every other forecast option that is not at its default (`days`, `detail`, all `include_*`, `compare_models`, `ensemble_spread`) | |
+| `compare_models`, `ensemble_spread` | each other, any `granularity` but `daily`, `source: "noaa"`, `include_solar` | `include_normals`, `include_astronomy`; with `ensemble_spread` also `include_precipitation_probability` |
 
-The second branch is new in v1.30.0 and has four properties worth stating
-plainly:
+**Examples:**
+```
+"Get a 7-day forecast for Paris"
+"What's the forecast for Bend, Oregon?"
+"Hourly forecast for Tokyo for the next 3 days"
+"16-day extended forecast for Sydney, Australia"
+```
 
-- **It fires only on `auto`, and before the last 8 seconds only on a transient
-  failure.** An Open-Meteo 400 means a bad coordinate or a bug on our side, and
-  falling back there would hide that defect permanently, so a 400 still
-  propagates. So do an answer over the server's size limit (`Open-Meteo response
-  too large`) and a redirect (`Open-Meteo returned status 3xx`): neither is
-  transient. The exception is a failure that arrives in the last 8 seconds of
-  the tool's time budget: MET Norway starts then if it has not already, and
-  whatever the failure's kind, MET Norway's answer is served if it has one, and the original error shows only when MET Norway fails
-  too. A forced `source: "openmeteo"` still propagates, because you named that
-  authority.
-- **MET Norway's horizon is shorter.** It publishes about nine days against
-  Open-Meteo's sixteen, so a `days: 14` request answered by the fallback renders
-  nine days **and a line saying it served nine of the fourteen requested**. The
-  forecast starts at the running hour, so the values of today are for the hours
-  left, and a line under that day says from which hour on. MET Norway
-  publishes no hourly product through this path either: a `granularity: "hourly"`
-  request renders the daily view with a sentence saying so, rather than a
-  fabricated hourly series.
-- **It carries its own attribution**, `*Forecast data by MET Norway (CC BY 4.0)*`,
-  and never Open-Meteo's — the response tells you which service answered it. A
-  second line links the licence and says what was changed: this server calculated
-  the daily values and converted the units where needed.
-- **The same answer is reused for at least 3 hours.** MET Norway asks for that
-  wait between identical requests outside the Nordic region, and its terms forbid
-  a repeat before the expiry time that it sends. The server does not ask again for
-  that place before the later of the two (12 hours at most), also with
-  `CACHE_ENABLED=false`.
+**What the answer has.** For each day or hour: temperature with feels-like, wind and gusts, chance and amount of precipitation, humidity, conditions, and UV index (Open-Meteo). Days have sunrise, sunset and daylight. Times are local to the place.
 
-If MET Norway also fails, the **original Open-Meteo error** is what you see. No
-forecast is fabricated and no empty-but-cheerful response is returned. The same
-fallback applies to the `forecast` section of `get_weather_summary`, which routes
-through this handler. The summary's sections run at the same
-time, so another section does not spend the forecast's time. Only the steps before
-them do: finding the place, and the look for a life-threatening alert.
+- **A missing value is left out**, never shown as zero.
+- **Sunrise and sunset.** A polar day or night has one line that says so. A sunset after midnight has `(next day)`. Twilight that does not come reads "none", with the reason (polar day, polar night, or it does not get dark enough).
+- **Precipitation amount (NOAA, daily).** `**Precipitation:** 0.16 in` is NWS's liquid amount for that period, and for the running period only what is still ahead. No line does not mean no rain. The amount and the NWS text can disagree, because they are updated at different times.
+- **Snow and ice totals (NOAA).** They count from now, and the dates beside a total end where NWS's amounts end, often after about three days. Snow after that date is not in the total.
+- **Snow level (NOAA, daily).** `**Snow Level:** 4,800 to 5,700 ft above sea level (this point: 6,227 ft)` is the lowest height at which NWS expects snow while it is wet. A range is the change over time, not a band where it snows. Rain and snow can mix near the level. It is not shown when the level is more than 1,000 m (3,281 ft) above the point, and many offices publish none. **No line does not mean no snow.**
+- **NWS text** under a period stays as NWS wrote it.
+- **Clock changes.** Open-Meteo keeps one clock for all days. After a change, a line names the days whose values are up to one hour off the local day.
+- **More lines and sections** come by themselves: see *Parts of `get_forecast`* in the [contents](#contents), and the [life-threatening alert banner](#life-threatening-alert-banner).
+- **No lines on alerts** other than that banner. For warnings, call [get_alerts](#3-get_alerts).
 
-Every request Open-Meteo answers normally is byte-for-byte unchanged.
+**Which source answers (`auto`).**
 
-An Open-Meteo or MET Norway forecast that is reused after local midnight leaves out
-the day that has ended. If it then covers fewer days than requested, the answer
-says how many. When no day is left (`days: 1`), Open-Meteo is asked again.
+- US points go to NOAA. When NOAA does not cover the point (Toronto, Vancouver, the open sea, the Great Lakes) or gives no forecast, Open-Meteo answers, with a note. With `source: "noaa"` these are errors.
+- When Open-Meteo has an outage, or a source is too slow, **MET Norway** answers the daily or hourly forecast, with a note. It has about nine days, daily rows only, and today counts from the running hour. The answer says each of these.
+- When another source stands in for a failed NOAA forecast, a line says that the NWS ice amounts (and snow amounts, where they are missing too) are not there. **That does not mean that none is expected.**
+- When every source fails, you get the error, never an invented forecast.
+- **Hourly in the US.** NOAA's hourly chance of rain is adjusted by forecasters and changes less often (see the `**Updated:**` line). `source: "openmeteo"` gives a model view that updates faster. The two can differ, and neither is wrong. The answer says which one it is.
 
-A NOAA forecast that is reused, for up to 2 hours, leaves out the hours or periods at its
-start that have ended. The one that is still running stays, and `days` and the row limits
-count from there. So a list of everything NOAA published can be up to 2 hours, or one
-period, shorter than NOAA sent it. The line on NOAA's own horizon gives what NOAA published, the ended
-hours included. When every period has ended, which points to a wrong
-clock on the server's computer, all of them are shown.
+#### Severe weather chances
 
-**15-minute nowcast (`granularity: "minutely"`).**
-Answers "will it rain in the next half hour?" — the question an hourly bucket
-cannot. It shows the next two hours in eight 15-minute steps, in local time. Each
-row is named by the start of its 15 minutes, and the first row is the quarter of an hour that is running:
-`8:45 PM` is 8:45 to 9:00 PM.
-When the clocks change inside the two hours, the header names both zones, such
-as `local time (MST, then MDT)`, and an hourly chance across the change names
-both, such as `1:00 AM MDT–1:00 AM MST: 60%`. Quarters that end while the answer
-is on its way are left out. A series that does not begin now, or whose times are not 15 minutes
-apart, gives an error, not a table. When the time zone in the answer does not fit its UTC offset, the
-times are in that offset and the header names it, such as `UTC+05:30`.
+`include_severe_weather` adds NWS chances for thunderstorms, lightning activity and, when NWS sends them, wind gusts and tropical storm or hurricane winds. They come only with the NWS forecast. Any other answer says in one line that none are shown, and that this is **not an all-clear**.
 
-- **Coverage.** Native 15-minute precipitation exists only behind two regional
-  models: **HRRR** (NOAA; the contiguous US and nearby Canada and Mexico,
-  updated hourly) and **ICON-D2** (DWD; Central Europe, updated every 3
-  hours). The server asks the model by name, and the **response** decides
-  coverage, not a bounding box: some points near a domain edge (Edmonton,
-  Kraków) are refused even though they look close. Alaska, Hawaii and Puerto
-  Rico are not covered.
-- **Not covered** is said plainly. You get one paragraph naming the two
-  regions and stating that it is **not a forecast of dry weather**, with a
-  pointer to `granularity: "hourly"`. No table is shown. Without the model
-  named, Open-Meteo would return plausible-looking 15-minute numbers
-  everywhere by interpolating its hourly forecast, so that request is never
-  sent.
-  In Singapore, NEA's own
-  [two-hour forecast](#singapore-two-hour-forecast-section) can follow it.
-- **Amounts are bands, not figures.** Each 15-minute row shows a band, never a
-  number, because consecutive model runs can disagree about an individual
-  shower and a two-decimal amount reads as more certain than it is. The bands
-  are this server's heuristic, applied to the 15-minute amount rounded to
-  0.01 mm. A missing value reads `no data`, never `none`:
+- Values that NWS did not send, or that cannot be read, are named as unknown. **Unknown is not a low risk.** A partly readable list gives "at least 90% chance".
+- Every wind chance above 0 has its own line, strongest wind first. NWS sets the limits in mph; another wind unit stands beside them.
+- Lightning activity is in NWS's words for levels 2 to 5. Level 1 (no thunderstorms) has no line. Level 6 is dry lightning.
 
-  | Band | 15-minute amount (mm) | (inches) |
+#### Climate normals
+
+`include_normals` compares the forecast with 30-year averages. The answer names the source:
+
+| Place | Normals |
+|---|---|
+| US, with `NCEI_API_TOKEN` | NCEI's 1981-2010 normals |
+| US, no key | NCEI's 1991-2020 station normals through RCC ACIS, from a station within 25 km (15.5 mi), named with distance and elevation |
+| Elsewhere, and where neither of these answers | 1991-2020 normals computed from the Open-Meteo archive |
+
+For US places the answer also has the record high and low of the date with their years, the station, and the years its records cover. A station without a precipitation normal shows none. In the evening the NWS list starts with "Tonight", so only the low is compared.
+
+#### NWS discussion
+
+`include_discussion` adds the latest Area Forecast Discussion and Hazardous Weather Outlook of the local NWS office with their issue times. A product over 32 KB is cut, with a link. A line says when an office publishes no outlook (**not a statement that there are no hazards**), when a product could not be read, or when the place is outside the US offices. It works with every mode but `seasonal`.
+
+#### Minutely
+
+**`granularity: "minutely"`** answers "will it rain in the next half hour?". It shows the next two hours in eight 15-minute steps. `8:45 PM` is 8:45 to 9:00 PM.
+
+- **Coverage.** The contiguous US with nearby Canada and Mexico (HRRR model), and Central Europe (ICON-D2 model). Not Alaska, Hawaii or Puerto Rico. Elsewhere one paragraph says that there is no nowcast and that this is **not a forecast of dry weather**. `source` can be `auto` or `openmeteo`.
+- **Bands, not figures**, because two model runs can disagree about one shower. The bands are this server's heuristic for the 15-minute amount:
+
+  | Band | mm | inches |
   |---|---|---|
   | none | 0.00 | 0 |
   | trace | above 0, below 0.10 | below ~0.004 |
@@ -206,29 +165,11 @@ times are in that offset and the header names it, such as `UTC+05:30`.
   | moderate | 0.70 to below 2.00 | ~0.028 to ~0.079 |
   | heavy | 2.00 and above | ~0.079 and above |
 
-- **Chance of precipitation is hourly.** Open-Meteo's 15-minute probability
-  series is the hourly figure interpolated between hours, so the nowcast shows
-  it once per hour, labelled as an hourly figure with its hour, such as
-  `7:00 PM–8:00 PM: 59%`. It names the hours that end inside the two hours
-  shown (`include_precipitation_probability`
-  turns it off).
-- **Contract.** A failed fetch is an error. Unlike the hourly and daily
-  forecasts, the nowcast has **no fallback to MET Norway's hourly forecast**,
-  because that answers a different question. `source: "noaa"` is a validation error
-  (NOAA has no 15-minute product); `"auto"` and `"openmeteo"` both reach the
-  nowcast, US points included. `compare_models` and `ensemble_spread` are
-  validation errors with it, and so is `include_solar`. `days`, `detail`, `include_normals`
-  and `include_astronomy` are ignored. `include_severe_weather` adds only the line
-  that says no severe weather chances are shown. The model output is
-  the same in imperial and metric apart from the clock format; the radar output
-  below has rates in your precipitation unit.
-- The life-threatening NWS alert banner appears above the nowcast exactly as it
-  does above any other `get_forecast` answer.
+  A missing value reads `no data`, never `none`.
+- **The chance of precipitation is hourly**, and is labelled with its hour.
+- A failed request is an error. No other forecast is shown in its place.
 
-**Radar nowcast in Norway, Sweden, Finland and Denmark (`granularity: "minutely"`, `source: "auto"`).**
-In these countries (Åland and Bornholm included; not Svalbard, the Faroe
-Islands or Greenland) the server first asks MET Norway's radar nowcast. Where
-it works, it is the whole answer, and Open-Meteo is not asked:
+**Norway, Sweden, Finland and Denmark** (`source: "auto"`; not Svalbard, the Faroe Islands or Greenland) get MET Norway's radar nowcast instead:
 
 ```
 # Radar Precipitation Nowcast
@@ -241,42 +182,16 @@ it works, it is the whole answer, and Open-Meteo is not asked:
 |------|--------------------|
 | 20:20 | 0.7 mm/h |
 | 20:25 | 0.4 mm/h |
-| 20:30 | 0.3 mm/h |
 ```
 
-- **What it is.** The rate every 5 minutes for a little under two hours. MET
-  Norway moves the last radar pictures forward, so it can only move rain or
-  snow that already exists. A shower that forms later is not in it.
-- **Rates are numbers,** in mm/h or in/h, without a band word. A small rate
-  reads `under 0.1 mm/h` or `under 0.01 in/h`, never `none`. A missing rate
-  reads `no data`.
-- **When every step is 0,** one line replaces the table: `No rain or snow is
-  expected by radar at this place from 19:20 to 21:10.` It adds that this is
-  not a promise of dry weather.
-- **No chance of precipitation** is shown, because the radar product has none.
-- **Where the radar does not reach,** as in Jutland and in some mountain areas
-  of Norway, the 15-minute model answers as described above, with no
-  note. If no model covers the place either, the answer says so, and that this
-  is not a forecast of dry weather.
-- **When the radar is out or the request fails,** the model answers with a note
-  under the heading that it is not from radar. With no model for the place, a
-  radar that is out gives a text that says so, and a failed request, or a series
-  over 30 minutes old, is an error.
-- **`source: "openmeteo"`** gives the model instead, with its hourly chance of
-  precipitation, in eastern Denmark and southern Sweden, where both exist. It
-  never asks the radar.
-- **Which country.** A place with a known country needs no lookup. For plain
-  coordinates between 54 and 71.5° N and 4 and 32° E, the server looks the
-  country up first, for 4 seconds at most. If that fails, the model answers as
-  if there were no radar.
-- An answer is reused until the expiry time that MET Norway sends, about 3
-  minutes.
+- Rates are in mm/h or in/h. A small one reads `under 0.1 mm/h`, never `none`. There is no chance of precipitation.
+- When every step is 0, one line says that no rain or snow is expected by radar, and that this is **not a promise of dry weather**.
+- Where the radar does not reach (Jutland, some mountain areas), the 15-minute model answers. When the radar is out, it answers with a note. With no model either, the answer says so, or is an error.
+- `source: "openmeteo"` skips the radar.
 
-**Seasonal outlook (`granularity: "seasonal"`).**
-Answers "will this winter be warmer or wetter than usual here?" — a question
-no daily forecast reaches. It shows one line per month for the next several
-months (currently seven): how far that month's
-mean temperature and total precipitation are forecast to sit from normal.
+#### Seasonal
+
+**`granularity: "seasonal"`** answers "will this winter be warmer or wetter than usual?", worldwide:
 
 ```
 # Seasonal Outlook (Monthly)
@@ -284,238 +199,41 @@ mean temperature and total precipitation are forecast to sit from normal.
 **Model:** ECMWF SEAS5 via Open-Meteo. Monthly means compared with the model's own climatology.
 
 - **Nov 2026:** temperature +5.6°F vs normal · precipitation +0.54 in vs normal
-- **Dec 2026:** temperature +3.2°F vs normal · precipitation +0.27 in vs normal
 - **Feb 2027:** temperature +2.0°F vs normal · precipitation −0.13 in vs normal
 
-…
-
-**ENSO (NOAA CPC):** El Niño Advisory — El Niño continues to strengthen, with a strong-to-very strong El Niño likely through January-March 2027 (remaining greater than a 79% chance).
+**ENSO (NOAA CPC):** El Niño Advisory — El Niño continues to strengthen, …
 
 *Seasonal outlooks show how a whole month may differ from normal, not daily weather. Their skill is modest, strongest in the tropics and during a strong El Niño or La Niña.*
 ```
 
-- **What the numbers are.** Anomalies, not forecasts of the value itself:
-  ECMWF SEAS5's monthly mean compared with **the model's own climatology**,
-  not with station normals. Temperature is in °F or °C and precipitation in
-  inches or millimetres, following your unit settings. A temperature anomaly
-  is a difference, so °F is the kelvin value × 1.8, with no +32.
-- **Sign and `near normal`.** A value above zero reads `+`, below zero `−`.
-  The sign is taken from the number as displayed, so a value that rounds to
-  zero reads `near normal` instead of a signed zero. A month with one series
-  missing reads `temperature unavailable` or `precipitation unavailable` for
-  that part, never `+0`; a month with neither reads `no anomaly data`. At most
-  12 months are shown; if the upstream ever returns more, the rest are dropped
-  under a note saying so.
-- **Months that have ended.** A month that is over at the place is not listed.
-  The running month is. If no month is left, the section says so. The date is
-  that of the place when the answer is sent; for a named place in Finland, Sweden,
-  Norway, Denmark or Åland it is that of the country.
-- **Global, US included.** SEAS5 serves every point, so `source: "auto"` at
-  a US point takes the seasonal model, not NOAA, and `"openmeteo"` does the
-  same. There is no MET Norway fallback.
-- **ENSO line.** The current ENSO Alert System status from the NOAA Climate
-  Prediction Center's ENSO diagnostic discussion, with CPC's synopsis when
-  one of up to 600 characters is found. It is the same for every point, and
-  no coordinate is sent to CPC for it. If the page cannot be fetched, or its status
-  is missing or is not one of CPC's seven published statuses, the line is
-  left out and nothing replaces it; the outlook is still returned.
-- **Not covered.** When the model returns no usable value for the point, the
-  section reads `Seasonal outlook data is not available for this location.
-  This is not a forecast of normal conditions.` with no rows, no ENSO line and
-  no disclosure. It is an answer, not an error.
-- **Contract.** If the seasonal request fails, the tool returns Open-Meteo's
-  error as an error result. No other answer is substituted.
-- **Validation errors, before any request.** `source: "noaa"` →
-  `granularity "seasonal" uses ECMWF SEAS5 seasonal model data from Open-Meteo; use source "auto" or "openmeteo"`.
-  Every other forecast option, when it differs from its default, →
-  `granularity "seasonal" returns monthly anomalies for the next several months and cannot be combined with <name>; omit <name>`.
-  That covers `days`, `include_precipitation_probability`,
-  `include_severe_weather`, `include_normals`, `include_astronomy`,
-  `include_discussion`, `include_solar` and `detail`. A value equal to the
-  default (`days: 7`, for example) is accepted and has no effect.
-  `compare_models` and `ensemble_spread` keep their own message,
-  `… requires daily granularity`. The location and unit parameters work as
-  usual.
-- The life-threatening NWS alert banner appears above the outlook exactly as
-  it does above any other `get_forecast` answer. The SPC convective outlook
-  line does not, because the outlook has no day range.
-- Not reached by `get_weather_summary`, which does not forward `granularity`.
+- The numbers are differences from the **model's own** normal, not from station normals. There are about seven months, 12 at most.
+- `near normal` is a difference that rounds to zero. A missing value reads `unavailable`, never `+0`.
+- The ENSO line is left out when NOAA's page cannot be read.
+- Where the model has no value, the answer says so, and that this is not a forecast of normal conditions.
 
-**Model comparison (`compare_models=true`).**
-Answers "how confident is this forecast?" — a question a single deterministic
-forecast cannot address. Fetches five global models in one request —
-**GFS** (NOAA/NCEP), **ECMWF IFS**, **ICON** (DWD), **GEM** (ECCC), and
-**UKMO** (UK Met Office) — and summarizes where they agree and where they
-diverge. It never dumps five forecasts: you get per-day temperature spreads
-with an agreement band, how many models predict measurable precipitation,
-wind ranges, and a conditions consensus with any dissenting models named.
+#### Model comparison
 
-Open-Meteo's `best_match` blend is shown as a headline **Best match** reference
-line but is **excluded from every spread statistic** — it is a blend of
-(largely) these same models, so counting it would double-count and artificially
-tighten every spread.
+**`compare_models: true`** answers "how sure is this forecast?". It compares GFS, ECMWF IFS, ICON, GEM and UKMO, and gives for each day the temperature spread with an agreement word, how many models have measurable precipitation, the wind range, and the most common condition with the models that differ.
 
-Honest framing is part of the output: spread across models is a *proxy* for
-uncertainty, not a guarantee — a tight spread can still be wrong, and model run
-times differ and are not shown.
+- **Agreement across models is only a sign of certainty.** A tight spread can still be wrong.
+- `Good`, `Moderate` or `Low` rests on the daily high and on precipitation. When at most half of the models give an amount, the word is for temperature only, and the day says so. When all models are wet but the highest amount is at least three times the lowest and 5 mm (0.2 in) more, the word is never `Good`.
+- Precipitation counts from 0.25 mm (0.01 in). A line names models that show less than that.
+- **Best match** is Open-Meteo's own blend. It is shown for reference and not counted.
+- Models end at different days (ECMWF about day 14), so each day shows how many took part. Days with fewer than 2 models are cut, with a note. A model with no data is named. With fewer than two models you get an error.
+- At a US point the NWS forecast is **not** among the models, and the answer says so.
+- `detail`: `summary` is one line per day, `standard` a block per day, `full` adds the values of each model.
 
-The agreement word of a day (`Good`, `Moderate`, `Low`) rests on the daily high
-and on precipitation. When no more than half of the models give an amount, the
-word is for the temperature only: the day says so with the count, and the first
-line says that the agreement is not known for the whole. Only the amounts of the
-models that gave a daily high count for the word; the `**Precipitation:**` line
-counts every amount. A low, a wind or a
-weather condition that no model gives is named as not given, and a low or a wind
-from fewer models than the high has its own count. A condition that only the
-`best_match` blend gives stands on its own line, never as that of the models.
+#### Ensemble spread
 
-When all models predict precipitation but the amounts are far apart, the word is
-never `Good`, and the line gives the reason: `Moderate — precipitation amounts
-differ widely`. Far apart means that the highest amount is at least three times
-the lowest and at least 5 mm (0.2 in) more. This is a project heuristic.
+**`ensemble_spread: true`** answers "how sure is the model itself?". It uses one model, ECMWF IFS 0.25° (ENS), with 50 members. Each day has a High, Moderate or Low confidence word, the middle half (p25–p75) of the daily high and low with the median, how many members are wet and their amounts, a typical wind range, and the most common condition.
 
-An amount under 0.25 mm (0.01 in) does not count as measurable precipitation, but
-a model can still give drizzle as its weather condition. When at least a tenth of
-the models do, the `**Precipitation:**` line gives their number: `1 shows rain or
-snow of less than 0.25 mm, not counted here`. `ensemble_spread` does the same with
-its members.
+- **A share of members is not a calibrated probability.** "26 of 50 members" is not "a 52% chance". The confidence words are project heuristics.
+- Ranges are the middle half, not the extremes. `detail: "full"` adds the extremes. No level lists the members.
+- The control run is shown for reference and not counted.
+- When at most half of the members give an amount, the word is for temperature only. When at most half give a high, there is no word.
+- The data ends around day 14; later days are cut, with a note. At a US point the NWS forecast is not the model shown.
 
-The agreement band (`tight` / `moderate` / `divergent`) is keyed on the spread
-**as displayed** — the whole degree the line prints — so the number and its
-label can never disagree.
-
-Interactions, each deliberate:
-
-| With | Behavior |
-|------|----------|
-| `granularity: "hourly"` | **Validation error.** The comparison is the requested product, so it fails loudly rather than silently returning a plain hourly forecast |
-| `granularity: "minutely"` | **Validation error**, for the same reason |
-| `granularity: "seasonal"` | **Validation error**, as for "hourly" |
-| `source: "noaa"` | **Validation error** — the comparison is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
-| `source: "auto"` at a US point | Goes straight to the comparison; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not among the compared models (`gfs_seamless` represents the US global model) |
-| `include_normals`, `include_astronomy` | **Silently ignored** — the comparison is a focused agreement product; both remain available in the standard view |
-| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with the official NWS forecast |
-| `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
-| `include_precipitation_probability: false` | Composes — the probability fragment is dropped from the precipitation line |
-| `detail` | `summary` → one compact line per day, labelled with the weekday, or with the date too (`Wed, Dec 30`) when more than 7 days are listed; `standard` → the per-day blocks; `full` → additionally one compact per-model values line per variable group |
-| `days` | Unchanged 1–16. Model horizons are ragged (ECMWF ~14 days, GFS 15), so each day shows its participation count (e.g. "(4 of 5 models)") and trailing days with fewer than 2 models are trimmed with a note |
-
-A model that returns no data for a location is dropped from the comparison and
-disclosed by name. Not every model publishes every product — UKMO has no
-precipitation probability at all — so probability counts can legitimately be
-lower than the model count, and the output says so. If fewer than two models
-survive, the tool errors rather than presenting a one-model "comparison".
-
-Note that `get_weather_summary` deliberately **strips** this flag: a comparison
-block is the wrong shape inside a summary. Call `get_forecast` directly.
-
-**Ensemble spread (`ensemble_spread=true`).**
-The sibling question to model comparison: not "do the models agree?" but
-**"how confident is the model itself?"** A global ensemble runs the same model
-many times from slightly perturbed initial conditions, and the spread of those
-members is the model's own uncertainty estimate — one that widens with lead
-time in a way five deterministic models cannot show (5 samples versus 50).
-
-Uses one fixed model: **ECMWF IFS 0.25° (ENS)**, 50 perturbed members plus a
-control run, fetched in a single request. It never dumps 50 forecasts. Per day
-you get a **High/Moderate/Low confidence** label, the p25–p75 interquartile
-band for the daily high and low with the median, how many members produce
-measurable precipitation with the amount range **across the wet members only**,
-a typical wind band, and a conditions consensus with a runner-up bucket named
-when it holds at least a quarter of members.
-
-Every rendered range is the **interquartile band, not the absolute envelope**.
-With 50 members the extremes are single outlying runs, so min–max would read as
-far more uncertainty than the ensemble actually carries; `detail: "full"` adds
-the envelope as its own line.
-
-The **control run** is shown as a headline reference line but is **excluded
-from every statistic, fraction, band, and trimming decision** — it is the
-unperturbed higher-weight run, not an equal-probability member. Its line is
-simply omitted on a day where it has no value.
-
-Honest framing is part of the output: **member fractions are raw model output,
-not calibrated probabilities.** "26 of 50 members" is not "52% chance" in any
-calibrated sense — a confident ensemble can still be wrong. The confidence
-labels and spread bands are project heuristics, not a published standard, and
-the footer says so. The label follows the p25–p75 spread of the daily high in
-whole degrees, as the first line prints it, so the two never disagree.
-
-When no more than half of the members give an amount, the confidence word is for
-the temperature only, and the day and the first line say so. When no more than
-half give a daily high, the day has no confidence word. Every count is out of all
-members that the answer holds for any value. When only some of them give a weather
-condition, the share says so: `100% of the 1 of 50 members with a weather code`.
-
-Interactions, each deliberate:
-
-| With | Behavior |
-|------|----------|
-| `compare_models: true` | **Validation error** — the two are mutually exclusive. They are distinct products answering different questions; request one view at a time |
-| `granularity: "hourly"` | **Validation error.** The spread is the requested product, so it fails loudly rather than silently returning a plain hourly forecast |
-| `granularity: "minutely"` | **Validation error**, for the same reason |
-| `granularity: "seasonal"` | **Validation error**, as for "hourly" |
-| `source: "noaa"` | **Validation error** — the ensemble is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
-| `source: "auto"` at a US point | Goes straight to the spread; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not the model being spread |
-| `include_normals`, `include_astronomy` | **Silently ignored** — the spread is a focused confidence product; both remain available in the standard view |
-| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with the official NWS forecast |
-| `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
-| `include_precipitation_probability` | **Silently ignored.** Unlike `compare_models`, where probability was a separately fetched variable, the wet-member fraction *is* the precipitation story here — the ensemble endpoint publishes no probability of its own |
-| `detail` | `summary` → one compact line per day, labelled with the weekday, or with the date too (`Wed, Dec 30`) when more than 7 days are listed; `standard` → the per-day blocks; `full` → additionally one absolute-envelope line per day. Never member dumps at any level |
-| `days` | Unchanged 1–16. ECMWF's daily ensemble data ends around day 14, so `days: 16` renders what exists and trims the rest under a note; interior gaps are retained and render with their reduced member count |
-| `units` | Values in your units throughout; band thresholds scale for °C and the wet threshold is 0.25 mm rather than 0.01 in |
-
-If fewer than two perturbed members are available, or nothing survives
-trimming, the tool errors rather than presenting a one-member "distribution".
-
-`get_weather_summary` deliberately **strips** this flag too, for the same
-reason it strips `compare_models`.
-
-**Examples:**
-```
-"Get a 7-day forecast for Paris (48.8534, 2.3488)"
-"What's the forecast for Bend, Oregon?"   (uses city_name — no coordinates needed)
-"Hourly forecast for Tokyo for the next 3 days"
-"16-day extended forecast for Sydney, Australia"
-```
-
-**Returns:**
-- Temperature (high/low, feels like)
-- Sunrise and sunset times with daylight duration. On a polar day with neither (Open-Meteo path), one line says that the sun stays below or above the horizon all day. A sunset after midnight (Open-Meteo path) has `(next day)` after the time, for example `12:02 AM (next day)` in Reykjavik in June
-- Precipitation chances and amounts
-- Wind speed, direction, and gusts
-- Weather conditions and descriptions
-- UV index (for international locations)
-- Humidity and atmospheric conditions
-- Climate normals comparison (when `include_normals=true`), plus the US record high/low for the first forecast date with attribution "Records: NOAA Regional Climate Centers (ACIS)"
-- Moon phase, moonrise/moonset, twilight times, and next full/new moon (when `include_astronomy=true`, daily only)
-- Model agreement/divergence instead of a single forecast (when `compare_models=true`)
-- Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
-- Monthly temperature and precipitation anomalies for the next several months, with the ENSO status, instead of a forecast (when `granularity="seasonal"`)
-- Snow and ice accumulation forecasts (when available). On the NOAA path, each total counts the amounts that the NWS gives between now and the end of the requested days. The NWS publishes the amounts for periods of up to 6 hours, and a period that is only partly inside that time counts by the part that is. The dates beside a total end where the NWS amounts end. Many offices publish snow and ice for about three days only, so the last date can be earlier than the last day you asked for. Snow after that date is not in the total.
-- Per-day heat-stress and frostbite lines, automatically, on both the NOAA and Open-Meteo forecast paths, and an NWS HeatRisk line on NOAA forecast days rated level 1–4 in the contiguous US; the NOAA heat line uses NWS's own WBGT forecast where the grid publishes a usable one (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
-- A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
-- The sea-level pressure trend over 24 hours and a visibility line for each hour below 5 km (3.1 mi), automatically, on Open-Meteo hourly forecasts, which start at the current local hour (see [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility))
-- Snow on the ground and the freezing level, one line for each day, automatically, on Open-Meteo hourly forecasts (see [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level))
-- A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
-- A snow level line, automatically, directly under that amount: `**Snow Level:** 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. The snow level is the lowest height at which NWS expects the precipitation to be snow, from the same forecast grid. It shows only in a period with a printed amount, and it counts only the hours that are wet and still ahead, from the lowest to the highest value. The level is in steps of 100 ft or 50 m, by your distance unit, beside the point's own elevation. There is no line when the lowest level is more than 1,000 m (3,281 ft) above the point (a limit of this server: higher up it is plain rain at the point), when NWS's printed text names a snow level itself, or when the grid does not give a usable level for all of the wet part. Many offices publish none. When at least one line is shown, a note under the data source says that rain and snow can mix near the level, that a range is the change of the level while it is wet and not a band where it snows, and that the forecast text of the period says what to expect at the point. No line does not mean no snow. Not on hourly NOAA output, not on the Open-Meteo path (which has its own [freezing level line](#hourly-forecast-snow-on-the-ground-and-freezing-level)), and not in `get_weather_summary`
-- An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
-- The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
-- The official MET Malaysia forecast for the district, automatically, on daily forecasts at points in Malaysia: morning, afternoon and night, with the low and high, for up to 7 days (see [MET Malaysia district forecast section](#met-malaysia-district-forecast-section))
-- Environment Canada's own worded forecast for the nearest city or named place, automatically, on daily forecasts at points in Canada with one within 10 km, for up to 7 days (see [Environment Canada city forecast section](#environment-canada-city-forecast-section))
-- The two-hour forecast of Singapore's National Environment Agency (NEA) for the area with the nearest reference point, automatically, on daily, hourly and minutely forecasts at points in Singapore (see [Singapore two-hour forecast section](#singapore-two-hour-forecast-section))
-- The NWS forecast discussion (when `include_discussion=true`)
-- Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
-- A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
-- All timestamps in local timezone
-- A line on days over a clock change, automatically, on Open-Meteo daily forecasts, with `compare_models` and `ensemble_spread`, and in the summary. Open-Meteo counts all days of a forecast in one UTC offset, so after a change a day covers, for example, 1 AM to 1 AM. The line names the date of the change and says which days are up to one hour off: `*The clocks change at this location on Mar 14, 2027. The source keeps one clock for all days of a forecast, so the values for that day and the days after it are for 24 hours that are up to one hour off the local day. Sunrise and sunset are in local time.*`
-
-A value the model did not publish is omitted rather than rendered as zero. On
-the Open-Meteo path a sample past a model's horizon or outside its coverage
-comes back as JSON `null`; that line is simply left out, and a High/Low pair
-missing one half still shows the half that exists. This is visible mainly under
-`compare_models` and `ensemble_spread`, where an individual model can drop out
-for a day — the default forecast publishes every sample.
+`get_weather_summary` passes on `days`, `source`, `detail` and the units only. For every other option call `get_forecast`.
 
 ### 2. get_current_conditions
 Get current weather conditions for a location (global).
@@ -3862,115 +3580,38 @@ A repeat for the same place comes from the cache and costs nothing. The table is
 
 ## Forecast heat stress and frostbite
 
-`get_forecast` adds a line beneath a forecast day when that day is forecast to reach heat stress
-or frostbite risk, and, on the NOAA path, when NWS rates the day's HeatRisk at level 1 or above.
-There is no parameter.
+`get_forecast` adds a line under a day that is forecast to reach heat stress or frostbite risk, and, for the contiguous US on the NOAA path, NWS's own HeatRisk.
 
-- **When a line appears.** A frostbite line appears when some hour's rounded wind chill is at or
-  below −18 °F, or, in calm air (under 3 mph), its air temperature is. An estimated heat line
-  appears when some hour of the day has an air temperature at or above 80 °F and a rounded
-  estimated WBGT at or above 80 °F. A heat line from NWS's WBGT forecast (NOAA path, below) appears
-  when the day's highest forecast value rounds to 80 °F or more. The line names the worst hour, its
-  value and its band. The bands and their caveats are the same as the current-conditions lines (see
-  *Thermal stress* under `get_current_conditions`). The bands are project heuristics, not agency
-  ratings.
-- **Today.** When the worst hour of today is over, the line is for the worst hour still to come. If
-  no hour to come passes a band, the line of the whole day stays and ends with
-  `*That hour has passed.*` When an hour still to come has no data, a line says that a worse hour is possible.
-  An hour is over when the next clock hour begins. On the day when the clocks go back, the first 1 AM is over when
-  the second one begins.
-- **NWS HeatRisk (NOAA path).** NWS rates each day's heat 0–4 against the local climate. A date
-  whose rating at local noon is 1–4 gets one line in NWS's own words, for example
-  `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.`
-  The level names are Minor, Moderate, Major and Extreme. The line does not depend on the
-  temperature gate below, because HeatRisk is relative to the local climate: a level 1 can appear
-  on a 70 °F day. Level 0 shows nothing. NWS publishes HeatRisk for the contiguous US only, so a
-  point in Hawaii, Puerto Rico or elsewhere outside it gets no HeatRisk line. On a date with other
-  lines, the order is frostbite, HeatRisk, heat.
-- **The sun.** The WBGT estimate assumes full sun. When the worst hour is at night or under a
-  forecast overcast sky, the estimated line says so, because actual heat stress is then likely
-  lower. NWS's WBGT forecast accounts for sun and cloud, so a line from it carries no full-sun
-  caveat.
-- **Where.** Frostbite and heat lines are on both forecast paths: NOAA (US points,
-  `source="noaa"`) and Open-Meteo (points outside the US, `source="openmeteo"`, and a US point that
-  NOAA declines). The HeatRisk line is on the NOAA path only. On a NOAA daily forecast a day's lines
-  sit beneath that day's first period. Just after midnight that period is the end of the night, so
-  they sit beneath the daytime period of the same date instead. When one of them is a frostbite line,
-  they all stay beneath the night, because the coldest hour can be then. `compare_models`, `ensemble_spread`,
-  `granularity="minutely"`, `granularity="seasonal"`, the met.no fallback and
-  `get_weather_summary` do not show them. With `granularity="hourly"` the lines are gathered in one
-  block, by day, after the hourly rows, on both paths. The block is headed
-  `**Heat and cold stress by day (estimates):**`, or `**Heat and cold stress by day:**` when it
-  holds an NWS line (a HeatRisk line or a heat line from NWS's WBGT forecast).
-- **Inputs on the NOAA path.** The NWS grid's own hourly series, from the gridpoint data the
-  forecast already reads, so a line cannot disagree with the NOAA high above it. The heat line
-  takes its value and hour from NWS's published WBGT forecast where the grid publishes a usable one
-  for that day: in °C, with the interval that holds the day's peak no longer than 24 hours. A
-  longer interval is a fill value, not a forecast, and a usable published peak below 80 °F shows no
-  heat line even when the estimate would. Otherwise the heat line is WBGT estimated from the grid's
-  temperature and humidity, with sky cover for the sun note. The frostbite line bands off NWS's
-  published wind chill where the grid publishes it for that day, and computes it from temperature
-  and wind otherwise. NWS publishes the air temperature as the wind chill in calm hours, so a calm
-  NOAA hour reads "wind chill".
-- **Cost.** A frostbite or heat line is considered only on a day whose forecast high is at least
-  79 °F or whose low is at most 19 °F (on a NOAA forecast, a qualifying night also covers the next
-  morning). On the Open-Meteo path, no request is made otherwise, and a qualifying day costs one
-  hourly request. The NOAA path reads the gridpoint on every forecast, mild or not, because
-  HeatRisk is not gated. The forecast's snow-and-ice section reads the same gridpoint, so with
-  caching on this adds no request. When the read fails, nothing is cached, and the snow-and-ice
-  section tries once more: one extra request, not retried.
-- **Absence is not an all-clear.** The lines are positive assertions only. If the hourly request
-  (Open-Meteo) or the gridpoint read (NOAA) fails, the forecast renders without them, HeatRisk
-  included, and nothing says so.
+- **Frostbite**: some hour has a wind chill at or below −18 °F (in calm air, that air temperature). **Heat**: some hour has a temperature and a WBGT of 80 °F or more. The line names the worst hour, its value and its band. The bands are those of [Thermal stress](#thermal-stress): project heuristics, not agency ratings.
+- **NWS HeatRisk**, for example `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, …`. It rates heat against the local climate, so a level can appear on a 70 °F day. Levels 1 to 4 are Minor, Moderate, Major and Extreme.
+- **The sun.** The estimated WBGT assumes full sun, and the line says so when the worst hour is at night or overcast. On the NOAA path, NWS's own WBGT forecast, which counts sun and cloud, is used where there is one.
+- **Today.** The line is for the worst hour still to come. If none of those passes a band, the day's line stays with `*That hour has passed.*` A line says when an hour to come has no data and a worse one is possible.
+- **Where.** Daily and hourly forecasts from NOAA and Open-Meteo. In an hourly forecast the lines stand in one block after the rows. Not with the MET Norway fallback, nor in the other views or `get_weather_summary`.
+- **No line is not an all-clear.** The data behind it can fail without a message.
 
 ## Conditions word of a day
 
 On the Open-Meteo daily forecast, `**Conditions:**` describes the whole day.
 
-- **Sky.** `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` come from the day's mean cloud cover: under
-  20 %, from 20 %, from 50 % and from 80 %. These limits fit the words of the hourly forecast, and no agency sets
-  them. The mean is over all 24 hours, the night included.
-- **Sunshine limits the word.** A clear night must not make a grey day read `Clear sky`. So the word is not brighter
-  than the day's sunshine allows: `Clear sky` needs sun for at least 60 % of the daylight, `Mainly clear` 40 % and
-  `Partly cloudy` 20 %. These are limits of this project too. Much sunshine never makes a word brighter. With under
-  5.5 hours of daylight, or with no sunshine value, the mean alone decides, because the low winter sun gives little
-  sunshine under a cloudless sky too.
-- **Fog, rain, snow and storms.** The word is for the most significant hour of the day, so `Foggy` can stand for one hour.
-- **Elsewhere.** `compare_models`, `ensemble_spread` and past weather use the most significant hour for the sky too, so
-  they can read `Overcast` for a day that is `Mainly clear` here. When Open-Meteo gives no mean, so does this line.
+- **Sky.** `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` come from the day's mean cloud cover (limits at 20, 50 and 80 %). The word is never brighter than the day's sunshine allows. The limits are this project's own.
+- **Fog, rain, snow and storms.** The word is for the most significant hour, so `Foggy` can stand for one hour.
+- `compare_models`, `ensemble_spread` and past weather use the most significant hour for the sky too, so they can read `Overcast` for a day that is `Mainly clear` here.
 
 ## Precipitation type line
 
-On the Open-Meteo daily forecast, a day that is forecast to have snow, or whose weather code is
-freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
+On the Open-Meteo daily forecast, a day with snow, or with a code for freezing drizzle or freezing rain, gets:
 
 `**Precipitation Type:** snow 2.3 in, rain 0.10 in — freezing rain possible`
 
-- **Parts.** Snow is the day's snowfall in inches (imperial) or centimetres (metric). Rain is rain
-  plus showers in inches or millimetres. Showers that fall as snow count as snow only. A part that rounds to zero is left out, so a trace of snow
-  can show in one unit system and not the other.
-- **Freezing.** "freezing drizzle possible" or "freezing rain possible" comes from the day's
-  dominant weather code (WMO 56/57 or 66/67). It is a possibility, not a measured amount.
-- **When.** Only on days with snow or a freezing code. Rain-only and dry days look exactly as
-  before. Hourly forecasts do not show it.
-- **Where.** The Open-Meteo forecast path, including `get_weather_summary`'s forecast section on
-  that path. NOAA-served US forecasts quantify snow and ice in their own winter section instead.
+Snow is depth (inches or centimetres), rain is rain plus showers (inches or millimetres). A part that rounds to zero is left out. "Possible" is a possibility, not a measured amount. NOAA forecasts have a snow and ice section instead.
 
 ## Hours with precipitation line
 
-On the Open-Meteo daily forecast, a day that prints a `**Precipitation:**` amount also gets, directly beneath it, the number of hours in that day that have any precipitation:
-
-`**Hours with Precipitation:** 13`
-
-- **Meaning.** An hour counts when Open-Meteo forecasts any precipitation in it, even a trace. So 13 hours means some precipitation in 13 hours, not 13 hours of steady rain. Read it beside the amount above it.
-- **When.** Only when the amount line prints and the count is at least 1. A dry day, or a day whose count is missing, looks exactly as before. There is no denominator, because a day on which the clocks change has 23 or 25 hours.
-- **Where.** The Open-Meteo daily forecast, including `get_weather_summary`'s forecast section on that path. It does not appear on NOAA-served US forecasts (NWS does not publish the count), on MET Norway, or on the hourly, minutely, seasonal, `compare_models` or `ensemble_spread` views.
+On the Open-Meteo daily forecast, under the amount: `**Hours with Precipitation:** 13`. An hour counts when it has any precipitation, even a trace, so this is not 13 hours of steady rain.
 
 ## Solar radiation section
 
-With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
-SPC line, CPC outlook section, MET Malaysia section, Environment Canada section and Singapore
-two-hour forecast section), before the NWS discussion:
+`include_solar: true` adds:
 
 ```
 ## Solar
@@ -3981,57 +3622,27 @@ two-hour forecast section), before the NWS discussion:
 *Open-Meteo forecast of horizontal irradiation, before panel tilt, orientation, shading and system losses; not panel output.*
 ```
 
-- **Figure.** Open-Meteo's daily shortwave radiation sum, converted from MJ/m² to kWh/m² (÷ 3.6).
-  A kWh/m² of daily irradiation equals one peak sun hour, so you can multiply it by a system's kW
-  for a rough daily yield before losses. Unit settings do not change the section.
-- **Where.** The NOAA and Open-Meteo forecast paths, daily and hourly (one line per requested day
-  either way). The section always comes from Open-Meteo, so an answer served by the MET Norway
-  fallback, because Open-Meteo is down, carries the failure line below.
-- **Zero is real.** Polar night reads `0.0 kWh/m² … sunshine 0.0 of 0.0 h`.
-- **Missing data.** A day with no figure reads `irradiation unavailable`, never zero. When no day
-  has a figure, the section reads `No solar radiation forecast is available for this location. This
-  is not a forecast of zero sun.`
-- **Failure.** If the request fails or has no answer after 12 seconds, the section reads
-  `*Solar radiation could not be retrieved right now.*` and the forecast is still returned.
-- **Not with** `granularity: "minutely"`, `granularity: "seasonal"`, `compare_models` or `ensemble_spread` (validation errors).
-  `get_weather_summary` does not forward the flag.
+- One kWh/m² is one peak sun hour. Multiply it by a system's kW for a rough daily yield before losses. Unit settings do not change it.
+- It works on daily and hourly forecasts from NOAA and Open-Meteo.
+- A day with no figure reads `irradiation unavailable`, never zero. A real zero (polar night) reads `0.0`. When the request fails, one line says so.
 
 ## SPC convective outlook line
 
-`get_forecast` adds one line per day, below the forecast and any notice that
-severe weather chances are unavailable, when the point lies inside a **Marginal or higher** area of the Storm Prediction
-Center's categorical convective outlook for that day:
+For the contiguous US, `get_forecast` adds a line for each day on which the point lies in a **Marginal or higher** area of the Storm Prediction Center's outlook:
 
 ```
 ⛈️ **SPC convective outlook:** Slight Risk (level 2 of 5), 7 AM Sun – 6 AM Mon CST
 ```
 
-- Days 1–3 only, and only days whose outlook window overlaps the requested
-  range (the next 2 hours for `granularity: "minutely"`, otherwise from now to
-  the end of the last requested day). An expired window never renders.
-- General thunder (TSTM) and areas below Marginal render nothing.
-- The SPC outlook covers the contiguous US. A point outside a box drawn around it
-  makes no request. Neither does a saved location or `city_name` whose country is
-  known and is not the US. Raw coordinates carry no country, and neither does a
-  location saved from coordinates. There the box alone decides, and it is wider than
-  the border, so a point just across it (near Windsor, Ontario, for example) can
-  still get the line when SPC's own risk area covers it.
-- `get_forecast` only; `get_weather_summary` does not show it. `granularity: "seasonal"`
-  does not show it either, because a monthly outlook has no day range.
-- No parameter: it is automatic, and the server sends the SPC no coordinate (it
-  downloads the national day file and tests the point locally).
+- Days 1 to 3 only. Areas of general thunder below Marginal have no line.
+- With plain coordinates just outside the US (near Windsor, Ontario) the line can appear too, when SPC's area covers the point.
+- Not in `get_weather_summary`, nor with `seasonal`.
 
-**Absence is not an all-clear.** The line is a positive assertion only: it is
-never a statement that there is no severe risk. It is also omitted, silently,
-when the outlook cannot be fetched or read. For the authoritative picture see
-[spc.noaa.gov](https://www.spc.noaa.gov/) and call `get_alerts` for active
-warnings.
+**No line is not an all-clear.** It never means that there is no severe risk, and it can fail without a message. See [spc.noaa.gov](https://www.spc.noaa.gov/), and call `get_alerts` for warnings.
 
 ## CPC 6-10 and 8-14 day outlook section
 
-`get_forecast` adds one section with the NOAA Climate Prediction Center's 6-10
-day and 8-14 day outlooks at the point. It comes after any SPC line and before
-the solar section. For Kansas City on 2026-12-05 it read:
+Daily and hourly forecasts with `days` of 6 or more (the default 7 included) add the NOAA Climate Prediction Center's outlooks, for the contiguous US, Alaska and Hawaii:
 
 ```
 ## NOAA 6-10 and 8-14 Day Outlooks (CPC)
@@ -4041,71 +3652,18 @@ the solar section. For Kansas City on 2026-12-05 it read:
 *Issued Dec 4. Probabilities of the most likely category against the 1991-2020 normal; "equal chances" means no tilt.*
 ```
 
-- **When.** Daily and hourly forecasts with `days` of 6 or more, so the default
-  `days: 7` shows it. It appears on the NOAA path, the Open-Meteo path and the
-  MET Norway fallback. It does not appear with `days` of 5 or fewer, with
-  `granularity: "minutely"` or `"seasonal"`, or with `compare_models` or
-  `ensemble_spread`. `get_weather_summary` does not show it. There is no
-  parameter.
-- **Where.** Points inside boxes drawn around the contiguous US, Alaska (the
-  Aleutians included, on both sides of 180°; east of 180° only a favoured
-  category is shown, see **Equal chances**) and Hawaii. Puerto Rico, Guam and
-  the other territories are outside CPC's outlook, and a point there makes no
-  request. A saved location or `city_name` whose country is known and is not
-  the US makes no request either.
-- **Each line.** One line per window. Its dates are UTC calendar days. For
-  temperature and for precipitation it gives the most likely category (above
-  normal, near normal or below normal) and CPC's probability of it, against the
-  1991-2020 normal. Unit settings do not change the section.
-- **Equal chances.** Where CPC favours no category, the variable reads
-  `equal chances`. The server says this only when it knows the place is in the
-  US (a saved location or `city_name` that resolved to the US) and the point is
-  inside the boxes. Raw coordinates carry no country, and the contiguous-US box
-  also holds Toronto and Windsor, where CPC has no outlook. So at raw
-  coordinates a variable with no favoured category is left out of its line, and
-  a window with nothing left has no line. The Aleutians east of 180° (Attu, for
-  example) are treated the same way even when the place is known to be in the
-  US: CPC's map service has answered with no category at every point checked
-  there, so the server cannot tell equal chances from no coverage. A favoured
-  category there still shows. A window with only `equal chances`
-  shows no dates, because CPC publishes dates only with a favoured category.
-- **Issue date.** The footer gives the date CPC issued the map, as a UTC
-  calendar day. All four answers come from one fetch: they are cached together,
-  and only when all four could be read, so a retry after a failure asks for all
-  four again. A favoured category from an older issue than the newest one in
-  that fetch reads `not available`. So does a variable whose map was issued more
-  than 2 days ago, after today, or whose window has already ended, and a
-  variable whose dates differ from the other variable's in the same window. When no
-  variable has a favoured category, the footer has no issue date.
-- **Failure.** A variable whose request fails, or whose answer cannot be read,
-  reads `not available`, and the rest of the section renders. When all four
-  fail, the section is left out. The forecast is never affected (see
-  [Error handling](ERROR_HANDLING.md#cpc-6-10-and-8-14-day-outlook-failures)).
-- **Requests.** Four requests to NOAA's map service
-  (`mapservices.weather.noaa.gov`), one per window and variable, with the
-  coordinates rounded to 2 decimal places. They start beside the forecast. Each
-  is capped at 5 seconds and is not retried. The four answers are cached
-  together for 3 hours per rounded point, and only when all four could be read. When the tool call has less than 10 seconds left, the section
-  is skipped.
-
-**Absence says nothing.** A missing section is not a statement about the
-outlook: the section may have been skipped, or every request may have failed.
-For CPC's own maps see [cpc.ncep.noaa.gov](https://www.cpc.ncep.noaa.gov/).
+- Dates are UTC days.
+- `equal chances` means that CPC favours no category. It is said only for a place that is known by name to be in the US. With plain coordinates, or in the Aleutians east of 180°, that part is left out, because the server cannot tell it from no coverage.
+- `not available` is a part that failed, or that is out of date.
+- Puerto Rico, Guam and the other territories are outside these outlooks. The section is not in `get_weather_summary`, nor with `minutely`, `seasonal`, `compare_models` or `ensemble_spread`.
+- **A missing section says nothing about the outlook.** CPC's own maps are at [cpc.ncep.noaa.gov](https://www.cpc.ncep.noaa.gov/).
 
 ## Hourly forecast: start hour, pressure and visibility
 
-This applies to `get_forecast` with `granularity: "hourly"` when Open-Meteo answers: outside the US, and
-anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily forecast do not have these lines.
-Only the start hour and the row limits hold for the NOAA hourly forecast too.
+With `granularity: "hourly"` from Open-Meteo:
 
 ```
 **Sea-Level Pressure:** 29.73 inHg at the start, 30.12 inHg after 24 hours (rising)
-
-*Falling or rising means a change of 3 hPa (0.09 inHg) or more, a limit set by this server. On high ground, sea-level pressure is a calculated value.*
-
-*Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*
-
-*For the hour that ends at the time shown: precipitation chance and wind gusts.*
 
 ## Dec 22, 2026, 7:00 AM
 - **Temperature:** 37°F (feels like 32°F)
@@ -4117,75 +3675,32 @@ Only the start hour and the row limits hold for the NOAA hourly forecast too.
 - **Conditions:** Foggy
 ```
 
-**Rain, its chance and gusts are for the hour before.** Open-Meteo gives precipitation, its chance, snowfall and
-gusts for the hour that **ends** at the time shown. The same is true of a word for precipitation or a thunderstorm under Conditions. So `2:00 PM`
-with rain means rain between 1 and 2 PM. Temperature, humidity, wind, visibility, cloud and fog are the values at that
-time. One line above the rows says this and names only the values that the rows print. The hourly rows of
-`get_historical_weather` have the same line. The NOAA hourly forecast has hours that **start** at the time shown.
-
-(Milan, 22 December 2026.)
-
-- **Start hour.** The first row is the current hour at the place, and the row limits (24 at
-  `detail: "summary"`, 48 at `"standard"`) count from there. `days` still counts local calendar days from
-  today, so with `days: 1` the list ends at midnight and is short late in the day. The NOAA list does not end at
-  midnight: it has up to 24 rows for each day that you ask for, from the current hour on.
-- **The clock.** Each row is on the clock of the place at that hour. Open-Meteo gives a whole forecast in one UTC
-  offset, and the server corrects its labels. Where the offset has a part hour, as in India, Nepal, Adelaide or
-  Newfoundland, the rows read `5:30 PM`, not `5:00 PM`. Over a clock change the hour that comes twice names its zone
-  (`1:00 AM MDT`, then `1:00 AM MST`), and an hour that does not exist has no row. A list with a change in it has
-  one row less in spring and ends at 10:00 PM in autumn; in places behind UTC by a part hour it ends at 10:30 PM.
-  Where the clocks go back at midnight and that day is the last, it ends with the first 11:00 PM.
-  In the second pass of an hour that comes twice, the list starts with the second.
-  When the server does not know the time zone that the answer names, the list is still on the clock of the place: from
-  its coordinates, or from the UTC offset of the answer where the two differ.
-- **Pressure.** The line compares the first row with the value 24 hours later, also when the rows shown stop
-  before that. It needs both values, so it is not there with `days: 1`: use `days: 2` or more. It says which way the pressure goes and makes no claim about the weather that follows.
-- **Visibility.** Only an hour whose visibility shows as less than 5.0 km (3.1 mi) gets the line. An hour
-  without it is not a statement that visibility is good: the value can be missing.
-- **Gusts.** A row, and a day of the daily forecast, prints `**Wind Gusts:**` only when the gust is at least
-  1.2 times the wind speed.
+- **Precipitation, its chance, snowfall and gusts are for the hour that ends at the time shown.** So `2:00 PM` with rain means rain between 1 and 2 PM. The other values are for that moment. The hourly rows of `get_historical_weather` are the same. NOAA's hours **start** at the time shown.
+- **Start and length.** The first row is the current hour, also for NOAA. `days` counts calendar days, so `days: 1` ends at midnight; NOAA gives up to 24 rows per day asked for instead.
+- **Clock.** The rows follow the clock of the place, also over a clock change: an hour that comes twice names its zone (`1:00 AM MDT`, then `1:00 AM MST`).
+- **Pressure** is compared with the value 24 hours later, so it needs `days: 2` or more. Rising or falling means 3 hPa (0.09 inHg) or more, a limit of this server. It says nothing about the weather to come.
+- **Visibility** is shown only below 5 km (3.1 mi). **No line does not mean good visibility.**
+- **Gusts** are shown from 1.2 times the wind speed, in daily forecasts too.
 
 ## Hourly forecast: snow on the ground and freezing level
 
-This applies to `get_forecast` with `granularity: "hourly"` when Open-Meteo answers: outside the US, and
-anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
+With `granularity: "hourly"` from Open-Meteo, a block after the rows has one line for each day:
 
 ```
 **Snow and freezing level by day:**
 - **Tuesday, December 22:** snow on the ground 15 in · freezing level from the ground to 5,400 ft above sea level
-- **Wednesday, December 23:** snow on the ground 15 in · freezing level at or below the ground all day
 - **Friday, December 25:** snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, any precipitation falls as snow above 7,400 to 8,100 ft
 ```
 
-(Three of the seven lines for Zermatt, 22 December 2026.)
-
-- **Days.** One line for each requested day, whatever `detail` is, so a day can have a line when its hours are
-  not shown. Today counts from the first row. A day from which the source left out whole hours ends with `(hours
-  missing, so the lowest and highest can be others)`, and a line above the hourly rows says that hours are missing.
-- **Snow on the ground** is the lowest and highest depth of the day, in inches or centimetres by your
-  precipitation unit. Ground with no snow gets no snow part. Neither does a depth of 10 m (33 ft) or more,
-  which is permanent ice.
-- **Freezing level** is the lowest and highest height of the day where the air is at 0 °C, above sea level, in
-  steps of 100 ft or 50 m by your distance unit. `from the ground` and `at or below the ground` mean that it
-  freezes at the ground for part of the day or for all of it. `all day` needs a value for each of the 24 clock
-  hours, so the day on which the clocks go forward never has these words. A day on which the level stays more than 3,000 m
-  (about 10,000 ft) above the ground gets no freezing level part, as in most of the tropics.
-- **Any precipitation falls as snow above** is the height where falling snow no longer melts. It does not say that any will fall. It is there only
-  when the model gives it for the whole day, usually for the first few days, and only when it differs from
-  the freezing level.
-- **Limits.** The 10 m and 3,000 m limits are this server's own. All values are for the model's grid cell and
-  its elevation, which the answer gives at the top, so a summit or a valley nearby can differ a lot.
-- **A missing line or part does not mean no snow.** The model can have no value for the place: Oslo and Tromso
-  had no freezing level on 22 December 2026.
+- **Snow on the ground** is the lowest and highest depth of the day. A depth of 10 m (33 ft) or more is permanent ice and is left out.
+- **Freezing level** is the height where the air is at 0 °C. A day on which it stays more than 3,000 m (about 10,000 ft) above the ground has none.
+- **Any precipitation falls as snow above** does not say that any will fall.
+- The values are for the model's grid cell and its elevation. A summit or valley nearby can differ a lot.
+- **A missing line or part does not mean no snow.** `hours missing` says that the lowest and highest can be others.
 
 ## MET Malaysia district forecast section
 
-For a place in Malaysia, a daily `get_forecast` also shows the official forecast
-of the Malaysian Meteorological Department (MET Malaysia) for the district,
-published on [data.gov.my](https://developer.data.gov.my/realtime-api/weather).
-The section needs no parameter and no key. It comes after the model forecast,
-which does not change, and before any solar section. For Kuching on 2026-12-14
-it read:
+For a place in Malaysia, a daily forecast also shows the official forecast of MET Malaysia for the district:
 
 ```
 ## MET Malaysia district forecast
@@ -4195,91 +3710,20 @@ it read:
 | Date | Morning | Afternoon | Night | Low / High |
 |---|---|---|---|---|
 | Mon, Dec 14 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
-| Tue, Dec 15 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
-| Wed, Dec 16 | No rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
-| Thu, Dec 17 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
-| Fri, Dec 18 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
-| Sat, Dec 19 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
-| Sun, Dec 20 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
 
-*MET Malaysia also forecasts Siburan separately. If your point is there, this is not its forecast.*
-
-*Official forecast for the whole district, separate from the model forecast above; the two can differ. The source gives no issue time. Translated from Malay by this server; wording it does not know is shown in Malay. It is not a warning service.*
-
-*Source: MET Malaysia via data.gov.my (CC BY 4.0). District boundaries: Department of Statistics Malaysia (DOSM), simplified; approximate near a district line.*
+*Official forecast for the whole district, separate from the model forecast above; the two can differ. …*
 ```
 
-- **When.** Daily forecasts only, on the Open-Meteo path and the MET Norway
-  fallback. It does not appear with `granularity` set to `"hourly"`,
-  `"minutely"` or `"seasonal"`, with `compare_models` or `ensemble_spread`, or
-  with `source: "noaa"`. `get_weather_summary` does not show it.
-- **Which district.** The server finds the district whose official boundary holds
-  the point, and names it. A point in no district, such as a jetty or a beach,
-  takes the nearest district within 2 km. You cannot choose the district. The
-  name can be one you do not expect: George Town is in `Timur Laut`, and the
-  Perhentian islands are in `Besut`.
-- **One forecast for the whole district.** It is not a forecast for your exact
-  point. A district can hold a coast, a town and mountains.
-- **Boundaries are approximate near a line.** The server uses a simplified copy of
-  the boundaries, so a point close to a district line can get the neighbour's
-  forecast.
-- **Districts that MET Malaysia forecasts separately.** Siburan, Gedong, Sebuyau,
-  Lingga, Pantu, Bario, Membakut and Sook have their own forecast, but the
-  boundary source still draws them inside an older district. A point there gets
-  the older district, and the section says so. At Bario, for example, it shows
-  `Miri` and the line `MET Malaysia also forecasts Bario separately. If your point
-  is there, this is not its forecast.`
-- **Places with no section.** MET Malaysia has no district forecast for Lojing
-  (`Kecil Lojing` in the boundary source). Some small islands, Sipadan among them,
-  have no boundary in the source and are too far from a district that has one. A
-  point in any of these gets no section.
-- **Days.** From today, in Malaysian time, for as many days as you ask for, up to
-  7. A longer request still gets at most 7 rows. A day that the source does not
-  give, or gives twice, has no row.
-- **Columns.** Morning, afternoon and night, then the day's low and high. The
-  source gives no wind, humidity or rain amount. `—` means that the source gave no
-  value. The temperature cell also reads `—` when the pair cannot be right: a low
-  above the high, or a value outside 10 to 45°C.
-- **Translation.** The source is in Malay. The server translates the wording it
-  knows, such as `Hujan di beberapa tempat` to `Scattered rain`. It shows any
-  other wording in Malay, as published, and cuts it after 80 characters.
-- **No issue time.** The source does not say when a forecast was made, so the
-  section cannot say it either.
-- **Not a warning service.** The section shows no weather warnings, and a quiet
-  forecast does not mean that none is in force. MET Malaysia publishes its
-  warnings separately, and [get_alerts](#3-get_alerts) shows them.
-- **Units.** The temperatures follow your temperature unit. The source gives whole
-  degrees Celsius.
-- **What is sent.** The server downloads one national file, which is the same for
-  every place, and finds the district locally from a boundary file in the package.
-  No coordinate or district goes to data.gov.my. A point that is not in a
-  Malaysian district or within 2 km of one makes no request, and neither does a
-  place whose known country is not Malaysia. A place saved or found by name
-  normally carries its country. For raw coordinates, the server looks the country
-  up with Nominatim, and only when there is a forecast to show.
-- **Caching.** The server keeps the national file for 60 minutes, and picks the
-  days again on every call.
-- **When it is absent.** The section is left out with no message when the source is
-  slow, limits requests or fails, when the country lookup fails or does not give
-  Malaysia, or when the section is not ready within 7 seconds. There is no retry
-  within the call. A failure is not kept, so the next call asks again. A missing
-  section says nothing about the weather. When the forecast itself fails, the
-  error answer carries no section. See
-  [Error handling](ERROR_HANDLING.md#met-malaysia-district-forecast-failures).
-- **Licences.** The forecast is from MET Malaysia, under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The boundaries are
-  from the Department of Statistics Malaysia (DOSM), under its
-  [Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md).
-  This server simplified them and matched them to MET Malaysia's districts. They
-  are not official boundaries.
+- **It is for the whole district**, not for your point, and a point close to a district line can get the neighbour's forecast. Some names are unexpected: George Town is in `Timur Laut`.
+- Siburan, Gedong, Sebuyau, Lingga, Pantu, Bario, Membakut and Sook have forecasts of their own. A point there gets the older district around it, and a line says so. Lojing and some small islands have no section.
+- Up to 7 days. `—` means no usable value. The source gives no wind, humidity, rain amount or issue time.
+- The server translates the Malay wording that it knows and shows the rest in Malay.
+- **It is not a warning service.** A quiet forecast does not mean that no warning is in force: [get_alerts](#3-get_alerts) shows them.
+- Not with `source: "noaa"`, nor in the other views or `get_weather_summary`.
 
 ## Environment Canada city forecast section
 
-For a point in Canada, a daily `get_forecast` also shows the worded forecast that
-Environment and Climate Change Canada (ECCC) publishes for the nearest city or
-other named place. The section needs no parameter and no key. It comes after the
-model forecast, which does not change, and before any solar section. For Ottawa on
-2026-12-21, with `days: 3`, it read:
+For a point in Canada, a daily forecast also shows Environment Canada's own worded forecast for the nearest place within 10 km:
 
 ```
 ## Environment Canada forecast: Ottawa (1.5 mi away)
@@ -4287,125 +3731,31 @@ model forecast, which does not change, and before any solar section. For Ottawa 
 *For the region Ottawa North - Kanata - Orléans, issued Dec 21, 2026, 11:00 AM EST. The text is Environment Canada's own, in metric units.*
 
 - **Monday:** Mainly cloudy with 40 percent chance of flurries. Wind west 30 km/h gusting to 50 becoming light late this afternoon. High plus 2. UV index 1 or low.
-- **Monday night:** Mainly cloudy. 30 percent chance of flurries this evening. Clearing overnight. Wind up to 15 km/h. Low minus 10. Wind chill minus 5 this evening and minus 14 overnight.
-- **Tuesday:** Mainly sunny. Wind up to 15 km/h. High minus 3. Wind chill minus 14 in the morning and minus 5 in the afternoon. UV index 1 or low.
-- **Tuesday night:** Cloudy. Low minus 3.
-- **Wednesday:** Cloudy. High plus 4.
-- **Wednesday night:** Periods of rain. Low plus 4.
-
-*One region's forecast, separate from the model forecast above; the two can differ. It is not a warning service: use get_alerts for warnings.*
-
-*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*
+- **Monday night:** Mainly cloudy. 30 percent chance of flurries this evening. Clearing overnight. …
 ```
 
-- **When.** Daily forecasts only, on Open-Meteo and MET Norway answers. It does not
-  appear on a NOAA answer, with `granularity` set to `"hourly"`, `"minutely"` or
-  `"seasonal"`, with `compare_models` or `ensemble_spread`, or with
-  `source: "noaa"`. `get_weather_summary` does not show it.
-- **Which place.** The nearest place within a fixed 10 km whose forecast was issued
-  at most 18 hours ago. The heading gives its name and its distance. If the nearest
-  place has only an older forecast, the next nearest is used: at Hartland, near
-  Victoria, on 2026-12-21, the section showed Malahat. You cannot choose the place,
-  but you can ask for the forecast of another city.
-- **One forecast for a whole region.** The forecast is for the region named under
-  the heading, not for your exact point. Several places can share a region, and your
-  point can lie in the next one.
-- **Mountains.** ECCC gives no height for the place, so the section cannot say how
-  far above or below your point it is. In the mountains the difference can be large.
-- **Days.** The list has as many days as you ask for, up to seven, which is all that
-  ECCC publishes. A larger `days` still stops there. Days are counted from the first
-  period of the forecast, not from today. A forecast that starts with a night counts
-  that night as its first day. In the early morning the newest forecast can be from
-  the day before, and `days: 1` then shows only that day.
-- **Day names.** Periods have day names, such as `Monday night`, and not "tonight". A
-  period that has already ended can still be listed. The text itself can say "this
-  morning" or "this evening", so read it together with the issue time.
-- **Issue time.** It is local to the place you asked about, in the 12-hour or 24-hour
-  format you use. ECCC publishes a forecast some minutes before the time it prints on
-  it, so the issue time can be a little ahead of the clock. The server accepts up to
-  60 minutes.
-- **Text and units.** The text is ECCC's own English wording, not changed. It stays
-  in metric units in every unit setting. Only the distance in the heading follows
-  your units. The French text is not shown.
-- **Not a warning service.** The section shows no weather warnings, and a quiet
-  forecast does not mean that none is in force. Use [get_alerts](#3-get_alerts) for
-  warnings.
-- **Experimental source.** ECCC marks this
-  [data collection](https://api.weather.gc.ca/collections/citypageweather-realtime)
-  as experimental, so it can change or stop.
-- **What is sent.** The server rounds the coordinates to 2 decimal places and asks
-  ECCC for the places in a box around that point. A point outside a larger box drawn
-  around Canada makes no request, and neither does a place whose known country is not
-  Canada. The larger box also holds much of the northern US. Raw coordinates there
-  make the request too, but the section appears only when the country is Canada. A
-  place saved or found by name normally carries its country. For raw coordinates, the
-  server looks the country up with Nominatim, and only when there is a forecast to
-  show.
-- **Caching.** The server keeps each answer for 30 minutes. It works out the age, the
-  place and the days again on every call.
-- **When it is absent.** The section is left out with no message when no place within
-  10 km has a recent forecast, when the request or the country lookup fails, when the
-  country is not Canada, or when the section is not ready within 6 seconds. There is
-  no retry within the call. A missing section says nothing about the weather. When
-  the forecast itself fails, the error answer carries no section. See
-  [Error handling](ERROR_HANDLING.md#environment-canada-city-forecast-failures).
-- **Licence.** The last line of the section is the licence notice. The data is
-  published under ECCC's
-  [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/).
-  ECCC does not endorse this server.
+- **It is for the region named under the heading**, not for your point. The height of the place is not known, so in the mountains the difference can be large.
+- Up to 7 days, counted from the first period of the forecast. A period that has ended can still be listed, so read "this evening" together with the issue time. A forecast is at most 18 hours old.
+- The text stays in English and metric units.
+- **It is not a warning service.** Use [get_alerts](#3-get_alerts).
+- Not on a NOAA answer, nor in the other views or `get_weather_summary`.
 
 ## Singapore two-hour forecast section
 
-For a point in Singapore, `get_forecast` also shows the two-hour forecast that the
-National Environment Agency (NEA) publishes for the area near it. The section needs
-no parameter and no key. It comes after the forecast, which does not change, and
-before any solar section. For a place in Bedok on 2026-12-27 it read:
+For a point in Singapore, daily, hourly and minutely forecasts also show the two-hour forecast of the National Environment Agency (NEA):
 
 ```
 ## NEA two-hour forecast (Singapore): Bedok area
 
 **11:30 PM to 1:30 AM, Singapore time:** Light Rain
 
-*NEA's own word for its named area with the nearest reference point, 0.4 mi (0.7 km) away. It is for that area, not for this exact point. Issued 2026-12-27 11:42 PM. It is separate from the forecast above, and the two can differ. It is not a warning service.*
-
-*Contains information from the National Environment Agency's two-hour weather forecast, accessed on 2026-12-27 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*
+*NEA's own word for its named area with the nearest reference point, 0.4 mi (0.7 km) away. It is for that area, not for this exact point. Issued 2026-12-27 11:42 PM. …*
 ```
 
-- **When.** With `granularity` `"daily"`, `"hourly"` or `"minutely"`, on Open-Meteo and
-  MET Norway answers. On `"minutely"` it stands below the text that says that no
-  15-minute model covers Singapore. It does not appear with `granularity: "seasonal"`,
-  `compare_models`, `ensemble_spread` or `source: "noaa"`. `get_weather_summary` does
-  not show it.
-- **Which area.** NEA names 47 areas and publishes one reference point for each, but no
-  borders. The server takes the area with the nearest reference point, within a fixed
-  6 km, and gives the distance to it. Your point can lie in the area next to it, so the
-  answer never says that your point is in the named area. If NEA gives no word for that
-  one area, there is no section: the word of a neighbour is never shown in its place.
-- **The word.** It is NEA's own, as published, for example `Light Rain`, `Cloudy` or
-  `Thundery Showers`. The server adds no level, no chance of rain and no advice.
-- **The period.** NEA issues a new forecast about every half hour. The section shows the
-  newest one, only until its period ends and at most 30 minutes before it starts. When
-  NEA is late and the newest period has ended, there is no section, and an older forecast
-  is not used. The times are Singapore time, in the 12-hour or 24-hour format you use.
-- **Not a warning service.** A quiet word does not mean that no warning is in force.
-- **What is sent.** One request for the national file, with no coordinates. A point
-  outside a box drawn around Singapore makes no request, and neither does a place whose
-  known country is not Singapore. The box also holds a part of Johor and of Batam.
-  Raw coordinates there make the request too, but the section appears only when the country
-  is Singapore. A place saved or found by name normally carries its country. For raw
-  coordinates, the server looks the country up with Nominatim, and only when there is a
-  forecast to show.
-- **Caching.** The server keeps the national file for 5 minutes. It works out the period,
-  the area and the distance again on every call.
-- **When it is absent.** The section is left out with no message when no reference point
-  is within 6 km, when no period is running, when an area or its position in the file cannot
-  be read, when the request or the country lookup fails, when the country is not Singapore, or
-  when the section is not ready within 4 seconds. There is no retry within the call. A missing
-  section says nothing about the weather, and it never means dry weather. When the forecast
-  itself fails, the error answer carries no section. See
-  [Error handling](ERROR_HANDLING.md#singapore-two-hour-forecast-failures).
-- **Licence.** The last line of the section is the licence notice, under the
-  [Singapore Open Data Licence 1.0](https://data.gov.sg/open-data-licence).
+- The area is the one with the nearest reference point within 6 km. NEA publishes no borders, so your point can lie in the next area.
+- The word is NEA's own. The server adds no level, no chance of rain and no advice.
+- **It is not a warning service. A missing section never means dry weather.**
+- Not with `source: "noaa"`, `seasonal`, `compare_models` or `ensemble_spread`, nor in `get_weather_summary`.
 
 ## US Drought Monitor line
 
@@ -5200,3 +4550,4 @@ When neither service returns an HTTP response, the tool points at this machine's
   - Production status: https://open-meteo.com/en/docs/model-updates
   - GitHub issues: https://github.com/open-meteo/open-meteo/issues
   - Documentation: https://open-meteo.com/en/docs
+
