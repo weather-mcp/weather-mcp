@@ -306,10 +306,14 @@ export class AviationWeatherService {
    * stored answer holds the whole box of every call that reads it. Returns `[]` for an empty bbox result
    * (HTTP 204) rather than throwing. A row that `readMetarRow` cannot read is `null`,
    * so that the caller knows of it. `retry` is false where an answer is at hand already.
+   *
+   * Without `hours` the API sends only the newest report of a station, and only when it is about an hour old at most
+   * (71 minutes was the oldest of 34 rows, 2026-12-31). With `hours` it sends every report of that time, so a station
+   * has several rows, and an answer of `METAR_MAX_ROWS` rows may be cut.
    */
-  async getMetarsInBoundingBox(bbox: BoundingBox, retry = true): Promise<(MetarObservation | null)[]> {
+  async getMetarsInBoundingBox(bbox: BoundingBox, retry = true, hours?: number): Promise<(MetarObservation | null)[]> {
     const requestBox = roundBoxOutward(clampBoundingBox(bbox), 2);
-    const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox));
+    const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox), ...(hours === undefined ? [] : [hours]));
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey) as MetarObservation[] | undefined;
@@ -323,7 +327,8 @@ export class AviationWeatherService {
       '/metar',
       {
         bbox: bboxParam(requestBox),
-        format: 'json'
+        format: 'json',
+        ...(hours === undefined ? {} : { hours: String(hours) })
       },
       retry
     );

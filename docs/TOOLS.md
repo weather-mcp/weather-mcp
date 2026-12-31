@@ -284,7 +284,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 
 - `10+` is a floor: "at least 10".
 - A line says when the station is far (100–250 km), when the report is old (over 90 minutes; 6 hours at most), when it is a `SPECI` (sent off the hourly cycle), and when the search was not complete.
-- When no station within 250 km has reported in the last 6 hours, the answer says so. Model data never takes its place.
+- When no station has a report of about the last hour, those of the last 6 hours are looked at. When there is none within 250 km, the answer says so. Model data never takes its place.
 - `get_weather_summary` does not accept `metar`. For TAF, SIGMETs and pilot reports use [get_aviation_weather](#18-get_aviation_weather).
 
 **Fire weather** (`include_fire_weather`):

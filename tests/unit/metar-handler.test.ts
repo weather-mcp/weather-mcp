@@ -355,7 +355,7 @@ describe('handleGetCurrentConditions — METAR search-tier widening', () => {
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(aviation.getMetarsInBoundingBox).toHaveBeenCalledTimes(SEARCH_TIERS.length);
+    expect(aviation.getMetarsInBoundingBox).toHaveBeenCalledTimes(SEARCH_TIERS.length + 1); // and the last 6 hours
     expect(text).toContain('No Recent Station Report Nearby');
     expect(text).toContain('There may be no station there, or one that has stopped reporting');
   });
