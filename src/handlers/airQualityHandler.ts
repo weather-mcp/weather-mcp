@@ -42,6 +42,8 @@ import { hasText } from '../utils/noaaForecastPeriod.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { clockZoneOfAnswer, formatWallClockDateTime } from '../utils/timezone.js';
 import { isReadable } from '../utils/unfinishedDay.js';
+import type { UnitPreferences } from '../config/units.js';
+import { formatElevationFromM } from '../utils/unitFormat.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
 interface AirQualityArgs {
@@ -305,7 +307,8 @@ export async function handleGetAirQuality(
   knownCountryCode?: string,
   neaService?: SingaporeAirSource,
   timeFormat?: '12h' | '24h',
-  smokeService?: SmokeForecastSource
+  smokeService?: SmokeForecastSource,
+  distanceUnit?: UnitPreferences['distance']
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AirQualityArgs, locationStore, geocodingService);
@@ -437,7 +440,8 @@ export async function handleGetAirQuality(
       airQualityData.timezone,
       nowMs,
       timeFormat ?? resolveUnitPreferences(undefined).timeFormat
-    )
+    ),
+    distanceUnit
   );
 
   return prependLocationLine({
@@ -465,13 +469,15 @@ function formatAirQuality(
   aqhiSection?: string,
   singaporeSection?: string,
   timeFormat: '12h' | '24h' = resolveUnitPreferences(undefined).timeFormat,
-  smokeSection = ''
+  smokeSection = '',
+  distanceUnit?: UnitPreferences['distance']
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   // Only this line: the list below starts at the reading where the zone cannot be read.
   output += `**Timezone:** ${hasText(data.timezone) ? data.timezone : clockZoneOfAnswer(data.timezone, data.utc_offset_seconds, latitude, longitude, nowMs)}\n`;
-  output += `**Elevation:** ${Math.round(data.elevation)}m\n`;
+  const serverPrefs = resolveUnitPreferences(undefined);
+  output += `**Elevation:** ${formatElevationFromM(data.elevation, { ...serverPrefs, distance: distanceUnit ?? serverPrefs.distance })}\n`;
   output += `\n`;
 
   if (!data.current) {

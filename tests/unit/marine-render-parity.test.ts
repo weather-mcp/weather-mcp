@@ -501,7 +501,7 @@ describe('Punctuation between the rung name and the context, for every context b
   // full description leaves the rung-name portion with no extra whitespace.
   const CONTEXT_BRANCHES: Array<[label: string, windWaveHeight: number, swellHeight: number, contextSentence: string]> = [
     ['wind-dominated', 3.0, 1.0, ' Conditions dominated by local wind waves.'],
-    ['swell-dominated', 1.0, 3.0, ' Conditions dominated by swell from distant systems.'],
+    ['swell-dominated', 1.0, 3.0, ' Conditions dominated by swell.'],
     ['mixed', 2.0, 2.0, ' Mixed wind and swell conditions.']
   ];
 

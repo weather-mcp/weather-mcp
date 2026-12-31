@@ -74,12 +74,15 @@ import {
   type PastRequest,
   utcHoursOf,
 } from '../utils/pastClock.js';
+import { withinSectionWait } from '../utils/boundedSection.js';
 import { knowsRulesOf } from '../utils/zoneRules.js';
 import {
+  canHaveOtherClock,
   formatNamedDateTimeInZone,
   formatWallClockDate,
   formatWallClockDateTime,
   clockZoneOfAnswer,
+  zoneAtInstant,
   isUsableOffset,
   guessTimezoneFromCoords,
   uncorrectedZoneFromCoords,
@@ -188,6 +191,12 @@ function strongestGustHeader(
   return `**Strongest gust:** ${Math.round(best)} ${windU}, ${formatTime(times[bestIndex])} (model value for the grid cell, not a measured peak)\n`;
 }
 
+/** How long the hours of today near a zone border wait for the zone of the archive. Then they are on our clock, as before. */
+const BORDER_ZONE_WAIT_MS = 5_000;
+
+/** How far ahead of ours the clock across a zone border can be. The most is 3.5 hours (Afghanistan and China). */
+const MOST_CLOCK_AHEAD_MS = 4 * 60 * 60 * 1000;
+
 /** How long after its local midnight a day with no station report is called new, not missing. */
 const NEW_DAY_MS = 2 * 60 * 60 * 1000;
 
@@ -280,13 +289,27 @@ export async function handleGetHistoricalWeather(
   // A date is a day of the place, everywhere. A start that has not begun there is refused
   // before any section or weather request, and so is an end that has begun neither there nor in
   // UTC. The refusal names only the date and the zone, never a country (G53).
-  const placeZone = guessTimezoneFromCoords(latitude, longitude);
+  let placeZone = guessTimezoneFromCoords(latitude, longitude);
   const notBegunError = (today: string, zone: string, label = 'Start', date = start_date): CallerInputError => new CallerInputError(
     `${label} date (${quoteCallerValue(date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
   );
   // `placeZone` has the present rules, so this refusal is right on an old Node too. `knowsRulesOf` still guards a
   // zone whose correction has not begun: there the archive's own offset decides, in the late refusal below.
-  const placeDate = localDateOf(routingNow, placeZone);
+  let placeDate = localDateOf(routingNow, placeZone);
+  // Near a border our zone can be the wrong one, and the date can have begun on the clock of the archive (Xinjiang, two
+  // hours a day). So the archive is asked before a refusal, when a clock some hours ahead has that date. Its zone counts
+  // only when the date has begun there; with no answer in time the refusal stands.
+  const wouldRefuse = start_date.split('T')[0] > placeDate || (end_date > placeDate && end_date > utcDate);
+  if (wouldRefuse && canHaveOtherClock(latitude, longitude, routingNow.getTime())
+    && end_date.split('T')[0] <= localDateOf(new Date(routingNow.getTime() + MOST_CLOCK_AHEAD_MS), placeZone)) {
+    const question = (): Promise<string | undefined> => openMeteoService.getArchiveZone(latitude, longitude, utcDate);
+    const zone = await withinSectionWait(BORDER_ZONE_WAIT_MS, question).catch(() => undefined);
+    const clock = zone === undefined ? placeZone : zoneAtInstant(zone, routingNow.getTime());
+    if (localDateOf(routingNow, clock) >= end_date.split('T')[0]) {
+      placeZone = clock;
+      placeDate = localDateOf(routingNow, clock);
+    }
+  }
   if (start_date.split('T')[0] > placeDate && knowsRulesOf(placeZone, process.versions.tz)) {
     throw notBegunError(placeDate, placeZone);
   }
@@ -462,11 +485,19 @@ export async function handleGetHistoricalWeather(
         const oursIsToday = planIn(ourZone).form === 'today';
         const askArchive = !oursIsToday ||
           (earlierZone !== undefined && earlierZone !== ourZone && planIn(earlierZone).form !== 'today');
-        const archiveZone = askArchive
-          ? await openMeteoService.getArchiveZone(latitude, longitude, firstDate < utcDate ? firstDate : utcDate)
-          : undefined;
-        // With our zone unchanged in the range and the archive on the same offset today, its own labels are right.
+        const zoneQuestion = (): Promise<string | undefined> =>
+          openMeteoService.getArchiveZone(latitude, longitude, firstDate < utcDate ? firstDate : utcDate);
         const offsetNow = (zone: string): number => DateTime.fromJSDate(routingNow, { zone: zoneClock(zone, process.versions.tz) }).offset;
+        // Hours of a day that UTC has not reached are asked for in UTC and put on the clock of our zone. Where that can be
+        // the wrong one, the archive is asked, and only another clock counts. With no answer in time, ours stays, and the
+        // text names it.
+        const otherClock = async (): Promise<string | undefined> => {
+          if (!useHourly || lastDate <= utcDate || !canHaveOtherClock(latitude, longitude, routingNow.getTime())) return undefined;
+          const zone = await withinSectionWait(BORDER_ZONE_WAIT_MS, zoneQuestion).catch(() => undefined);
+          return zone !== undefined && offsetNow(zone) !== offsetNow(ourZone) ? zone : undefined;
+        };
+        const archiveZone = askArchive ? await zoneQuestion() : await otherClock();
+        // With our zone unchanged in the range and the archive on the same offset today, its own labels are right.
         const labelsAreOurs = oursIsToday && archiveZone !== undefined &&
           offsetNow(archiveZone) === offsetNow(ourZone);
         const plan: PastRequest = archiveZone === undefined || labelsAreOurs ? { form: 'today' } : planIn(archiveZone);

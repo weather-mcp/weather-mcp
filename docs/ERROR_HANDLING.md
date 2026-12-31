@@ -617,9 +617,11 @@ missing section says nothing about the weather. When the main report itself fail
 error is the same as before and no reading is shown.
 
 Two of the sources have gaps of their own. ARSO rewrites its station list in place, so for some minutes at a
-time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of the 102 it is refused as not
-usable. With 80 to 99 it is used and kept for 10 minutes, so for that time a station farther away can stand in for the
-nearest one; the answer names the station and its distance. The Latvian portal answers with status 404
+time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of about 100 it is refused as not
+usable; with more it is used, and kept for 10 minutes while it lacks a station of the copy in this server.
+The stations that are missing come from that copy, and so do all of them when the list is refused or its request fails. So the
+section stays, with the nearest station. When such a station gives no reading, for example because ARSO has closed it, it is not
+asked for again for an hour. The Latvian portal answers with status 404
 while it loads new readings, for a minute or two. Ask again a few minutes later. MeteoGate answers with status 404
 for a station that has nothing in the time asked for. That is logged as a failed request, and the second station is tried.
 
@@ -1011,6 +1013,13 @@ Please verify:
 - Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)
 - Date range is valid (1940 to today)
 - Parameters are correctly formatted
+```
+
+One reason has its own text: the place is valid and the model does not cover it, such as
+waves at 85° S or river flow in Antarctica:
+
+```
+Open-Meteo API Error: Open-Meteo has no data for this place: its model does not cover it. This says nothing about the conditions there.
 ```
 
 Any other refused status that is not a rate limit, a server error or a redirect reads

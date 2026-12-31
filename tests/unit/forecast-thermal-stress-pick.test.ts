@@ -156,6 +156,7 @@ describe('pickDailyThermalPeaks cold', () => {
       time: `${D}T05:00`,
       effectiveF: -20,
       basis: 'airTempCalm',
+      sampleIndex: 0,
     });
   });
 

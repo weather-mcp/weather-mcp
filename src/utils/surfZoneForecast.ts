@@ -33,6 +33,7 @@ import type { NwsTextProduct } from '../types/noaa.js';
 import { alertsToolPointer } from './alertsToolPointer.js';
 import { logger } from './logger.js';
 import { formatInTimezoneWithZone } from './timezone.js';
+import { defaultUnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -574,7 +575,7 @@ const CAVEAT =
 
 /** ICU prints a narrow no-break space before AM/PM; the line carries a plain one (G75). */
 function issuedText(risk: RipCurrentRisk): string {
-  return formatInTimezoneWithZone(risk.issuedAt, risk.timeZone, 'medium').replace(/[\u202F\u00A0\u2009]/g, ' ');
+  return formatInTimezoneWithZone(risk.issuedAt, risk.timeZone, 'medium', defaultUnitPreferences.timeFormat).replace(/[\u202F\u00A0\u2009]/g, ' ');
 }
 
 /**

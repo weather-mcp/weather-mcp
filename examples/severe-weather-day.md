@@ -45,7 +45,7 @@ get_weather_summary({
 - **Wind:** 7 mph from 180°
 - **Pressure:** 30.16 inHg
 - **Visibility:** 10.0 miles (clear)
-- **Cloud Cover:** Clear at 12500ft
+- **Cloud Cover:** Clear below 12500ft
 
 ---
 *Data source: NOAA National Weather Service*
