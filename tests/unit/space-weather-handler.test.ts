@@ -202,7 +202,8 @@ describe('get_space_weather — all four inputs answer', () => {
   });
 
   it('judges the age of the grid after the last wait, and the other sections at the time of the call', async () => {
-    let time = GRID.forecastTimeMs + 3 * 60 * 60 * 1000 - 1;
+    const start = GRID.forecastTimeMs + 3 * 60 * 60 * 1000 - 1;
+    let time = start;
     vi.spyOn(Date, 'now').mockImplementation(() => time);
     const { fns, swpc } = source();
     fns.getKpRows.mockImplementation(async () => {
@@ -212,7 +213,8 @@ describe('get_space_weather — all four inputs answer', () => {
     });
     const ask = async (nowMs?: number): Promise<string> =>
       (await handleGetSpaceWeather(FAIRBANKS, swpc, store(), geocoder().service, nowMs)).content[0].text;
-    const before = await ask(time);
+    const before = await ask(start);
+    time = start; // The first call moved the clock past the limit.
     const slow = await ask();
     expect(before).not.toContain('is old');
     expect(section(slow, 'Aurora')).toContain("\n*NOAA's file is old: ");
