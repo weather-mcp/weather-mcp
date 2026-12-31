@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.150.1] - 2026-12-30
+
 ### Fixed
 
 - **`get_marine_conditions` and the US gauges of `get_river_conditions` follow the 24-hour clock in all their times.** With `WEATHER_TIME_FORMAT=24h`, or with `WEATHER_UNITS=metric` and no clock setting, the time of the report, tides, water level, water temperature, buoys, rip current issue time and US river gauges still read `4:00 PM`, in one marine answer beside wave ranges such as `12:00 – 17:00`. They now read `16:00`. Text quoted from the NWS, such as a rip current headline, stays as published. The 12-hour text is unchanged.
@@ -5829,7 +5831,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...HEAD
+[1.150.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...v1.150.1
 [1.150.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...v1.150.0
 [1.149.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...v1.149.0
 [1.148.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...v1.148.0
