@@ -299,6 +299,16 @@ describe('swpcInEffect — the watch', () => {
     );
   });
 
+  it.each([
+    ['2027 Jan 01 0010 UTC', 'Dec 31:  G2 (Moderate)   Jan 01:  None (Below G1)', ['2026-12-31', '2027-01-01']],
+    ['2027 Feb 01 0010 UTC', 'Jan 31:  G2 (Moderate)   Feb 01:  None (Below G1)', ['2027-01-31', '2027-02-01']]
+  ])('a watch issued %s that lists the day before has a past day, not one a year ahead', (issue, list, dates) => {
+    const log = parseSwpcAlerts([watch('WATA20', 10, issue, list)]);
+    expect(log.messages[0]).toMatchObject({ kind: 'watch', days: dates.map((date) => ({ date })) });
+    // The day after the issue: the only storm day is over.
+    expect(swpcInEffect(log, Date.parse(`${dates[1]}T12:00:00Z`)).watch).toBeUndefined();
+  });
+
   it('an issue-time tie: the higher serial within a code, else the earlier entry in file order', () => {
     const at = '2026 Dec 04 0000 UTC';
     const now = Date.UTC(2026, 11, 4, 12, 0);

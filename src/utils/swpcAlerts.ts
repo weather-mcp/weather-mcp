@@ -293,7 +293,9 @@ function readWatchDays(lines: string[], issueMs: number): SwpcWatchDay[] | undef
     consumed = match.index + match[0].length;
     const month = MONTHS.indexOf(match[1]);
     const day = Number(match[2]);
-    const year = month < issueMonth ? issueYear + 1 : issueYear;
+    // No year is given: the one that puts the month nearest to the issue, so a day just before it is past, not a year ahead.
+    const monthsAhead = month - issueMonth;
+    const year = issueYear + (monthsAhead < -6 ? 1 : monthsAhead > 6 ? -1 : 0);
     const d = new Date(Date.UTC(year, month, day));
     if (d.getUTCMonth() !== month || d.getUTCDate() !== day) return undefined;
     const level = match[4] === undefined ? 0 : Number(match[4]);
