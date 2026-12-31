@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`get_space_weather` no longer shows a storm watch for a day that is a year ahead.** NOAA's watch messages list their days with no year. A message issued just after midnight UTC on 1 January that still listed 31 December was read as 31 December of the new year, so the finished day stayed in the answer as a watch in effect. The same happened with the last day of any month in a message issued on the first of the next. Such a day now counts as past.
+- **Past weather in Switzerland loads less in January and February.** Until MeteoSwiss rewrites its history files (18 February in 2026), none of them has the year before. For a range in that year, the server now stops after the first history file that shows this, and no longer loads up to 6 MB for each further station. The answer is the same.
 
 ## [1.152.2] - 2026-12-31
 

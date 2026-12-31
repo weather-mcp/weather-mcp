@@ -270,6 +270,32 @@ describe('startMeteoSwissSection: which files are read', () => {
     expect(text).not.toContain('| 2026-01-01 |');
   });
 
+  it('before the yearly rewrite a range in last year reads one history, not that of every station', async () => {
+    vi.setSystemTime(Date.parse('2027-01-01T13:00:00Z'));
+    const old = {
+      'BER historical': days('BER', '2025-12-01', '2025-12-31', '4.0', '1.0', '0.5'),
+      'MUB historical': days('MUB', '2025-12-01', '2025-12-31', '4.0', '1.0', '0.5')
+    };
+    const fake = fakeSwiss(old);
+    expect(await build(fake, BERN, ['2026-12-20', '2026-12-31'])).toBe('');
+    expect(fake.calls).toEqual([...PREPARED, 'BER historical']);
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // A range that begins in the year before last can still be found at the second station.
+    const longer = fakeSwiss({ ...old, 'BER historical': days('BER', '2025-12-31', '2025-12-31', '4.0', '1.0', '0.5') });
+    expect(await build(longer, BERN, ['2025-12-20', '2026-01-02'])).toContain('Mühleberg');
+    expect(longer.calls).toEqual([...PREPARED, 'BER historical', 'MUB historical']);
+  });
+
+  it('after the rewrite a station whose history lacks last year does not stop the second one', async () => {
+    vi.setSystemTime(Date.parse('2027-03-01T13:00:00Z'));
+    const fake = fakeSwiss({
+      'BER historical': days('BER', '2026-01-01', '2026-06-30', '4.0', '1.0', '0.5'),
+      'MUB historical': days('MUB', '2026-12-01', '2026-12-31', '5.0', '2.0', '3.0')
+    });
+    expect(await build(fake, BERN, ['2026-12-20', '2026-12-31'])).toContain('Mühleberg');
+  });
+
   it('a range that ends today is cut at yesterday', async () => {
     const fake = fakeSwiss({ 'BER recent': days('BER', '2026-12-01', '2026-12-16', '4.0', '1.0', '0.5') });
     const text = await build(fake, BERN, ['2026-12-07', '2026-12-16']);
