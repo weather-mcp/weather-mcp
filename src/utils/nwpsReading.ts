@@ -334,6 +334,19 @@ export function pickTrendWindow(
   return { latest, baseline, hours: Math.max(1, Math.round((latest.time - baseline.time) / 3600_000)) };
 }
 
+/** Up to this many hours between its two readings, a trend says what the river does now (project limit). */
+const TREND_MAX_HOURS = 24;
+
+/**
+ * The clause for two readings that are too far apart for "rising", "falling" or "steady": the river can have gone up
+ * and down between them. `undefined` when they are close enough. `change` is the signed amount with its unit.
+ */
+export function farApartChange(change: string, hours: number): string | undefined {
+  if (hours <= TREND_MAX_HOURS) return undefined;
+  const span = hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`;
+  return `(${change} since the reading before it, ${span} earlier)`;
+}
+
 /**
  * The trend of a flow (values in kcfs) as an inline clause, e.g. "↘ falling (-3344 cfs / 6h)". The word is "steady"
  * when the change is under 5 % of the earlier value or under 1 cfs. The 5 % is this server's own number, so the
@@ -349,5 +362,6 @@ export function flowTrend(points: readonly TimedValue[], windowHours: number): s
   const steady = Math.abs(delta) * 20 < Math.abs(from) || Math.abs(delta) < 1;
   const word = steady ? '→ steady' : delta > 0 ? '↗ rising' : '↘ falling';
   const amount = Number(delta.toFixed(0));
-  return `${word} (${amount < 0 ? '-' : '+'}${Math.abs(amount)} cfs / ${window.hours}h)`;
+  const change = `${amount < 0 ? '-' : '+'}${Math.abs(amount)} cfs`;
+  return farApartChange(change, window.hours) ?? `${word} (${change} / ${window.hours}h)`;
 }

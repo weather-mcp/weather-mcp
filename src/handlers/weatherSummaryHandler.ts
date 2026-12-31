@@ -494,7 +494,7 @@ export async function handleGetWeatherSummary(
   const source = validateSource(typedArgs.source, SUMMARY_SOURCES, 'get_weather_summary');
   // A refused unit must cost none either, and it is one error for the whole summary: a
   // section that met it first would only read "unavailable".
-  const { timeFormat } = resolveUnitPreferences(typedArgs);
+  const { timeFormat, distance: distanceUnit } = resolveUnitPreferences(typedArgs);
 
   // Resolve location once; sub-handlers receive the resolved coordinates so they
   // never re-geocode (coordinates take precedence in resolveLocationAsync).
@@ -733,9 +733,11 @@ export async function handleGetWeatherSummary(
             undefined, undefined, undefined,
             // The location's own country (saved or geocoded); not `alertsKnownCountry`.
             resolved.country_code,
-            // No NEA or smoke section in the summary (the smoke slot is the last and stays empty); the clock is the one this call asked for.
+            // No NEA or smoke section in the summary; the clock and the elevation unit are the ones this call asked for.
             undefined,
-            timeFormat
+            timeFormat,
+            undefined,
+            distanceUnit
           );
           break;
         case 'lightning':

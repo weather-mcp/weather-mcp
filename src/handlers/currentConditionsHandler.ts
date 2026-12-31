@@ -1497,7 +1497,8 @@ async function formatNOAACurrentConditions(
           const heightFt = layer.base.unitCode.includes('m')
             ? layer.base.value * 3.28084
             : layer.base.value;
-          return `${desc} at ${formatHeightFromFt(heightFt, prefs)}`;
+          // The height beside CLR is how far up the sensor looks, not a layer.
+          return `${desc} ${layer.amount === 'CLR' ? 'below' : 'at'} ${formatHeightFromFt(heightFt, prefs)}`;
         }
         return desc;
       });
