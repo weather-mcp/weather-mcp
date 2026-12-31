@@ -98,6 +98,11 @@ request, but a failure is one stated line. A validation error with minutely, sea
   passed.
 - *NWS HeatRisk*: levels 1–4 at local noon, in NWS's words, on the NOAA path, contiguous US, whatever the temperature.
   Positive assertion only.
+- *Sky word of a day* (Open-Meteo daily list): codes 0 to 3 come from the day's mean cloud cover (20, 50, 80 %), never
+  from the daily code, which is the highest of any hour. The word is never brighter than the sunshine allows (60, 40,
+  20 % of the daylight), and sunshine never makes it brighter. Under 5.5 h of daylight, or with no value, the mean alone
+  decides. All are project limits. Every other code, and a day with no mean, keeps the published code. `compare_models`,
+  `ensemble_spread`, past weather and the hourly list are not changed by this.
 - *Precipitation type* (snow, rain, freezing rain): per day, on the Open-Meteo path.
 - *Liquid precipitation amount*: per period on the NOAA daily path, from the NWS gridpoint, shared out by the overlap of
   the intervals, shown when the display value is not zero. Not hourly, not in the summary.
@@ -289,6 +294,18 @@ says otherwise. Everything here that `get_alerts` shows, the summary shows too.
 - On the national feeds, a warning with an unreadable `status` counts as not loaded while it would be in force. So does
   a message marked `AllClear` that names no earlier message. One that names an earlier message is an end: hidden, not
   counted.
+
+**`By hazard` line (`summary` only)**: MeteoAlarm, MET Norway (each group, the one of uncertain area too), national CAP,
+Canada and Japan
+
+- The names of the listed warnings with counts, ten at most, then `others: N`. An entry with no name is `not named`.
+- The caller gives the most severe first, so `others` never hides a severe one (Canada: Red, Orange, then type).
+- A name is cut after 80 characters; `|` becomes `/`, a backtick `'`, and `*` is left out.
+- The line is never in the private note, so it has no say in the summary's choice between tries. It changes no count,
+  note or ✅.
+
+**No coverage**: the answer links the World Meteorological Organization's map of warnings and says that an empty map is
+not an all-clear. The server never asks that site.
 
 **NOAA (US)**
 
