@@ -901,146 +901,82 @@ Saved places can be watched from the start: see `WEATHER_LIGHTNING_PREWARM` in [
 The tool needs the `mqtt` package, which is installed by default. Without it you get an error, never "no strikes". See [Optional dependency](./CONFIGURATION.md#optional-dependency).
 
 ### 12. get_river_conditions
-Monitor river levels and flood status worldwide — NOAA gauge observations in the US, Environment Agency gauge observations in Great Britain, Environment and Climate Change Canada (ECCC) hydrometric station observations in Canada, GloFAS modeled discharge elsewhere. In Germany, measured readings from gauges on the federal waterways follow the modeled answer, in France, measured readings from the public river stations do, in Sweden, measured flow from the stations of SMHI does, in Czechia, measured readings from the stations of the Czech Hydrometeorological Institute do, in Switzerland, measured readings from the river and lake stations of the Federal Office for the Environment do, and in Latvia, measured water levels from the stations of LVĢMC do.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `radius` (optional): Gauge search radius in kilometers (1-500). Default **50** on the US gauge path, and **25** on the Great Britain gauge path and the Canada hydrometric station path. Ignored on the global model path, and it does not change the German, French, Swedish, Czech, Swiss and Latvian sections, which always look within 25 km
-- `source` (optional): `"auto"` (default — ECCC hydrometric stations for a point in Canada, NOAA for US coordinates, the Environment Agency in Great Britain, Open-Meteo elsewhere), `"eccc"` (ECCC real-time hydrometric stations; honoured anywhere, and where no station is within the radius it says no station was found, that this is not an all-clear, and names `source: "openmeteo"`, rather than an empty result), `"ea"` (Environment Agency river gauges; honoured anywhere, and outside the network it returns an explicit coverage disclosure rather than an empty result), `"noaa"` (NWPS gauges, which cover the US mainland and Puerto Rico only — **the other US territories are not gauged**: Guam, the US Virgin Islands, American Samoa and the Northern Marianas all return the coverage disclosure, not gauges — outside that coverage the report returns an explicit coverage disclosure naming `source: "openmeteo"`, not an empty result), or `"openmeteo"` (global; the model alone, so no German, French, Swedish, Czech, Swiss or Latvian section). There is deliberately no automatic cross-fallback: a gauge observation and a modeled discharge are different claims. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
-- `forecast_days` (optional): Discharge forecast days, 1-210 (default: 7). Global model path only; ignored on the gauge paths
-- `detail` (optional): `"summary"`, `"standard"` (default), or `"full"`
-  - US path: `full` shows up to 25 nearest gauges (instead of 5), up to 25 historic crests per gauge (instead of 3), and each gauge's multi-point NWPS forecast series where one exists
-  - Great Britain path: `full` shows up to 25 nearest gauges (instead of 5), and, of the level stations with no river name, up to 25 on the tide or the coast, up to 25 with a level marked as tidal and up to 25 others (instead of 5 of each). Published typical ranges are fetched for the **nearest 5 only** at every detail level, and the report says so — the remaining gauges are listed and counted in full, just without a range. A typical range that could not be retrieved for one of the nearest 5 is stated on that gauge when its level could have been compared, rather than silently left out
-  - Canada path: `full` shows up to 25 nearest stations (instead of 5), each with its own latest reading
-  - Global path: `full` adds the min/max ensemble envelope and the full requested day range (lower levels cap the forecast at 7 days)
-  - German gauge section: `full` shows up to 6 waterways (instead of 3), one gauge each
-  - French gauge section: `full` shows up to 6 rivers (instead of 3), one station each
-  - Swedish flow section: `full` shows up to 6 stations (instead of 3)
-  - Czech gauge section: `full` shows up to 6 rivers (instead of 3)
-  - Swiss gauge section: `full` shows up to 6 rivers and lakes (instead of 3)
-  - Latvian gauge section: `full` shows up to 6 stations (instead of 3)
+River levels, flow and flood status: observed gauges in the US, Great Britain and Canada, a worldwide flood model elsewhere, and measured gauge sections in six more countries.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+**Parameters** (besides the [location](#common-parameters)):
 
-**Description:**
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `radius` | 1–500 km | 50 in the US, 25 in Great Britain and Canada | Search radius for gauges. No effect on the flood model or on the six country sections, which always look within 25 km |
+| `source` | `auto`, `noaa`, `ea`, `eccc`, `openmeteo` | `auto` | See the table below |
+| `forecast_days` | 1–210 | 7 | Days of modelled discharge. Flood model only; more than 7 are shown only at `full` |
+| `detail` | `summary`, `standard`, `full` | `standard` | `full` shows up to 25 gauges instead of 5, up to 6 stations of a country section instead of 3, more historic crests, NOAA's forecast series, and the lowest and highest values of the model ensemble |
 
-*US locations (NOAA NWPS):* Finds the nearest river gauges within the specified radius and reports current water levels, flood stages, and flow rates. NOAA names the unit of each number that it sends, and the answer names stage and flow by that unit: about 1 % of the gauges send the flow first. A number whose unit cannot be read is shown as a plain `**Reading:**`, with no name, trend or flood mark. Each shown gauge also gets an observed rise/fall trend of the quantity that it sends first: of the stage (e.g. `↗ rising (+0.5 ft / 6h)`), or of the flow (e.g. `↘ falling (-3344 cfs / 6h)`, on the flow line). A flow reads "steady" when it changed by less than 5 % or 1 cfs, and its amount is always shown; the 5 % is this server's own number. Gauges whose series can't be fetched simply omit the trend. Gauge IDs include the USGS site number where NWPS reports one, but streamflow data is not fetched from USGS Water Services.
+| `source` | What answers | Where |
+|---|---|---|
+| `auto` | The source of the country: ECCC in Canada, NOAA in the US, the Environment Agency in Great Britain, the flood model elsewhere | Everywhere |
+| `noaa` | NOAA NWPS gauges | US mainland and Puerto Rico. **The other US territories have no gauges** |
+| `ea` | Environment Agency gauges | England, and some gauges beyond it |
+| `eccc` | ECCC real-time stations | Canada, and a few stations near its border |
+| `openmeteo` | The GloFAS flood model alone, with no country section | Worldwide |
 
-*Great Britain (Environment Agency):* Finds the nearest river gauges and reports their **observed** level, updated every 15 minutes, against each gauge's published typical range. A station counts as a river gauge when the Environment Agency publishes the name of a river for it, wherever it is, so Scottish river gauges are included. A borehole, whose river name is `Groundwater Level`, does not count as one, and neither does a station listed under `Tide`, a sea or a coast. A river gauge that also measures the tide stays a river gauge, and its block says so. A lake or reservoir with a name of its own is counted with the river gauges, and its block says what it is. Level stations with no river name, those with a level marked as tidal included, are shown in a section of their own, and never as river levels. There is no forecast and there are no flood categories — see **Returns** below.
-
-*Canada (ECCC hydrometric stations):* Finds the nearest active real-time stations of Environment and Climate Change Canada's hydrometric network and reports each one's latest **observed** water level and discharge, published every 5 minutes. The network includes river, lake and coastal stations, and a few stations just outside Canada. There is no forecast and there are no flood categories — see **Returns** below.
-
-*Everywhere else (Open-Meteo Flood API, GloFAS v4):* Returns modeled river discharge in m³/s (with ft³/s under imperial units) on a ~5km grid. Because a grid cell that misses the river channel reports local runoff rather than the river, each request probes a 3×3 neighborhood in one call and selects the cell with the highest mean discharge over the past 31 days; when the selected cell is not the requested point, the output discloses it ("Nearest modeled river channel: ~5 km W of requested point"; the distance is measured from your point). When no cell has had a river in those 31 days (all means under 0.1 m³/s), the highest value from today on decides, so a dry bed that floods is found. With no past values at all, any water from today on is shown. GloFAS publishes no flood-stage thresholds, so discharge is presented against its own recent history and the forecast ensemble instead of flood categories. Points with no modeled channel — open ocean, arid regions — return a plain "no river data" result rather than an error. For a place in Germany on `source: "auto"`, a section of measured gauges on the federal waterways follows this answer, for a place in France a section of measured river stations, for a place in Sweden a section of measured river flow, and for a place in Czechia a section of measured river gauges — see **Returns** below.
+**A forced source never changes to another one.** A gauge and a model are different claims. Where a source has no gauges, the answer says that this is no coverage and not an all-clear, and names `source: "openmeteo"`.
 
 **Examples:**
 ```
-"What are the river conditions near St. Louis?" (latitude: 38.6270, longitude: -90.1994)
-"Check for flooding on the Mississippi River"
-"Is the river level safe for kayaking?"
-"How high is the Rhine at Cologne?" (city_name: "Cologne, Germany")
-"What's the Thames discharge forecast for the next month?" (forecast_days: 30, detail: "full")
+"What are the river conditions near St. Louis?"
+"How high is the Rhine at Cologne?"
+"What's the Thames discharge forecast for the next month?"   (forecast_days: 30, detail: "full")
 ```
 
-**Returns (US path):**
-- Nearest river gauges with current water levels
-- Observed trend per gauge (rising/falling/steady with magnitude and window). When the two newest readings are more than 24 hours apart, the line gives the change and no direction: `(+11.7 ft since the reading before it, 19 days earlier)`. With no current reading, it names the time of the newest one in the series when that is over 6 hours old
-- Flood thresholds (action, minor, moderate, major), one row per level NOAA actually publishes. A level is a stage in feet, with one decimal, or two where NOAA gives two (`7.45 ft`). A gauge that sends the flow first shows the flow of each level too (`9.0 ft / 30000 cfs`), and so does a gauge with no level in feet (`6000 cfs`). A stage is compared with stages and a flow with flows, never one with the other: `Current stage is 33% of action stage`, `Current flow is 22% of action flow`. A gauge that publishes all four shows four rows; a gauge that publishes only some shows only those, with no row for the levels NOAA leaves unset; and a gauge that publishes none **says so explicitly**, so an absence of published thresholds is distinguishable from a threshold lookup that failed. The published thresholds are NOAA's own values and are **not** rounded. The `**Flood Category:**` line comes from NOAA's own published status string, not from these thresholds, and is unaffected by whether the threshold lookup succeeds — a gauge whose lookup fails or is rate-limited renders without a flood-stage section and is otherwise unchanged. Where NOAA publishes no flood category for a gauge (it reports many as "not defined"), the line reads `⚪ no category published`. **That is not an all-clear**, and it never shows a green check. A gauge with neither thresholds nor a published category says so, and says that neither absence is an all-clear. Where thresholds are published, forecast-series points are labelled against them using the number **as displayed** (a stage with two decimals, a flow in whole cfs), so a point printing at its action level is labelled. A flow-first point with no flow, or at a gauge with levels in feet alone, is labelled by its stage where NOAA sends one, and then shows that stage. When nothing in a series can be compared, a line says that no flood level is marked and that this is not an all-clear; a gauge that sends the stage first and has levels in flow alone says so below the levels too. A series whose unit cannot be read is not listed: a line gives the number of its points and says that this is not an all-clear.
-- Current flood status and forecast (multi-point forecast series at `detail="full"` for gauges that have one — mostly tidal and major-river gauges). The series lists only times that are still ahead, 80 at most. The line for the rest counts them and names the highest flood level among them, with the time for which it is first forecast. Those that have passed are counted in one line, with the highest flood level among them (`3 forecast points whose time has passed are not listed. The highest level among them: …`). A single forecast whose time has passed has `(this time has passed)` and keeps its values. Its category keeps its word, with `(for a time that has passed)`, and never has a ✅. Points of a stage series that have a flow and no stage are counted in a line of their own, with the highest flood level of those flows (`1 forecast point has no stage and is not listed. That is not an all-clear. Its level: …`), or with the words that the server could not compare the flow when NOAA publishes no level for one. Where only some points could be compared with NOAA's levels, a line gives their number and a listed one ends with `(not compared)`. A series or a point that the server cannot read is named in a line, with "not an all-clear". Gauge status is at most 30 minutes old; NOAA updates most gauges about once an hour, and each reading prints its observation time
-- When NOAA's list holds gauges that this server cannot read (no name, no place or no status, for example), a line above the gauges counts those within the radius: `⚪ **Not shown: 2 gauges within 50 km that this server cannot read in NOAA's list. That is not an all-clear.**` One whose place cannot be read either is counted too, and the line says so. No gauge of such an answer has a ✅; the marks read ⚪ (`⚪ NO FLOODING`, `⚪ Active`). When every gauge of the list is like this, the answer is an error
-- When gauges in the radius are not shown (only the nearest 5 are, or 25 at `detail="full"`) and NOAA gives one of them a flood category of ACTION or higher, now or in its forecast, a line above the gauges names them: `🔴🔴 **Not shown below: NOAA gives a flood category of ACTION or higher for 2 of the 7 gauges further away.** The worst first: <name>, 6.7 km (4.1 mi): MAJOR now, MAJOR in the forecast; …`. At most 5 are named (10 at `full`), and the rest are counted by category. An old reading reads `MINOR in a reading that is 44 hours old`, and a passed forecast `in a forecast whose time has passed`. A category with no time reads `(it is not known for what time)`, a reading with a later time than now `in a reading with a time that is still ahead`, and a category with no numbers `(NOAA sent no level or flow with it)`. Only NOAA's own empty row (no numbers and the time `0001-01-01T00:00:00Z`) is left out. The gauge's own block says a category with no numbers in the same words, at every `detail`. A gauge whose category cannot be read, or is a word that this server does not know, is named in a line of its own that says that this is not an all-clear, also when its other category is known
-- For a reading with a time that is still ahead, its flood category reads `(in a reading with a time that is still ahead)`, never with a ✅, and the percentage line begins `The stage of this reading is` or `The flow of this reading is`
-- For a reading over 6 hours old, an `**Age:**` line (`44 hours. This reading is old and does not show the river now.`). Its flood category stays and reads `(at the time of the reading; the state now is not known)`, never with a ✅, and the percentage line begins `This old stage was` or `This old flow was`. The 6 hours are this server's own number
-- For a reading or a forecast with a time that cannot be read (a date that does not exist, or no time zone), a line that says so in place of the values. Its flood category stays and reads `(it is not known for what time)`, never with a ✅. Such points of the forecast series are counted, with the highest flood level among them
-- A `**Status:**` line per gauge: `❌ Out of Service` where NOAA reports the gauge out of service (a reading it still carries is shown, with its observation time), `✅ Active` otherwise. When NOAA sends a flood category that is no text, the category line reads `⚪ NOAA sent a category that this server cannot read. That is not an all-clear`; for the current category the status is then `⚪ Not known`, because the service state comes from the same value
-- Streamflow data (kcfs and cfs, thousands of and single cubic feet per second). A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never `0 cfs`
-- Distance to each gauge from query location
-- River and location names, safety assessment for recreation
-- Recent historic crests, where NOAA records them — year and stage, plus the flow when NOAA recorded one (many older crests have no flow on record and show the stage alone; a crest with no height on record shows its flow alone, `2025: 9100 cfs`)
+**No answer of this tool replaces an official flood warning.** For warnings use [get_alerts](#3-get_alerts). A failed request is an error, never an empty list.
 
-**Returns (Great Britain — Environment Agency):**
-- Nearest river gauges with their **observed** level, updated every 15 minutes
-- What every level is measured from, in words. The unit that the Environment Agency publishes decides the words, at any height:
-  - `mASD`: `above the gauge datum (the gauge's own zero; may not be the water depth)`. Bugbrooke reads 75.86 m this way, inside its typical range of 75.78 to 76.31 m
-  - `m`: `(zero point not stated; may not be the water depth)`. The Agency calls the datum of this unit unspecified
-  - `mAOD`: `above Ordnance Datum (a water-surface elevation, not river depth)`. In December 2026 this was 294 of the 2,470 river gauges that reported a level
-  - `---`, or no unit: `(unit and zero point not stated; read here as metres; may not be the water depth)`. 12 river gauges had this in December 2026
-- A level measured below a structure says so: `2.14 ft, downstream of the structure, above the gauge datum (…)`. It is never compared with the typical range
-- A reading is checked before one is chosen. It is not used when its time names no moment (no time zone, or a date that does not exist), when its time is more than 70 minutes ahead of the clock, when its value is more than 1,000 m above or below zero or exactly -32.768 (the lowest value of a logger), when its value is a text or a list (no number is made from it, also when no time was sent with it), or when its unit is not one of the four above. It is also not used when it is a `Stage` or `Downstream Stage` level in `mASD`, the Agency gives a `datumOffset` above 1 m for the station, and the level is below minus half of that offset: the offset was probably taken off twice. The limit of one half is this project's own. In December 2026 three gauges were like this: Downham Lane (-27.65 m), Penryn Trelawney Park (-13.01 m) and Ferring Outfall (-3.41 m). When the reading that would come first is left out, the answer says so, and the gauge stays in the list and in the count:
-  - With nothing else to show: `Level: not shown. The Environment Agency sent a reading for this gauge, but its date, value or unit cannot be right. This does not mean that the level is normal.`
-  - With another level shown: `Not shown: a reading that this tool would use first, because its date, value or unit cannot be right`. That level is not compared with the typical range, because the range can belong to another zero point
-- A reading that is more than 5 and up to 70 minutes ahead of the clock is shown, but never as current: `Observed: at an unknown time (the time that the Environment Agency gives is ahead of the clock)`. It is not compared with the typical range. A reading more than 6 hours old is not shown; a gauge with nothing newer reads `not currently reported by this gauge`
-- The gauge's published **typical range**, where one exists, and a plain position report against it (below / within / above). When the Environment Agency does not answer the typical-range request for a gauge, or its answer is not usable, that gauge says so: `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`. This is stated only for a level that could be compared. A gauge that also measures the tide has no range, no comparison and no such line, because its level can move with the tide. A gauge that the Agency classes as coastal has no range and no comparison either. A gauge that publishes no range still shows none, with no line. This is a normal-conditions reference, **not a flood category** — the Environment Agency publishes no action/minor/moderate/major equivalent on this API and `typicalRangeHigh` is not a flood threshold
-- **Highest on record.** A gauge whose level is compared with its typical range has one more line, directly after the comparison, where the Agency publishes a record: `Highest on record: 5.40 m on 4 November 2000 (gauge opened in 1996). A past high and not a flood level: flooding can start well below it`. The date is the day that the Agency gives. When the Agency gives no opening date, or one after the record, the line says `(start of the record not stated)`, because nothing then shows how many years the record covers. When the level now is at or above the record, the line ends `The level above is at or above this record, which may not be up to date`. When the Agency's recent high is above the record, of a later date and not more than a year old, the record may not have the newest flood yet, so the line names both: `The Agency also has a later and higher level: 3.70 m on 26 December 2026`. The ending for a level at or above the record then gives its number: `at or above the record of 3.58 m`. The line is left out, with no note, when the numbers contradict each other: a record that is not above the top of the typical range, or is below any other recent high of the Agency, or is more than 1.5 times the top of the gauge's scale (this project's limit), or has no readable date or one after today; or when the range has no published top. It comes with the typical-range request, so only the nearest 5 gauges can have it. It is never shown for a tidal or coastal gauge, or for a level downstream of a structure
-- **Tidal levels.** A river gauge with a tidal measure has one more line (47 had one in December 2026, the River Tweed at Berwick among them): `Tidal: the Environment Agency marks this as a tidal level. It can rise and fall with the tide, so it does not show by itself whether the river is high`. When another of its levels is shown, the line reads `Tidal: this station also measures a tidal level, so the level above can rise and fall with the tide`
-- **Gauges classed as coastal.** The Agency has a class `Coastal` for levels at the coast or substantially influenced by tides. A river gauge in this class with no tidal measure (24 in December 2026, the River Ouse at Goole among them) has the line `Tidal: the Environment Agency classes this station as coastal, its class for levels at the coast or substantially influenced by tides. The level above may rise and fall with the tide, so it does not show by itself whether the river is high`. Its level is not compared with a typical range, and no range is shown. The class comes with the typical-range request, so it is known for the nearest 5 gauges only. The gauges after them are never compared with a range
-- **Lakes and reservoirs.** A gauge under one of eight names has one more line: `Water body: a lake or reservoir, not a river. It is counted with the river gauges here`. The names are `Windermere`, `Bassenthwaite Lake`, `Derwentwater`, `Ullswater`, `Coniston Water`, `Thirlmere Reservoir`, `Haweswater Reservoir` and `Reservoir`. Its typical range is its own, so it stays
-- Observation age per gauge, so a stale gauge discloses itself rather than reading as current
-- Distance to each gauge, and the count of every river gauge found — not just the ones displayed
-- The nearest gauges and the count cover the river gauges that the Environment Agency sends and that lie within the radius, at any radius up to 500 km. The Agency answers for a square, so gauges in its corners, outside the radius, are left out. A gauge with no published position stays, last in the list and with no distance. If the Agency sends more than 10,000 stations, the report says so, names no gauge, gives no count, and never says that there is none. (All its level stations numbered 4,253 in December 2026.)
-- When no river gauge is within the radius but the Agency sent one from outside it, the answer says how far away it is: `A river gauge was found outside the radius, 12.1 km (7.5 mi) away; another may be nearer.` (`A station with a river name …` when level stations with no river name are within it.) The Agency sends only part of the area outside the radius, so the answer never calls it the nearest. It reads `just outside the radius`, with no figure, when the rounded distance would not be above the radius. Below the 500 km maximum an empty answer also suggests a larger `radius`
-- A gauge that publishes several names shows them all, as in `River Nidd — Knaresborough / Knaresborough Temporary` (ten at most). The same holds for several river names. Every published name is shown as one clean line. A station that sends a river name which cannot be read is never called tidal: it is left out when a river gauge within the radius can be read, and otherwise the answer is an error. The same rule holds for a station whose published position cannot be right: outside Great Britain and the Channel Islands, or more than twice the radius away. When such an entry is left out, a note under the count says so: `Note: 1 entry in the Environment Agency's list could not be read, so a nearer river gauge may be missing here.`
-- **Level stations with no river name.** The Agency gives no river name for about a thousand of its level stations: the River Wey at Unstead Sluice is one. Those that report a level are shown in a section of their own, `## Level stations with no river name`, after the river gauges and never counted as one. No level there is given as a river level:
-  - Each line gives the station number, the published name, the distance, the level and its age, and says that the water is not known (a borehole's line says `not a river level` instead, one with a level marked as tidal says that too, and one on the tide or the coast says under which name it is listed): `Station 3057TH: River Wey at Unstead Sluice, 0.3 km (0.2 mi) away. Water level 4.65 m above the gauge datum (the gauge's own zero; may not be the water depth), water body not stated, observed 50 minutes ago.` A level below a structure reads `Water level downstream of the structure`
-  - Apart from the boreholes and the stations on the tide or the coast below, a station is shown when it has a `Stage` or `Downstream Stage` reading in `m`, `mASD` or `mAOD` that is at most 6 hours old, and no groundwater, reservoir or sump measure. A station with a tidal measure is shown for its `Tidal Level` reading alone, by the same rules, and never for a `Stage`. The Agency's fields say no more than that, so stations at pumping stations, reservoirs and the coast can be among them
-  - **Groundwater.** The Agency writes `Groundwater Level` as the river name of its boreholes (49 stations in December 2026). Their levels can be hourly, not 15-minute. That is not a river, so a borehole is never counted or listed as a river gauge. It is in this section when its `Groundwater` measure has a current level in `m`, `mASD` or `mAOD`: `Station SU48_72B: Hodcott, 0.0 km (0.0 mi) away. Groundwater level 340.84 ft above Ordnance Datum (a water-surface elevation, not river depth), not a river level, observed 2.8 hours ago.` When a borehole's line is shown, the source line reads `Environment Agency water level observations`, and the section opens with `Groundwater levels are identified separately.` A borehole that the note names as the nearest one not listed reads `Hodcott (a groundwater station)`.
-  - **Tide and coast.** The Agency lists 71 stations under `Tide`, `North Sea`, `Irish Sea` or a name that ends in ` Coast`, such as `Suffolk Coast` (December 2026). None of them is counted or listed as a river gauge. Their levels are in this section, tidal ones included: `Station E71639: Dover, 0.0 km (0.0 mi) away. Tidal level 1.93 m above Ordnance Datum (a water-surface elevation, not river depth), listed under "Tide" and not under a river, observed 43 minutes ago.` The name does not prove that the water is the sea: Totnes is listed under `Tide` and stands on the River Dart. When such a line is shown, the source line reads `Environment Agency water level observations`, and the section opens with `Stations on the tide or the coast are identified separately.` The words on other stations (`the water body is not stated`, pumping stations, boreholes) are there only when they fit a line that is printed
-  - **Levels marked as tidal.** 142 stations have no river name and a tidal measure (December 2026), the two at Leith among them. Their line says that the Agency marks the level as tidal: `Station E70839: Leith, 0.0 km (0.0 mi) away. Level marked as tidal 2.38 m above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 43 minutes ago.` The mark does not prove a tide: Teddington Lock Head, above the lock, has it. When such a line is shown, the section says `A level marked as tidal can rise and fall with the tide.`, and the source line reads `Environment Agency water level observations`
-  - A record whose reference starts with `DIFF_` is the difference between two gauges (eight at the Thames Barrier in December 2026). It is never shown as a level. It stays in the counts of stations that are not listed
-  - A station on the tide or the coast with no current level is named in a note, the nearest 5 (25 at `full`) by name and the rest as a number: `Note: 1 station on the tide or the coast within 1 km has no current level that this tool can show: Hamble, 0.0 km (0.0 mi) away. This does not mean that the level is normal.` When the Agency sent a reading that cannot be right, the note adds after the distance `(the Environment Agency sent a reading for this station, but its date, value or unit cannot be right)`
-  - This tool does not compare levels in this section with a typical range, so none of these levels shows whether there is a flood. A reading whose date or value cannot be right is left out here too, by the same rules. When another level is shown, the line ends with `A reading that this tool would use first is not shown, because its date or value cannot be right.` (`date, value or unit` for a station on the tide or the coast.) A station with no other level is counted or named in a note
-  - The nearest 5 on the tide or the coast, the nearest 5 with a level marked as tidal and the nearest 5 others are shown (25 of each at `full`), in one list by distance, and a note counts the rest. Beside river gauges, a line under the count says how many there are and how near the nearest is: `Also 5 level stations with no river name that report a level, listed below the river gauges. The nearest is 0.8 km (0.5 mi) away.`
-  - The others with no level to show are not listed. A note counts them and names the nearest one that is not marked as tidal: `Note: 1 more level station within 25 km has no river name and is not listed. It is York Foss Islands Penstocks, 0.5 km (0.3 mi) away. This tool found no current stage reading for it that it can show.` When the note on stations on the tide or the coast follows, this one begins `Apart from the stations on the tide or the coast in the note below, …`, because it counts only the others. When each of them has a tidal measure there is no such note. A station is called tidal only when it publishes a tidal measure
-  - When the Agency sends more readings than the server reads, one sentence says that a station that is not listed may report a level
-- A gauge that publishes two positions is ranked by the smallest distance that its published coordinates allow. Two gauges did in December 2026: Knaresborough and Ilfracombe
-- **No forecast.** This API publishes observations only; use `source: "openmeteo"` for a modeled forecast
-- **When the country lookup fails** on `auto` for a point in or near Great Britain, the answer is the flood model, and a note says that no gauge was read: `Note: the country lookup failed, so no measured river gauge was read for this point. For a place in England, call again with source: "ea" to read the Environment Agency's gauges.`
+#### United States (NOAA NWPS)
 
-Coverage is the **Environment Agency river-gauge network**, which is what the tool says and what it
-means: a station is called a river gauge when the Environment Agency publishes a river name for it (`Groundwater Level`,
-`Tide`, `North Sea`, `Irish Sea` and a name that ends in ` Coast` are not names of rivers). That is true
-by construction rather than by geography — the River Tweed at Sprouston is in Scotland and is
-correctly included, while the gauges at Leith, which have no river name, are no river gauges, and their
-levels, marked as tidal, are shown apart. A point where the Agency monitors nothing, a point where it has only tidal
-stations and none reports a level that can be shown, a point where it has other level
-stations with no river name that report a level, a point where those report none that can be shown, and
-a point where the only stations are on the tide or the coast and report no level, produce **different** messages, and none is an all-clear.
+Each gauge has its distance, stage and flow, the trend (`↗ rising (+0.5 ft / 6h)`), the flood levels that NOAA publishes (action, minor, moderate, major), the forecast, and historic crests.
 
-**Returns (Canada — ECCC):**
-- Nearest ECCC hydrometric stations, each with its name, station number, province and distance, and the count of every station found in the radius — not just the ones displayed
-- The latest **observed** level (m / ft) and discharge (m³/s, with ft³/s under imperial units). Each level is labelled `above the station datum`: it is a height above that station's own reference datum (at some stations an elevation above sea level), **not a water depth**
-- The age of each reading; a reading older than 3 hours is labelled `stale (older than 3 hours)`
-- A value the station does not publish reads `not reported`, never 0. A station with no current reading at all (common in winter) is listed and counted, with `not currently reported by this station`
-- ECCC's level and discharge qualifiers (for example ice or an estimated value), when ECCC publishes one
-- **Readings only, unbanded.** ECCC publishes no flood thresholds, so no flood category is shown, and the report says so in one line that points to the provincial river forecast centre for flood status
-- **No forecast.** Use `source: "openmeteo"` for a modeled forecast
-- The search reads ECCC's whole list of active real-time stations (one request, cached for 24 hours, or for 15 minutes when some rows could not be read), so the nearest stations and the count cover every station in the radius, at any radius up to 500 km
-- When no station is within the radius: *"No ECCC real-time hydrometric station was found within N km"*, stated as an absence of gauging, not an all-clear, with a pointer to `source: "openmeteo"`; below the 500 km maximum it also suggests a larger `radius`. If ECCC returned a partial station list (by its own counts, or because the page says that more follows), the report says so, names no station and gives no count, and never claims there is no station
-- When some rows of ECCC's station list could not be read, a line above the answer says how many, with or without a station in range: `⚠️ *3 rows of ECCC's station list could not be read, so a station near this point may be missing — this is not an all-clear.*` An empty answer then claims only "among the rows that could be read", and is not called an absence of gauging. The number includes a station that the list counts but does not give, because another station stands in it twice
+- **`Flood Category:`** is NOAA's own. `⚪ no category published` is **not an all-clear**. A gauge with no published flood levels says so.
+- **Old readings.** A reading over 6 hours old has an `**Age:**` line and does not show the river now. Its category reads `(at the time of the reading; the state now is not known)`. The 6 hours are this server's limit.
+- **A category for a time that has passed, is not known or is still ahead** says so. None of these has a ✅.
+- **`Not shown below`** names gauges further away in the radius with a category of ACTION or higher. **`Not shown: 2 gauges … cannot read`** counts rows that the server could not use. That is not an all-clear.
+- A stage is compared with stages and a flow with flows. When a value or its unit cannot be read, or cannot be compared, a line says so.
+- `✅ Active` is the state of the gauge, not of the river. `❌ Out of Service` can still show an old reading.
 
-Coverage is the **ECCC hydrometric network**: *"river, lake and coastal stations in Canada, plus a few near its border"*, as the report states. A failed ECCC request is an error result (`isError: true`), never an empty station list.
+#### Great Britain (Environment Agency)
 
-**When the country lookup fails or is too slow** on `auto` for a point in the box around Canada, no ECCC gauge is asked, and a note says so and how to ask:
+Observed levels, updated every 15 minutes, for gauges with a published river name. **There is no forecast and there are no flood categories.**
 
-- on the flood model's answer: `Note: the country lookup gave no answer, so no measured river gauge was read for this point. For a place in Canada, call again with source: "eccc" to read the gauges of Environment and Climate Change Canada.`
-- above a list of NOAA gauges: `Note: the country lookup gave no answer, so this list has NOAA gauges only. For a place in Canada, call again with …` (the same words). US cities near the border, such as Detroit and Seattle, get it too, because the server cannot tell them from Toronto then
+- **What the level is measured from** stands beside each level: `above the gauge datum`, `above Ordnance Datum (a water-surface elevation, not river depth)`, or `zero point not stated`. It may not be the water depth.
+- **Typical range**: below, within or above, for the nearest 5 gauges. It is what is normal there, **not a flood level**. A gauge with a tidal or coastal level is not compared.
+- **`Highest on record`** is a past high and not a flood level: flooding can start well below it.
+- **`Level: not shown`** means that the date, value or unit sent cannot be right. It does not mean that the level is normal. A reading over 6 hours old is not shown.
+- **`Tidal:`** marks a level that can move with the tide. `Water body:` marks a lake or reservoir.
+- **`## Level stations with no river name`** lists boreholes, stations on the tide or the coast, and others, with what is known of each. None is a river level, and none is compared with a range.
+- Notes count the stations that are not listed or could not be read. A nearer gauge may then be missing.
 
-An empty NOAA list has its own text about the failed lookup. There is no note when the lookup answers, when a saved place names its country, or with a forced `source`.
+#### Canada (ECCC)
 
-**Returns (global model path):**
-- Current modeled discharge with a rise/fall trend over the past 7 days (relative ±10% threshold)
-- Context against the past-31-day mean ("~2.1× the recent average" / "near the recent average" / "well below the recent average"). When some of the 31 days have no value, the line says how many the mean has: `mean of 12 of the last 31 days`
-- Snap disclosure when the reported channel is not the requested point
-- Ensemble forecast: daily median with the p25–p75 band, plus the min/max envelope at `detail="full"`
-- A "minor local drainage" label when the best cell is under 0.1 m³/s, in the past 31 days and in every value from today on. If only the past is under it, a line gives the highest value ahead and its day in its place: `⚠️ **The model's 31-day mean here is 0.05 m³/s, but its values from today on reach 450 m³/s on 2026-12-31.** Modeled values, the p75 of the ensemble included; not a flood level and not a warning.` The other values read are the daily run and the ensemble median. When the 31 days have gaps the line says how many days the mean has, and with none it says that the model has no values for them. The p75 is named only when there is one. No trend stands beside this line, because a trend looks back
-- `A part of the model data for this place could not be read`, when a grid cell, a series or a date in the model's answer is damaged. The rest is still used, and the answer then never says that there is no river. Such an answer is not stored. An answer with another number of cells than asked for is an error result
-- One line, `Another channel nearby rises sharply in the model`, when a cell that is not shown reaches 1 m³/s or more from today on, and at least ten times its own mean of the past 31 days, and this answer prints no rise of that kind for the cell shown that is greater by more than 1 % (a value of the shown cell that has no row, such as a day after the seventh, does not count). A cell with no values for the past is not named, because there is nothing to compare. The limits are this server's, not flood levels. No such line does not mean that there is no flood risk
+Observed level and discharge of the nearest river, lake and coastal stations, published every 5 minutes. **There is no forecast and there are no flood categories**: ask the provincial river forecast centre.
 
-**Returns (Germany — measured gauges, below the model answer):**
+- A level is `above the station datum`, **not a water depth**. A value that is not published reads `not reported`, never 0.
+- A reading over 3 hours old is marked `stale`. In winter many stations have none.
+- A partial station list is named, with `this is not an all-clear`.
 
-For a place in Germany, on `source: "auto"`, a `## Measured River Gauges (Germany)` section follows the complete model answer. It comes from PEGELONLINE, the gauge service of the German Federal Waterways and Shipping Administration (WSV). It needs no key. The model answer above it does not change. At Cologne, in metric units:
+When the country of a point near Canada or Great Britain cannot be found, a note says that no gauge of that country was read, and which `source` to ask for.
+
+#### Elsewhere: the flood model (GloFAS)
+
+Modelled daily discharge in m³/s on a grid of about 5 km, with the trend over 7 days, the mean of the past 31 days, and a forecast with its likely range (p25–p75).
+
+- **It is a model, not a gauge**, and has no flood levels.
+- The answer takes the cell with the most water near your point and says how far away it is.
+- `minor local drainage` is a cell with almost no water. A line names a dry bed or a channel nearby that rises sharply. **No such line does not mean that there is no flood risk.**
+- "No river data" is given at sea and in dry regions. A damaged answer says so, and never says that there is no river.
+
+#### Measured gauges in Germany, France, Sweden, Czechia, Switzerland and Latvia
+
+With `source: "auto"`, a section of measured readings follows the model. At Cologne:
 
 ```
 ## Measured River Gauges (Germany)
@@ -1051,302 +987,91 @@ For a place in Germany, on `source: "auto"`, a `## Measured River Gauges (German
 - **Water level:** 2.09 m above gauge zero (observed 1 minute ago). Gauge zero is 35.04 m above sea level (NHN).
 - **Discharge:** 1,300 m³/s (observed 31 minutes ago)
 - **Water temperature:** 4.8°C (observed 1 minute ago)
-
-*Nearest gauge with a current reading on each of the nearest waterways within 25 km (at most 3; `detail: "full"` shows up to 6). These are measured readings, separate from the modeled answer above, which may be for a different river. A level above gauge zero or sea level is not the water depth. No flood level is given here, so a reading is not a flood warning or an all-clear.*
-
-*Source: PEGELONLINE, German Federal Waterways and Shipping Administration (WSV), raw data not checked by WSV. Federal waterways only.*
 ```
 
-- **Which gauges.** One gauge for each waterway, the nearest first: at most 3 waterways, or 6 at `detail: "full"`. The distance limit is always 25 km; `radius` does not change it. A nearer gauge with no current reading is passed over for the next one on the same waterway. North Sea and Baltic Sea gauges are left out
-- **Which readings.** Water level, discharge and water temperature, each with its own age. A reading the gauge does not offer gets no line; many gauges have a level only. A reading the gauge offers but has no usable value for reads `no current reading`
-- **Age.** A reading older than 3 hours is marked `stale, older than 3 hours`. A reading older than 24 hours is not shown
-- **What the level is measured from.** Most levels are heights above that gauge's own zero point, and the line gives the height of the zero point above sea level when WSV publishes it. Some gauges, mostly on canals, give the water surface above sea level instead. **Neither is a water depth**, so do not compare the levels at two gauges
-- **Operator notices.** When the operator has put a notice on a reading, the value is withheld and the notice is shown in German, as published: `not shown, because the operator has put a notice on this reading: "Darstellung erst ab 20,0 m³/s"`. A long notice is cut. **The notice does not say what the withheld value is**, so do not work one out from it. That example means "shown only from 20.0 m³/s", and on the day it was read the withheld value was well above 20
-- **Gauges at locks.** In a gauge name, `UP` or `UW` is the lower water, below the lock, and `OP` or `OW` is the upper water. The two levels can differ by metres
-- **Tidal gauges.** On the tidal parts of the Elbe, Weser and Ems the level moves within the hour, so read it with its age
-- **No flood level and no forecast.** The section gives none, so a reading is not a flood warning or an all-clear
-- **Federal waterways only.** Many German rivers are not federal waterways. Munich, for example, has no gauge in range
-- **When it is absent.** There is no section with a forced `source`, outside Germany, or where no gauge in range has a current reading. A place already known to be in another country (a saved place or a `city_name`, for example Zurich) is not sent to PEGELONLINE at all. It is also left out with no message when PEGELONLINE cannot be reached or the section is not ready within 6 seconds. Raw coordinates need a country lookup first, and if that lookup fails the section is left out with no message; a saved place or a `city_name` normally carries its country already. **Its absence says nothing about the river.** See [German River Gauge Section Failures](ERROR_HANDLING.md#german-river-gauge-section-failures)
+| Country and heading | Shows | Not shown after | Good to know |
+|---|---|---|---|
+| Germany, `## Measured River Gauges (Germany)`, WSV | Level, discharge, water temperature; one gauge for each waterway | 24 hours | Federal waterways only: Munich has none. `UP`/`UW` is below a lock, `OP`/`OW` above it. A reading with an operator's notice is withheld, and the notice (in German) does not say what the value is |
+| France, `## Measured River Gauges (France)`, Hub'Eau | Level, discharge; one station for each river. Overseas departments too | 6 hours | At some stations, mostly at locks and dams, the zero is sea level. `amont` is above a dam, `aval` below it. Doubtful readings are withheld |
+| Sweden, `## Measured River Flow (Sweden)`, SMHI | Discharge only | 6 hours | Names the station and basin, not the river. A small area means a small stream |
+| Czechia, `## Measured River Gauges (Czechia)`, ČHMÚ | Level, discharge; one station for each river | 6 hours | Raw values: a single one can be badly wrong. [Flood service](https://hydro.chmi.cz/hpps/) |
+| Switzerland, `## Measured Rivers and Lakes (Switzerland)`, FOEN | Discharge of rivers, level of lakes, as 10-minute means | 6 hours | Values come 1 to 2 hours late. When the section is missing, ask again after a few seconds. [Forecasts](https://www.hydrodaten.admin.ch/) |
+| Latvia, `## Measured Water Levels (Latvia)`, LVĢMC | Level only, as the mean of an hour | 6 hours | Names the station, not the river. It can stand at a lake, a dam or the coast |
 
-**Returns (France — measured gauges, below the model answer):**
-
-For a place in France, on `source: "auto"`, a `## Measured River Gauges (France)` section follows the complete model answer. It comes from Hub'Eau, the French public water data service. It needs no key. The model answer above it does not change. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte count as France. At Paris, in metric units:
-
-```
-## Measured River Gauges (France)
-
-### La Seine à Paris - Austerlitz [>2006] - Station débitmétrique
-- **Distance:** 1.6 km (1.0 mi)
-- **Water level:** 1.02 m on the station's own scale (observed 25 minutes ago)
-- **Discharge:** 231 m³/s (observed 25 minutes ago)
-
-### La Marne à Saint-Maurice - Barrage (aval) [VNF]
-- **Distance:** 6.8 km (4.2 mi)
-- **Water level:** 27.04 m on the station's own scale (observed 25 minutes ago)
-
-### L'Yerres à Crosne - Yerres aval - DRIEAT
-- **Distance:** 16.7 km (10.4 mi)
-- **Water level:** 0.01 m on the station's own scale (observed 25 minutes ago)
-
-*Nearest station with a recent reading on each of the nearest rivers within 25 km (at most 3; `detail: "full"` shows up to 6). At most the 40 nearest stations are read. These are measured readings, separate from the modeled answer above, which may be for a different river. Each level is counted from that station's own zero. At some stations, mostly at locks and dams, that zero is sea level. A level is not the water depth, it can be below zero, and levels at two stations cannot be compared. Near the coast a level can move with the tide. Discharge is mostly calculated from the level. No flood level is given here, so a reading is not a flood warning or an all-clear.*
-
-*Source: Hub'Eau, Hydrométrie (hubeau.eaufrance.fr): PHyC, Service central Vigicrues and the station operators, Licence Ouverte. Raw data, not validated.*
-```
-
-- **Which stations.** One station for each river, the nearest first: at most 3 rivers, or 6 at `detail: "full"`. The distance limit is always 25 km; `radius` does not change it. A nearer station with no reading that can be shown is passed over for the next one on the same river. Only the 40 nearest stations are read. Around Paris there are more, so a small river such as the Orge can be missing from an answer for the city centre
-- **Which readings.** Water level and discharge, each with its own age. Many stations send a level only. A quantity that the station did not send in the last 6 hours gets no line. When its newest value cannot be used, the line reads `no current reading`
-- **Age.** Most readings are 25 minutes to an hour old, some are hours old. A reading older than 3 hours is marked `stale, older than 3 hours`. A reading older than 6 hours is not shown
-- **What the level is measured from.** The station's own zero. At some stations, mostly at locks and dams (`[VNF]` in the name), that zero is sea level, and the data do not say at which. So 27.04 m on the Marne beside 1.02 m on the Seine does not mean a deeper river. **It is not a water depth**, it can be below zero, and levels at two stations cannot be compared
-- **Stations at dams.** In a station name, `amont` is above the dam and `aval` is below it. The two levels can differ by metres
-- **Tide.** Near the coast, for example on the Garonne at Bordeaux, a level moves with the tide. The data do not say where, so read it with its age
-- **Doubtful readings.** When the publisher marks the newest reading as doubtful, estimated or out of the sensor's range, its value is withheld: `not shown, because the publisher marks this reading as doubtful, estimated or out of the sensor's range`. No older value is put in its place. A station with no other value to show is passed over, without a line. In a flood a gauge is more often doubtful
-- **No flood level and no forecast.** The section gives none, so a reading is not a flood warning or an all-clear
-- **Overseas.** Stations there can be silent for days. Where none within 25 km has a reading from the last 6 hours, there is no section
-- **When it is absent.** There is no section with a forced `source`, outside France, or where no station in range has a reading that can be shown. It is also left out with no message when Hub'Eau cannot be reached or the section is not ready within 6 seconds. In a slow hour Hub'Eau needs 5 to 20 seconds for each of the two requests. Then the first call at a place can wait 6 seconds and have no section, and a call about half a minute later normally has it. Raw coordinates need a country lookup first, and if that lookup fails the section is left out; a saved place or a `city_name` normally carries its country already. A place in another country is not sent to Hub'Eau. **Its absence says nothing about the river.** See [French River Gauge Section Failures](ERROR_HANDLING.md#french-river-gauge-section-failures)
-
-**Returns (Sweden — measured flow, below the model answer):**
-
-For a place in Sweden, on `source: "auto"`, a `## Measured River Flow (Sweden)` section follows the complete model answer. It comes from SMHI, the Swedish Meteorological and Hydrological Institute. It needs no key. The model answer above it does not change. At Kristianstad, in metric units:
-
-```
-## Measured River Flow (Sweden)
-
-### Station Torsebro Övre
-- **Distance:** 9.2 km (5.7 mi)
-- **Basin:** Helge Å; 3,668 km² drain to this station
-- **Discharge:** less than 0.01 m³/s (observed 1.2 hours ago)
-- **In the hour up to that reading:** between less than 0.01 m³/s and 17.3 m³/s
-
-### Station Köpinge
-- **Distance:** 9.4 km (5.9 mi)
-- **Basin:** Helge Å; 1.8 km² drain to this station
-- **Discharge:** less than 0.01 m³/s (observed 1.2 hours ago)
-
-### Station Nymölla
-- **Distance:** 10.5 km (6.5 mi)
-- **Basin:** Helge Å; 352 km² drain to this station
-- **Discharge:** 1.8 m³/s (observed 1.2 hours ago)
-
-*The nearest SMHI stations with a recent reading within 25 km (at most 3; `detail: "full"` shows up to 6). These are measured readings, separate from the modeled answer above, which may be for a different river. SMHI names the station and the main basin, not the river: a station that drains a small area is on a small stream. Dams and power stations can change the flow within minutes. A value can be wrong, for example when there is ice. No flood level is given here, so a reading is not a flood warning or an all-clear.*
-
-*Source: SMHI, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and converted the units.*
-```
-
-- **Which stations.** The nearest SMHI stations with a reading that can be shown: at most 3, or 6 at `detail: "full"`. The distance limit is always 25 km; `radius` does not change it. Stations of other owners are left out
-- **Which river.** SMHI's data name the station and the main basin, not the river. The basin line gives the size of the area that drains to the station. Köpinge, with 1.8 km², is on a small stream, not on the Helge å itself. A station with no basin name has the size alone
-- **Discharge only.** There is no water level. Under imperial units ft³/s and mi² stand beside m³/s and km²
-- **The last hour.** SMHI's file has a value every 15 minutes. When the lowest and the highest value of the hour up to the newest one differ, a line gives both. It does not say which came first. The line is left out when SMHI sends two different values for one time of that hour. Dams and power stations can change a flow within minutes: in the example the values at Torsebro went from 17.3 m³/s to almost nothing in 45 minutes
-- **Very small flows.** A flow that is not zero but would print as 0.00 reads `less than 0.01 m³/s`. `0.00 m³/s` means that SMHI published 0
-- **Age.** A reading is often about an hour old. One older than 3 hours is marked `stale, older than 3 hours`. One older than 6 hours is not shown
-- **Doubtful values.** A value can be wrong, for example when there is ice. A newest value that SMHI marks in another way than the ones known to this server drops the station. So does one with no number, or one in conflict with another value for the same time. No older value is put in its place
-- **No flood level and no forecast.** The section gives none, so a reading is not a flood warning or an all-clear. For warnings use [get_alerts](#3-get_alerts)
-- **When it is absent.** There is no section with a forced `source`, outside Sweden, or where no station in range has a reading that can be shown; Gothenburg, Umeå and Gävle, for example, have none in range. It is also left out with no message when SMHI cannot be reached or the section is not ready within 6 seconds. Raw coordinates need a country lookup when a station is in range, and if that lookup fails the section is left out; a saved place or a `city_name` normally carries its country already. SMHI receives no coordinate: the server reads one file for the whole country. **Its absence says nothing about the river.** See [Swedish River Flow Section Failures](ERROR_HANDLING.md#swedish-river-flow-section-failures)
-
-**Returns (Czechia — measured gauges, below the model answer):**
-
-For a place in Czechia, on `source: "auto"`, a `## Measured River Gauges (Czechia)` section follows the complete model answer. It comes from the Czech Hydrometeorological Institute (ČHMÚ, CHMI in English). It needs no key. The model answer above it does not change. At Brno, in metric units:
-
-```
-## Measured River Gauges (Czechia)
-
-### Svratka, station Brno - Poříčí
-- **Distance:** 1.5 km (0.9 mi)
-- **Water level:** 0.42 m on the station's own scale (observed 32 minutes ago)
-- **Discharge:** 2.4 m³/s (observed 32 minutes ago)
-
-### Svitava, station Bílovice nad Svitavou
-- **Distance:** 7.5 km (4.6 mi)
-- **Water level:** 0.74 m on the station's own scale (observed 22 minutes ago)
-- **Discharge:** 1.4 m³/s (observed 22 minutes ago)
-
-### Bobrava, station Želešice
-- **Distance:** 9.2 km (5.7 mi)
-- **Water level:** 0.39 m on the station's own scale (observed 32 minutes ago)
-- **Level in the values of the hour up to that reading:** between 0.38 m and 0.39 m
-- **Discharge:** 0.13 m³/s (observed 32 minutes ago)
-- **Discharge in the values of the hour up to that reading:** between 0.12 m³/s and 0.13 m³/s
-
-*Of the stations that could be read, the nearest with a recent reading on each of the nearest rivers within 25 km (at most 3; `detail: "full"` shows up to 6). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. Each level is counted from that station's own zero. It is not the water depth, it can be below zero, and levels at two stations cannot be compared. Dams and weirs can change a reading within minutes. The values are raw and not validated, and a single one can be badly wrong. No flood level is given here, so a reading is not a flood warning or an all-clear. The institute's flood service is at https://hydro.chmi.cz/hpps/.*
-
-*Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and converted the units.*
-```
-
-- **Which stations.** The nearest station with a reading that can be shown on each of the nearest rivers: at most 3 rivers, or 6 at `detail: "full"`. The distance limit is always 25 km; `radius` does not change it. The server asks for the nearest station of each river first, and once more for others when some of those have nothing to show, could not be read or have not come after 2.5 seconds. So a nearer station can be missing, and the text says so. Two rivers with the same name count as one
-- **Own scale.** A level is counted from the station's own zero. It is not a water depth, levels at two stations cannot be compared, and a level can be below zero: it then reads `0.07 m below zero on the station's own scale`. Under imperial units levels are in feet, and ft³/s stands beside m³/s
-- **The last hour.** CHMI's files have a value every 10 minutes at most stations. When the lowest and the highest value of the hour up to the reading print differently, a line gives both. It does not say which came first. The line is left out when CHMI sends two different values for one time of that hour. It is there because the values are raw: a single one can be badly wrong, and a dam or a weir can change a river within minutes
-- **Age.** CHMI writes most files once an hour, so a reading is normally 10 to 80 minutes old. One older than 3 hours is marked `stale, older than 3 hours`. One older than 6 hours is not shown and does not count in the range of the hour
-- **Influenced values.** When CHMI marks the newest value as influenced, for example by ice, that level or discharge is not shown. No older value is put in its place
-- **No flood level and no forecast.** CHMI's files also hold model forecasts for some stations. They are never shown. The section gives no flood level, so a reading is not a flood warning or an all-clear. For warnings use [get_alerts](#3-get_alerts) or CHMI's [flood service](https://hydro.chmi.cz/hpps/)
-- **When it is absent.** There is no section with a forced `source`, outside Czechia, or where no station in range has a reading that can be shown. It is also left out with no message when CHMI cannot be reached, or when no station file with a reading has come within 6 seconds. One slow file does not leave it out: the rivers whose files came are shown. Raw coordinates need a country lookup when a station is in range, and if that lookup fails the section is left out; a saved place or a `city_name` normally carries its country already. CHMI receives station numbers, never a coordinate. **Its absence says nothing about the river.** See [Czech River Gauge Section Failures](ERROR_HANDLING.md#czech-river-gauge-section-failures)
-
-**Returns (Switzerland — measured rivers and lakes, below the model answer):**
-
-For a place in Switzerland, on `source: "auto"`, a `## Measured Rivers and Lakes (Switzerland)` section follows the complete model answer. It comes from the Federal Office for the Environment (FOEN, BAFU in German). It needs no key. The model answer above it does not change. At Bern, in metric units:
-
-```
-## Measured Rivers and Lakes (Switzerland)
-
-### Aare, station Bern, Schönau
-- **Distance:** 1.7 km (1.0 mi)
-- **Discharge:** 74.5 m³/s (10-minute mean, observed 1.4 hours ago)
-- **Discharge in the values of the hour up to that reading:** between 74.5 m³/s and 74.7 m³/s
-
-### Worble, station Ittigen
-- **Distance:** 3.7 km (2.3 mi)
-- **Discharge:** 0.55 m³/s (10-minute mean, observed 1.4 hours ago)
-
-### Gürbe, station Belp, Mülimatt
-- **Distance:** 8.1 km (5.0 mi)
-- **Discharge:** 1.6 m³/s (10-minute mean, observed 1.4 hours ago)
-
-*Of the stations that could be read, the nearest with a recent reading on each of the nearest rivers and lakes within 25 km (at most 3; `detail: "full"` shows up to 6). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. A level is shown for lakes only, because the levels of some river stations differ from those on the office's own pages. Dams and power stations can change a reading within minutes. The values are raw and not checked. No flood level is given here, so a reading is not a flood warning or an all-clear. The office's own flood information is at https://www.hydrodaten.admin.ch/.*
-
-*Source: Federal Office for the Environment FOEN (BAFU), "Hydrologische Beobachtungen", https://data.bafu.admin.ch/dataproduct-water-observations. This server chose the stations and converted the units.*
-```
-
-- **Which stations.** The nearest station with a reading that can be shown on each of the nearest rivers, canals and lakes: at most 3, or 6 at `detail: "full"`. The distance limit is always 25 km; `radius` does not change it. The server asks for the values of at most 12 stations: the nearest one on each water first, then the nearest others. A nearer station can be missing, and the text says so. FOEN's name of a station can say that only a part of the water is measured (`nur Hauptstation` means the main station only, without a side channel)
-- **Rivers show the discharge, lakes the level.** The level of a river station is never shown, also when its discharge is missing, because at some of these stations it is not the level on FOEN's own pages: at one it was 4.8 m higher. So a river station with no discharge to show is left out. A water counts as a lake when FOEN's name for it says so (`Zürichsee`, `Lac Léman`, `Lago Maggiore`)
-- **Above sea level.** A level is the height of the water surface above sea level. It is not a water depth. A level under 190 m is not shown, because no water in Switzerland is that low
-- **10-minute mean.** Each value is the mean of 10 minutes. Under imperial units levels are in feet, and ft³/s stands beside m³/s
-- **The last hour.** When the lowest and the highest value of the hour up to the reading print differently, a line gives both. It does not say which came first. The line is left out when FOEN sends two different values for one time of that hour. Dams and power stations can change a river within minutes
-- **Age.** FOEN publishes these values late: they were about 1 to 2 hours old when this was written. One older than 3 hours is marked `stale, older than 3 hours`. One older than 6 hours is not shown
-- **What is left out.** A negative discharge, which a canal has when it runs backwards, and a value with no known unit. No older value is put in the place of one that is left out
-- **No flood level.** A reading is not a flood warning or an all-clear. For warnings use [get_alerts](#3-get_alerts) or FOEN's [hydrological data and forecasts](https://www.hydrodaten.admin.ch/)
-- **When it is absent.** There is no section with a forced `source`, outside Switzerland, or where no station in range has a reading that can be shown. It is also left out with no message when FOEN cannot be reached or has not answered within 6 seconds. FOEN is often that slow: **the same call a few seconds later normally has the section**, because the late answer is kept for 10 minutes. Raw coordinates need a country lookup when a station is in range, and if that lookup fails the section is left out; a saved place or a `city_name` normally carries its country already. FOEN receives station numbers, never a coordinate. **Its absence says nothing about the river.** See [Swiss and Latvian Gauge Section Failures](ERROR_HANDLING.md#swiss-and-latvian-gauge-section-failures)
-
-**Returns (Latvia — measured water levels, below the model answer):**
-
-For a place in Latvia, on `source: "auto"`, a `## Measured Water Levels (Latvia)` section follows the complete model answer. It comes from the Latvian Environment, Geology and Meteorology Centre (LVĢMC). It needs no key. The model answer above it does not change. At Daugavpils, in metric units:
-
-```
-## Measured Water Levels (Latvia)
-
-### Station Daugavpils
-- **Distance:** 1.8 km (1.1 mi)
-- **Water level:** 2.39 m on the station's own scale (mean of the hour that ended 1.2 hours ago)
-
-### Station Lenderņa
-- **Distance:** 6.1 km (3.8 mi)
-- **Water level:** 1.03 m on the station's own scale (mean of the hour that ended 1.2 hours ago)
-
-### Station Spīdoles
-- **Distance:** 10.6 km (6.6 mi)
-- **Water level:** 0.92 m on the station's own scale (mean of the hour that ended 1.2 hours ago)
-
-*Of the stations that could be read, the nearest with a recent reading within 25 km (at most 3; `detail: "full"` shows up to 6). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. LVĢMC names the station, not the river: a station can stand on a river, on a lake, at a dam or where the sea moves the level. Each level is counted from that station's own zero. It is not the water depth, it can be below zero, and levels at two stations cannot be compared. The values had only a basic check. No flood level is given here, so a reading is not a flood warning or an all-clear.*
-
-*Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). This server chose the stations and converted the units.*
-```
-
-- **Which stations.** The nearest stations with a level that can be shown: at most 3, or 6 at `detail: "full"`. The distance limit is always 25 km; `radius` does not change it
-- **No river is named.** LVĢMC gives the name of the station only. It can stand on a river, on a lake, at a dam, or where the sea moves the level, and two stations can stand on the same river. The server does not guess
-- **Own scale.** A level is counted from the station's own zero. It is not a water depth, levels at two stations cannot be compared, and a level can be below zero: it then reads `0.08 m below zero on the station's own scale`. Under imperial units levels are in feet. There is no discharge
-- **Mean of an hour.** Each value is the mean of one hour, and the age is counted from the end of that hour. One older than 3 hours is marked `stale, older than 3 hours`. One older than 6 hours is not shown
-- **No flood level.** The values had only a basic check. A reading is not a flood warning or an all-clear. For warnings use [get_alerts](#3-get_alerts)
-- **When it is absent.** There is no section with a forced `source`, outside Latvia, or where no station in range has a level that can be shown. It is also left out with no message when the portal cannot be reached or has not answered within 5 seconds, or when a country lookup is needed and fails. LVĢMC receives no coordinate and no station number. **Its absence says nothing about the river.** See [Swiss and Latvian Gauge Section Failures](ERROR_HANDLING.md#swiss-and-latvian-gauge-section-failures)
-
-**Note:** US data provided by NOAA National Water Prediction Service (NWPS). Great Britain data provided by the Environment Agency real-time flood-monitoring API under the Open Government Licence v3, and credited in the output with the attribution that licence requires: *"this uses Environment Agency flood and river level data from the real-time data API (Beta)"*. Remaining non-US data provided by the Open-Meteo Flood API (GloFAS v4), licensed CC-BY 4.0 and credited in the output as *"River discharge data by Open-Meteo.com (CC-BY 4.0)"*. The German gauge section is provided by [PEGELONLINE](https://www.pegelonline.wsv.de/), German Federal Waterways and Shipping Administration (WSV), keyless, under the Data licence Germany – Zero – Version 2.0 (DL-DE Zero 2.0); WSV publishes it as raw data that it has not checked. The French gauge section is provided by [Hub'Eau](https://hubeau.eaufrance.fr/) (PHyC, Service central Vigicrues and the station operators), keyless, under the Licence Ouverte (Etalab); the data are raw. The Swedish flow section is provided by [SMHI](https://www.smhi.se/), keyless, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the server chooses the stations and converts the units. The Czech gauge section is provided by the [Czech Hydrometeorological Institute (ČHMÚ)](https://www.chmi.cz/), keyless, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the values are raw, and the server chooses the stations and converts the units. The Swiss section is provided by the Federal Office for the Environment FOEN (BAFU), ["Hydrologische Beobachtungen"](https://data.bafu.admin.ch/dataproduct-water-observations), keyless; the values are raw, and the server chooses the stations and converts the units. The Latvian section is provided by the Latvian Environment, Geology and Meteorology Centre (LVĢMC) through [data.gov.lv](https://data.gov.lv/), keyless, under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Model discharge is **not** a gauge observation and carries no official flood-stage thresholds — do not substitute it for national flood warnings. Canada data provided by Environment and Climate Change Canada's real-time hydrometric data (MSC GeoMet), keyless, under the ECCC Data Server End-use Licence, and credited in the output with the attribution that licence requires: *"Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada."* On `auto`, a point routes to ECCC only when it is inside a Canada routing box **and** its country resolves to Canada (a saved location's `country_code`, or a reverse-geocode lookup), so Toronto and Vancouver now get ECCC stations while Detroit, Buffalo and Seattle keep NOAA. A point with no country signal (the lookup failed) keeps the path it had before. If NWPS then finds no gauges, the answer says that coverage could not be confirmed, because the failed lookup leaves the country unknown and the US boxes also hold Toronto and Vancouver. It says that the empty answer is not an all-clear, keeps the US reading conditional ("If this location is in the United States, no NWPS gauge is within … km, and a larger `radius` may find one"), and names `source: "openmeteo"` for Open-Meteo Flood (GloFAS) model discharge. It is not an error result. A forced `source: "noaa"` in Canada still returns the NWPS coverage disclosure — the report states that NWPS gauges the US and Puerto Rico only, that no gauges is an absence of coverage rather than an absence of flooding, and names `source: "openmeteo"` — and never answers from ECCC. The same disclosure now also renders in the US territories NWPS does not gauge — being US is not sufficient, since the geocoder resolves every territory to the same `us` country code Puerto Rico gets, so coverage is decided by geography as well.
+- **No section says nothing about the river.** No station may be in range, or the service may be slow or not reachable.
+- **There is no flood level and no forecast here. A reading is not a flood warning or an all-clear.**
+- **A level is not the water depth**, it can be below zero, and levels at two stations cannot be compared. Near the coast it can move with the tide.
+- Up to 3 stations within 25 km (6 at `full`), each with the age of its reading, `stale` over 3 hours. A nearer station can be missing.
+- Dams, locks and weirs can change a reading within minutes. Where the last hour differs, a line gives its lowest and highest value.
+- The readings can be for another river than the model above them. They are raw or had only a basic check.
 
 ### 13. get_wildfire_info
-Monitor active wildfires and fire activity for safety and evacuation planning, worldwide.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `radius` (optional): Search radius in kilometers (1-500, default: 100)
-- `source` (optional): `"auto"` (default — routes by country: NIFC for the US, NASA FIRMS elsewhere), `"nifc"` (US named incidents only; finds nothing outside the US), or `"firms"` (satellite detections, works anywhere including the US — useful for fires not yet catalogued as incidents). There is deliberately no automatic cross-fallback: incidents and detections are different claims. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
-- `day_range` (optional): Days of detection history (1-5, default: 1). FIRMS path only; more than 1 day requires a configured `FIRMS_MAP_KEY` (keyless data covers the last 24 hours — the output says so). The NIFC path ignores it.
-- `detail` (optional): `"summary"`, `"standard"` (default), or `"full"` — `full` shows up to 25 nearest fires/clusters instead of 5
+Wildfires near a place with a safety level by distance: named incidents in the US, satellite heat detections elsewhere.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+> **For evacuation orders use official sources**, in the US [inciweb.nwcg.gov](https://inciweb.nwcg.gov/) and your local authorities.
 
-**Description — two data modes:**
+**Parameters** (besides the [location](#common-parameters)):
 
-**US locations (NIFC):** critical wildfire monitoring using NIFC (National Interagency Fire Center) WFIGS data — named incidents with fire size, containment status, and proximity-based safety assessments. Each call reads two NIFC lists at the same time:
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `radius` | 1–500 km | 100 | Search radius |
+| `source` | `auto`, `nifc`, `firms` | `auto` | `nifc`: US incidents. `firms`: satellite detections, anywhere, also for US fires that are not listed yet. `auto`: NIFC in the US, FIRMS elsewhere |
+| `day_range` | 1–5 | 1 | Days of detections. FIRMS only. More than 1 needs a free `FIRMS_MAP_KEY`; without it you get the last 24 hours, and the answer says so |
+| `detail` | `summary`, `standard`, `full` | `standard` | `full` lists up to 25 fires instead of 5 |
 
-- **Mapped fire outlines.** Each fire with an outline gets its own block, measured to its nearest edge.
-- **Incident locations.** This list has one reported point for each current incident, with or without an outline. A fire that is also in the outline list is shown once, with its outline, even when that outline lies beyond the radius. This list can still give that fire its type (see **Fire type** below). Planned burns are not asked for, so a planned burn with no outline is not shown.
-
-Most current US fires have no mapped outline, so the second list is where most of them appear.
-
-If either list is cut short by the NIFC service (ArcGIS transfer limit), the report says *Results may be incomplete — the fire data service truncated the response.* at every detail level, and it never shows the ✅.
-
-**Fires reported without a mapped outline.** These appear in a `## Fires reported without a mapped outline` section, after the outlined fires and before the Safety Assessment. The section starts: *Distances are to the reported point of origin. The edge of a large fire can be nearer. Fires of 10 acres or more are listed by name; that limit is this server's own.*
-
-- **10 acres or more:** one line each, nearest first, at most 5 (25 with `detail="full"`), with the usual "N additional" note. For example: `- **Border 2** — 9108 acres (3686 hectares), 64.6 km (40.14 mi), 74% contained, discovered Jul 16, 2026`. A missing value reads `containment not reported`, `distance not reported` or `discovery date not reported`. The size is decided at one decimal, so 9.9 acres is counted and a size that shows as 10 is named.
-- **Under 10 acres, or no size published:** not named, because most are dispatch numbers. One line counts them and gives the nearest, for example: *13 smaller or unsized reports (under 10 acres, or no size published). The nearest is 13.9 km (8.64 mi) away, to its reported point of origin, and was discovered 23.5 hours ago. A new fire often has no size yet.* A small fire in its first hours looks just like these, so read the count.
-- **An incident complex** (several wildfires managed as one) counts as a wildfire. Its name is followed by ` (incident complex)`. A row whose type NIFC did not publish is still shown, and its line ends `type not reported`.
-
-When no outlined fire is in range, the first line of the answer says what was found:
-
-| What was found | What the answer says |
-|---|---|
-| A fire of 10 acres or more without an outline | `🔥 **Found 3 wildfires of 10 acres or more reported without a mapped outline**`, then the section and the Safety Assessment |
-| Only smaller or unsized reports | `**No wildfire of 10 acres or more is reported within 100 km.**`, the count line, then `This is not an all-clear.` There is no Safety Assessment. If a list was cut short, the headline reads `**No wildfire of 10 acres or more was returned within 100 km, but the answer is incomplete.**` |
-| The incident list could not be read | `**No mapped fire was found within 100 km.**` and *⚠️ The list of fires without a mapped outline could not be read, so fires may be missing from this report. This is not an all-clear.* |
-| Nothing, but a list was cut short | `**No wildfire was returned within 100 km, but the answer is incomplete.**`, the truncation line, then `This is not an all-clear.` |
-| Nothing, from two complete lists | `✅ **No active wildfires found within 100 km**`, the same text as before |
-
-The table is for a point inside NIFC coverage. Outside it, or where coverage could not be confirmed (see below), the empty answer keeps its own text, and a failed or cut-short list adds its line to it.
-
-So a ✅ appears only when both lists were read in full and neither has a fire in range. When outlined fires are in range, the count under the headline adds a line such as `Not in this count: 1 fire reported without a mapped outline (see below)`. An outlined fire of unknown type has its own count line, `1 fire of unknown type`, after the line for prescribed burns. A failed incident list adds the same ⚠️ line under the counts. A failed incident list is not an error result, and it is not cached, so the next call asks again. A failed outline list is still the error block, whatever the incident list gave (see `docs/ERROR_HANDLING.md`).
-
-**Everywhere else (NASA FIRMS):** near-real-time satellite fire detections from VIIRS on NOAA-20 and NOAA-21, landing within ~3 hours of a satellite overpass. These are **heat detections, not managed incidents** — no fire names, sizes, or containment percentages exist, and detections can include industrial heat sources, gas flares, or agricultural burns; the output states this up front. Detections are clustered (2 km radius) so a large fire reads as one entry with a detection count, distance and 16-point bearing to its nearest detection, peak fire radiative power (MW) as the intensity signal, newest-detection age, day/night mix, and confidence summary. A result with no detections carries an explicit not-all-clear caveat — cloud cover can hide fires, and small or new fires may evade detection. Works with **zero configuration** (keyless 24 h regional data files); an optional free [`FIRMS_MAP_KEY`](https://firms.modaps.eosdis.nasa.gov/api/map_key/) upgrades to targeted queries and `day_range` up to 5. A rejected key falls back to keyless data with a disclosure note.
-
-Without a key, the tool reads a regional data file only when that file covers the whole search circle. For any other circle it reads the worldwide file (about 7 MB for each satellite), so a fire across a region's border is not missed.
-
-Both satellites are read on every call and their detections are merged, so counts include both satellites' passes: one fire seen on two overpasses counts every detection. A `**Satellites:**` line under the source names the satellites that contributed. Each satellite's feed is checked for freshness on every call — keyless by the data file's last-modified time, keyed by FIRMS's published latest-data date. A satellite whose feed has not updated in over a day (keyless) or for two UTC calendar days (keyed) is left out and named in a note with the date its data stops. Without a key (or with a rejected one), the clock is not enough: NASA can keep re-saving a satellite's file on time with no detections in it. So when a satellite's file for the point's region is empty, the tool also reads the start of that satellite's worldwide 24-hour file. If that file holds no detection anywhere in the world, the satellite is left out and named in the same note, as `NOAA-20: no detections anywhere in NASA's 24-hour file`. That note has no date, because the file does not say when the data stopped. An empty file for one region alone does not leave a satellite out: if the worldwide file has detections, the region is just quiet. A satellite whose request fails is named in the same note while the other's detections still show; the result is not an error. If no satellite is left, because each one is stale or has no detections anywhere, the tool returns an error saying the FIRMS satellite feeds are not currently updating, with each satellite's reason, rather than an empty answer. When a freshness check cannot be made (no last-modified time, no published date, or a worldwide file that cannot be read), the satellite is included as before.
-
-Country routing matches `get_alerts`: saved/geocoded locations use their known country, coordinate-only requests use a cached country-level reverse lookup, and border cities inside the approximate US bounding boxes (Toronto, Vancouver) route correctly to FIRMS. When the reverse lookup fails, the country is unknown and a point inside the boxes still routes to NIFC (auto or forced `source: "nifc"`). Alaska's islands west of 180° (Amchitka, Kiska, Attu) count as inside for a forced `source: "nifc"`; on `auto` with no known country they go to FIRMS. If NIFC then returns no incidents, the answer says that this location could not be confirmed as inside NIFC coverage. It says that the empty answer is not an all-clear, keeps the US reading conditional, and names `source: "firms"` for global satellite detections. It shows no ✅ and no "currently clear" line, and is not an error result. If the incident list also failed, the ⚠️ line above is added and the sentence about no NIFC-tracked incident being found is left out. The lookup-failed note still follows. Fires found on that path, with or without an outline, render as anywhere else in the US.
+**A forced source never changes to the other one.** Incidents and detections are different claims.
 
 **Examples:**
 ```
-"Are there any wildfires near Los Angeles?" (latitude: 34.0522, longitude: -118.2437)
+"Are there any wildfires near Los Angeles?"
 "Check for active fires near Athens, Greece"
-"How close is the nearest wildfire?"
-"Any satellite fire detections near my location in the last 3 days?" (day_range: 3)
+"Any satellite fire detections near me in the last 3 days?"   (day_range: 3)
 ```
 
-**Returns (US / NIFC):**
-- Active fires within the search radius: fires with a mapped outline, each in its own block, then fires reported without one (see above). When fires are returned but none is within the radius, the answer is one of the no-fire headlines above, never a count of zero
-- Fire size in acres and hectares, or `**Size:** not reported` when NIFC publishes no mapped, final or calculated size greater than zero
-- Containment percentage with a ten-cell bar showing the **completed tenths of the printed figure**, so the bar is full only at `100%` and empty below `10%`. When NIFC's outline and its incident entry for the same fire differ, the lower figure is shown and used in the Safety Assessment. A fire NIFC publishes no usable containment for reads `not reported`, with **no bar** — and still counts as **uncontained** for the safety assessment, because an unknown containment is not evidence of containment. The one exception is an old, small fire, which sets no safety tier but is always named there (see *Old fires with no containment figure* below)
-- Distance from query location to each fire, in kilometres and miles (for a fire reported without an outline, always to its reported point of origin) — the miles figure is derived from the **displayed** kilometres at two decimals, so it can never disagree with the km figure or the tier beside it. The distance is to the **nearest point of the fire's mapped perimeter**, and is `0.0 km` when the location is inside it. Where NIFC publishes no usable perimeter, it is to the **reported point of origin**. A `**Measured to:**` line beneath every outlined fire's distance names which, and says so in words when the location is inside the perimeter
-- A mapped fire with neither a usable perimeter nor a usable point of origin takes the reported point of the same fire from the incident list, when that point is within the radius. It then has the lower of the two containment figures
-- A fire with no usable place in either list, or whose outline has none and that shows as 100% contained, is still listed, with `**Distance:** not reported`, after every located fire
-- The reported point of origin, labelled `**Point of Origin (reported):**`, when NIFC publishes a usable one
-- Discovery date and days active. When NIFC publishes no usable discovery date, the line reads `**Discovery Date:** not reported` and the days-active line is omitted
-- **Fire type:** Wildfire, `Wildfire (incident complex)` for a group of wildfires under one command, Prescribed Fire, or Unknown. For a fire with an outline:
-  - An outline that says wildfire or incident complex is believed.
-  - If the outline has no known type, an incident-list entry for the same fire (same IRWIN id) that says wildfire or complex decides.
-  - If the outline says prescribed burn and the incident list says wildfire or complex, the list decides. The line names both, for example `**Type:** 🔥 Wildfire (the incident list says wildfire, the mapped outline says prescribed fire)`, or `**Type:** 🔥 Wildfire (incident complex; the incident list says incident complex, the mapped outline says prescribed fire)`.
-  - Otherwise the outline stands, including when the incident list could not be read: a prescribed burn, or Unknown.
-  - A prescribed burn sets no safety tier. A fire of unknown type is assessed as a wildfire. When it sets the tier, the assessment adds: *The fire that sets this level has no recognized type in these results. It is assessed as a wildfire.*
-- Location details (state, county, city)
+**Safety level**, by the distance of the nearest fire as shown:
 
-**Returns (elsewhere / FIRMS):**
-- Detection clusters within search radius, the one with the nearest detection first
-- A `**Satellites:**` line naming the satellites that contributed, and a note naming any satellite left out (stale, or no detections anywhere in its keyless worldwide file) or whose request failed
-- Per cluster: detection count, distance + bearing to its nearest detection (a cluster of two or more says so in a `**Measured to:**` line), the centre of the cluster (`**Center:**`, the middle of its detections), peak fire radiative power (MW), newest detection age, day/night mix, confidence summary, the satellites that detected it. As on the NIFC path, the miles figure is derived from the **displayed** kilometres at two decimals
-- The fire danger forecast below, for points in its area (automatic)
+| Level | Distance | Meaning |
+|---|---|---|
+| **EXTREME DANGER** | 5 km or less | Evacuate if advised |
+| **HIGH ALERT** | over 5 to 25 km | Prepare for evacuation |
+| **CAUTION** | over 25 to 50 km | Monitor conditions |
+| **AWARENESS** | over 50 km | Stay informed |
 
-**Fire danger forecast (EFFIS):** for a point in Europe, North Africa or much of the Middle East, the satellite answer is followed by a `## Fire Danger Forecast (EFFIS)` section. It needs no parameter and no key, and it is the same at every `detail` level. It shows the Fire Weather Index (FWI) that the European Forest Fire Information System (EFFIS, Copernicus) publishes from the ECMWF forecast, for today and the next two days in the point's local calendar:
+#### US incidents (NIFC)
 
-```
-## Fire Danger Forecast (EFFIS)
+Fires with a mapped outline come first, each with its size, containment, distance, type and discovery date. The distance is to the nearest part of the outline, or to the reported point of origin; `Measured to:` says which.
 
-*Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*
+`## Fires reported without a mapped outline` follows. Most current US fires are there:
 
-- **Sat Dec 12:** High (FWI 22.4)
-- **Sun Dec 13:** High (FWI 29.9)
-- **Mon Dec 14:** High (FWI 26.5)
+- **10 acres or more**: by name, up to 5 (25 at `full`). The distance is to the point of origin, and the edge of a large fire can be nearer.
+- **Smaller, or with no size**: counted, with the nearest one. **A new fire often has no size yet, so read this count.** These reports never set the level.
 
-*Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0. FWI rounded to one decimal.*
-```
+**When is it an all-clear?** Only `✅ **No active wildfires found within … km**`, which needs both of NIFC's lists, complete and with no fire in range. These are **not** an all-clear, and the answer says so:
 
-The class is EFFIS's own, read from the FWI as displayed, so the two can never disagree:
+- Only small or unsized reports were found.
+- A list was cut short, or the list of fires without an outline could not be read.
+- The point could not be confirmed as inside NIFC's coverage. The answer then names `source: "firms"`.
+
+**What sets the level.**
+
+- A fire shown as 100% contained and a planned burn set no level. A planned burn is shown only when it has a mapped outline.
+- `not reported` containment counts as not contained. When two figures differ, the lower one is used. A fire of unknown type counts as a wildfire.
+- **Old fires.** A fire discovered more than 30 days ago, under 1,000 acres and with no containment figure sets no level, but is always named: **it can still be burning.** Both limits are this server's own. `No danger level was set` is not an all-clear.
+- A wildfire with no known position sets no level and is named.
+- The fire that sets the level can be past the end of the list. The answer then names it.
+
+#### Satellite detections (NASA FIRMS)
+
+Detections from the VIIRS instrument on NOAA-20 and NOAA-21, about 3 hours after each pass, grouped into clusters of 2 km. Each cluster has the distance and direction of its nearest detection, the number of detections, the strongest fire power (MW), the age of the newest one, and the confidence.
+
+- **These are heat detections, not confirmed fires.** They can be industry, gas flares or farm burning. There is no name, size or containment.
+- **No detection is not an all-clear.** Clouds can hide a fire, and small or new fires can be missed.
+- A satellite with old, empty or missing data is named in a note. When none can be used, you get an error, never an empty answer.
+
+#### Fire danger forecast (EFFIS)
+
+Under a FIRMS answer for Europe, North Africa and much of the Middle East, `## Fire Danger Forecast (EFFIS)` gives the Fire Weather Index (FWI) for today and the next two days, such as `- **Sat Dec 12:** High (FWI 22.4)`.
 
 | Class | FWI |
 |---|---|
@@ -1357,37 +1082,8 @@ The class is EFFIS's own, read from the FWI as displayed, so the two can never d
 | Extreme | 50.0 to 70.0 |
 | Very Extreme | above 70.0 |
 
-- **It is not the safety tier.** The class rates the forecast weather. The safety tier below rates the distance to detected fires. The two can differ: a HIGH ALERT can stand above a Low class, and the Low class does not lower it.
-- **When it appears.** Only under a satellite (FIRMS) answer, for a point from 25°N to 72°N and 25°W to 50°E. It is not shown on the NIFC path, under a satellite answer that failed, or in `get_weather_summary`.
-- **Missing days.** A day with no usable value reads `not available` while another day has one. When EFFIS publishes no value for the grid cell on any of the three days, the section says so in place of the list: `EFFIS publishes no fire danger value for this grid cell for today or the next two days. That is not a low-danger rating.` EFFIS's answer gives no reason.
-- **When it is absent.** If no day has a value and any request failed or came back empty, the section is left out with no message. Its absence says nothing about the fire danger.
-
-**Both modes** include the 4-level safety assessment, banded on the distance of the nearest fire that can set a tier (NIFC) or the distance of the nearest detection (FIRMS) **as displayed** (rounded to 0.1 km), so the tier can never disagree with the number shown:
-- **EXTREME DANGER** (≤5 km): Evacuate if advised
-- **HIGH ALERT** (>5–25 km): Prepare for evacuation
-- **CAUTION** (>25–50 km): Monitor conditions
-- **AWARENESS** (>50 km): Stay informed
-
-On the NIFC path the tier is banded on the distance to the mapped perimeter, so a large fire whose edge is near selects the tier its edge earns, however far away it started. A fire whose containment **displays** as `100%` is excluded from the assessment, and the report says so by name; the tier keys on the nearest fire that is not, apart from the old fires described below. A wildfire with no published location selects **no** tier, because a tier is a claim about a distance. The assessment names it instead and says not to read the section as an all-clear; when it is the only uncontained wildfire, no tier line is printed at all.
-
-The tier can come from a fire past the display limit of its own list (5 entries, or 25 at `detail="full"`). The assessment then names it directly after the tier: *The fire that sets this level is Ridge, 18.4 km away. Its entry is not among those listed above.* When that fire is mapped without a usable perimeter, one more line follows: *NIFC published no usable perimeter for this fire. Its distance is to the reported point of origin, and its edge can be nearer.* When a nearer fire sets the tier only because its incident entry has a lower containment than its outline, the fire that would have set the tier is named too, if its entry is not listed, with the same note about its distance and one when it has no recognized type: *Another wildfire, Ridge, 18.4 km away, is not reported as contained either. Its entry is not among those listed above.*
-
-A fire reported without an outline at 10 acres or more takes part in the assessment like an outlined wildfire, under the same rules, measured to its reported point of origin. When it sets the tier, the assessment adds: *The fire that sets this level has no mapped outline. Its distance is to the reported point of origin, and its edge can be nearer.* At the same distance, an outlined fire sets the tier first. A report under 10 acres or with no size never sets a tier: most are dispatch records with a size near zero or none, and a tier over them would teach the reader to ignore it. When one may be nearer than the fire that set the tier, or none set one, the assessment adds: *Smaller or unsized reports listed above are not part of this assessment.* When a list was cut short or could not be read, the all-contained sentence says so: *ℹ️ All fires listed are 100% contained, but the list is incomplete.* When a fire that the assessment leaves out (a planned burn, a small report) is also in range, at any distance, the contained-fire sentences speak only for the fires assessed, also when every list is complete: *ℹ️ All wildfires included in this assessment are 100% contained.* When a list was cut short or could not be read, ` The list is incomplete.` follows. The sentence about a contained nearest fire then reads *ℹ️ Nearest wildfire included in this assessment (…) is 100% contained and excluded from the danger assessment.*, as it does on any incomplete answer.
-
-**Old fires with no containment figure.** NIFC can list an incident for months after the fire, with no containment figure, so such a fire does not set a tier. All four of these must be true:
-
-- NIFC publishes no usable containment figure
-- it was discovered more than 30 days ago (`**Days Active:**` of 31 or more)
-- its size is known and shows as under 1,000 acres. For a fire with an outline this is the largest of the sizes NIFC publishes, mapped or reported, so it can be larger than the size printed
-- its discovery date is usable and not in the future
-
-For a fire with an outline, the incident list's own entry for it is read too. If that entry has a containment figure, 1,000 acres or more, or a newer discovery date, the fire keeps its place.
-
-Every other fire keeps its place in the assessment: one with any figure below 100%, one of 1,000 acres or more, a newer one, or one with no size or no discovery date. The 30-day and 1,000-acre limits are this server's own, not NIFC's.
-
-A missing figure does not mean that a fire is out, so it stays in the list and in the counts, and the assessment names it, for example: *⚠️ 1 wildfire in this search area (Red Stone, 12.4 km) does not set a danger level: it was discovered more than 30 days ago, is under 1,000 acres, and has no published containment figure. It can still be burning. The 30-day and 1,000-acre limits are this server's own.* Up to five are named, nearest first, then the number of others. If no other fire sets a tier, the assessment starts *ℹ️ **No danger level was set.** This is not an all-clear.* It never says that all fires are contained while such a fire is in range.
-
-**Note:** US data from NIFC WFIGS (Wildland Fire Interagency Geospatial Services); global detections from NASA FIRMS (Fire Information for Resource Management System); fire danger forecast from the [European Forest Fire Information System (EFFIS)](https://forest-fire.emergency.copernicus.eu/), Copernicus Emergency Management Service, © European Union, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Always consult official sources for evacuation orders — in the US, https://inciweb.nwcg.gov/
+- It rates how easily a fire would start and spread in the forecast weather. **It does not say whether a fire is burning, and a Low class does not lower the safety level.**
+- No value for the place is **not a low-danger rating**. **No section says nothing about the fire danger.** It is not in `get_weather_summary`.
 
 ### 14. save_location
 Save a location with an alias for easy reuse in weather queries.
