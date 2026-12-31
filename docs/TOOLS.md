@@ -448,7 +448,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
 
 **Matched by area** (India, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand):
 
-- Warnings over your point come first. Those **within 5 km have a block of their own**, because the areas are drawn roughly, and take the ✅ away. A warning with no usable area is listed for the whole country, never dropped. Near longitude 180° a warning whose area crosses that line, or lies on its other side, is not seen as beside the point, **so a ✅ can stand there**.
+- Warnings over your point come first. Those **within 5 km have a block of their own**, because the areas are drawn roughly, and take the ✅ away. A warning with no usable area is listed for the whole country, never dropped. Near longitude 180° a warning over your point is found too, but one that is only beside it can be missed when its area crosses that line or lies on its other side, **so a ✅ can stand there**.
 - **Mexico.** The areas cover only parts of the states that a warning names. While any warning is in force, a point outside all areas gets no ✅, and the others are listed in one line each. Read the states (`JAL` and so on).
 - **India.** When an area could not be loaded or is too large, the warning is listed for the whole country.
 - **Argentina.** On a busy day not all warnings can be read at once. The answer says so, has no ✅, and asks you to call again in about 15 minutes. Its times are published three hours late; where a warning proves this, the server corrects them and says so.
