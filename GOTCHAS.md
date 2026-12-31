@@ -14066,8 +14066,8 @@ copy of the first station from before it hid the valid days of the second one fo
 
 **Trigger:** reading at most N documents of a list, or stopping by the clock.
 
-**Rule:** decide what a limit leaves out. Read the most severe first, and what has an unknown severity with them: ranked last, it is the
-first to be cut. Measure what is left out by running the reader on a saved list, not by cutting the raw file.
+**Rule:** decide what a limit leaves out. Read the most severe first. What has an unknown severity must not come
+last, where it is the first to be cut, nor in front of all others: many slow ones then block a severe one. Read them in turn. Measure what is left out by running the reader on a saved list, not by cutting the raw file.
 
 **Why:** on 2026-12-31 the short MeteoAlarm list of Switzerland named 267 warnings and the limit was 200. Cutting the raw file gave 24
 Severe among the 67 left out; the reader sorts first, and had left out 67 Moderate.

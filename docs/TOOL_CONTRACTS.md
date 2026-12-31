@@ -369,9 +369,10 @@ asks that site.
 - *Any other country* reads its short list only when its JSON feed ends in a timeout or an oversize. The list is asked
   20 s after the feed and waited for at most 20 s, with the same note and never a ✅ (`listUpdated`). The full feed
   always wins when it arrives. Any other error stands. The list's requests stop with the last answer that waits for it.
-- *Every short list*: at most 1,000 documents, the most severe first and an unknown or missing severity with them, so
-  that the limit or the clock leaves out the mildest. Each one left out is counted as unread. The order of the answer
-  does not depend on the order of reading.
+- *Every short list*: at most 1,000 documents. The extreme ones are read first, then the others, the most severe first, in
+  turn with those of unknown or missing severity, so that neither kind can block the other and the limit or the clock
+  leaves out mild ones. Each one left out is counted as unread. The order of the answer does not depend on the order of
+  reading.
 - *Sweden, Switzerland, the United Kingdom, Estonia and Latvia*: warnings drawn over the point or within 5 km
   (`nearKm`), and those with no whole outline, come first, then all others, each group with the full display limit. Here
   and in Norway, those over the point, those that may apply and those beside it each have that limit too. This never

@@ -851,8 +851,8 @@ export class MeteoAlarmService {
   /**
    * Read the short list and its documents: at most `MAX_LIST_DOCUMENTS`, `DOCUMENT_CONCURRENCY` at a time,
    * each asked once, none started after `DOCUMENT_START_LIMIT_MS`. A document already in the cache costs no
-   * request, so no limit of time holds it back. The most severe are read first, and those of unknown severity
-   * with them (`readOrder`), so that a limit or the clock leaves out the mildest. The records keep the order of
+   * request, so no limit of time holds it back. The extreme ones are read first, then the others, the most
+   * severe first, in turn with those of unknown severity (`readOrder`), so that a limit or the clock leaves out mild ones. The records keep the order of
    * `documents`, whichever document is asked or answers first, and go through the rules of the JSON feed
    * (`collapseAgreeingCopies`, then `readView`).
    *

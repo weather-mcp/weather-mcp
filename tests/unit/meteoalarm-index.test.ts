@@ -100,7 +100,7 @@ describe('order and repeats', () => {
     expect(names(index)).toEqual(['c', 'e', 'a', 'd', 'b']);
   });
 
-  it('puts an unknown or missing severity right after the extreme ones in the order of reading only', () => {
+  it('reads the extreme ones first, then a known and an unknown or missing severity in turn', () => {
     const index = read(
       feed(
         entry('a', 'Minor') + entry('b', 'Odd') + entry('c', 'Severe') + entry('d', 'Extreme') + entry('e', '') +
@@ -109,7 +109,12 @@ describe('order and repeats', () => {
     );
     const lastPart = ({ url }: { url: string }): string => url.slice(FOLDER.length);
     expect(index.documents.map(lastPart)).toEqual(['d', 'c', 'a', 'g', 'b', 'e', 'f']);
-    expect(index.readOrder.map(lastPart)).toEqual(['d', 'g', 'b', 'e', 'f', 'c', 'a']);
+    expect(index.readOrder.map(lastPart)).toEqual(['d', 'c', 'g', 'a', 'b', 'e', 'f']);
+  });
+
+  it('asks for a severe warning before twelve of unknown severity can take every request', () => {
+    const unknown = Array.from({ length: 12 }, (_, i) => entry(`u${i}`, 'Unknown')).join('');
+    expect(read(feed(unknown + entry('severe', 'Severe'))).readOrder[0].url).toBe(`${FOLDER}severe`);
   });
 
   it('counts the most severe entry of a document', () => {
