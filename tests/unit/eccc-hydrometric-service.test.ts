@@ -28,7 +28,7 @@ import {
 import { Cache } from '../../src/utils/cache.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
-import { ECCC_STATION_LIST_LIMIT, readingAgeMinutes } from '../../src/utils/ecccGauges.js';
+import { ECCC_STATION_LIST_LIMIT, readingAgeMinutes, type EcccReading } from '../../src/utils/ecccGauges.js';
 
 function loadFixture(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -295,7 +295,7 @@ describe('EcccHydrometricService', () => {
         levelQualifier: undefined,
         dischargeQualifier: undefined
       });
-      expect(readingAgeMinutes(reading!.observedAt, new Date())).toBe(1);
+      expect(readingAgeMinutes((reading as EcccReading).observedAt, new Date())).toBe(1);
     });
 
     it('caches a reading under its own key and TTL entry, never in the station cache (G7)', async () => {
@@ -323,9 +323,9 @@ describe('EcccHydrometricService', () => {
 
     it('keeps a live null level and a real zero discharge distinct', async () => {
       mockGet.mockImplementation(() => ok(readingPage('2026-12-03T15:55:00Z', null, 0, 'A')));
-      const reading = (await new EcccHydrometricService().getLatestReadings(['A']))!.get('A');
-      expect(reading?.level).toBeNull();
-      expect(reading?.discharge).toBe(0);
+      const reading = (await new EcccHydrometricService().getLatestReadings(['A'])).get('A') as EcccReading;
+      expect(reading.level).toBeNull();
+      expect(reading.discharge).toBe(0);
     });
 
     it.each([
@@ -348,15 +348,51 @@ describe('EcccHydrometricService', () => {
       expect(cacheOf(service).get(Cache.generateKey('eccc', 'reading', 'B'))).toBeUndefined();
     });
 
-    it('rejects the whole request when one reading call rejects', async () => {
+    /** A failure per station number; every other station has a reading. */
+    const failFor = (status: number, ...failing: string[]) =>
       mockGet.mockImplementation((_url: string, config: { params: { STATION_NUMBER: string } }) =>
-        config.params.STATION_NUMBER === 'B'
-          ? Promise.reject(Object.assign(new Error('x'), { response: { status: 503 } }))
+        failing.includes(config.params.STATION_NUMBER)
+          ? Promise.reject(Object.assign(new Error('x'), { response: { status } }))
           : readingFor(config)
       );
-      await expect(new EcccHydrometricService().getLatestReadings(['A', 'B', 'C'])).rejects.toThrow(
+
+    it('one failed reading call marks its station and keeps the others, and is not cached', async () => {
+      failFor(503, 'B');
+      const service = new EcccHydrometricService();
+      const result = await service.getLatestReadings(['A', 'B', 'C']);
+      expect(result.get('B')).toBe('unread');
+      expect(result.get('A')).toMatchObject({ level: 2.263 });
+      expect(result.get('C')).toMatchObject({ level: 2.263 });
+      expect(cacheOf(service).get(Cache.generateKey('eccc', 'reading', 'B'))).toBeUndefined();
+    });
+
+    it('rejects with the first failure when no station has a reading', async () => {
+      failFor(503, 'A', 'B');
+      await expect(new EcccHydrometricService().getLatestReadings(['A', 'B'])).rejects.toThrow(
         'ECCC hydrometric server error (status 503)'
       );
+    });
+
+    it('rejects when one call failed and the other station has no reading', async () => {
+      mockGet.mockImplementation((_url: string, config: { params: { STATION_NUMBER: string } }) =>
+        config.params.STATION_NUMBER === 'A'
+          ? ok({ type: 'FeatureCollection', features: [] })
+          : Promise.reject(Object.assign(new Error('x'), { response: { status: 503 } }))
+      );
+      await expect(new EcccHydrometricService().getLatestReadings(['A', 'B'])).rejects.toThrow('status 503');
+    });
+
+    it('asks no more after a 429, and marks the stations that were not asked', async () => {
+      failFor(429, 'B');
+      const result = await new EcccHydrometricService().getLatestReadings(['A', 'B', 'C', 'D', 'E']);
+      expect(mockGet).toHaveBeenCalledTimes(4);
+      expect([...result].filter(([, reading]) => reading === 'unread').map(([number]) => number)).toEqual(['B', 'E']);
+    });
+
+    it('asks no more after four failures together', async () => {
+      failFor(503, 'A', 'B', 'C', 'D');
+      await expect(new EcccHydrometricService().getLatestReadings(['A', 'B', 'C', 'D', 'E'])).rejects.toThrow('status 503');
+      expect(mockGet).toHaveBeenCalledTimes(4);
     });
 
     it('never has more than 4 requests in flight, and covers every station', async () => {

@@ -3102,13 +3102,19 @@ crest section is absent. The gauge's flood category and any published flood stag
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a
-failed station-list or readings request; a failed typical-range request does not, as above. A failed ECCC station or reading request
+failed station-list or readings request; a failed typical-range request does not, as above. A failed ECCC station-list request
 is never rendered as "no station found".
+
+One ECCC reading that fails does not fail the report. The other stations are shown, the block of that station
+reads `**Level and discharge:** could not be read, so not known. That is not an all-clear.`, and a line above the
+blocks counts such stations. The answer is an error when no station has a reading and at least one could not be read.
+With `source: "auto"` near the US, in another country, the flood model answers where NOAA has no gauge; a failed NOAA
+request there is still an error, and so is a failed model request.
 
 When only some rows of ECCC's station list cannot be read, the result is a normal report with this line above
 the answer: `⚠️ *1 row of ECCC's station list could not be read, so a station near this point may be missing — this
 is not an all-clear.*` A list with no usable row is an error. A reading counts as unreadable when its time has no
-`Z` or offset, or is not a real date and time; when a station's answer holds no other reading, that request has failed.
+`Z` or offset, or is not a real date and time; when a station's answer holds no other reading, that station's request has failed.
 
 The Environment Agency can also answer with status 200 and no usable list, for example a maintenance
 page. For the station list and the readings, that is an error response:

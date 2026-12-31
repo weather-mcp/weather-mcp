@@ -261,6 +261,12 @@ export interface EcccReading {
   dischargeQualifier?: string;
 }
 
+/** In place of a reading: the request for this station failed or its answer cannot be read. Unlike `null`, "it has none". */
+export const ECCC_UNREAD = 'unread';
+
+/** What was found for one station. */
+export type EcccReadingResult = EcccReading | null | typeof ECCC_UNREAD;
+
 function realNumberOrNull(value: unknown): number | null {
   if (typeof value !== 'number') return null;
   return finiteOrNull(value);
@@ -359,6 +365,16 @@ export function readingAgeMinutes(observedAt: string, now: Date): number {
     throw new Error(ECCC_READING_UNUSABLE_MESSAGE);
   }
   return Math.max(0, Math.floor((nowMs - observedMs) / 60000));
+}
+
+/** Whether `readingAgeMinutes` can give an age: a stamp that names a moment, not too far ahead of the clock. */
+export function hasUsableReadingTime(observedAt: string, now: Date): boolean {
+  try {
+    readingAgeMinutes(observedAt, now);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

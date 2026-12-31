@@ -1133,6 +1133,12 @@ forced source.
 - A trend whose two readings are over 24 h apart gives the change and the span, with no direction word (project limit).
 - A flood category that is no text is named as unreadable, never a ✅, and the service state is then not known.
 
+- With `auto`, a point in the US boxes gets the flood model in place of NOAA's empty answer when its country is known, is
+  not the US, one of its territories or Canada, and NOAA has no gauge in the radius, not even one that cannot be read. A
+  note under the model caveat says that NOAA has none there and that this is not an all-clear. A failed or empty country
+  lookup, a failed NOAA request and `source: "noaa"` keep the NOAA answer. No other lookup is made for it. When the
+  model then fails, the call is an error, as elsewhere.
+
 **Environment Agency (Great Britain)**: observed levels.
 
 - A section of their own after the river gauges, never as a river level, each group with its own display limit where
@@ -1152,7 +1158,7 @@ forced source.
   beside it. It is left out when the Agency's own numbers contradict it or its date is after today.
 
 **ECCC (Canada)**: hydrometric station readings, level and discharge. Unbanded, because ECCC publishes no flood
-thresholds.
+thresholds. A reading that cannot be read never fails the stations beside it, and never goes without a word.
 
 **Open-Meteo Flood / GloFAS (elsewhere)**: modelled discharge from the cell with the highest 31-day mean. Under 0.1 m³/s
 the highest value from today on decides. A sharp rise in another cell is one line, never a flood level.
@@ -1197,7 +1203,7 @@ Easy to break:
   cut and not rounded. One at the level or over it, or printed so, never reads less. `under 0.1 cfs` reads `under 1%`.
 - Flood levels are NOAA's own, not rounded, one row for each that is published. The category comes from NOAA's status
   and does not depend on them. A failed threshold lookup leaves the rows out. Forecast points are marked by the number
-  as shown.
+  as shown, in tenths under 0.5 cfs; one that reads `under 0.1 cfs` is compared as sent.
 - The forecast series lists 80 future points at most. The rest is counted with its highest level.
 - A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never 0. A crest with no height shows
   its flow alone.
@@ -1231,7 +1237,10 @@ Easy to break:
   None is an all-clear.
 
 **ECCC**: a list that is partial names no station and gives no count. Rows that cannot be read are counted above the
-answer. The value flags (ice, estimated) are shown. After a failed country lookup the note about `source: "eccc"` also
+answer. A station whose reading failed, cannot be read or is over 5 minutes ahead of the clock keeps its block, which says
+so, and a line above the blocks counts these: not an all-clear. It is never shown as `not currently reported`. When no
+station has a reading and one could not be read, the answer is an error. After a 429, or when all of up to 4 requests sent
+together fail, no more is asked, and the rest count as not read. The value flags (ice, estimated) are shown. After a failed country lookup the note about `source: "eccc"` also
 shows for Detroit and Seattle.
 
 **Flood model**
