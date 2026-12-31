@@ -497,459 +497,65 @@ Every warning in the country is listed, and **your point is not compared with it
 The Japanese name as published, with an English gloss where known, its tier (Emergency Warning, Warning, Advisory), the office and the time of the bulletin. A point outside all warning areas, or an area that the bulletin does not have, gets a statement and no ✅.
 
 ### 4. get_historical_weather
-Get historical weather observations for a location.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `start_date` (required): Start date, `YYYY-MM-DD` only, and a real calendar date. A datetime (`2024-07-04T00:00:00Z`), any other form, and an impossible date such as `2024-02-30` are refused. 1940-01-01 or later; an earlier date is refused with the reason
-- `end_date` (required): End date, `YYYY-MM-DD` only, and a real calendar date, with the same refusals as `start_date`. The range is at most 366 days, both dates included; split a longer period into calls of a year or less
-- `limit` (optional): Maximum number of rows to return (1-744, default: 168). For hourly Open-Meteo rows, 744 is 31 days. With the autumn clock change in them, 31 dates can have 745 rows, and the answer then says `744 (of 745 available)`. For recent US dates the maximum is 500, because NOAA gives no more in one answer. A busy station sends about 90 to 130 rows a day, so 168 rows can be less than two days. Daily summaries ignore this limit. The measured station sections at the end of an answer ignore it too.
-- `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
+Past weather at a place, from 1940-01-01 to the present hour.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+**Parameters** (besides [location and units](#common-parameters)):
 
-**Data Source Selection:**
-The server automatically chooses the best data source based on your date range.
-`start_date` and `end_date` are calendar days at the location, for recent US dates too. A day counts from local midnight, also where UTC has not reached that date yet (9 AM in Tokyo, 11 AM in Sydney in summer).
-A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
-This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset and does not end after the UTC date.
-Near a border between two clocks, and in Xinjiang, the server asks the archive for its time zone before it refuses a date that begins within four hours. When the date has begun on that clock, it is answered. When the question fails, the date is refused.
-An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now. One that has begun neither there nor in UTC is refused in the same way: `End date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-23 (Pacific/Honolulu).`
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `start_date` | `YYYY-MM-DD`, required | | A real calendar date, 1940-01-01 or later, that has begun at the place |
+| `end_date` | `YYYY-MM-DD`, required | | The range is at most 366 days, both dates included |
+| `limit` | 1–744 | 168 | Rows to return (744 is 31 days of hours; at most 500 for recent US dates). Daily summaries and station sections ignore it |
 
-- **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
-  - ✓ Station observations, often several an hour
-  - ✓ Includes: temperature, conditions, wind speed, humidity, and sea-level pressure, marked `(sea level)`, when the station sends it (about once an hour at many airports, other stations can send none)
-  - ✓ High reliability and availability
-  - ⚠️ US locations only
-  - ⚠️ When the answer has as many rows as `limit` allows, it says which period they cover (`**Rows cover:** Dec 21, 2026, 6:15 AM to Dec 22, 2026, 4:55 PM`) and that the limit was reached. The newest rows are kept, so earlier ones may be missing. To see them, ask for fewer days at a time. A range with exactly that many rows gets the same note. When none of the rows can be read, the answer says how many NOAA sent, and gives the same advice if the limit was reached
-  - When clocks go back, one hour occurs twice. Times in that hour have the zone's short name: `Nov 7, 2027, 1:05 AM MDT`, then `Nov 7, 2027, 1:05 AM MST`
-  - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
-    note above the data. When NOAA does not cover the point (for example Toronto, inside the US
-    routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
-    When the point resolved at NOAA but its station list or observations request then fails, or the
-    list names no station or cannot be read, it says
-    `NOAA could not provide its observations for this location; showing Open-Meteo model data instead.`
-    A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
-    There is no MET Norway step on this tool.
-
-- **Older than 7 days**: Uses Open-Meteo Historical Weather API
-  - ✓ No API token required
-  - ✓ Global coverage (worldwide)
-  - ✓ Historical data from 1940-01-01 to present
-  - ✓ Hourly data for ranges up to 31 days, both dates included
-  - ✓ Daily summaries from 32 days
-  - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
-  - In hourly rows, precipitation, snowfall, gusts and a word for precipitation or a thunderstorm are for the hour that ends at the time shown, and a line above the rows says so. So the row at 12:00 AM has the rain of the last hour of the day before, and the last hour of the range is in no row
-  - ✓ Includes: temperature, precipitation, wind, humidity, sea-level pressure (marked `(sea level)`), cloud cover
-  - ✓ High resolution reanalysis data (9-25km grid)
-  - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
-
-**Today.** When the range reaches a day that is not over at the location, an Open-Meteo answer stops at the
-present. The archive also has values for the hours still to come, but they are a forecast, so they are left out.
-
-- **Hourly.** The last row is the running hour at the location. In places with a part-hour offset, such as India,
-  Nepal, Adelaide and Newfoundland, the rows stand at the half hour or the quarter hour, such as `5:30 PM`, on past days too.
-  Behind UTC, as in Newfoundland, the header then has a `**Timezone:**` line. The title is `# Historical Weather (Hourly)`, the
-  count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
-  `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
-  values, not measurements, and can still change.
-- **Just after midnight.** The first row is the one of 12:00 AM. In places with a part-hour offset the first value of
-  the day comes 30 or 45 minutes after midnight. Until then a request for that day alone says
-  `No hourly values yet for 2026-12-25.`, with the time and the zone there.
-- **Daily (32 days or more).** The day that is not over has no row, and a note under the header says so. Ask for that
-  date alone to see its hours so far.
-- **The rest of the day.** Use `get_forecast`.
-
-A range that ended before the present day at the location has the same title, labels and rows as always.
-
-**Clock changes.** Days and hours are those of the clock that the location had on that day. This matters when a part of
-the range has another UTC offset than today: a summer range asked for in winter, or the other way round.
-In Aysén (Chile) the archive still uses the clock of Santiago. So from April to September winter dates since 2025 are one hour
-off there, and in Cochrane every date since then. Such an answer has no `Timezone` line.
-
-- **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
-  for a range that has today's offset from end to end does not have this line, but for hourly answers behind UTC by a
-  part hour, such as in Newfoundland. The zone is the one that the archive
-  names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
-  An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
-  the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
-  it. Near a border between two clocks, and in Xinjiang (China), the server always asks. It waits 5 seconds at
-  most, and when the question fails, its own zone stays. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
-- **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
-  Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
-  shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
-  no **Timezone** line, so a range from before the change can be one hour off. A newer Node gives the right clock.
-  The present time and date are right on every Node, in Havana too, whose change of November 2026 came with data `2026f`.
-  Where Node does not know the rule, such a time reads `GMT-7` in place of a zone name.
-  Past winter dates in Havana from before November 2026 are one hour off, with no note, on every Node with data older than `2026f`.
-- **Hourly.** On the day when the clocks change there are 23 or 25 rows (more or fewer where they change by another
-  amount). In the hour that occurs twice, times have the zone's short name: `Nov 1, 2026, 1:00 AM MDT`, then
-  `Nov 1, 2026, 1:00 AM MST`.
-- **Daily (32 days or more).** The source has only days of 24 hours. So for a day when the clocks change, the daily
-  values miss up to one hour of it or include up to one hour of the day beside it, and a note under the header names
-  the days. In the first hour after a day of 23 hours, those 24 hours are not over: the day has no row yet, and a note
-  says so.
-
-**The last hour of an evening.** In daily rows, precipitation, snowfall and the strongest gust of a date cover 23:00 on
-the evening before to 23:00 on the date. The source stamps an hour's rain and gust with the end of the hour, and counts
-the hour stamped 00:00 to the day that starts then. So rain or a gust between 23:00 and 24:00 stands at the next date,
-in the forecast's daily values from Open-Meteo too. Hourly rows give the right hour.
-
-**Header.** The lines under the title (period, location, count, source and so on) are a list, for
-recent US dates too, so a client that renders Markdown shows each on its own line.
-
-**Hours with no precipitation value.** A dry hour has no precipitation line, and neither has an hour with no value.
-When there are such hours, the header of an hourly answer says how many of the hours shown:
-`**Precipitation not known:** no value for 2 of the 24 hours shown.`
-
-**Degree days.** Every Open-Meteo historical response, hourly or daily, carries one totals line
-under its header, for example
-`**Degree days (base 65°F, from daily high and low):** 1340 heating · 0 cooling over 31 days`.
-
-- **Method.** Each day's mean is (high + low) / 2, the convention NWS and US utilities publish,
-  not the 24-hour average. Heating degree days are `max(0, base − mean)` and cooling degree days
-  are `max(0, mean − base)`, summed over the range and rounded once.
-- **Base and unit.** 65°F, or 18°C when the temperature unit is Celsius. The totals are in that
-  unit's degree-days, so the two are not conversions of each other.
-- **Range.** The totals cover the whole requested range, whatever the hourly `limit` shows. A day that is not over is
-  not counted.
-- **Missing data.** A day with no high or low, or an hourly date without 24 distinct hours of
-  readings or with a repeated hour (such as a range's partial last day), is left out and counted:
-  "over N of M days". A day when the clocks change needs its real number of hours, such as 23 or 25, and the
-  hour that occurs twice there does not count as repeated. With no usable day there is no line.
-- **Where.** The Open-Meteo branches only. Recent US dates served by NOAA observations show no line,
-  and that absence asserts nothing.
-- **Accuracy.** Measured on 2026-11-30: Chicago, January 2026, gave 1,340 against the NWS O'Hare
-  record's 1,329. Phoenix, June–July 2026, gave 1,763 cooling against 1,882. The reanalysis grid is
-  not the airport station, so expect a few percent of difference.
-
-**Wind gusts.** Every Open-Meteo historical response with a gust value names the strongest one under
-its header, for example (London, 16–20 February 2022)
-`**Strongest gust:** 70 mph, in the hour to Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
-The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
-equal values. When the source leaves whole hours out of an hourly answer, a line `**Hours missing:** …` stands
-above it. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
-day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is at least 1.2 times the
-wind speed, as in the forecast. All of these are model values for the grid cell, not measured peaks.
-Recent US dates served by NOAA observations show none of these lines, and that absence asserts nothing.
-
-**Snow on the ground.** Every Open-Meteo historical response says how deep the snow was, for example
-(Helsinki, 1 December 2010 to 10 January 2011)
-`**Snow on the ground:** 6 to 23 in (model value for the grid cell, not a measured depth)`. The depth is in
-inches or centimetres by your precipitation unit.
-
-- **Range.** The line covers the whole requested range, whatever the hourly `limit` shows. Hours still to come are
-  not counted, and in the daily form neither is a day that is not over. For a range of up
-  to 31 days it is the lowest and highest hourly depth. For a longer one it is the lowest and highest of the
-  days' deepest values.
-- **Rows.** Daily rows print `**Snow on Ground:**`, the deepest value of that day, when there is any. Hourly
-  rows have no line for it.
-- **`none` and `no value for these dates` are different.** The values start in 1950, and some points at sea
-  have none. When only some are missing the line counts the others, as in
-  `5 to 9 in; 20 of 42 days have a value`. The rest are not known.
-- **Permanent ice.** A depth of 10 m (33 ft) or more is not shown as a depth. This limit is the server's own.
-  When only a part of the range is over it, the line gives the depth of the other days and counts the days
-  left out. That happens near glaciers: at Zermatt the archive changes from 1.08 m to 33.33 m on 9 January 2025.
-- **Station records.** A US answer can show a measured depth in the official daily station record below. It is
-  the one to quote, and it can differ from the model.
-- **Where.** Recent US dates served by NOAA observations have none of these lines, and that absence asserts
-  nothing.
+Dates are days at the place, from local midnight.
 
 **Examples:**
-
-Recent data (US locations, detailed observations):
 ```
 "What was the weather like in Chicago 3 days ago?"
-Coordinates: latitude: 41.8781, longitude: -87.6298
-Date range: 3 days ago to 2 days ago
-```
-
-Historical data (global coverage):
-```
 "What was the weather in Paris on January 15, 2024?"
-Coordinates: latitude: 48.8566, longitude: 2.3522
-Date range: 2024-01-15 to 2024-01-15
-```
-
-Long-term historical analysis:
-```
 "Show me weather data for Tokyo from January 1, 2020 to December 31, 2020"
-Coordinates: latitude: 35.6762, longitude: 139.6503
-Date range: 2020-01-01 to 2020-12-31
 ```
 
-**Troubleshooting:**
-If you get "No historical data available":
-- For recent dates (today and the six days before, by the date at the location; see Data Source Selection for the weeks when clocks change): Ensure you're using US coordinates
-- For older dates: Data should be available globally from 1940-01-01
-- Very recent dates are available everywhere, up to the present hour. Their newest values are from a weather model and can still change
+**Sources.**
 
-**Storm reports (automatic, US):** For a US point, a range of at most seven days, and dates
-on or after 2011-10-01, the response ends with the NOAA Storm Prediction Center's preliminary
-local storm reports (tornado, damaging wind, hail) near the point:
+| Dates | Source | Rows |
+|---|---|---|
+| US, today and the six days before | NOAA station reports | Every report, often several an hour |
+| All others, 31 days or less | Open-Meteo archive | One per hour |
+| All others, 32 days or more | Open-Meteo archive | One per day |
 
-- One block per SPC report day. A report day runs 12:00 UTC on its date to 12:00 UTC the next
-  day, so a late-evening local event can belong to the previous date's block. Each row shows the
-  time in UTC and on the local clock that the rest of the answer uses. When the local date is not the date of the block, the row
-  names it: `09:59 UTC (3:59 AM CST on Dec 13)`.
-- The first hours of your first date, in local time, are in the file of the day before. That file is read too, and
-  its reports from after local midnight stand first, under
-  `### 2026-12-12 (only reports from after midnight local time on 2026-12-13)`. The block is there only when it has
-  such a report near the point, or when the file could not be read whole. Then a first date with nothing nearby says
-  `No storm reports within 25 miles from 12:00 UTC on; for the hours before it, see 2026-12-12 above.`
-  A later date with nothing nearby says the same when the block above it has a report from after local midnight on
-  that date, or when the file of that block could not be read whole.
-  For a range that starts on 2011-10-01 the block says that the night before is not covered. At the other end,
-  reports up to 12:00 UTC of the day after your last date are listed, as the block of a day has them.
-- Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
-  the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
-  or "no rating in the rating field" / "speed not measured" / "size not reported"), the place and distance, and
-  the report's comment on one line.
-- A day with nothing nearby says `No storm reports within 25 miles.` under a fixed caveat: the
-  reports are preliminary and not exhaustive, so their absence does not mean no severe weather
-  occurred.
-- When rows of a day's file could not be read, a line after that day's reports says how many. With
-  nothing listed, the day says `No storm reports within 25 miles among the rows that could be read.`
-- A file with more than 5,000 reports lists none, and the day says so. The largest of 60 files
-  checked in December 2026 held 849.
-- A day that has not started yet (its 12:00 UTC start is still ahead) says so, and a day with no
-  published file says that. A day that could not be read, or whose
-  file was not there after 12 seconds, says so. None of these is ever shown as
-  "no reports".
-- No section for a point outside the US, a saved or geocoded place whose country is known and is
-  not the US, a range over seven days, or a date before 2011-10-01. No request is made then.
+- **The archive is a model** (reanalysis, 9–25 km grid), **not a measurement at your point.** The newest values can still change. Measured values stand in the [station sections](#measured-station-sections) at the end.
+- When NOAA does not cover the point or cannot give its reports, the archive answers, with a note. Any other NOAA failure is an error.
+- **When `limit` cuts the rows**, `**Rows cover:**` says which period you see. NOAA keeps the newest rows. Ask for fewer days to see the others.
 
-**Observed station record (automatic, US):** For a point in the US states or Puerto Rico, the
-response ends, after the storm reports, with the official daily climate record of a nearby station
-from RCC ACIS: the station's daily high, low, precipitation, snowfall and snow depth. It appears on
-both the Open-Meteo archive path and the recent NOAA path, for any range the tool accepts.
+**How to read the rows.**
 
-- **Station.** The nearest station within 25 km (15.5 mi) whose daily temperature record covers at
-  least 80 % of the range's days. When no temperature station qualifies, the nearest station whose
-  precipitation record does, and the section says `*This station reports precipitation only.*` and
-  shows no High or Low column. The section covers the range through yesterday (UTC): today is not
-  yet a record, so it is neither counted nor shown. The heading and the line below it
-  name the station, its distance and its elevation in your units, for example
-  `## Observed at WASHINGTON REAGAN NATIONAL AIRPORT (official daily record)` and
-  `*3.3 mi from the point, elevation 13ft; official daily climate record via RCC ACIS.*`
-- **Hour of the reading.** Many volunteer stations are read once a day, often at 7 or 8 AM, and the
-  values stand at the date of the reading. For such a station a line says so: `*This station is read at
-  about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning
-  reading is most often that of the day before the date.*` The sentence on the high is there only when a high in the answer
-  comes from such a reading. The line says `on some of these days` when other days have no such hour, and
-  speaks of `some of these values` when the high and the low were read at different hours. The values and their
-  dates are as the station reported them. A station that is read at midnight has no such line, and neither has one whose record
-  gives no hour, as in many old records.
-- **Rows.** One table row per day when the requested range is up to 31 days. A longer range shows
-  `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
-  precipitation unit; snowfall and snow depth read in inches, or centimetres when the precipitation
-  unit is millimetres. A value the station did not report reads `missing` and a trace reads `trace`;
-  neither is shown as 0. A station can report several days of rain or snow as one amount. The days
-  before the last one read `in a later total`, and the last one has the amount and says
-  `(accumulated over <k> days)`. When the range does not show where those days start, it says one of these:
-  `(accumulated, including days before this range)`, when the amount is on the first day of the range;
-  `(accumulated, may include days before this range)`, when the station reported nothing before it in
-  the range; `(accumulated over more than one day)`, when the record does not show where the amount starts.
-- **Totals.** Always shown, for example
-  `**Totals:** precipitation 2.08 in (plus trace) · snowfall 0.0 in over 6 of 7 days · warmest high 71°F (Nov 23) · coldest low 36°F (Nov 25)`.
-  A date that your range has twice, such as 1 January in 2025-01-01 to 2026-01-01, has its year: `(Jan 1, 2026)`.
-  An amount or extreme with days missing says `over N of M days`; an element the station did not
-  report on any day reads `not reported`. An amount whose only reported days are in a later total
-  reads `pending (reported in a later total)`, never a number. A day in a later total counts as
-  reported. The line can end with `includes an amount accumulated over days before this range` or
-  `may include an amount accumulated over days before this range`, and with
-  `the last <k> days are reported in a later total` when the total comes after the range.
-- **Recent days.** Days at the end of the range that fall within the past week and have nothing
-  reported yet are left out of the rows and totals, and the section ends with
-  `The station's record runs to <date>.` That date is the last shown day with a reading. Days whose
-  rain or snow is in a later total stay. An
-  unreported run that ends an older range stays as `missing` rows.
-- **No section** outside the US states and Puerto Rico, for a saved or geocoded place whose known
-  country is not one NWS serves, for a range that is only today or later, when no station within
-  25 km qualifies, when every shown day is `missing`, when the tool call has too little time left,
-  or when ACIS fails. The section's absence asserts nothing; the answer above it is unchanged.
-  ACIS gets two requests: the station list for the place and range, then the station's days. The
-  station search can wait up to 20 seconds when the tool budget and configured API timeout allow it.
-  The station's daily data request is capped at 5 seconds. Neither request is retried. A range that ended more than 7 days ago is cached for good; a
-  more recent one for 1 hour.
+- **Precipitation, snowfall and gusts of an hour are for the hour that ends at the time shown** (archive). In daily rows they cover 23:00 on the evening before to 23:00 on the date.
+- An hour without a precipitation line was dry **or has no value**. `**Precipitation not known:**` counts the hours without one.
+- **Today.** Rows end at the present hour. A daily answer has no row for a day that is not over. For the rest of the day use `get_forecast`.
+- **Clock changes.** Times follow the clock of the place on that day, and a `**Timezone:**` line names the zone where needed. An hour that comes twice has the zone's short name. In daily answers a note names the days whose values are up to one hour off. In Aysén (Chile), and where the server runs on a Node with old time zone data (Vancouver, Edmonton, Winnipeg, Morocco, Havana), dates near the change of rules can be one hour off without a note.
 
-**Measured station history (automatic, Sweden):** For a place in Sweden, the response ends with daily
-values measured at stations of SMHI, the Swedish Meteorological and Hydrological Institute. The
-figures above the section come from a model for a grid cell. The section needs no parameter and no
-key. For example, Göteborg on the morning of 2026-12-16, in metric units:
+**Lines under the header** (archive only; no line asserts nothing). They cover the whole range, whatever `limit` shows:
 
-```
-## Measured by SMHI stations (Sweden)
+- **Degree days**: `**Degree days (base 65°F, from daily high and low):** 1340 heating · 0 cooling over 31 days`. The base is 65 °F, or 18 °C in Celsius; a day's mean is (high + low) / 2. Days without full data are left out and counted. Expect a few percent of difference from an airport station.
+- **Strongest gust**: a model value for the grid cell, not a measured peak.
+- **Snow on the ground**: the lowest and highest depth, also a model value. `none` and `no value for these dates` are different; values start in 1950. A depth of 10 m (33 ft) or more is permanent ice and is not shown.
 
-*High, low and precipitation: Göteborg A, 1.3 km from the point, elevation 3m.*
+**Storm reports (US, automatic).** For ranges of up to seven days from 2011-10-01 on, the answer has NOAA's preliminary reports of tornadoes, damaging wind and hail within 25 miles, the nearest first, 10 per day at most with a count of the rest.
 
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-06 | 7°C † | 2°C † | 0.0 mm |
-| 2026-12-07 | 8°C † | 1°C † | 0.3 mm |
-| 2026-12-08 | 7°C † | 0°C † | 0.0 mm |
-| 2026-12-09 | 2°C † | -3°C † | 1.4 mm |
-| 2026-12-10 | 6°C † | -2°C † | 0.0 mm |
-| 2026-12-11 | 0°C † | -5°C † | 0.0 mm |
-| 2026-12-12 | -2°C † | -7°C † | 0.0 mm |
-| 2026-12-13 | -4°C † | -10°C † | 0.0 mm |
-| 2026-12-14 | -1°C † | -9°C † | 1.6 mm |
-| 2026-12-15 | 7°C † | -1°C † | 4.2 mm |
+- **They are preliminary and not complete: no report does not mean that there was no severe weather.** A day that could not be read, has no file yet or has not started says so; it never reads as "no reports".
+- A report day runs from 12:00 UTC to 12:00 UTC, so an evening event can stand under the date before. Each row has the local time too.
 
-**Totals:** precipitation 7.5 mm · warmest high 8°C † (Dec 7) · coldest low -10°C † (Dec 13)
+**Official station record (US states and Puerto Rico, automatic).** `## Observed at … (official daily record)` has the daily high, low, precipitation, snowfall and snow depth of the nearest station within 25 km (15.5 mi) that covers at least 80 % of the days, through yesterday.
 
-*† SMHI marks this value as suspect or aggregated: roughly checked archive data, or recent data that is not checked yet.*
+- `missing` is not 0, and `trace` is too little to measure. `in a later total` and `accumulated over <k> days` mark amounts that a station reported for several days at once.
+- Many stations are read in the morning, and a line gives the hour. The high of such a reading is most often that of the day before.
+- This is the record to quote. It can differ from the model above it.
 
-*High and low cover the 24 hours to 18:00 UTC on the date. Precipitation covers the 24 hours from 06:00 UTC on the date. These are not local calendar days.*
+#### Measured station sections
 
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: SMHI, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
-```
-
-- **Where it is.** It is the last part of the answer, after all the hourly or daily blocks. An hourly
-  answer shows up to 168 blocks by default, so scroll to the end. The section covers the whole
-  range, even when `limit` cuts the hourly rows.
-- **Stations.** The high and the low always come from one station. Precipitation comes from its own
-  nearest station, so the section can name two. Only stations that SMHI owns are used. For each of
-  the two, the server tries the nearest two stations within 25 km that SMHI lists for the period. It
-  uses the first with a value on at least 80 % of the days that are due. Many places have a
-  precipitation station but no temperature station in range. The section then shows precipitation
-  only.
-- **Hours.** SMHI's days are not local calendar days. The high and the low cover the 24 hours to
-  18:00 UTC on the date. Precipitation covers the 24 hours from 06:00 UTC on the date, so rain on the
-  next morning can count for the day before. Some old precipitation days start at 07:00 UTC. The
-  section states the hours that SMHI's files give.
-- **The dagger (†).** This is SMHI's own quality mark. It means that the value is suspect or
-  aggregated: roughly checked archive data, or recent data that is not checked yet. Almost every
-  recent temperature has it. At three stations checked in December 2026, nearly every high and low
-  since 2013 had it. Some older precipitation has it too. The mark alone does not mean that a value is
-  wrong. A total, a warmest high or a coldest low that uses a marked value has the mark too.
-- **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not
-  in the totals, which then say `over N of M days`.
-- **Recent days.** The section runs through yesterday (UTC). Yesterday's precipitation usually
-  arrives between 06:00 and 08:00 UTC, so it can read `no value` in the morning. A range that is only
-  yesterday has no precipitation column until a station has published it.
-- **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
-  `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
-- **Totals.** The warmest high and the coldest low are those of your range at that station, and
-  nothing more. The degree-day line near the top still uses the model's values. A date that your
-  range has twice, such as 1 January in 2025-01-01 to 2026-01-01, has its year: `(Jan 1, 2026)`.
-- **A station that moved.** The distance and the elevation are for the station's place on the last day
-  with a value. When the station moved 500 m or more during the range, the section says
-  `Moved during this range: <name>. The distance is for its last place.`
-- **Units.** Temperature, precipitation, distance and elevation follow your units. An amount too small
-  to print in inches reads `<0.01 in`.
-- **What is sent.** SMHI receives no coordinate. The server downloads SMHI's national station lists,
-  picks the stations itself, and asks for their files by number. A point outside a box drawn around
-  Sweden makes no request, and neither does a place whose known country is not Sweden. For raw
-  coordinates, the server looks the country up with Nominatim, and only when an SMHI station is in
-  range. Helsingør in Denmark gets no section, although a Swedish station is 9 km away.
-- **Caching.** The station lists are kept for 24 hours, a file of recent months for 1 hour and an
-  archive file for 7 days.
-- **When it is absent.** The section is left out with no message when no station qualifies, when the
-  range has no day before today (UTC), when SMHI or the country lookup fails, or when the section is
-  not ready within 12 seconds. A failure can also leave out only a column. There is no retry. **Its
-  absence says nothing about the weather, or about whether a station is near.** See
-  [Error handling](ERROR_HANDLING.md#swedish-station-history-section-failures).
-- **Licence.** The data is from SMHI under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
-  credit.
-
-**Measured station history (automatic, Switzerland):** For a place in Switzerland, the response ends
-with daily values measured at automatic stations of MeteoSwiss, the Swiss weather service. The figures
-above the section come from a model for a grid cell. The section needs no parameter and no key. For
-example, Bern from 12 to 17 December 2026, asked for early on 17 December (UTC), in metric units:
-
-```
-## Measured by MeteoSwiss stations (Switzerland)
-
-*High, low and precipitation: Bern / Zollikofen, 4.9 km from the point, elevation 553m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-12 | 5°C | -4°C | 0.0 mm |
-| 2026-12-13 | 5°C | -3°C | 2.0 mm |
-| 2026-12-14 | 8°C | 3°C | 0.0 mm |
-| 2026-12-15 | 10°C | 0°C | 0.0 mm |
-| 2026-12-16 | 8°C | -2°C | no value |
-
-**Totals:** precipitation 2.0 mm over 4 of 5 days · warmest high 10°C (Dec 15) · coldest low -4°C (Dec 12)
-
-*High and low cover the 24 hours of the date in UTC. Precipitation covers the 24 hours from 06:00 UTC on the date. These are not local calendar days.*
-
-*Values from the last two months may not be checked yet and can change.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: MeteoSwiss, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
-```
-
-- **Where it is.** It is the last part of the answer, after all the hourly or daily blocks. The section
-  covers the whole range, even when `limit` cuts the hourly rows.
-- **Stations.** The high and the low always come from one station. Precipitation comes from its own
-  nearest station, so the section can name two. In Montreux, for example, the high and low come from
-  Bouveret and precipitation from Vevey / Corseaux. Only stations that MeteoSwiss owns are used. One of
-  them is in Vaduz, and it can be the nearest for a Swiss place such as Buchs SG. MeteoSwiss's
-  separate network of rain-only stations is not used.
-- **Distance and height.** A station must be within 25 km of the point, and its elevation must be within
-  200 m of the point's. The point's elevation is the one that the answer shows near the top. For
-  each of the two, the server tries the nearest two stations that pass both limits and that MeteoSwiss
-  lists for the period. It uses the first with a value on at least 80 % of the days that are due.
-- **Why a mountain village can have no section.** The stations near it can all be too high or too low.
-  Grindelwald (1,053 m) has none, because every station within 25 km fails the 200 m limit. The nearest
-  is on the Jungfraujoch, about 2,500 m higher, and its values would not describe the village.
-- **Hours.** The days are not local calendar days. The high and the low cover the 24 hours of the date
-  in UTC. Precipitation covers the 24 hours from 06:00 UTC on the date, so rain early on the next
-  morning can count for the day before.
-- **Values before 1981.** For a range that starts before 1981 the section adds
-  `MeteoSwiss began automatic measurement in 1981. Earlier values were measured by hand and may cover other hours.`
-- **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not
-  in the totals, which then say `over N of M days`.
-- **Recent days.** The section runs through yesterday (UTC). Yesterday's values can read `no value`
-  until about midday UTC, as the precipitation does in the example.
-- **Values that are not checked yet.** MeteoSwiss publishes recent values before it has finished
-  checking them. When the section shows a value from the last 62 days, it adds
-  `Values from the last two months may not be checked yet and can change.`
-- **The year before, early in a new year.** MeteoSwiss rewrites its history files once a year. From
-  1 January until it does so, it publishes no daily values for the year before. In 2026 the new files
-  came on 18 February. Until then, a range in that year has no section. A range that is only
-  partly in that year has a section only when at least 80 % of its days have values, and the missing
-  days read `no value`.
-- **Where a station stood.** MeteoSwiss lists only a station's present place, and the distance and the
-  elevation are for that place. For a range that starts before this year the section adds
-  `MeteoSwiss lists only where a station stands today. In earlier years it may have stood elsewhere.`
-- **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
-  `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
-- **Totals.** The warmest high and the coldest low are those of your range at that station, and
-  nothing more. The degree-day line near the top still uses the model's values. A date that your
-  range has twice, such as 1 January in 2025-01-01 to 2026-01-01, has its year: `(Jan 1, 2026)`.
-- **Units.** Temperature, precipitation, distance and elevation follow your units. An amount too small
-  to print in inches reads `<0.01 in`.
-- **What is sent.** MeteoSwiss receives no coordinate. The server downloads two national lists, picks
-  the stations itself, and asks for their files by station code. A point outside a box drawn around
-  Switzerland makes no request, and neither does a place whose known country is not Switzerland. For raw
-  coordinates, the server looks the country up with Nominatim, and only when a station is within 25 km.
-  Konstanz in Germany and Vaduz in Liechtenstein get no Swiss section, although a station is in range.
-- **Caching.** The two lists and the files of earlier years are kept for 24 hours, and the file of this
-  year for 1 hour. In December 2026 the section added about 1 to 3 seconds to a first answer, and almost
-  nothing once the files were kept.
-- **When it is absent.** The section is left out with no message when no station qualifies, when the
-  range has no day before today (UTC), when MeteoSwiss or the country lookup fails, or when the section
-  is not ready within 12 seconds of the main answer. A failure can also leave out only some columns.
-  There is no retry. **Its absence says nothing about the weather, or about whether a station is near.**
-  See [Error handling](ERROR_HANDLING.md#swiss-station-history-section-failures).
-- **Licence.** The data is from MeteoSwiss under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
-  credit. MeteoSwiss does not endorse this server.
-
-**Measured station history (automatic, Germany):** For a place in Germany, the response ends with daily
-values measured at stations of the Deutscher Wetterdienst (DWD), the German weather service. The figures
-above the section come from a model for a grid cell. The section needs no parameter and no key. For
-example, the centre of Berlin on 21 and 22 December 2025, in metric units:
+In twelve countries the answer ends with daily values measured at stations of the national weather service:
 
 ```
 ## Measured by DWD stations (Germany)
@@ -964,626 +570,59 @@ example, the centre of Berlin on 21 and 22 December 2025, in metric units:
 **Totals:** precipitation 0.5 mm · warmest high 7°C (Dec 21) · coldest low 1°C (Dec 22)
 
 *High and low cover 00:00 to 24:00 UTC of the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days.*
-
-*trace: the station noted precipitation, but its amount is 0.0 mm.*
-
-*Values from Dec 21 on come from DWD's recent file. Its quality check is not completed, so they can still change.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Deutscher Wetterdienst (DWD), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
 ```
 
-- **Where it is.** It is the last part of the answer, after all the hourly or daily blocks. The section
-  covers the whole range, even when `limit` cuts the hourly rows.
-- **Stations.** The high and the low always come from one station. Precipitation comes from its own
-  nearest station, so the section can name two. Some stations on DWD's list measure only wind, or have no
-  file for the dates. For each of the two, the server tries the nearest three stations that pass the limits
-  below, and uses the first with a value on at least 80 % of the days that are due.
-- **Distance and height.** A station must be within 25 km of the point, and its elevation must be within
-  200 m of the point's. The point's elevation is the one that the answer shows near the top. A mountain
-  village can therefore have no section, when every station near it is much higher or lower.
-- **Hours.** The days are not local calendar days. Stations changed their hours at different times:
-  Berlin-Tempelhof on 1 April 2001, while Berlin-Zehlendorf kept the old ones until it closed in 2006. The
-  section reads the hours of the station and the dates from DWD's own file. For older days it says `High and low cover 21:30 on the day before to 21:30 on the date, Central European Time (local
-  mean time until 1986).` When a range holds both, each has its own line with the date of the change. When
-  the file gives the hours in a form that the server does not know, the section says so.
-- **`trace`.** The station noted rain, snow or other precipitation, but its amount is 0.0 mm. A day with no
-  precipitation reads `0.0 mm`. A trace adds nothing to the total.
-- **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not in the
-  totals, which then say `over N of M days`.
-- **Checked and recent values.** DWD publishes two files for a station: one with checked values, which ends
-  with a past year, and one with about the last 500 days, whose check is not complete. A range that
-  starts at most 490 days ago is read from the recent file alone. For an older one the checked value is
-  used when both have the day. For the others the section says from which day on they are recent.
-- **The weeks before the yearly rewrite.** DWD writes the checked files again once a year (in June in
-  2026). In the weeks before that, some days of the January before may be in neither file. They read
-  `no value`, or the section is left out when too many days are missing.
-- **Recent days.** The section runs through yesterday (UTC). Yesterday's values can read `no value` until
-  the afternoon (UTC).
-- **Where a station stood.** The distance and the elevation are for the station's place on the last day with
-  a value, from DWD's own history of its places. When the station moved 500 m or more during the range, the
-  section says `Moved during this range: <name>. The distance is for its last place.`
-- **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
-  `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
-- **Totals.** The warmest high and the coldest low are those of your range at that station, and nothing
-  more. The degree-day line near the top still uses the model's values. A date that your
-  range has twice, such as 1 January in 2025-01-01 to 2026-01-01, has its year: `(Jan 1, 2026)`.
-- **Units.** Temperature, precipitation, distance and elevation follow your units. An amount too small to
-  print in inches reads `<0.01 in`.
-- **What is sent.** DWD receives no coordinate. The server downloads the national station list, for an older
-  range also the list of the checked files, picks the stations itself, and asks for their files by station
-  number. A point outside a box drawn around Germany makes no request, and neither does a place whose country
-  is not Germany. For raw coordinates in the box, the server looks the country up with Nominatim first.
-- **Caching.** The two lists are kept for 12 hours, or for 10 minutes when entries are missing from them. A
-  file with recent values is kept for 1 hour and one with checked values for 24 hours.
-- **When it is absent.** The section is left out with no message when no station qualifies, when the range
-  has no day before today (UTC), when DWD or the country lookup fails, or when the section is not ready
-  within 12 seconds of the main answer. There is no retry. **Its absence says nothing about the weather, or
-  about whether a station is near.** See
-  [Error handling](ERROR_HANDLING.md#german-station-history-section-failures).
-- **Licence.** The data is from DWD under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the credit.
-
-**Measured station history (automatic, Austria):** For a place in Austria, the response ends with daily
-values measured at stations of GeoSphere Austria, the Austrian weather service. The section needs no
-parameter and no key. For example, the station Hohe Warte in Vienna from 1 to 10 January 2025, in metric
-units:
-
-```
-## Measured by GeoSphere Austria stations
-
-*High, low and precipitation: Wien Hohe Warte, 0.0 km from the point, elevation 198m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2025-01-01 | -2°C | -4°C | trace |
-| 2025-01-02 | 0°C | -4°C | 3.3 mm |
-| 2025-01-03 | 4°C | -1°C | 0.1 mm |
-| 2025-01-04 | 3°C | -1°C | 0.0 mm |
-| 2025-01-05 | 1°C | -3°C | 3.7 mm |
-| 2025-01-06 | 3°C | 0°C | 0.0 mm |
-| 2025-01-07 | 6°C | -1°C | 0.1 mm |
-| 2025-01-08 | 10°C | 1°C | trace |
-| 2025-01-09 | 8°C | 4°C | 0.2 mm |
-| 2025-01-10 | 9°C | 2°C | trace |
-
-**Totals:** precipitation 7.4 mm · warmest high 10°C (Jan 8) · coldest low -4°C (Jan 2)
-
-*High and low cover 18:00 UTC on the day before to 18:00 UTC on the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days.*
-
-*trace: less than 0.1 mm.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Stations.** The server asks for the values of the nearest four stations that pass both limits, in one
-  request. For the high and low, and for precipitation, it takes the nearest one with a value on at least
-  80 % of the days that are due. GeoSphere Austria also publishes joined series of several stations. They are
-  not used, because they give one place for all their years.
-- **Hours.** The high and the low cover the 24 hours to 18:00 UTC on the date. Precipitation covers the 24
-  hours from 06:00 UTC. For a range that starts before 2003 the section says that earlier values may cover
-  other hours.
-- **`trace`.** Less than 0.1 mm fell.
-- **Values that are not checked yet.** When the section shows a value that no person has checked, it says so.
-- **Recent days.** Yesterday's values can read `no value` until about midday UTC.
-- **What is sent.** GeoSphere Austria receives station numbers and the dates, and no coordinate. For raw
-  coordinates in a box drawn around Austria, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours, or for 10 minutes when entries are missing from it.
-  Values of the last six months are kept for 1 hour and older ones for 24 hours.
-- **When it is absent.** As for Germany. GeoSphere Austria is slow at times: an answer that comes after the
-  12 seconds is kept, so a second call half a minute later can show the section. See
-  [Error handling](ERROR_HANDLING.md#austrian-station-history-section-failures).
-
-**Measured station history (automatic, Belgium):** For a place in Belgium, the response ends with daily
-values measured at stations of the Royal Meteorological Institute of Belgium (RMI). The section needs no
-parameter and no key. For example, Brussels from 22 to 27 December 2026, in metric units:
-
-```
-## Measured by RMI stations (Belgium)
-
-*High, low and precipitation: UCCLE, 5.5 km from the point, elevation 101m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-22 | 7°C | 6°C | 4.3 mm |
-| 2026-12-23 | 10°C | 5°C | 0.5 mm |
-| 2026-12-24 | 13°C | 9°C | 1.7 mm |
-| 2026-12-25 | 11°C | 9°C | 0.9 mm |
-| 2026-12-26 | 10°C | 7°C | 1.4 mm |
-| 2026-12-27 | 9°C | 4°C | 0.0 mm |
-
-**Totals:** precipitation 8.7 mm · warmest high 13°C (Dec 24) · coldest low 4°C (Dec 27)
-
-*High and low are the highest and lowest 10-minute averages from 00:00 to 24:00 UTC of the date, and precipitation covers the same hours. These are not local calendar days.*
-
-*Some of these values are not validated yet and can still change.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Royal Meteorological Institute of Belgium (RMI), the official source of the raw data (https://opendata.meteo.be/). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Stations.** RMI publishes 14 stations, with values from 27 February 2000 on. For the high and low, and
-  for precipitation, the server takes the nearest one with a value on at least 80 % of the days that are
-  due. RMI's list gives only the present place of a station. For a range that starts before this year the
-  section says so.
-- **Hours.** All values cover the 24 hours of the date in UTC. The high and low are the highest and lowest
-  10-minute averages, so a short peak between them can be missing.
-- **`trace`.** A measured amount that prints as zero in your unit, for example 0.03 mm. It is in the total.
-- **Values that are not validated yet.** RMI validates its values some days or weeks later. When a value in
-  the section is not validated, it says so.
-- **Zeros that cannot be right.** A blocked gauge can read 0 for days while it rains in the whole country,
-  and RMI has marked such zeros as validated. When a station reads exactly 0 on 7 or more days in a row, and
-  on at least 5 of them at least 9 other stations had 0.1 mm or more, the amounts of those days read
-  `no value`. This is a limit of this project, not of RMI. It never adds an amount.
-- **Recent days.** Yesterday's values are shown from 01:00 UTC on, today's never.
-- **What is sent.** RMI receives two dates, and no coordinate or station: one request brings the values of
-  the whole country, with 14 more days on each side. For raw coordinates in a box drawn around Belgium, the
-  server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours, or for 10 minutes when stations are missing from it.
-  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
-- **When it is absent.** As for Germany. Liège, Charleroi, Mons and Bastogne have no station near enough. See
-  [Error handling](ERROR_HANDLING.md#belgian-station-history-section-failures).
-- **Licence.** RMI's own terms: free use with the source named. The last line of the section is the credit.
-
-**Measured station history (automatic, Czechia):** For a place in Czechia, the response ends with daily
-values measured at stations of the Czech Hydrometeorological Institute (ČHMÚ, CHMI). The section needs no
-parameter and no key. For example, the south of Prague from 15 to 26 December 2026, in metric units:
-
-```
-## Measured by CHMI stations (Czechia)
-
-*High, low and precipitation: Praha, Libuš, 1.4 km from the point, elevation 302m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-15 | 8°C | 4°C | trace |
-| 2026-12-16 | 9°C | 3°C | 0.0 mm |
-| 2026-12-17 | 3°C | 1°C | 0.0 mm |
-| 2026-12-18 | 3°C† | 0°C† | 0.0 mm |
-| 2026-12-19 | 2°C | 0°C | 0.0 mm |
-| 2026-12-20 | 3°C | 0°C | 10.1 mm |
-| 2026-12-21 | 4°C | 1°C | 0.0 mm |
-| 2026-12-22 | 3°C | 1°C | 0.0 mm |
-| 2026-12-23 | 6°C | 2°C | 2.5 mm |
-| 2026-12-24 | 8°C | 4°C | 2.8 mm |
-| 2026-12-25 | 8°C | 4°C | 0.3 mm |
-| 2026-12-26 | 10°C† | 5°C† | 0.0 mm |
-
-**Totals:** precipitation 15.7 mm · warmest high 10°C† (Dec 26) · coldest low 0°C (Dec 20)
-
-*High and low cover 20:00 UTC on the day before to 20:00 UTC on the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days. CHMI's files give only the two clock times; which day they belong to was checked against its 10-minute and hourly values of December 2026.*
-
-*trace: precipitation too small to measure.*
-
-*† estimated by CHMI, not measured. A total has the mark when at least one of its days was estimated.*
-
-*Some of the stations belong to partners of the institute.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Stations.** The server tries the nearest two stations that measure the high and low, and the nearest two
-  that measure precipitation. The name, place and elevation are those of the days shown, from CHMI's list of
-  all places of its stations.
-- **Hours.** The high and low cover the 24 hours to 20:00 UTC on the date, and precipitation covers the 24
-  hours from 06:00 UTC. CHMI's files give only these two clock times. This project checked which day they
-  belong to against CHMI's own 10-minute and hourly values.
-- **`†`.** CHMI estimated the value and did not measure it. A total or an extreme that uses such a value has
-  the mark too. About one high in four at Prague-Libuš since 2015 is estimated. Values that CHMI marks as
-  suspect or poor read `no value`.
-- **`trace`.** There was precipitation, but too little to measure.
-- **Recent days.** CHMI's values come one to two days late, so yesterday normally reads `no value`, and for
-  some hours the day before can too.
-- **Long ranges.** The values of this year are in one file for each month, those of earlier years in one file
-  for each quantity. The server reads 8 files at most. A range that needs more, such as nine months of this
-  year, has no section. When more than three months are needed, precipitation comes from the station of the
-  high and low.
-- **What is sent.** CHMI receives station numbers and months, and no coordinate. For raw coordinates in a box
-  drawn around Czechia, the server looks the country up with Nominatim first.
-- **Caching.** The lists are kept for 12 hours, or for 10 minutes when entries are missing from them. The
-  files of the running and the last month are kept for 1 hour and older ones for 24 hours.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#czech-station-history-section-failures).
-- **Licence.** The data is from CHMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
-  line of the section is the credit.
-
-**Measured station history (automatic, Finland):** For a place in Finland or Åland, the response ends with
-daily values measured at stations of the Finnish Meteorological Institute (FMI). The section needs no
-parameter and no key. For example, Helsinki from 19 to 27 December 2026, in metric units:
-
-```
-## Measured by FMI stations (Finland)
-
-*High, low and precipitation: Helsinki Kaisaniemi, 0.7 km from the point, elevation 9m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-19 | 3°C | 1°C | 10.0 mm |
-| 2026-12-20 | 5°C | 2°C | 1.1 mm |
-| 2026-12-21 | 5°C | 3°C | 3.3 mm |
-| 2026-12-22 | 6°C | 3°C | 0.8 mm |
-| 2026-12-23 | 5°C | 3°C | 3.1 mm |
-| 2026-12-24 | 5°C | 2°C | 0.5 mm |
-| 2026-12-25 | 5°C | 4°C | 1.9 mm |
-| 2026-12-26 | 6°C | 4°C | 0.7 mm |
-| 2026-12-27 | 6°C | 3°C | 3.1 mm |
-
-**Totals:** precipitation 24.5 mm · warmest high 6°C (Dec 22) · coldest low 1°C (Dec 19)
-
-*High and low cover 18:00 UTC on the day before to 18:00 UTC on the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Finnish Meteorological Institute, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
-  precipitation. The name, place and elevation are those that FMI gives for the days shown. FMI does not
-  answer for the numbers of many closed stations, so only stations that still work are used, also for old
-  dates.
-- **Precipitation.** Only from stations that measure temperature too. FMI's stations that measure only rain
-  have the mark for "no precipitation" on some wet days as well. For the same reason a day with this mark
-  and no temperature reads `no value`. Ivalo, for example, has no precipitation in its section, and in some years, such as 2010, many towns have none.
-- **How far back.** To 1940 near Helsinki and Sodankylä. In the early 1960s most of the larger towns have a
-  station; Jyväskylä, Lahti and Hämeenlinna, for example, do not.
-- **Hours.** The high and low cover the 24 hours to 18:00 UTC on the date, and precipitation covers the 24
-  hours from 06:00 UTC.
-- **`trace`.** Less than 0.1 mm. FMI explains its marks for a trace and for a day with no precipitation on
-  its present data. When the section shows such a day from before 1 July 1958, it says that this server
-  could not check the marks for those dates.
-- **Recent days.** Yesterday's precipitation arrives after 06:00 UTC. Until 12:00 UTC a missing value
-  of yesterday does not count against the 80 %. Today's values are never shown.
-- **What is sent.** FMI receives dates, station numbers and one fixed box around the country, and no
-  coordinate of a place. For raw coordinates in that region, the server looks the country up with Nominatim
-  first.
-- **Caching.** The stations of a day are kept for 12 hours, or for 10 minutes when values of a recent day
-  are still missing or an entry of the list cannot be read. Values of a range that ended in the last 60 days are kept for 1 hour and older ones for
-  24 hours.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#finnish-station-history-section-failures).
-- **Licence.** The data is from FMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
-  line of the section is the credit.
-
-**Measured station history (automatic, Denmark and Greenland):** For a place in Denmark or Greenland, the
-response ends with daily values measured at stations of the Danish Meteorological Institute (DMI). The section
-needs no parameter and no key. For example, Copenhagen from 20 to 29 December 2026, in metric units:
-
-```
-## Measured by DMI stations (Denmark)
-
-*High and low: Landbohøjskolen, 1.8 km from the point, elevation 7m. Precipitation: Botanisk Have, 0.8 km from the point, elevation 14m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-20 | 6°C | 5°C | 11.5 mm |
-| 2026-12-21 | 6°C | 5°C | 3.6 mm |
-| 2026-12-22 | 6°C | 5°C | 0.1 mm |
-| 2026-12-23 | 6°C | 5°C | no value |
-| 2026-12-24 | 6°C | 5°C | 9.6 mm |
-| 2026-12-25 | 8°C | 5°C | 0.9 mm |
-| 2026-12-26 | 9°C | 7°C | 0.2 mm |
-| 2026-12-27 | 8°C | 5°C | 1.0 mm |
-| 2026-12-28 | 8°C | 5°C | 2.4 mm |
-| 2026-12-29 | 7°C | 5°C | 0.2 mm |
-
-**Totals:** precipitation 29.5 mm over 9 of 10 days · warmest high 9°C (Dec 26) · coldest low 5°C (Dec 21)
-
-*High, low and precipitation cover the calendar day in Danish time.*
-
-*DMI can replace a missing or wrong value with an estimate and does not mark it. So this section has only the days on which the station's own measurements for every hour give the same value. Another day has no value here.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Danish Meteorological Institute (DMI), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days, left out the values that it could not confirm and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Only confirmed values.** DMI replaces missing and wrong values with estimates and does not mark them. So
-  the server also reads the station's hourly measurements. A daily value is shown only when they cover every
-  hour of the day and give the same number. In the example, one hour is missing on 23 December.
-- **Stations.** The server tries the nearest three stations for the high and low, and the nearest three for
-  precipitation, with 15 requests at most. A day on which the high is below the low has neither value, and a
-  station with too few days left gives way to the next one.
-- **Hours.** In Denmark each value covers the calendar day in Danish time. In Greenland it covers 06:00 UTC on
-  the date to 06:00 UTC on the next day. The section says which.
-- **How far back.** To about 2011 in Denmark. In Greenland about 15 stations go back to 2006, with little
-  precipitation before 2010.
-- **`trace`.** Less than 0.1 mm.
-- **Recent days.** Until 12:00 UTC a missing value of yesterday does not count against the 80 %. Today's
-  values are never shown.
-- **The Faroe Islands** have no section, because the hours of DMI's daily values there do not fit its own
-  description. See [Coverage](COVERAGE.md#measured-values-in-denmark-and-greenland).
-- **What is sent.** DMI receives dates and station numbers, and no coordinate. For raw coordinates in that
-  region, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
-  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#danish-station-history-section-failures).
-- **Licence.** The data is from DMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
-  line of the section is the credit.
-
-**Measured station history (automatic, Slovenia):** For a place in Slovenia, the response ends with daily
-values measured at stations of the Slovenian Environment Agency (ARSO). The section needs no parameter and no
-key. For example, Ljubljana from 20 to 29 December 2026, in metric units:
-
-```
-## Measured by ARSO stations (Slovenia)
-
-*High, low and precipitation: Ljubljana Bežigrad, 1.7 km from the point, elevation 299m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-20 | 14°C | 7°C | 19.7 mm |
-| 2026-12-21 | 12°C | 7°C | 8.7 mm |
-| 2026-12-22 | 8°C | 6°C | 6.4 mm |
-| 2026-12-23 | 6°C | 3°C | 2.9 mm |
-| 2026-12-24 | 4°C | 2°C | 0.0 mm |
-| 2026-12-25 | 5°C | 2°C | 0.0 mm |
-| 2026-12-26 | 7°C | 3°C | 0.3 mm |
-| 2026-12-27 | 5°C | 3°C | 0.0 mm |
-| 2026-12-28 | 8°C | 1°C | 0.3 mm |
-| 2026-12-29 | no value | no value | no value |
-
-**Totals:** precipitation 38.3 mm over 9 of 10 days · warmest high 14°C (Dec 20) over 9 of 10 days · coldest low 1°C (Dec 28) over 9 of 10 days
-
-*High and low cover about 20:00 UTC on the day before to 20:00 UTC on the date. Precipitation covers 06:00 UTC on the day before to 06:00 UTC on the date. These are not local calendar days.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Vir: Agencija Republike Slovenije za okolje (Slovenian Environment Agency, https://meteo.arso.gov.si/). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
-  precipitation. Where an observer's station and an automatic one stand at the same place, the observer's
-  station comes first.
-- **Hours.** The high and low cover the 24 hours to about 20:00 UTC on the date, and precipitation covers the
-  24 hours to 06:00 UTC on the date.
-- **How far back.** The eight larger towns that we tried, such as Celje, Kočevje and Murska Sobota, have values in
-  July 1961. Ljubljana and Maribor have some for January 1955, and two stations that we tried had none for 1940.
-- **`0.0 mm`.** ARSO has no mark for a trace, so this can also be an amount too small to measure.
-- **Recent days.** The high and low of the last two days are usually still missing. A missing value of
-  yesterday never counts against the 80 %. Some stations send their values only once a month.
-- **What is sent.** ARSO receives dates and station numbers, and no coordinate. For raw coordinates in that
-  region, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
-  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours. A long range can take ARSO several seconds, so a first call can have
-  no section and the next one can have it.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#slovenian-station-history-section-failures).
-- **Licence.** ARSO allows reuse with its credit, which is the last line of the section.
-
-**Measured station history (automatic, Canada):** For a place in Canada, the response ends with daily
-values measured at climate stations, from the archive of Environment and Climate Change Canada (ECCC). The
-section needs no parameter and no key. For Toronto it looks like this:
-
-```
-## Measured at climate stations (Environment Canada)
-
-*High, low and precipitation: TORONTO CITY, 1.6 km from the point, elevation 113m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-23 | 13°C | 7°C | 23.1 mm |
-| 2026-12-24 | 15°C | -1°C | 1.6 mm |
-| 2026-12-25 | 1°C | -2°C | 0.0 mm |
-
-**Totals:** precipitation 24.7 mm · warmest high 15°C (Dec 24) · coldest low -2°C (Dec 25)
-
-*High, low and precipitation cover 06:00 UTC on the date to 06:00 UTC on the next day, as ECCC states for stations that work around the clock. These are not local calendar days.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/. This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Where.** Close to the US border, as in Windsor, Sarnia, Niagara Falls and Sault Ste. Marie, plain coordinates
-  give no section. A city name or a saved place with the country code `CA` does. See [Coverage](COVERAGE.md#measured-values-in-canada).
-- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
-  precipitation. Automatic airport stations give no precipitation, because they can miss it.
-- **Hours.** For automatic and airport stations, a day runs from 06:00 UTC on the date to 06:00 UTC on the next
-  day. For other stations, the data does not give the hours, and the section says so. Days before 1 July 1961 had
-  other hours, which the section names.
-- **`trace`.** Less than 0.2 mm. It counts as zero in the total.
-- **`no value` on a wet day.** ECCC marks some amounts as uncertain, and some as one sum for several days. They
-  read `no value`, and a line counts them. The total leaves them out.
-- **`†`.** ECCC estimated the value.
-- **Recent days.** Yesterday (UTC) counts against the 80 % from 18:00 UTC on.
-- **What is sent.** ECCC receives a station number and dates, and no coordinate. For raw coordinates away from
-  the border, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
-  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#canadian-station-history-section-failures).
-- **Licence.** ECCC's Data Server End-use Licence. Its credit is the last line of the section.
-
-**Measured station history (automatic, Estonia):** For a place in Estonia, the response ends with daily values
-measured at stations of the Estonian Environment Agency (Keskkonnaagentuur). The section needs no parameter and no
-key. For example, Tallinn from 25 to 29 December 2026, in metric units:
-
-```
-## Measured by Estonian Environment Agency stations (Estonia)
-
-*High, low and precipitation: Tallinn-Harku, 9.6 km from the point, elevation 33m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-25 | 4°C | 3°C | 0.0 mm |
-| 2026-12-26 | 6°C | 3°C | 2.5 mm |
-| 2026-12-27 | 6°C | 2°C | 0.4 mm |
-| 2026-12-28 | 5°C | 3°C | 0.7 mm |
-| 2026-12-29 | 4°C | 2°C | 2.3 mm |
-
-**Totals:** precipitation 5.9 mm · warmest high 6°C (Dec 27) · coldest low 2°C (Dec 29)
-
-*Each value covers 18:00 UTC on the day before to 18:00 UTC on the date. These are not local calendar days.*
-
-*The agency can still correct values of the last weeks, above all precipitation.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Estonian Environment Agency (Keskkonnaagentuur, https://keskkonnaandmed.envir.ee/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Stations.** The server tries the nearest three stations for the high and low, and the nearest three for
-  precipitation. A station that moved 0.5 km or more within the range is left out.
-- **How far back.** The range must start on 1 May 2009 or later. Precipitation covered other hours before that
-  date. See [Coverage](COVERAGE.md#measured-values-in-estonia).
-- **Corrected amounts.** When the agency has published two values for one day, the later one is shown. The line on
-  corrections stands below the hours when a day of the last 62 days is shown.
-- **`0.0 mm`.** The agency has no mark for a trace, so this can also be an amount too small to measure.
-- **What is sent.** The agency receives station codes, years and months, and no coordinate. For raw coordinates in
-  that region, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
-  Values of a range that ended in the last 60 days are kept for 1 hour, older ones for 24 hours, and an answer
-  with no values for 10 minutes.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#estonian-station-history-section-failures).
-- **Licence.** The data is from the Estonian Environment Agency under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the credit.
-
-**Measured station history (automatic, Japan):** For a place in Japan, the response ends with daily values measured
-at stations of the Japan Meteorological Agency (JMA). The section needs no parameter and no key. For example,
-Sapporo from 26 to 30 December 2026, in metric units:
-
-```
-## Measured by JMA stations (Japan)
-
-*High, low and precipitation: Sapporo (札幌), 2.2 km from the point, elevation 17m.*
-
-| Date | High | Low | Precip |
-|---|---|---|---|
-| 2026-12-26 | -1°C | -10°C | 26.5 mm |
-| 2026-12-27 | -5°C | -11°C | trace |
-| 2026-12-28 | -2°C | -6°C | trace |
-| 2026-12-29 | -1°C | -8°C | trace |
-| 2026-12-30 | -4°C | -8°C | 4.0 mm |
-
-**Totals:** precipitation 30.5 mm · warmest high -1°C (Dec 26) · coldest low -11°C (Dec 27)
-
-*Each value covers 00:00 to 24:00 Japan time on the date.*
-
-*trace: less than 0.5 mm.*
-
-*The figures above this section come from a model for a grid cell, so the two can differ.*
-
-*Source: Japan Meteorological Agency website (https://www.data.jma.go.jp/stats/etrn/index.php), Public Data License (Version 1.0). This server chose the stations and days and converted the units.*
-```
-
-It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
-`no value`. These points are different:
-
-- **Which dates.** Three calendar months at most up to yesterday, from 1 January 1991 at main stations and from 1 January 2010 at
-  the others. A longer or older range has no section. See [Coverage](COVERAGE.md#measured-values-in-japan).
-- **Yesterday** is yesterday in Japan. Its values are usually there from about 01:00 Japan time.
-- **Stations.** The server tries the nearest two stations for the high and low, and the nearest two for
-  precipitation. A station that moved 0.5 km or more within the range is left out.
-- **`trace` and zero.** A main station has `trace` for less than 0.5 mm. The other stations write the same zero for
-  that and for a dry day, and a line below the table says so.
-- **`†`.** A small part of the day's readings is missing, and JMA uses the value as a normal one. When too many are
-  missing, or the value is doubtful, it reads `no value`, and a line counts such days for precipitation.
-- **What is sent.** JMA receives the numbers of a station and its area, a year and a month, and no coordinate. For
-  raw coordinates near a Japanese station, the server looks the country up with Nominatim first.
-- **Caching.** The page of a month that ended in the last 60 days, or still runs, is kept for 1 hour, an older one
-  for 24 hours. The page of the running month is asked for again after midnight in Japan.
-- **When it is absent.** As for Germany. See
-  [Error handling](ERROR_HANDLING.md#japanese-station-history-section-failures).
-- **Licence.** Public Data License (Version 1.0). The last line of the section is the credit.
-
-**Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
-the response for a place in England ends with the rain measured at one rain gauge of the Environment
-Agency. The figures above the section come from a model for a grid cell. The section needs no parameter
-and no key. For example, Keswick, asked for early on 27 December 2026, in metric units:
+**In every country:**
+
+- **Stations.** The nearest one within 25 km that has values on at least 80 % of the days, and that lies within 200 m of the point's elevation (not tested in Sweden). Precipitation can come from another station than the high and low. A mountain village often has no section, because every station near it is too high or too low.
+- **Days are often not local calendar days.** The section states its hours.
+- **`no value`** is never 0, and totals then say `over N of M days`. `trace` is an amount too small to measure or print.
+- **Rows** up to 31 days, totals for any range, through yesterday. Yesterday's values often come late.
+- **Extremes are those of your range at that station**, not a record or a normal.
+- The section stands at the very end, after all rows.
+- **A missing section says nothing about the weather, or about whether a station is near.** The source can have failed or been slow; a second call can bring it.
+
+| Country (service) | High and low cover | Precipitation covers | From | Good to know |
+|---|---|---|---|---|
+| Sweden (SMHI) | 24 h to 18:00 UTC | 24 h from 06:00 UTC | | `†` is SMHI's mark for values that are roughly checked, not checked yet or suspect. Almost every recent temperature has it |
+| Switzerland (MeteoSwiss) | UTC day | 24 h from 06:00 UTC | | Before 1981 measured by hand. Values of the last two months can change. The distance is for the station's present place. Early in a year, the year before can have no section |
+| Germany (DWD) | UTC day; older days other hours | 24 h from 06:00 UTC; older days other hours | | Recent values are not fully checked; a line says from which day |
+| Austria (GeoSphere Austria) | 24 h to 18:00 UTC | 24 h from 06:00 UTC | | Before 2003 other hours are possible |
+| Belgium (RMI) | UTC day | UTC day | 2000 | From 10-minute averages, so a short peak can be missing. Recent values are not validated. Long runs of zero beside wet stations read `no value`. None near Liège, Charleroi, Mons and Bastogne |
+| Czechia (CHMI) | 24 h to 20:00 UTC | 24 h from 06:00 UTC | | `†` is an estimate of CHMI. Values come one to two days late. A long range (such as nine months of this year) has no section |
+| Finland (FMI) | 24 h to 18:00 UTC | 24 h from 06:00 UTC | 1940 in places | Stations that still work only. Some towns have no precipitation |
+| Denmark (DMI) | Day in Danish time | Day in Danish time | about 2011 | Only values that the station's own hourly readings confirm, because DMI does not mark its estimates |
+| Greenland (DMI) | 24 h from 06:00 UTC | 24 h from 06:00 UTC | 2006 | As Denmark. The Faroe Islands have no section |
+| Slovenia (ARSO) | 24 h to about 20:00 UTC | 24 h **to** 06:00 UTC | 1961 in most towns | `0.0 mm` can be a trace. The last two days are often missing |
+| Canada (ECCC) | 24 h from 06:00 UTC, at automatic and airport stations | the same | | `†` is an estimate. Uncertain amounts and sums of several days read `no value` and are counted. Close to the US border (Windsor, Niagara Falls) use a city name, not coordinates |
+| Estonia (Keskkonnaagentuur) | 24 h to 18:00 UTC | 24 h to 18:00 UTC | 2009-05-01 | `0.0 mm` can be a trace. Recent values can be corrected |
+| Japan (JMA) | Day in Japan time | Day in Japan time | 1991 at main stations, 2010 at others | Three calendar months at most. A zero can be a trace; a line says so. `†`: a small part of the readings is missing |
+
+**Measured rain in England.** When the range includes today or yesterday, the answer for a place in England ends with one rain gauge of the Environment Agency within 10 km:
 
 ```
 ## Measured rain nearby (Environment Agency, England)
 
 - **24 hours to about 04:00 UTC on 27 December 2026:** 24.8 mm at rain gauge 593362, 2.0 km (1.3 mi) away
 - **Readings:** 96 of 96 quarter-hours
-
-*This is not the total for the dates asked for. This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen gauge can read too low or zero, and snow is not measured well.*
-
-*This uses Environment Agency rainfall data from the real-time data API (Beta). Open Government Licence v3.0.*
 ```
 
-- **Which 24 hours.** The 24 hours end at the gauge's newest reading, not now, and they are not a calendar
-  day. The section is the same for every range that includes today or yesterday, and it gives no rain for
-  the other days of the range. Asked late in the evening for yesterday, it can hold almost only today's rain. The time is in UTC, whatever your time format is. It says "about", because the Agency does
-  not say whether a reading's time is the start or the end of its quarter-hour. The newest reading must
-  be at most 6 hours old.
-- **Which gauge.** The gauges have a number and no name. The server tries the nearest three within 10 km,
-  one after another, and shows the first that can be used. At least 87 of the 96 quarter-hours (90 %)
-  must be there. One impossible value, below 0 or above 60 mm in a quarter-hour (this project's limit),
-  refuses the whole gauge: in December 2026 one gauge sent 20,000,000 mm.
-- **Missing quarter-hours.** They are never counted as dry. The total then reads `at least 9.4 mm`, and the
-  count `94 of 96 quarter-hours. A missing one is not counted as dry`.
-- **A total of 0.0 mm** is what the gauge sent, and the section never calls it dry: a blocked or frozen
-  gauge can send zero.
-- **Where.** The gauges are in England. A place in Wales or Scotland within 10 km of one can have the section;
-  the distance is always stated.
-- **What is sent.** The Agency receives no coordinate for this section. The server downloads the national list of rain
-  gauges, picks the nearest ones itself, and asks for their readings by number. A point outside a box
-  drawn around England makes no request, and neither does a place whose known country is not Great
-  Britain. For raw coordinates, the server looks the country up with Nominatim, and only when a gauge is
-  within 10 km.
-- **Caching.** The list is kept for 24 hours and a gauge's readings for 15 minutes.
-- **When it is absent.** The section is left out with no message when the range ends before yesterday at the place, when
-  no gauge within 10 km can be used, when the Agency or the country lookup fails, or when the section is
-  not ready within 6 seconds. There is no retry. In a slow hour the first call at a place can wait 6 seconds and
-  have no section, and a call about half a minute later normally has it. **Its absence says nothing about the weather. It does
-  not mean that it was dry.** See
-  [Error handling](ERROR_HANDLING.md#english-rain-section-failures).
-- **Licence.** The data is from the Environment Agency under the
-  [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-  The last line of the section is the credit.
+- **It is not the total for the dates you asked for.** It is a rolling 24 hours that ends at the gauge's newest reading, at most 6 hours old.
+- `at least 9.4 mm` means that quarter-hours are missing. A missing one is not counted as dry.
+- A blocked or frozen gauge can read too low or zero, and snow is not measured well. **No section does not mean that it was dry.**
 
 ### 5. get_weather_summary
-Get a combined weather overview for a location in a single call.
 
-**Parameters:**
-- `latitude` / `longitude` (required*): Coordinates (-90 to 90 / -180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `include` (optional): Array of sections to include — any of `current`, `forecast`, `alerts`, `air_quality`, `lightning` (default: `["current", "forecast", "alerts"]`)
-- `days` (optional): Forecast days when the forecast section is included (1-16, default: 7). The forecast section renders through `get_forecast`, so it inherits the same NOAA horizon disclosure: at a US point, a `days` above 7 shows NOAA's 7 days plus a line saying so. Open-Meteo accepts requests for up to 16 days. The list can end earlier when the model has no more values that this list shows, and a line says so
-- `source` (optional): `auto` (default: NOAA in the US, Open-Meteo elsewhere), `noaa` or `openmeteo`. It applies to the current and forecast sections only. `metar` and any other value are refused before any request is made; use `get_current_conditions` for METAR. A forced `noaa` outside NOAA's coverage renders those two sections as unavailable, and the rest of the summary still renders
-- `detail` (optional): `summary` (default here), `standard`, or `full`
-- `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization). A value that is not in the list is an error for the whole summary, before any request is made, whatever `include` holds
+One call for the usual questions: current conditions, forecast and warnings, with air quality and lightning on request. Best for "What's the weather like in Seattle?".
 
-*Coordinates not required when `location_name` or `city_name` is provided. Precedence: coordinates > `location_name` > `city_name`.
+**Parameters** (besides [location and units](#common-parameters)):
 
-The summary forwards only the parameters listed here. Sub-tool parameters such as `granularity`, `include_normals`, `include_solar`, `include_fire_weather`, `active_only` or `radius` are not forwarded, so the forecast section is always daily. For those options, call `get_forecast`, `get_current_conditions`, `get_air_quality`, `get_alerts` or `get_lightning_activity` directly.
-
-**Description:**
-Best for broad questions like "What's the weather like in Seattle?" or "Is it safe to hike today?". Aggregates several specialized tools for one location in a single response, resolving the location once so there is no repeated geocoding. The sections are fetched at the same time and shown in the order of `include`, so a source that does not answer does not take the time of the others. Sections that are unavailable for a location (e.g. alerts in a country not yet covered) are noted rather than failing the whole summary. For a single specific data product, call that specialized tool directly.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `include` | list of `current`, `forecast`, `alerts`, `air_quality`, `lightning` | `["current", "forecast", "alerts"]` | Sections, shown in this order of yours |
+| `days` | 1–16 | 7 | Days of forecast, with the limits of [get_forecast](#1-get_forecast) (7 in the US) |
+| `source` | `auto`, `noaa`, `openmeteo` | `auto` | For the current and forecast sections only |
+| `detail` | `summary`, `standard`, `full` | `summary` | Applies to every section |
 
 **Examples:**
 ```
@@ -1591,55 +630,35 @@ Best for broad questions like "What's the weather like in Seattle?" or "Is it sa
 "What's the weather like at home, and is there any lightning?"  (include=["current","forecast","lightning"])
 ```
 
-**Returns:**
-- A `# Weather Summary` header with the resolved location and the included sections
-- Each requested section's full output (current conditions, forecast, alerts, air quality, lightning), separated by rules. In the area of the European air quality model, the air-quality section can have the line for wildfire smoke in the PM10 (see [get_air_quality](#8-get_air_quality))
-- A life-threatening alert banner above the `# Weather Summary` header, rendered once for the whole response rather than once per section, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
+**The answer** has a `# Weather Summary` header and then each section as its own tool gives it. The forecast is always daily.
+
+- **A section that fails or is not covered says so**, and the others stand. A failed or missing alerts section is not an all-clear.
+- **At `summary` the alerts section mostly has counts.** Use `detail: "standard"`, or [get_alerts](#3-get_alerts), to read the warnings.
+- When a part of the alerts could not be read, the summary asks again, so it can take up to a minute. A block can name warnings that only another try of the same call had. They may be over, changed or replaced, and the block is not an all-clear.
+- **Many automatic sections are left out**: measured station readings, snowpack, drought lines, the SPC, CPC and national forecast sections, and the heat and frostbite lines of forecast days. Call the tool itself for them.
+- The [alert banner](#life-threatening-alert-banner) stands once, above the header.
 
 ### 6. search_location
-Find coordinates for any location worldwide by name.
 
-**Parameters:**
-- `query` (required): Location name to search for (e.g., "Paris", "New York, NY", "Tokyo")
-- `limit` (optional): Maximum number of results to return (1-50, default: 5). Larger values are clamped to 50, not rejected. A fractional value is truncated (`2.5` → `2`), not rejected
+Find the coordinates of a place by name.
 
-**Description:**
-Converts location names to coordinates. Returns multiple matches with detailed metadata including coordinates, timezone, elevation, population, and administrative regions. Enables natural language weather queries by finding coordinates automatically.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `query` | text, required | | Place name, such as `"Paris"`, `"New York, NY"` or `"Tokyo"` |
+| `limit` | 1–50 | 5 | Results at most. A larger value counts as 50; a fraction is cut (`2.5` → `2`) |
 
-**Examples:**
-```
-"Find coordinates for Paris"
-"Search for Tokyo, Japan"
-"Where is San Francisco, CA?"
-```
+**Examples:** `"Find coordinates for Paris"` · `"Where is San Francisco, CA?"`
 
-**Returns:**
-- Location name and full administrative hierarchy
-- Latitude and longitude coordinates
-- Timezone and elevation
-- Population (when available)
-- Country and region information
-- The kind of place (`**Type:**`): a country, a state, a city and so on. For a Nominatim result it is OpenStreetMap's own word. When the source does not give the level of an administrative area, it reads `Administrative area`
+**The answer** lists the matches with full name, coordinates, time zone, elevation, population where known, country and region, and the kind of place (`**Type:**`).
 
 ### 7. check_service_status
-Check whether NOAA and Open-Meteo answer, and how, plus cache performance.
 
-**Parameters:** None
+Checks whether NOAA and Open-Meteo answer. **Call it after any weather tool returns an error**, or before many requests. It has no parameters.
 
-**Description:**
-Checks whether the upstream weather APIs (NOAA and Open-Meteo) are reachable. **This is the tool to call after any weather tool returns an error** — the recovery pointer lives here, on the status tool itself, rather than repeated in every weather tool's description. It is also useful before a batch of requests. Note the scope: it checks NOAA and Open-Meteo, the two general-purpose providers; a failure in a specialist upstream (RainViewer, JMA, NIFC, FIRMS, NWPS, Blitzortung) is not diagnosable here, and the reply says which two services it checked and lists, by provider, the upstreams it does not check. Returns current status, helpful messages, links to official status pages, and cache statistics.
+**The answer** has, for each of the two, whether it answered and with what HTTP status, links to its status page, and what to do; then the cache statistics.
 
-**Example:**
-```
-Check if the weather services are operational
-```
-
-**Returns:**
-- Whether the NOAA API (forecasts & current conditions) answered, and with what HTTP status
-- Whether the Open-Meteo API (the historical-archive host) answered, and with what HTTP status
-- Cache statistics (hit rate, size, API call reduction)
-- Status page links, and recommended actions: this machine's network when no response arrived, the upstream's status page and contacts when it answered with an error or an empty body
-- Overall verdict for the two checked services, and the list of upstreams not checked; when neither service returned an HTTP response, the verdict points at the local network before the APIs
+- When neither service answers at all, it points first at this computer's connection, DNS, proxy and VPN.
+- **It checks only these two.** It lists the other upstreams (RainViewer, JMA, NIFC, FIRMS, NWPS, Blitzortung and more), and a good result says nothing about them.
 
 ### 8. get_air_quality
 Get comprehensive air quality data for any location worldwide.
