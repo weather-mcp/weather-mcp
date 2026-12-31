@@ -1006,6 +1006,13 @@ Please verify:
 - Parameters are correctly formatted
 ```
 
+One reason has its own text: the place is valid and the model does not cover it, such as
+waves at 85° S or river flow in Antarctica:
+
+```
+Open-Meteo API Error: Open-Meteo has no data for this place: its model does not cover it. This says nothing about the conditions there.
+```
+
 Any other refused status that is not a rate limit, a server error or a redirect reads
 `Open-Meteo API Error: Request failed`, followed by links to the Open-Meteo
 documentation and issue tracker. The server logs one warning with the status.

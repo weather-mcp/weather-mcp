@@ -78,6 +78,14 @@ describe('Open-Meteo error text is fixed', () => {
       expect(security).toHaveLength(1);
     });
 
+    it('says that the model has no data for a valid place, and gives no false advice', async () => {
+      const { error } = await drive(make, { status: 400, data: { error: true, reason: 'No data is available for this location' } });
+      expect(error).toBeInstanceOf(InvalidLocationError);
+      expect(formatErrorForUser(error as Error)).toBe(
+        'Open-Meteo API Error: Open-Meteo has no data for this place: its model does not cover it. This says nothing about the conditions there.'
+      );
+    });
+
     it('keeps the reason out of the log without LOG_PII', async () => {
       await drive(make, { status: 400, data: { error: true, reason: SENTINEL } });
       expect(JSON.stringify(warn.mock.calls)).not.toContain(SENTINEL);
