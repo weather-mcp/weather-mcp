@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_forecast` no longer warns about an hour that is over.** The heat and frostbite lines of today named the worst hour of the whole day, so an afternoon forecast could read `wind chill -23°F around 9:00 AM`. The line is now for the worst hour still to come. When no hour to come passes a band, the line stays and ends with `That hour has passed.` The lines of other days are unchanged.
+- **`get_forecast` no longer calls snow showers rain.** Open-Meteo counts the water of snow showers in its shower amount and again in its snow amount. A day at -3 °C in Sapporo read `snow 3.9 cm, rain 2.20 mm` and now reads `snow 3.9 cm`. The same goes for `get_weather_summary`.
+- **`get_river_conditions` no longer calls a change over many days a trend.** Some US gauges report only now and then, and a line could read `↗ rising (+11.7 ft / 458h)`. When the two readings are more than 24 hours apart, it now reads `(+11.7 ft since the reading before it, 19 days earlier)`. When a gauge has no current reading and its newest one is over 6 hours old, the trend line gives the time of that reading.
+- **`get_current_conditions` says `Clear below 12500ft`, not `Clear at 12500ft`.** The height is how far up the station's sensor looks.
+- **`get_marine_conditions` no longer speaks of distant swell where there is none.** A flat river with waves of 0.0 m read `Conditions dominated by swell from distant systems.` That text now needs a swell period of 8 seconds or more. With a shorter one it reads `Conditions dominated by swell.`, and with both heights at 0.0 it is left out.
+- **`get_air_quality` gives the elevation in your unit.** It was in metres also on a server set to miles. The summary follows the units of the call.
+
 ## [1.150.0] - 2026-12-30
 
 ### Security
