@@ -19,13 +19,30 @@ describe('dailySkyCode', () => {
   it('keeps the code with no usable mean', () => {
     expect([undefined, -1, 101].map(mean => dailySkyCode(3, mean))).toEqual([3, 3, 3]);
   });
+
+  const H = 3600;
+  it('is never brighter than the sunshine: under 60, 40 and 20 % of the daylight', () => {
+    const at = (share: number, mean = 10): number => dailySkyCode(3, mean, { sunshine: share * 10 * H, daylight: 10 * H });
+    expect([1, 0.6, 0.59, 0.4, 0.39, 0.2, 0.19, 0].map(share => at(share))).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+    // Thin high cloud: full sunshine never makes the word brighter than the mean.
+    expect([at(1, 90), at(1, 60), at(0.5, 60)]).toEqual([3, 2, 2]);
+    expect(dailySkyCode(45, 10, { sunshine: 0, daylight: 10 * H })).toBe(45);
+  });
+
+  it('is by the mean alone in under 5.5 hours of daylight, where a clear sky has little sunshine too, and with no value', () => {
+    expect(dailySkyCode(3, 10, { sunshine: 0, daylight: 5.5 * H })).toBe(3);
+    expect(dailySkyCode(3, 10, { sunshine: 0, daylight: 5.5 * H - 1 })).toBe(0);
+    for (const day of [{}, { sunshine: 0 }, { daylight: 6 * H }, { sunshine: 0, daylight: 0 }, { sunshine: -1, daylight: 6 * H }]) {
+      expect(dailySkyCode(3, 10, day)).toBe(0);
+    }
+  });
 });
 
 /** Miami, New York and Denver as Open-Meteo gave them on 30 December 2026 (code and mean), then the other cases. */
 const CODES = [3, 3, 3, 45, 95, 3, 3, null];
 const MEANS = [13, 41, 72, 5, 10, null, 100, 50];
 
-async function words(means: (number | null)[] | undefined, run: 'forecast' | 'summary'): Promise<string[]> {
+async function words(means: (number | null)[] | undefined, run: 'forecast' | 'summary', sunshine?: (number | null)[]): Promise<string[]> {
   const point = { latitude: 51.5, longitude: -0.13 };
   const service = {
     getForecast: async () => ({
@@ -33,7 +50,8 @@ async function words(means: (number | null)[] | undefined, run: 'forecast' | 'su
       daily: {
         time: CODES.map((_code, i) => `2027-01-0${i + 1}`), weather_code: CODES,
         temperature_2m_max: CODES.map(() => 50), temperature_2m_min: CODES.map(() => 40),
-        ...(means ? { cloud_cover_mean: means } : {})
+        ...(means ? { cloud_cover_mean: means } : {}),
+        ...(sunshine ? { sunshine_duration: sunshine, daylight_duration: CODES.map(() => 21_600) } : {})
       }
     }),
     getWeatherDescription: (code: number) => new OpenMeteoService().getWeatherDescription(code)
@@ -50,6 +68,12 @@ describe('the Conditions line of a day', () => {
   it.each(['forecast', 'summary'] as const)('%s: the sky by the mean, other weather by the code', async run => {
     expect(await words(MEANS, run)).toEqual(
       ['Clear sky', 'Mainly clear', 'Partly cloudy', 'Foggy', 'Thunderstorm', 'Overcast', 'Overcast']
+    );
+  });
+
+  it.each(['forecast', 'summary'] as const)('%s: a dark day with a clear night is not called clear', async run => {
+    expect(await words(MEANS, run, [0, null, 21_600, 0, 0, 0, 0, 0])).toEqual(
+      ['Overcast', 'Mainly clear', 'Partly cloudy', 'Foggy', 'Thunderstorm', 'Overcast', 'Overcast']
     );
   });
 

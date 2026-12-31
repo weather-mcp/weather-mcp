@@ -2779,7 +2779,10 @@ async function formatOpenMeteoForecast(
 
       const dailyWeatherCode = daily.weather_code?.[i];
       if (dailyWeatherCode != null) {
-        const skyCode = dailySkyCode(dailyWeatherCode, finiteSampleAt(daily.cloud_cover_mean, i));
+        const skyCode = dailySkyCode(dailyWeatherCode, finiteSampleAt(daily.cloud_cover_mean, i), {
+          sunshine: finiteSampleAt(daily.sunshine_duration, i),
+          daylight: finiteSampleAt(daily.daylight_duration, i)
+        });
         output += `**Conditions:** ${openMeteoService.getWeatherDescription(skyCode)}\n`;
       }
 
