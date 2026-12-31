@@ -405,7 +405,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 #### Europe (MeteoAlarm)
 
 - **Country level.** Outside the six countries below, a warning in the list may not affect your point.
-- **Warnings for your point** (mainland Norway, Sweden, Switzerland, the United Kingdom, Estonia, Latvia). The first group has the warnings drawn over your point, those within 5 km of it, and those with no usable area; `**Area note:**` says which. Then come the others. **None for your point is not an all-clear.** The ✅ needs that the whole country has none.
+- **Warnings for your point** (mainland Norway, Sweden, Switzerland, the United Kingdom, Estonia, Latvia). The first group has the warnings drawn over your point, those within 5 km of it, and those with no usable area; `**Area note:**` says which. Then come the others. **None for your point is not an all-clear.** Coastal warnings are drawn only along the shore, so one farther away than 5 km can matter too. The ✅ needs that the whole country has none.
 - Entries that the publisher marks green or as over are counted in one line and not listed.
 - **The short list.** The Netherlands always, and other countries when their full list is too slow or too large, are read from MeteoAlarm's short list. It covers today and normally tomorrow, without warnings that start later or have no end. Such an answer says so and **never has a ✅**.
 - Some Swiss warnings hold for certain heights only; the answer says that there are such, not which.
