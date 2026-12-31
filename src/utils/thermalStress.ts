@@ -251,8 +251,9 @@ export interface ThermalHourSeries {
   cloudCover: (number | null)[];
 }
 
-export interface DailyHeatPeak { time: string; wbgtF: number; sunExposure: SunExposure }
-export interface DailyColdPeak { time: string; effectiveF: number; basis: 'windChill' | 'airTempCalm' }
+/** `sampleIndex` is the winner's position in the input arrays: on a fall-back day two hours share one `time`. */
+export interface DailyHeatPeak { time: string; wbgtF: number; sunExposure: SunExposure; sampleIndex: number }
+export interface DailyColdPeak { time: string; effectiveF: number; basis: 'windChill' | 'airTempCalm'; sampleIndex: number }
 
 function usable(v: number | null | undefined): v is number {
   return v != null && Number.isFinite(v);
@@ -295,7 +296,8 @@ export function pickDailyThermalPeaks(
           sunExposure: wbgtSunExposure({
             sunUp: sunDay === 1 ? true : sunDay === 0 ? false : null,
             overcast: usable(cloud) ? cloud >= 94 : null
-          })
+          }),
+          sampleIndex: i
         };
       }
     }
@@ -309,7 +311,7 @@ export function pickDailyThermalPeaks(
       if (!(chill === null && w >= 3)) {
         const effective = chill ?? t;
         if (entry.cold === undefined || effective < entry.cold.effectiveF) {
-          entry.cold = { time, effectiveF: effective, basis: chill === null ? 'airTempCalm' : 'windChill' };
+          entry.cold = { time, effectiveF: effective, basis: chill === null ? 'airTempCalm' : 'windChill', sampleIndex: i };
         }
       }
     }
@@ -341,7 +343,7 @@ export function pickDailyPublishedWindChill(
     if (!usable(v)) continue;
     const cur = out.get(date);
     if (cur === undefined || v < cur.effectiveF) {
-      out.set(date, { time: t, effectiveF: v, basis: 'windChill' });
+      out.set(date, { time: t, effectiveF: v, basis: 'windChill', sampleIndex: i });
     }
   }
   return out;

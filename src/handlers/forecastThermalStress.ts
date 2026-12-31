@@ -60,9 +60,9 @@ import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
-import { hoursOnPlaceClock, missingRows } from '../utils/answerClock.js';
+import { clockHourBegan, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
 import { localHourOf } from '../utils/pastDays.js';
-import { clockZoneOfAnswer } from '../utils/timezone.js';
+import { clockZoneOfAnswer, zoneAtInstant } from '../utils/timezone.js';
 
 const FROSTBITE_MARK = '🥶 **Frostbite risk';
 
@@ -73,14 +73,31 @@ export function holdsFrostbiteLine(text: string): boolean {
 
 const PASSED_HOUR_NOTE = '*That hour has passed.*';
 
+/** What has passed of the day that has begun at the place. */
+interface PlaceClock {
+  /** The local date now. */
+  date: string;
+  /** Whether hour `i` of the series is one of today's and began before the clock hour that runs now. */
+  isPassed: (i: number) => boolean;
+}
+
 /**
- * The hour that runs at `nowMs`, written as the hours of a series are. `null` when the zone cannot be read: Luxon would
- * take this computer's zone for a missing one (G297), and then no hour is called passed. With the present rules of the
- * zone, as `hoursOnPlaceClock` reads the hours.
+ * The clock for the hours of a series, or `null` when the zone cannot be read: Luxon would take this computer's zone
+ * for a missing one (G297), and then no hour is called passed. With the present rules of the zone.
+ *
+ * An hour is judged by its instant, because in autumn two hours have one label. Without the instants the labels
+ * decide, and then neither of two such hours has passed while the second one runs.
  */
-function runningHour(nowMs: number, zone: string | undefined): string | null {
+function placeClock(nowMs: number, zone: string, time: readonly string[], instants: readonly number[] | undefined): PlaceClock | null {
   const hour = localHourOf(nowMs, zone);
-  return hour === undefined ? null : `${hour}:00`;
+  if (hour === undefined) return null;
+  const date = hour.slice(0, 10);
+  const began = clockHourBegan(nowMs, zoneAtInstant(zone, nowMs));
+  return {
+    date,
+    isPassed: (i) => typeof time[i] === 'string' && time[i].slice(0, 10) === date &&
+      (instants ? instants[i] < began : time[i] < `${hour}:00`)
+  };
 }
 
 /**
@@ -88,12 +105,12 @@ function runningHour(nowMs: number, zone: string | undefined): string | null {
  * `published` has NWS's own values for that side, and one of those is enough.
  */
 function hasUnknownHourAhead(
-  side: 'heat' | 'cold', series: ThermalHourSeries, date: string, running: string | null, published?: readonly (number | null)[]
+  side: 'heat' | 'cold', series: ThermalHourSeries, date: string, clock: PlaceClock | null, published?: readonly (number | null)[]
 ): boolean {
-  if (running === null) return false;
+  if (clock === null) return false;
   const isKnown = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
   return series.time.some((time, i) => {
-    if (typeof time !== 'string' || time.slice(0, 10) !== date || isPassed(time, running) || isKnown(published?.[i])) return false;
+    if (typeof time !== 'string' || time.slice(0, 10) !== date || clock.isPassed(i) || isKnown(published?.[i])) return false;
     const temperature = series.temperatureF[i];
     if (!isKnown(temperature)) return true;
     // The two limits of `pickDailyThermalPeaks`: beyond them an hour has no line, whatever the other value is.
@@ -103,25 +120,21 @@ function hasUnknownHourAhead(
   });
 }
 
-/** Whether an hour is one of today's that ended before the hour that runs now. */
-function isPassed(time: string, running: string | null): boolean {
-  return running !== null && time.slice(0, 10) === running.slice(0, 10) && time < running;
-}
-
-/** The dates whose hours are partly over: the date of the running hour, when it is shown. */
-function begunDates(dates: readonly string[], running: string | null): string[] {
-  return running === null ? [] : dates.filter((date) => date === running.slice(0, 10));
+/** The dates whose hours are partly over: today at the place, when it is shown. */
+function begunDates(dates: readonly string[], clock: PlaceClock | null): string[] {
+  return dates.filter((date) => date === clock?.date);
 }
 
 /**
- * The line for one side (heat or cold) of a day, and whether an hour ahead is unknown. `whole` is the line of the day's worst hour, and `ahead` makes the
- * line of the worst hour that is still to come. An hour that has passed gives way to one ahead, and is marked when
- * no hour ahead passes a band. `isUnknown` tells whether an hour ahead has no input.
+ * The line for one side (heat or cold) of a day, and whether an hour ahead is unknown. `whole` is the line of the day's
+ * worst hour, `index` is the position of that hour, and `ahead` makes the line of the worst hour that is still to come.
+ * An hour that has passed gives way to one ahead, and is marked when no hour ahead passes a band. `isUnknown` tells
+ * whether an hour ahead has no input.
  */
 function preferAhead(
-  whole: string | null, time: string | undefined, running: string | null, ahead: () => string | null, isUnknown: () => boolean
+  whole: string | null, index: number | undefined, clock: PlaceClock | null, ahead: () => string | null, isUnknown: () => boolean
 ): { text: string | null; isUnknown: boolean } {
-  if (whole === null || time === undefined || !isPassed(time, running)) return { text: whole, isUnknown: false };
+  if (whole === null || index === undefined || !clock?.isPassed(index)) return { text: whole, isUnknown: false };
   return { text: ahead() ?? `${whole} ${PASSED_HOUR_NOTE}`, isUnknown: isUnknown() };
 }
 
@@ -209,13 +222,13 @@ function publishedHeatLine(peak: DailyPublishedWbgt, prefs: UnitPreferences): st
 }
 
 /** The series without the temperatures of the hours that have passed, so that no picker can choose one. */
-function hoursFrom(series: ThermalHourSeries, running: string | null): ThermalHourSeries {
-  return { ...series, temperatureF: withoutPassed(series.temperatureF, series.time, running) };
+function hoursFrom(series: ThermalHourSeries, clock: PlaceClock | null): ThermalHourSeries {
+  return { ...series, temperatureF: withoutPassed(series.temperatureF, clock) };
 }
 
 /** Values with `null` at every hour that has passed. The positions stay. */
-function withoutPassed(values: readonly (number | null)[], time: readonly string[], running: string | null): (number | null)[] {
-  return values.map((value, i) => (typeof time[i] === 'string' && isPassed(time[i], running) ? null : value));
+function withoutPassed(values: readonly (number | null)[], clock: PlaceClock | null): (number | null)[] {
+  return values.map((value, i) => (clock?.isPassed(i) ? null : value));
 }
 
 /**
@@ -235,9 +248,8 @@ export async function resolveForecastThermalStress(
   days: number,
   forecast: OpenMeteoForecastResponse,
   prefs: UnitPreferences,
-  // For the hourly list: read these hours on the clock of the place also when the zone name cannot be read, as its rows are.
-  onListClock = false,
-  nowMs: number = Date.now()
+  // Read once, after the wait for the hours: a slow read can cross the hour.
+  clock: () => number = () => Date.now()
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
@@ -292,10 +304,10 @@ export async function resolveForecastThermalStress(
       cloudCover: (hourly.cloud_cover ?? []).slice(0, n),
     };
 
-    // This answer has an offset of its own: it can have been stored on the other side of a clock change.
-    const zone = onListClock
-      ? clockZoneOfAnswer(hours.timezone, hours.utc_offset_seconds, latitude, longitude, hours.receivedAt ?? Date.now())
-      : hours.timezone;
+    const nowMs = clock();
+    // This answer has an offset of its own: it can have been stored on the other side of a clock change. It also
+    // decides where the zone name cannot be read, as for the rows of the hourly list.
+    const zone = clockZoneOfAnswer(hours.timezone, hours.utc_offset_seconds, latitude, longitude, hours.receivedAt ?? nowMs);
     const placeHours = hoursOnPlaceClock(sourceSeries, hours.utc_offset_seconds, zone, process.versions.tz);
     // Then the last hour of a day of the source can be the next local day, so every shown day is looked at. No hour of
     // a day that fails the gates can reach a band.
@@ -305,9 +317,12 @@ export async function resolveForecastThermalStress(
       offsetSeconds: hours.utc_offset_seconds, zone, zoneData: process.versions.tz
     });
     const peaks = pickDailyThermalPeaks(placeHours.block, dates, DisplayThresholds.temperature.showHeatIndex);
-    const running = runningHour(nowMs, zone);
+    // Where no label changes, the source's own offset gives the instants.
+    const today = placeClock(
+      nowMs, zone, placeHours.block.time, placeHours.corrected?.instants ?? sourceInstants(placeHours.sourceTime, hours.utc_offset_seconds)
+    );
     const aheadPeaks = pickDailyThermalPeaks(
-      hoursFrom(placeHours.block, running), begunDates(dates, running), DisplayThresholds.temperature.showHeatIndex
+      hoursFrom(placeHours.block, today), begunDates(dates, today), DisplayThresholds.temperature.showHeatIndex
     );
     for (const date of dates) {
       const peak = peaks.get(date);
@@ -315,10 +330,10 @@ export async function resolveForecastThermalStress(
       const ahead = aheadPeaks.get(date);
       // Cold before heat: the current-conditions order.
       const sides = [
-        preferAhead(peak.cold ? coldLine(peak.cold, prefs) : null, peak.cold?.time, running, () =>
-          ahead?.cold ? coldLine(ahead.cold, prefs) : null, () => hasUnknownHourAhead('cold', placeHours.block, date, running)),
-        preferAhead(peak.heat ? heatLine(peak.heat, prefs) : null, peak.heat?.time, running, () =>
-          ahead?.heat ? heatLine(ahead.heat, prefs) : null, () => hasUnknownHourAhead('heat', placeHours.block, date, running))
+        preferAhead(peak.cold ? coldLine(peak.cold, prefs) : null, peak.cold?.sampleIndex, today, () =>
+          ahead?.cold ? coldLine(ahead.cold, prefs) : null, () => hasUnknownHourAhead('cold', placeHours.block, date, today)),
+        preferAhead(peak.heat ? heatLine(peak.heat, prefs) : null, peak.heat?.sampleIndex, today, () =>
+          ahead?.heat ? heatLine(ahead.heat, prefs) : null, () => hasUnknownHourAhead('heat', placeHours.block, date, today))
       ];
       const rendered = sides
         .map(({ text }) => text)
@@ -419,12 +434,12 @@ function hoursOf(dates: readonly string[], timeZone: string): { instantsMs: numb
   return { instantsMs, time };
 }
 
-/** The lines of one day on the NOAA path, and the hour that each is for. */
+/** The lines of one day on the NOAA path, and the position of the hour that each is for. */
 interface DayLines {
   cold: string | null;
-  coldTime: string | undefined;
+  coldIndex: number | undefined;
   heat: string | null;
-  heatTime: string | undefined;
+  heatIndex: number | undefined;
   /** The heat line bands off NWS's published WBGT. */
   isHeatPublished: boolean;
 }
@@ -443,7 +458,8 @@ export async function resolveNoaaForecastThermalStress(
   timeZone: string,
   gatePeriods: readonly ForecastPeriod[],
   prefs: UnitPreferences,
-  nowMs: number = Date.now()
+  // Read once, after the wait for the gridpoint: a slow read can cross the hour.
+  clock: () => number = () => Date.now()
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
@@ -512,12 +528,11 @@ export async function resolveNoaaForecastThermalStress(
           : time.map(() => null);
 
       /** The two lines of each date, with the hour that each is for. */
-      const linesOf = (dates: readonly string[], from: string | null): Map<string, DayLines> => {
-        const hoursLeft = from === null ? series : hoursFrom(series, from);
-        const peaks = pickDailyThermalPeaks(hoursLeft, dates, DisplayThresholds.temperature.showHeatIndex);
-        const published = pickDailyPublishedWindChill(time, withoutPassed(windChillF, time, from), dates);
+      const linesOf = (dates: readonly string[], from: PlaceClock | null): Map<string, DayLines> => {
+        const peaks = pickDailyThermalPeaks(hoursFrom(series, from), dates, DisplayThresholds.temperature.showHeatIndex);
+        const published = pickDailyPublishedWindChill(time, withoutPassed(windChillF, from), dates);
         const publishedWbgt = pickDailyPublishedWbgt(
-          time, withoutPassed(wbgtF, time, from), dates.filter((date) => heatDates.includes(date))
+          time, withoutPassed(wbgtF, from), dates.filter((date) => heatDates.includes(date))
         );
         const out = new Map<string, DayLines>();
         for (const date of dates) {
@@ -533,27 +548,27 @@ export async function resolveNoaaForecastThermalStress(
           const heatPeak = peaks.get(date)?.heat;
           out.set(date, {
             cold: coldPeak ? coldLine(coldPeak, prefs) : null,
-            coldTime: coldPeak?.time,
+            coldIndex: coldPeak?.sampleIndex,
             heat: isPublished ? publishedHeatLine(pub, prefs) : heatPeak ? heatLine(heatPeak, prefs) : null,
-            heatTime: isPublished ? pub.time : heatPeak?.time,
+            heatIndex: isPublished ? pub.sampleIndex : heatPeak?.sampleIndex,
             isHeatPublished: isPublished,
           });
         }
         return out;
       };
 
-      const running = runningHour(nowMs, timeZone);
+      const today = placeClock(clock(), timeZone, time, instantsMs);
       const whole = linesOf(gateDates, null);
-      const left = linesOf(begunDates(gateDates, running), running);
+      const left = linesOf(begunDates(gateDates, today), today);
       for (const date of gateDates) {
         const day = whole.get(date);
         if (!day) continue;
         const rest = left.get(date);
-        const { text: coldText, isUnknown: isColdUnknown } = preferAhead(day.cold, day.coldTime, running, () => rest?.cold ?? null, () =>
-          hasUnknownHourAhead('cold', series, date, running, windChillF));
+        const { text: coldText, isUnknown: isColdUnknown } = preferAhead(day.cold, day.coldIndex, today, () => rest?.cold ?? null, () =>
+          hasUnknownHourAhead('cold', series, date, today, windChillF));
         if (coldText !== null) cold.set(date, coldText);
-        const { text: heatText, isUnknown: isHeatUnknown } = preferAhead(day.heat, day.heatTime, running, () => rest?.heat ?? null, () =>
-          hasUnknownHourAhead('heat', series, date, running, wbgtF));
+        const { text: heatText, isUnknown: isHeatUnknown } = preferAhead(day.heat, day.heatIndex, today, () => rest?.heat ?? null, () =>
+          hasUnknownHourAhead('heat', series, date, today, wbgtF));
         if (isColdUnknown || isHeatUnknown) unknownDates.add(date);
         if (heatText === null) continue;
         heat.set(date, heatText);

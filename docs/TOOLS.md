@@ -3860,6 +3860,8 @@ There is no parameter.
 - **Today.** When the worst hour of today is over, the line is for the worst hour still to come. If
   no hour to come passes a band, the line of the whole day stays and ends with
   `*That hour has passed.*` When an hour still to come has no data, a line says that a worse hour is possible.
+  An hour is over when the next clock hour begins. On the day when the clocks go back, the first 1 AM is over when
+  the second one begins.
 - **NWS HeatRisk (NOAA path).** NWS rates each day's heat 0–4 against the local climate. A date
   whose rating at local noon is 1–4 gets one line in NWS's own words, for example
   `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.`
