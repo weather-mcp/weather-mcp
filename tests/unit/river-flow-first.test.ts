@@ -415,6 +415,30 @@ describe('a flow-first series that cannot be compared says so', () => {
   });
 });
 
+describe('a reading just under the action level', () => {
+  const line = async (observed: GaugeStatus) => {
+    const flood = { categories: { action: { stage: 9, flow: 9000 } } };
+    return /% of|\*\*Current .*/.exec(section(await gaugeBlock(made(observed, undefined, flood)), 'Flood Stages'))?.[0];
+  };
+
+  it.each([
+    [8.97, '**Current stage is 99.6% of action stage**'],
+    [8.99, '**Current stage is 99.8% of action stage**'],
+    [8.95, '**Current stage is 99% of action stage**'],
+    [9, '**Current stage is 100% of action stage**'],
+    // Prints as 9.00 ft and counts as ACTION, so it stays 100%.
+    [8.996, '**Current stage is 100% of action stage**'],
+    [9.03, '**Current stage is 100% of action stage**'],
+    [-0.02, '**Current stage is 0% of action stage**']
+  ])('stage %s ft', async (stage, expected) => {
+    expect(await line(status(stage, 'ft', -999, 'kcfs'))).toBe(expected);
+  });
+
+  it('a flow', async () => {
+    expect(await line(status(8.97, 'kcfs', 4, 'ft'))).toBe('**Current flow is 99.6% of action flow**');
+  });
+});
+
 describe('the units of the flood levels', () => {
   const table = async (flood: Partial<Flood>) => section(await gaugeBlock(made(status(6.75, 'kcfs', 9.1, 'ft'), undefined, flood)), 'Flood Stages');
 

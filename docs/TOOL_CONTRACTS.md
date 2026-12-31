@@ -514,7 +514,8 @@ the Dominican Republic.
 In TOOLS.md: `### 4. get_historical_weather`, with one `## Measured …` heading per country. In COVERAGE.md: `##
 Historical weather`.
 
-- **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates.
+- **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates. The NOAA rows have no precipitation
+  amounts and no gusts, and one line above them says so and that it does not mean there were none.
 - **SPC preliminary storm reports**: automatic for US points and ranges up to 7 report days, from 2011-10-01, within 25
   mi.
   - A failed or not-published day has its own line. Never an implied all-clear.
@@ -954,8 +955,10 @@ The summary does not reach it.
 
 - SIGMETs and G-AIRMETs whose area contains the point. A SIGMET that is issued and starts later is listed apart, never
   as valid now. G-AIRMETs cover the contiguous US only.
-- The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR, and PIREPs within 100 nm and 3
-  h.
+- The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR (its age in the heading from 2 h
+  on), and PIREPs within 100 nm and 3 h.
+- A decoded line never says less than the raw text beside it: tops "above" a level are not "up to" it, the second
+  hazard value of a PIREP is named, and a ceiling layer with no height is never "no ceiling".
 - Aviation units and Zulu times, whatever the unit settings.
 - **Hazards are contract**: a failed, empty, oversize, cycle-changing or untestable feed is never "none". METAR and
   PIREPs are garnish.
@@ -977,7 +980,8 @@ The summary does not reach it.
   `at least Kp …` with the count. A day with none, before a later row, is stated. The single period that ends every file
   shows only at storm level.
 - *Aurora*: the OVATION probability of aurora overhead at the nearest 1° cell, with a local darkness line (Sun below
-  −12°). Within 5° of the equator, a line under a number above 0 says that it is no sign of aurora. No visibility
+  −12°). Within 5° of the equator, a line under a number above 0 says that it is no sign of aurora. A grid valid for
+  more than 3 hours ago keeps its number, with a line that it is old; one with an unreadable time is refused. No visibility
   verdict; cloud cover is not included. UTC times.
 
 ## get_agricultural_weather

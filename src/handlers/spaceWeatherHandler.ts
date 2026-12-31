@@ -119,7 +119,7 @@ export async function handleGetSpaceWeather(
     formatGeomagneticSection(kpNow, scales, nowMs),
     formatWatchesSection(watches),
     formatOutlookSection(outlook, scales, restOfToday),
-    formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg }),
+    formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg, nowMs }),
     SPACE_WEATHER_SOURCE_LINE
   ].join('\n\n');
 
