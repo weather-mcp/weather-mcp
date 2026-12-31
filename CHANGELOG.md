@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.151.0] - 2026-12-30
+
 ### Added
 
 - **A measured reading for places in South Tyrol (Italy), with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest temperature and humidity of one nearby station of the Autonomous Province of Bolzano – South Tyrol, with its distance, elevation and age. A place in Trentino, Belluno or Lombardy near the border of the province can get it too, for example Trento from Salorno, 19 km away; the heading says whose station it is. The places that had such a reading already have the same answers as before.
@@ -5838,7 +5840,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...HEAD
+[1.151.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...v1.151.0
 [1.150.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...v1.150.1
 [1.150.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...v1.150.0
 [1.149.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...v1.149.0
