@@ -313,7 +313,7 @@ describe('OpenMeteoService.getForecast() — diff-lock (unaffected by T2)', () =
     };
   }
 
-  it('still requests exactly the original 19-variable daily list', async () => {
+  it('requests exactly the 19 older daily variables and the mean cloud cover', async () => {
     const spy = vi
       .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidForecastResponse());
@@ -341,7 +341,8 @@ describe('OpenMeteoService.getForecast() — diff-lock (unaffected by T2)', () =
         'precipitation_probability_max',
         'wind_speed_10m_max',
         'wind_gusts_10m_max',
-        'wind_direction_10m_dominant'
+        'wind_direction_10m_dominant',
+        'cloud_cover_mean'
       ].join(',')
     );
     expect(params.models).toBeUndefined();

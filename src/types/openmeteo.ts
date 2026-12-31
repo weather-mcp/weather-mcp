@@ -182,6 +182,7 @@ export interface OpenMeteoForecastDailyData {
   wind_speed_10m_max?: (number | null)[];
   wind_gusts_10m_max?: (number | null)[];
   wind_direction_10m_dominant?: (number | null)[];
+  cloud_cover_mean?: (number | null)[];
 }
 
 /**
@@ -241,6 +242,7 @@ export interface OpenMeteoForecastDailyUnits {
   wind_speed_10m_max?: string;
   wind_gusts_10m_max?: string;
   wind_direction_10m_dominant?: string;
+  cloud_cover_mean?: string;
 }
 
 /**

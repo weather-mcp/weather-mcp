@@ -1579,7 +1579,9 @@ export class OpenMeteoService {
       'precipitation_probability_max',
       'wind_speed_10m_max',
       'wind_gusts_10m_max',
-      'wind_direction_10m_dominant'
+      'wind_direction_10m_dominant',
+      // Only the daily list prints a word for the day's sky (`dailySky.ts`), so the hourly request stays as it is.
+      ...(hourly ? [] : ['cloud_cover_mean'])
     ].join(',');
 
     // Optionally include hourly data

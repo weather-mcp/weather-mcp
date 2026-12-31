@@ -375,7 +375,7 @@ describe('OpenMeteoService diff-lock — getForecast and getModelComparison unaf
     };
   }
 
-  it('getForecast still requests exactly the original 19-variable daily list and the unedited cache key/TTL', async () => {
+  it('getForecast requests exactly the 19 older daily variables and the mean cloud cover and the unedited cache key/TTL', async () => {
     const spy = vi
       .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidForecastResponse());
@@ -404,7 +404,8 @@ describe('OpenMeteoService diff-lock — getForecast and getModelComparison unaf
         'precipitation_probability_max',
         'wind_speed_10m_max',
         'wind_gusts_10m_max',
-        'wind_direction_10m_dominant'
+        'wind_direction_10m_dominant',
+        'cloud_cover_mean'
       ].join(',')
     );
     expect(params.models).toBeUndefined();

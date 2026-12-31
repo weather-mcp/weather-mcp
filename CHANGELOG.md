@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`get_forecast` describes the sky of the whole day.** On the Open-Meteo daily forecast, one overcast hour made a day read `Overcast`, also when the sun shone for most of it. `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` now come from the day's mean cloud cover. Fog, rain, snow and storms read as before. The same goes for `get_weather_summary`. The hourly forecast, `compare_models`, `ensemble_spread` and past weather are unchanged.
+
 ### Fixed
 
 - **`get_forecast` no longer warns about an hour that is over.** The heat and frostbite lines of today named the worst hour of the whole day, so an afternoon forecast could read `wind chill -23°F around 9:00 AM`. The line is now for the worst hour still to come. When no hour to come passes a band, the line stays and ends with `That hour has passed.` The lines of other days are unchanged.

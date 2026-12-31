@@ -3902,6 +3902,17 @@ There is no parameter.
   (Open-Meteo) or the gridpoint read (NOAA) fails, the forecast renders without them, HeatRisk
   included, and nothing says so.
 
+## Conditions word of a day
+
+On the Open-Meteo daily forecast, `**Conditions:**` describes the whole day.
+
+- **Sky.** `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` come from the day's mean cloud cover: under
+  20 %, from 20 %, from 50 % and from 80 %. These limits fit the words of the hourly forecast, and no agency sets
+  them. The mean is over all 24 hours, the night included.
+- **Fog, rain, snow and storms.** The word is for the most significant hour of the day, so `Foggy` can stand for one hour.
+- **Elsewhere.** `compare_models`, `ensemble_spread` and past weather use the most significant hour for the sky too, so
+  they can read `Overcast` for a day that is `Mainly clear` here. When Open-Meteo gives no mean, so does this line.
+
 ## Precipitation type line
 
 On the Open-Meteo daily forecast, a day that is forecast to have snow, or whose weather code is

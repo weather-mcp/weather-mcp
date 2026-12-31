@@ -38,6 +38,7 @@ import {
   resolveForecastThermalStress,
   resolveNoaaForecastThermalStress,
 } from './forecastThermalStress.js';
+import { dailySkyCode } from '../utils/dailySky.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
@@ -2778,7 +2779,8 @@ async function formatOpenMeteoForecast(
 
       const dailyWeatherCode = daily.weather_code?.[i];
       if (dailyWeatherCode != null) {
-        output += `**Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
+        const skyCode = dailySkyCode(dailyWeatherCode, finiteSampleAt(daily.cloud_cover_mean, i));
+        output += `**Conditions:** ${openMeteoService.getWeatherDescription(skyCode)}\n`;
       }
 
       const uvIndexMax = daily.uv_index_max?.[i];

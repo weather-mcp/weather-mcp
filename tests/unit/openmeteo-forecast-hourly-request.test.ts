@@ -1,4 +1,4 @@
-/** The forecast request and its cache key: the hourly list has two heights more, and the daily request is unchanged. */
+/** The forecast request and its cache key: the hourly list has two heights more, and only the daily request has the mean cloud cover. */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { CacheConfig } from '../../src/config/cache.js';
@@ -45,7 +45,7 @@ describe('daily', () => {
     ['metric', METRIC_PREFERENCES, { temperature_unit: 'celsius', wind_speed_unit: 'kmh', precipitation_unit: 'mm' }]
   ])('the whole %s request', async (_name, prefs, units) => {
     await service.getForecast(50, -104, 7, false, prefs);
-    expect(paramsOf(0)).toEqual({ latitude: 50, longitude: -104, forecast_days: 7, timezone: 'auto', ...units, daily: DAILY });
+    expect(paramsOf(0)).toEqual({ latitude: 50, longitude: -104, forecast_days: 7, timezone: 'auto', ...units, daily: `${DAILY},cloud_cover_mean` });
   });
 
   it('keeps its cache key', async () => {
