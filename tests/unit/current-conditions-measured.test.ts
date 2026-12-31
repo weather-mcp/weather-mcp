@@ -45,6 +45,7 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
+import { TrentinoObservationsService } from '../../src/services/trentinoObservations.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
@@ -151,7 +152,8 @@ function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA
     rmi: { getReadingsNear: vi.fn(read) },
     knmi: { getReadingsNear: vi.fn(read) },
     metno: { getReadingsNear: vi.fn(read) },
-    southtyrol: { getReadingsNear: vi.fn(read) }
+    southtyrol: { getReadingsNear: vi.fn(read) },
+    trentino: { getReadingsNear: vi.fn(read) }
   };
 }
 const requests = (s: Sources): number =>
@@ -786,6 +788,35 @@ const NEW_COUNTRIES: Array<[string, NewCountry]> = [
       '- **Observed:** Dec 31, 2026, 1:30 AM GMT+1 (23 minutes ago)',
       '- **Temperature:** 34.5°F (1.4°C)'
     ]
+  }],
+  ['Trento', {
+    provider: 'trentino',
+    code: 'IT',
+    point: { latitude: 46.0679, longitude: 11.1211 },
+    elevation: 194,
+    nowMs: Date.parse('2026-12-31T19:56:40Z'),
+    reading: {
+      stationId: 'T0129', name: 'Trento (Laste)', latitude: 46.071801, longitude: 11.135703, elevationM: 312,
+      observedAtMs: Date.parse('2026-12-31T19:45:00Z'), temperatureC: 2.9, humidityPct: 100
+    },
+    // No wind and no amount: the service does not say how they are aggregated.
+    metric: [
+      '## Measured nearby (Meteotrentino, Autonomous Province of Trento)',
+      '',
+      '- **Station:** Trento (Laste), 1.2 km (0.8 mi) away, elevation 312 m (1,024 ft)',
+      '- **Observed:** Dec 31, 2026, 20:45 GMT+1 (11 minutes ago)',
+      '- **Temperature:** 2.9°C (37.2°F)',
+      '- **Humidity:** 100%',
+      '',
+      "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*",
+      '',
+      '*Source: Autonomous Province of Trento, Meteotrentino, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
+    ],
+    imperial: [
+      '- **Station:** Trento (Laste), 0.8 mi (1.2 km) away, elevation 1,024 ft (312 m)',
+      '- **Observed:** Dec 31, 2026, 8:45 PM GMT+1 (11 minutes ago)',
+      '- **Temperature:** 37.2°F (2.9°C)'
+    ]
   }]
 ];
 
@@ -808,7 +839,7 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
     expect(after).toBe(`${before}\n${metric.join('\n')}\n`);
     expect(requests(sources)).toBe(1);
     expect(sources[provider].getReadingsNear.mock.calls).toEqual([
-      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi', 'knmi', 'metno'].includes(provider) ? [expect.any(Promise), expect.any(Function)] : [])]
+      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi', 'knmi', 'metno', 'trentino'].includes(provider) ? [expect.any(Promise), expect.any(Function)] : [])]
     ]);
   });
 
@@ -834,7 +865,7 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
 });
 
 describe('one country lookup for both station sections (G401)', () => {
-  const TRENTO: Point = { latitude: 46.0679, longitude: 11.1211 };
+  const SALORNO: Point = { latitude: 46.24, longitude: 11.21 };
   const BOLZANO_CENTRE: Point = { latitude: 46.4983, longitude: 11.3548 };
   const HERE = '## Measured nearby (Autonomous Province of Bolzano – South Tyrol)';
   const LOOKUP_FAILED = 'Reverse country lookup failed; falling back to coordinate routing';
@@ -842,12 +873,12 @@ describe('one country lookup for both station sections (G401)', () => {
     ...BOLZANO, stationId: '88820MS', name: 'Salurn / Salorno', latitude: 46.2362, longitude: 11.1855, elevationM: 212
   };
 
-  // Trento is in one box: its station is asked at once, and WIS2 looks the country up first. Bolzano is in three, so
+  // Salorno is in one box: its station is asked at once, and WIS2 looks the country up first. Bolzano is in three, so
   // both sections look it up first. The fake has no cache and joins nothing, so each lookup of a section is a call.
   it.each<[string, Point, number, string | null | Error, number, boolean]>([
-    ['Trento, Italy', TRENTO, 194, 'it', 1, true],
-    ['Trento, a failed lookup', TRENTO, 194, new Error('down'), 1, false],
-    ['Trento, no country', TRENTO, 194, null, 1, false],
+    ['Salorno, Italy', SALORNO, 224, 'it', 1, true],
+    ['Salorno, a failed lookup', SALORNO, 224, new Error('down'), 1, false],
+    ['Salorno, no country', SALORNO, 224, null, 1, false],
     ['Bolzano, Italy', BOLZANO_CENTRE, 262, 'it', 1, true],
     ['Bolzano, a failed lookup', BOLZANO_CENTRE, 262, new Error('down'), 0, false],
     ['Bolzano, Austria', BOLZANO_CENTRE, 262, 'at', 0, false]
@@ -881,8 +912,8 @@ describe('one country lookup for both station sections (G401)', () => {
     await run({ latitude: -28.42, longitude: 21.26 }, { sources, nominatim, wis2 });
     expect(wis2.getReadingsNear).toHaveBeenCalledTimes(1);
     expect(nominatim.reverseCountry).not.toHaveBeenCalled();
-    await run(TRENTO, { sources, nominatim, wis2 });
-    await run(TRENTO, { sources, nominatim, wis2 });
+    await run(SALORNO, { sources, nominatim, wis2 });
+    await run(SALORNO, { sources, nominatim, wis2 });
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(2);
   });
 });
@@ -1012,10 +1043,14 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
   }
   const counts = (): number[] => spies.map((spy) => spy.mock.calls.length);
 
-  it('Trento asks South Tyrol and nobody else', async () => {
-    const southTyrol = vi.spyOn(SouthTyrolObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]);
-    await call('get_current_conditions', { latitude: 46.0679, longitude: 11.1211 });
-    expect(southTyrol).toHaveBeenCalledTimes(1);
+  it.each([
+    ['Salorno asks South Tyrol', { latitude: 46.24, longitude: 11.21 }, [1, 0]],
+    ['Trento asks Trentino', { latitude: 46.0679, longitude: 11.1211 }, [0, 1]]
+  ])('%s and nobody else', async (_name, point, expected) => {
+    const provinces = [SouthTyrolObservationsService, TrentinoObservationsService].map((service) =>
+      vi.spyOn(service.prototype, 'getReadingsNear').mockResolvedValue([]));
+    await call('get_current_conditions', point);
+    expect(provinces.map((spy) => spy.mock.calls.length)).toEqual(expected);
     expect(counts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(logger.warn).not.toHaveBeenCalled();
   });

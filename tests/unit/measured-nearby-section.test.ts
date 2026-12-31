@@ -65,7 +65,7 @@ type Fakes = Record<MeasuredProvider, { getReadingsNear: Read }>;
 
 function sourcesWith(read: () => Promise<StationReading[]>): Fakes {
   const one = (): { getReadingsNear: Read } => ({ getReadingsNear: vi.fn(read) });
-  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one(), dwd: one(), arso: one(), chmi: one(), lvgmc: one(), rmi: one(), knmi: one(), metno: one(), southtyrol: one() };
+  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one(), dwd: one(), arso: one(), chmi: one(), lvgmc: one(), rmi: one(), knmi: one(), metno: one(), southtyrol: one(), trentino: one() };
 }
 /** The calls of the first three, and of every other provider that was called at all. */
 const calls = (sources: Fakes): Partial<Record<MeasuredProvider, number>> => {
@@ -536,6 +536,7 @@ describe('routing', () => {
   describe('South Tyrol', () => {
     const none = { fmi: 0, dmi: 0, geosphere: 0 };
     const BOLZANO: Place = { latitude: 46.4983, longitude: 11.3548, elevationM: 262 };
+    const SALORNO: Place = { latitude: 46.24, longitude: 11.21, elevationM: 224 };
     const TRENTO: Place = { latitude: 46.0679, longitude: 11.1211, elevationM: 194 };
     const OBERGURGL: Place = { latitude: 46.87, longitude: 11.02, elevationM: 1910 };
     const at = (place: Place): Fakes => sourcesWith(async () => [{ ...KALS, ...place, name: 'HERE' }]);
@@ -555,10 +556,10 @@ describe('routing', () => {
       expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
     });
 
-    it('a bare Trento, in one box, is asked for at once and confirmed after it', async () => {
-      const sources = at(TRENTO);
+    it('a bare Salorno, in one box, is asked for at once and confirmed after it', async () => {
+      const sources = at(SALORNO);
       const nominatim = country('it');
-      expect(text(await build(sources, nominatim, TRENTO))).toContain(HEADING);
+      expect(text(await build(sources, nominatim, SALORNO))).toContain(HEADING);
       expect(calls(sources)).toEqual({ ...none, southtyrol: 1 });
       expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
     });
@@ -593,6 +594,40 @@ describe('routing', () => {
       expect(await build(sourcesWith(() => Promise.reject(new TypeError('x'))), country(null), BOLZANO, 'it')).toBeNull();
       expect(warn.mock.calls).toEqual([
         ['Measured station section omitted', { service: 'SouthTyrol', reason: 'section', errorClass: 'TypeError' }]
+      ]);
+    });
+  });
+
+  describe('Trentino', () => {
+    const none = { fmi: 0, dmi: 0, geosphere: 0 };
+    const TRENTO: Place = { latitude: 46.0679, longitude: 11.1211, elevationM: 194 };
+    const at = (place: Place): Fakes => sourcesWith(async () => [{ ...KALS, ...place, name: 'HERE' }]);
+
+    it.each([
+      ['it', '## Measured nearby (Meteotrentino, Autonomous Province of Trento)'],
+      ['ch', ''],
+      [null, '']
+    ])('a bare Trento is read at once and shown only when the country, here %s, is Italy', async (code, heading) => {
+      const sources = at(TRENTO);
+      const nominatim = country(code);
+      expect(text(await build(sources, nominatim, TRENTO)).split('\n')[0]).toBe(heading);
+      expect(calls(sources)).toEqual({ ...none, trentino: 1 });
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    });
+
+    it('with the code: no lookup, the clock of Italy, and the reader gets the elevation', async () => {
+      const sources = at(TRENTO);
+      const nominatim = country(null);
+      expect(text(await build(sources, nominatim, TRENTO, 'IT'))).toContain('Dec 27, 2026, 03:00 GMT+1 (7 minutes ago)');
+      expect(calls(sources)).toEqual({ ...none, trentino: 1 });
+      expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+      expect(await (sources.trentino.getReadingsNear.mock.calls[0] as unknown[])[3]).toBe(194);
+    });
+
+    it('a failure names the service as its reader does', async () => {
+      expect(await build(sourcesWith(() => Promise.reject(new TypeError('x'))), country(null), TRENTO, 'it')).toBeNull();
+      expect(warn.mock.calls).toEqual([
+        ['Measured station section omitted', { service: 'Trentino', reason: 'section', errorClass: 'TypeError' }]
       ]);
     });
   });

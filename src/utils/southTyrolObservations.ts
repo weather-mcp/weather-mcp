@@ -30,9 +30,11 @@ import {
   MEASURED_ELEVATION_RANGE_M,
   MEASURED_RANGES,
   isPlausiblePosition,
+  newestSample,
   uniqueStations,
   utcMinuteStampMs,
-  valueInRange
+  valueInRange,
+  type StationSample
 } from './measuredNearby.js';
 
 /** Largest list of newest values the service accepts (185 kB measured). */
@@ -123,33 +125,12 @@ export function parseSouthTyrolStations(body: unknown): StationInfo[] {
   return unique;
 }
 
-interface Sample {
-  /** `undefined` for a time that cannot be read: it can be the newest. */
-  atMs: number | undefined;
-  /** `undefined` for a value that cannot be used. */
-  value: number | undefined;
-}
-
-/**
- * The newest value of one quantity at a station, or `undefined` when it cannot be told or used. Two rows of one time
- * must agree: one station lists its temperature twice.
- */
-function newestOf(samples: readonly Sample[]): { atMs: number; value: number } | undefined {
-  let atMs = -Infinity;
-  for (const sample of samples) {
-    if (sample.atMs === undefined) return undefined;
-    atMs = Math.max(atMs, sample.atMs);
-  }
-  const [value, ...others] = new Set(samples.filter((sample) => sample.atMs === atMs).map((sample) => sample.value));
-  return value === undefined || others.length > 0 ? undefined : { atMs, value };
-}
-
 /**
  * One row for each station with a usable newest temperature. Throws a fixed error when the body is not a list, or
  * has fewer than `SOUTH_TYROL_MIN_TEMPERATURES` of them.
  */
 export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
-  const byStation = new Map<string, Record<Quantity, Sample[]>>();
+  const byStation = new Map<string, Record<Quantity, StationSample[]>>();
   for (const entry of entriesOf(body, SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE)) {
     const { SCODE: stationId, TYPE: quantity, UNIT: unit, DATE: date, VALUE: value } = entry;
     if (!isStationId(stationId) || (quantity !== 'LT' && quantity !== 'LF')) continue;
@@ -165,9 +146,9 @@ export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
 
   const rows: SouthTyrolRow[] = [];
   for (const [stationId, { LT, LF }] of byStation) {
-    const temperature = newestOf(LT);
+    const temperature = newestSample(LT);
     if (temperature === undefined) continue;
-    const humidity = newestOf(LF);
+    const humidity = newestSample(LF);
     rows.push({
       stationId,
       observedAtMs: temperature.atMs,

@@ -2,7 +2,7 @@
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland (FMI), Denmark, Greenland and
  * the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden (SMHI), Switzerland (MeteoSwiss), Germany
  * (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia (LVĢMC), Belgium (RMI), the Netherlands (KNMI), Norway (MET Norway) and
- * South Tyrol in Italy (its province): routing, the start of the one read and the bounded wait.
+ * South Tyrol and Trentino in Italy (the two provinces): routing, the start of the one read and the bounded wait.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startMeasuredNearby` never throws, the
  * function that it returns never rejects, and `measuredNearbyText` never throws. Each has an answer for "no
@@ -37,7 +37,7 @@
  * **The wait.** Steps 4 and 5 run under `runBoundedSection` with `MEASURED_SECTION_WAIT_MS`. A request
  * that is on its way then goes on, and its answer is cached for the next call. The reader gets `isOver`, so a
  * late answer starts no further request; without an elevation nobody waits, so it is over at once. The readers
- * of DWD, ARSO, CHMI, KNMI and MET Norway also get the elevation as a promise, because they choose a station first; that settles only after `isOver`
+ * of DWD, ARSO, CHMI, KNMI, MET Norway and Trentino also get the elevation as a promise, because they choose a station first; that settles only after `isOver`
  * tells the truth, so a reader that goes on sees the end. The handler
  * says so too when the main request fails, so a lookup that is still open then starts no read.
  *
@@ -79,7 +79,7 @@ export interface MeasuredInHand {
 }
 
 /** The providers whose reader chooses its station before it asks for readings, so it gets the elevation. */
-const NEEDS_ELEVATION: ReadonlySet<MeasuredProvider> = new Set(['dwd', 'arso', 'chmi', 'knmi', 'metno']);
+const NEEDS_ELEVATION: ReadonlySet<MeasuredProvider> = new Set(['dwd', 'arso', 'chmi', 'knmi', 'metno', 'trentino']);
 
 /** The `service` log field, as the services write it. */
 const LOG_SERVICE: Readonly<Record<MeasuredProvider, string>> = {
@@ -96,7 +96,8 @@ const LOG_SERVICE: Readonly<Record<MeasuredProvider, string>> = {
   knmi: 'KNMI',
   // Not the names of the forecast and the radar nowcast.
   metno: 'MetNoStations',
-  southtyrol: 'SouthTyrol'
+  southtyrol: 'SouthTyrol',
+  trentino: 'Trentino'
 };
 
 /** The field while the country is not known yet, so no provider is. */
@@ -117,7 +118,8 @@ const ONE_ZONE: Readonly<Partial<Record<MeasuredProvider, string>>> = {
   knmi: 'Europe/Amsterdam',
   // Svalbard keeps the time of the mainland.
   metno: 'Europe/Oslo',
-  southtyrol: 'Europe/Rome'
+  southtyrol: 'Europe/Rome',
+  trentino: 'Europe/Rome'
 };
 
 /**

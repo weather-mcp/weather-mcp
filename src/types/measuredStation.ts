@@ -1,8 +1,8 @@
 /**
  * The contract between the readers of measured station values (FMI in Finland, DMI in Denmark, Greenland and
  * the Faroe Islands, GeoSphere Austria, SMHI in Sweden, MeteoSwiss, DWD in Germany, ARSO in Slovenia,
- * CHMI in Czechia, LVĢMC in Latvia, RMI in Belgium, KNMI in the Netherlands, MET Norway, and the province of South
- * Tyrol in Italy) and the one section that shows them.
+ * CHMI in Czechia, LVĢMC in Latvia, RMI in Belgium, KNMI in the Netherlands, MET Norway, and the provinces of South
+ * Tyrol and Trento in Italy) and the one section that shows them.
  *
  * A reader turns its provider's answer into `StationReading[]`: one reading for each station, its newest
  * row with a temperature. Everything after that is shared (`src/utils/measuredNearby.ts`). No reading
@@ -22,7 +22,8 @@ export type MeasuredProvider =
   | 'rmi'
   | 'knmi'
   | 'metno'
-  | 'southtyrol';
+  | 'southtyrol'
+  | 'trentino';
 
 /** An amount of precipitation with the period it covers. */
 export interface StationPrecipitation {

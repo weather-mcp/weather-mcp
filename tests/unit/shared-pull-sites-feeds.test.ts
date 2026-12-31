@@ -50,6 +50,7 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
+import { TrentinoObservationsService } from '../../src/services/trentinoObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
@@ -670,6 +671,20 @@ const SITES: Site[] = [
     make: () => new SouthTyrolObservationsService(),
     call: s => (s as SouthTyrolObservationsService).getStations(),
     body: () => json('south-tyrol-observations/stations.json')
+  },
+  {
+    name: 'trentino getStations',
+    message: 'Trentino station list request timed out',
+    make: () => new TrentinoObservationsService(),
+    call: s => (s as TrentinoObservationsService).getStations(),
+    body: () => text('trentino-observations/stations.xml')
+  },
+  {
+    name: 'trentino getValues',
+    message: 'Trentino station readings request timed out',
+    make: () => new TrentinoObservationsService(),
+    call: s => (s as TrentinoObservationsService).getValues('T0129'),
+    body: () => text('trentino-observations/trento-laste.xml')
   },
   {
     name: 'rmi getRows',

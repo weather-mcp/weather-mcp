@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lastData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.meteotrentino.it/">
+  <temperature_list>
+    <air_temperature UM="°C">
+      <date>2026-12-31T20:00:00+01</date>
+      <value>3.4</value>
+    </air_temperature>
+    <air_temperature UM="°C">
+      <date>2026-12-31T20:15:00+01</date>
+      <value>3.4</value>
+    </air_temperature>
+    <air_temperature UM="°C">
+      <date>2026-12-31T20:30:00+01</date>
+      <value>3.6</value>
+    </air_temperature>
+    <air_temperature UM="°C">
+      <date>2026-12-31T20:45:00+01</date>
+      <value>3.6</value>
+    </air_temperature>
+  </temperature_list>
+  <precipitation_list>
+    <precipitation UM="mm">
+      <date>2026-12-31T20:00:00+01</date>
+      <value>0</value>
+    </precipitation>
+    <precipitation UM="mm">
+      <date>2026-12-31T20:15:00+01</date>
+      <value>0</value>
+    </precipitation>
+    <precipitation UM="mm">
+      <date>2026-12-31T20:30:00+01</date>
+      <value>0</value>
+    </precipitation>
+    <precipitation UM="mm">
+      <date>2026-12-31T20:45:00+01</date>
+      <value>0</value>
+    </precipitation>
+  </precipitation_list>
+  <wind_list />
+  <global_radiation_list />
+  <relative_humidity_list />
+  <snow_depth_list />
+</lastData>

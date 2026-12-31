@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfPointOfMeasureInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.meteotrentino.it/">
+  <pointOfMeasureInfo><code>T0154</code><name>Ala (Convento)</name><elevation>165</elevation><latitude>45.757117</latitude><longitude>10.999871</longitude><enddate>2005-06-22</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0405</code><name>Ala (Maso Le Pozze)</name><elevation>170</elevation><latitude>45.786137</latitude><longitude>11.023828</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0153</code><name>Ala (Ronchi)</name><elevation>692</elevation><latitude>45.73919</latitude><longitude>11.06545</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0146</code><name>Aldeno (San Zeno)</name><elevation>182</elevation><latitude>45.968006</latitude><longitude>11.091231</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0322</code><name>Arco (Arboreto)</name><elevation>115</elevation><latitude>45.922268</latitude><longitude>10.883035</longitude><enddate>2014-03-23</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0401</code><name>Arco (Bruttagosto)</name><elevation>85</elevation><latitude>45.910374</latitude><longitude>10.887133</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0204</code><name>Bezzecca</name><elevation>698</elevation><latitude>45.896762</latitude><longitude>10.719079</longitude><enddate>2006-04-06</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0402</code><name>Bezzecca (Spessa)</name><elevation>710</elevation><latitude>45.895628</latitude><longitude>10.725025</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0015</code><name>Bieno</name><elevation>843</elevation><latitude>46.081097</latitude><longitude>11.557174</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0222</code><name>Borgo Valsugana</name><elevation>385</elevation><latitude>46.052985</latitude><longitude>11.450479</longitude><enddate>2006-01-19</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0152</code><name>Brentonico</name><elevation>693</elevation><latitude>45.817224</latitude><longitude>10.953107</longitude><enddate>2010-02-03</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0155</code><name>Brentonico (Diga Di Pra' Da Stua)</name><elevation>1045</elevation><latitude>45.77223</latitude><longitude>10.904538</longitude><enddate>2003-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0443</code><name>Brentonico (Santa Caterina)</name><elevation>727</elevation><latitude>45.824004</latitude><longitude>10.959756</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0415</code><name>Bresimo (Malga Bordolona)</name><elevation>1815</elevation><latitude>46.433136</latitude><longitude>10.889328</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0229</code><name>Campitello (Malga Do Col D'Aura)</name><elevation>2050</elevation><latitude>46.490938</latitude><longitude>11.65755</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0323</code><name>Campodenno (frana)</name><elevation>610</elevation><latitude>46.25978</latitude><longitude>11.028379</longitude><enddate>2016-08-02</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0030</code><name>Canal San Bovo</name><elevation>750</elevation><latitude>46.14956</latitude><longitude>11.734845</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0403</code><name>Canazei (Ciampac)</name><elevation>2150</elevation><latitude>46.445989</latitude><longitude>11.769081</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0445</code><name>Canazei (Coi de Paussa)</name><elevation>2376</elevation><latitude>46.47197</latitude><longitude>11.849001</longitude><enddate>2018-05-09</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0437</code><name>Canazei (Gries)</name><elevation>1465</elevation><latitude>46.478318</latitude><longitude>11.766852</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0421</code><name>Caoria</name><elevation>803</elevation><latitude>46.192017</latitude><longitude>11.683911</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0029</code><name>Caoria (Centrale)</name><elevation>908</elevation><latitude>46.204415</latitude><longitude>11.661787</longitude><enddate>2002-01-07</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0431</code><name>Capriana</name><elevation>1055</elevation><latitude>46.263079</latitude><longitude>11.33633</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0065</code><name>Careser (Diga)</name><elevation>2600</elevation><latitude>46.422585</latitude><longitude>10.699111</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0308</code><name>Careser Alla Baia</name><elevation>2635</elevation><latitude>46.430843</latitude><longitude>10.706644</longitude><enddate>2024-07-09</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0418</code><name>Castelfondo (Malga Castrin)</name><elevation>1815</elevation><latitude>46.510001</latitude><longitude>11.043574</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0469</code><name>Castello Tesino (Le Parti)</name><elevation>801</elevation><latitude>46.056924</latitude><longitude>11.629929</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0367</code><name>Cavalese</name><elevation>958</elevation><latitude>46.284782</latitude><longitude>11.451713</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0107</code><name>Cavalese (Convento)</name><elevation>1000</elevation><latitude>46.291128</latitude><longitude>11.459228</longitude><enddate>2006-06-12</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0118</code><name>Cembra</name><elevation>652</elevation><latitude>46.170372</latitude><longitude>11.217711</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0009</code><name>Centa San Nicolo'</name><elevation>805</elevation><latitude>45.970142</latitude><longitude>11.234176</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0227</code><name>Cermis (Casere)</name><elevation>1900</elevation><latitude>46.250369</latitude><longitude>11.491486</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0066</code><name>Cima Cavaion</name><elevation>2895</elevation><latitude>46.423023</latitude><longitude>10.715028</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0099</code><name>Cima Paganella</name><elevation>2125</elevation><latitude>46.143328</latitude><longitude>11.037329</longitude><enddate>2022-07-12</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0365</code><name>Cima Presena</name><elevation>3015</elevation><latitude>46.219964</latitude><longitude>10.583453</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0377</code><name>Cima Rosetta</name><elevation>2685</elevation><latitude>46.264631</latitude><longitude>11.833081</longitude><enddate>2008-10-28</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0160</code><name>Cimego (Centrale)</name><elevation>490</elevation><latitude>45.920353</latitude><longitude>10.627037</longitude><enddate>2004-01-03</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0083</code><name>Cles (Convento)</name><elevation>665</elevation><latitude>46.361979</latitude><longitude>11.031249</longitude><enddate>2006-03-06</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0397</code><name>Cles (Maso Maiano)</name><elevation>655</elevation><latitude>46.361167</latitude><longitude>11.039903</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0068</code><name>Cogolo Pont (Centrale)</name><elevation>1190</elevation><latitude>46.364993</latitude><longitude>10.688939</longitude><enddate>2014-08-28</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0017</code><name>Costabrunella (Diga)</name><elevation>2030</elevation><latitude>46.131108</latitude><longitude>11.584927</longitude><enddate>2003-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0156</code><name>Daone (Diga Di Malga Bissina)</name><elevation>1792</elevation><latitude>46.054815</latitude><longitude>10.513984</longitude><enddate>2005-10-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0157</code><name>Daone (Diga Di Malga Boazzo)</name><elevation>1200</elevation><latitude>45.996038</latitude><longitude>10.523796</longitude><enddate>2005-10-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0158</code><name>Daone (Diga Di Ponte Morandin)</name><elevation>720</elevation><latitude>45.948565</latitude><longitude>10.604272</longitude><enddate>2003-02-10</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0373</code><name>Daone (Malga Bissina)</name><elevation>1785</elevation><latitude>46.052903</latitude><longitude>10.514122</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0410</code><name>Daone (Pracul)</name><elevation>897</elevation><latitude>45.971466</latitude><longitude>10.563104</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0233</code><name>Dare'</name><elevation>622</elevation><latitude>46.074889</latitude><longitude>10.716844</longitude><enddate>2003-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0086</code><name>Denno</name><elevation>426</elevation><latitude>46.273113</latitude><longitude>11.050857</longitude><enddate>2001-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0382</code><name>Dos Del Sabion (Monte Grual)</name><elevation>1894</elevation><latitude>46.172255</latitude><longitude>10.811813</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0379</code><name>Dro (Marocche)</name><elevation>282</elevation><latitude>45.983947</latitude><longitude>10.94125</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0210</code><name>Folgaria</name><elevation>1121</elevation><latitude>45.915349</latitude><longitude>11.164353</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0427</code><name>Folgarida Alta</name><elevation>1368</elevation><latitude>46.30186</latitude><longitude>10.86522</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0994</code><name>Folgarida Bassa</name><elevation>1280</elevation><latitude>46.30356</latitude><longitude>10.85912</longitude><enddate>2024-09-04</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0080</code><name>Fondo</name><elevation>987</elevation><latitude>46.439645</latitude><longitude>11.138035</longitude><enddate>2004-08-02</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0399</code><name>Fondo</name><elevation>910</elevation><latitude>46.437705</latitude><longitude>11.129627</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0105</code><name>Forte Buso (Diga)</name><elevation>1480</elevation><latitude>46.305785</latitude><longitude>11.704387</longitude><enddate>2003-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0203</code><name>Forte D'Ampola</name><elevation>740</elevation><latitude>45.863893</latitude><longitude>10.646293</longitude><enddate>2021-02-24</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0473</code><name>Ghiacciaio Del Careser</name><elevation>3093</elevation><latitude>46.451278</latitude><longitude>10.718272</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0444</code><name>Ghiacciaio di Fradusta</name><elevation>2720</elevation><latitude>46.255107</latitude><longitude>11.871709</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0439</code><name>Ghiacciaio Presena</name><elevation>2852</elevation><latitude>46.223067</latitude><longitude>10.583565</longitude><enddate>2020-02-06</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0442</code><name>Ghiacciaio Presena (Passo Paradiso)</name><elevation>2587</elevation><latitude>46.238523</latitude><longitude>10.581405</longitude><enddate>2014-05-28</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0426</code><name>Giustino (frana)</name><elevation>877</elevation><latitude>46.147487</latitude><longitude>10.775487</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0423</code><name>Grigno</name><elevation>238</elevation><latitude>46.006312</latitude><longitude>11.656835</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0407</code><name>Grigno (Barricata)</name><elevation>1345</elevation><latitude>45.979906</latitude><longitude>11.590219</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0113</code><name>Grumes</name><elevation>845</elevation><latitude>46.220745</latitude><longitude>11.29667</longitude><enddate>2005-06-06</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0178</code><name>La Rocca (Centrale)</name><elevation>943</elevation><latitude>46.022439</latitude><longitude>10.708152</longitude><enddate>2012-01-10</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0209</code><name>Lago Delle Piazze (Diga)</name><elevation>1028</elevation><latitude>46.15527</latitude><longitude>11.277625</longitude><enddate>1999-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0429</code><name>Lago Di Calaita</name><elevation>1605</elevation><latitude>46.200619</latitude><longitude>11.793483</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0190</code><name>Lago Di Cavedine</name><elevation>245</elevation><latitude>45.994317</latitude><longitude>10.951194</longitude><enddate>2012-09-26</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0430</code><name>Lago di Monticello al Ghiacciaio Presena</name><elevation>2606</elevation><latitude>46.236101</latitude><longitude>10.582801</longitude><enddate>2014-10-28</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0371</code><name>Lases (frana)</name><elevation>705</elevation><latitude>46.139381</latitude><longitude>11.223419</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0032</code><name>Lavarone (Chiesa)</name><elevation>1155</elevation><latitude>45.940308</latitude><longitude>11.253721</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0121</code><name>Lavis</name><elevation>230</elevation><latitude>46.13844</latitude><longitude>11.11856</longitude><enddate>1994-08-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0245</code><name>Levico</name><elevation>512</elevation><latitude>46.010939</latitude><longitude>11.308556</longitude><enddate>1990-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0010</code><name>Levico (Terme)</name><elevation>502</elevation><latitude>46.010558</latitude><longitude>11.305143</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0119</code><name>Lisignago</name><elevation>613</elevation><latitude>46.159328</latitude><longitude>11.192088</longitude><enddate>2009-11-02</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0286</code><name>Madonna Di Campiglio</name><elevation>1510</elevation><latitude>46.230624</latitude><longitude>10.827442</longitude><enddate>1974-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0074</code><name>Male'</name><elevation>720</elevation><latitude>46.351598</latitude><longitude>10.918411</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0357</code><name>Male' (Bivacco Marinelli)</name><elevation>2100</elevation><latitude>46.356279</latitude><longitude>10.860666</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0238</code><name>Malga Mare (Centrale)</name><elevation>1950</elevation><latitude>46.414236</latitude><longitude>10.680661</longitude><enddate>1984-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0375</code><name>Marmolada (Pian Dei Fiacconi)</name><elevation>2676</elevation><latitude>46.444738</latitude><longitude>11.860795</longitude><enddate>2014-09-23</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0404</code><name>Marmolada (Sas Del Mul)</name><elevation>2606</elevation><latitude>46.443614</latitude><longitude>11.880813</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0265</code><name>Mazzin</name><elevation>1380</elevation><latitude>46.457404</latitude><longitude>11.700156</longitude><enddate>1966-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0231</code><name>Mazzin (Campestrin)</name><elevation>1385</elevation><latitude>46.464781</latitude><longitude>11.715096</longitude><enddate>2013-01-08</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0237</code><name>Mazzin (Fontanazzo)</name><elevation>1400</elevation><latitude>46.470717</latitude><longitude>11.729238</longitude><enddate>1988-09-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0071</code><name>Mezzana</name><elevation>905</elevation><latitude>46.313313</latitude><longitude>10.795904</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0420</code><name>Mezzano</name><elevation>640</elevation><latitude>46.154673</latitude><longitude>11.812625</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0090</code><name>Mezzolombardo (Convento)</name><elevation>225</elevation><latitude>46.214227</latitude><longitude>11.093392</longitude><enddate>2006-03-05</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0408</code><name>Mezzolombardo (Maso Delle Part)</name><elevation>204</elevation><latitude>46.187266</latitude><longitude>11.104432</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0098</code><name>Moena</name><elevation>1175</elevation><latitude>46.375771</latitude><longitude>11.662227</longitude><enddate>1990-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0096</code><name>Moena (Diga Pezze')</name><elevation>1205</elevation><latitude>46.383644</latitude><longitude>11.664651</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0383</code><name>Molveno</name><elevation>835</elevation><latitude>46.141618</latitude><longitude>10.957526</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0182</code><name>Montagne (Larzana)</name><elevation>955</elevation><latitude>46.059072</latitude><longitude>10.7517</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0144</code><name>Monte Bondone</name><elevation>1500</elevation><latitude>46.013494</latitude><longitude>11.05405</longitude><enddate>2005-04-05</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0327</code><name>Monte Bondone (Giardino Botanico)</name><elevation>1552</elevation><latitude>46.021903</latitude><longitude>11.039878</longitude><enddate>2014-03-23</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0368</code><name>Monte Bondone (Viote)</name><elevation>1490</elevation><latitude>46.013651</latitude><longitude>11.054869</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0169</code><name>Monte Groste' (Rifugio Graffer)</name><elevation>2258</elevation><latitude>46.217722</latitude><longitude>10.889755</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0226</code><name>Monte Ruioch (Rifugio Tonini)</name><elevation>1900</elevation><latitude>46.167258</latitude><longitude>11.351504</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0151</code><name>Mori (Loppio)</name><elevation>230</elevation><latitude>45.855333</latitude><longitude>10.931371</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0186</code><name>Nembia (Centrale)</name><elevation>810</elevation><latitude>46.106228</latitude><longitude>10.938022</longitude><enddate>2012-01-09</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0406</code><name>Paganella (Malga Terlago)</name><elevation>1790</elevation><latitude>46.143008</latitude><longitude>11.021504</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0267</code><name>Paneveggio (Bellamonte)</name><elevation>1415</elevation><latitude>46.311503</latitude><longitude>11.675589</longitude><enddate>1981-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0008</code><name>Paneveggio (campo neve)</name><elevation>1540</elevation><latitude>46.309517</latitude><longitude>11.747509</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0355</code><name>Passo Brocon</name><elevation>1610</elevation><latitude>46.116677</latitude><longitude>11.663267</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0168</code><name>Passo Campo Carlo Magno</name><elevation>1681</elevation><latitude>46.242483</latitude><longitude>10.838355</longitude><enddate>2003-09-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0024</code><name>Passo Cereda</name><elevation>1322</elevation><latitude>46.195903</latitude><longitude>11.915734</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0094</code><name>Passo Costalunga</name><elevation>1750</elevation><latitude>46.404528</latitude><longitude>11.613615</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0384</code><name>Passo Manghen</name><elevation>2035</elevation><latitude>46.174924</latitude><longitude>11.439944</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0082</code><name>Passo Mendola</name><elevation>1315</elevation><latitude>46.419179</latitude><longitude>11.189336</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0425</code><name>Passo Pian Delle Fugazze</name><elevation>1170</elevation><latitude>45.758997</latitude><longitude>11.174829</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0103</code><name>Passo Rolle</name><elevation>2012</elevation><latitude>46.297919</latitude><longitude>11.787124</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0369</code><name>Passo Sommo</name><elevation>1360</elevation><latitude>45.918646</latitude><longitude>11.206083</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0360</code><name>Passo Tonale</name><elevation>1875</elevation><latitude>46.262564</latitude><longitude>10.596825</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0069</code><name>Passo Tonale</name><elevation>1795</elevation><latitude>46.263301</latitude><longitude>10.611068</longitude><enddate>2005-01-20</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0104</code><name>Passo Valles</name><elevation>2032</elevation><latitude>46.33839</latitude><longitude>11.799791</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0064</code><name>Peio</name><elevation>1565</elevation><latitude>46.363982</latitude><longitude>10.67566</longitude><enddate>2007-12-14</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0366</code><name>Peio</name><elevation>1585</elevation><latitude>46.364364</latitude><longitude>10.67783</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0372</code><name>Peio (Crozzi Taviela)</name><elevation>2960</elevation><latitude>46.384176</latitude><longitude>10.631957</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0409</code><name>Pergine Valsugana</name><elevation>498</elevation><latitude>46.06188</latitude><longitude>11.244267</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0092</code><name>Pian Fedaia (Diga)</name><elevation>2063</elevation><latitude>46.459032</latitude><longitude>11.862873</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0063</code><name>Pian Palu' (Diga)</name><elevation>1800</elevation><latitude>46.336633</latitude><longitude>10.613936</longitude><enddate>2023-10-09</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0380</code><name>Pian Palu' (Malga Giumella)</name><elevation>1945</elevation><latitude>46.340912</latitude><longitude>10.612562</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0140</code><name>Piazze Di Pine'</name><elevation>1025</elevation><latitude>46.14997</latitude><longitude>11.273534</longitude><enddate>1985-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0428</code><name>Pieve Di Bono</name><elevation>525</elevation><latitude>45.940987</latitude><longitude>10.642872</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0422</code><name>Pieve Tesino (Malga Sorgazza)</name><elevation>1435</elevation><latitude>46.133545</latitude><longitude>11.59989</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0018</code><name>Pieve Tesino (O.P. Enel)</name><elevation>785</elevation><latitude>46.070244</latitude><longitude>11.619803</longitude><enddate>2012-06-25</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0175</code><name>Pinzolo</name><elevation>760</elevation><latitude>46.156507</latitude><longitude>10.757484</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0435</code><name>Pinzolo (Malga Zeledria)</name><elevation>1775</elevation><latitude>46.244878</latitude><longitude>10.834362</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0239</code><name>Pinzolo (Ponte Plaza)</name><elevation>1150</elevation><latitude>46.198195</latitude><longitude>10.817967</longitude><enddate>1984-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0142</code><name>Povo</name><elevation>430</elevation><latitude>46.066882</latitude><longitude>11.157728</longitude><enddate>2006-01-23</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0120</code><name>Pozzolago (Centrale)</name><elevation>420</elevation><latitude>46.165408</latitude><longitude>11.231851</longitude><enddate>1998-10-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0167</code><name>Pradalago (Rifugio Viviani)</name><elevation>2084</elevation><latitude>46.249695</latitude><longitude>10.813895</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0389</code><name>Predazzo</name><elevation>1000</elevation><latitude>46.297866</latitude><longitude>11.598248</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0102</code><name>Predazzo (Centrale)</name><elevation>1005</elevation><latitude>46.310012</latitude><longitude>11.595069</longitude><enddate>2005-11-28</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0324</code><name>Prezzo (frana)</name><elevation>680</elevation><latitude>45.93418</latitude><longitude>10.631745</longitude><enddate>2014-01-20</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0241</code><name>Rabbi (Piazzola)</name><elevation>1310</elevation><latitude>46.410657</latitude><longitude>10.819799</longitude><enddate>1991-11-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0076</code><name>Rabbi (San Bernardo)</name><elevation>1132</elevation><latitude>46.401374</latitude><longitude>10.849515</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0075</code><name>Rabbi (Somrabbi)</name><elevation>1352</elevation><latitude>46.410329</latitude><longitude>10.803614</longitude><enddate>2005-05-12</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0240</code><name>Rabbi (Tasse')</name><elevation>1010</elevation><latitude>46.392538</latitude><longitude>10.857996</longitude><enddate>1984-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0436</code><name>Ragoli (Rifugio Alimonta)</name><elevation>2577</elevation><latitude>46.172544</latitude><longitude>10.890629</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0298</code><name>Riva</name><elevation>82</elevation><latitude>45.891381</latitude><longitude>10.845346</longitude><enddate>1964-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0236</code><name>Romeno</name><elevation>958</elevation><latitude>46.390687</latitude><longitude>11.118861</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0424</code><name>Ronchi Valsugana (Malga Casapinello)</name><elevation>1710</elevation><latitude>46.095996</latitude><longitude>11.402298</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0211</code><name>Ronzo</name><elevation>974</elevation><latitude>45.891054</latitude><longitude>10.952227</longitude><enddate>1996-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0147</code><name>Rovereto</name><elevation>203</elevation><latitude>45.896325</latitude><longitude>11.043987</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0374</code><name>Rovereto (Malga Zugna)</name><elevation>1620</elevation><latitude>45.807557</latitude><longitude>11.058163</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0417</code><name>Rumo (Lanza)</name><elevation>1100</elevation><latitude>46.45391</latitude><longitude>11.008531</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0184</code><name>San Lorenzo In Banale</name><elevation>734</elevation><latitude>46.075645</latitude><longitude>10.899433</longitude><enddate>2001-11-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0414</code><name>San Lorenzo In Banale (Pergoletti)</name><elevation>685</elevation><latitude>46.066311</latitude><longitude>10.9113</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0021</code><name>San Martino Di Castrozza</name><elevation>1450</elevation><latitude>46.261279</latitude><longitude>11.801453</longitude><enddate>2007-12-17</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0450</code><name>San Martino di Castrozza</name><elevation>1470</elevation><latitude>46.261622</latitude><longitude>11.796306</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0038</code><name>San Michele All'Adige</name><elevation>205</elevation><latitude>46.192588</latitude><longitude>11.13246</longitude><enddate>2005-03-29</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0242</code><name>San Silvestro (Centrale)</name><elevation>577</elevation><latitude>46.134178</latitude><longitude>11.769207</longitude><enddate>1995-08-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0084</code><name>Santa Giustina (Diga)</name><elevation>532</elevation><latitude>46.345656</latitude><longitude>11.061731</longitude><enddate>2003-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0189</code><name>Santa Massenza (Centrale)</name><elevation>252</elevation><latitude>46.065195</latitude><longitude>10.980275</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0172</code><name>Sant'Antonio Di Mavignola</name><elevation>1100</elevation><latitude>46.188471</latitude><longitude>10.784498</longitude><enddate>1998-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0139</code><name>Sant'Orsola Terme</name><elevation>925</elevation><latitude>46.107093</latitude><longitude>11.30223</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0396</code><name>Sarca di Val Genova al Ghiacciaio del Mandrone</name><elevation>2595</elevation><latitude>46.186406</latitude><longitude>10.565029</longitude><enddate>2024-07-09</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0115</code><name>Segonzano (Gresta)</name><elevation>660</elevation><latitude>46.211224</latitude><longitude>11.289609</longitude><enddate>2021-03-16</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0116</code><name>Segonzano (Scancio)</name><elevation>720</elevation><latitude>46.191559</latitude><longitude>11.260009</longitude><enddate>2010-11-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0212</code><name>Spormaggiore</name><elevation>561</elevation><latitude>46.219574</latitude><longitude>11.046941</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0183</code><name>Stenico</name><elevation>632</elevation><latitude>46.050099</latitude><longitude>10.855215</longitude><enddate>2001-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0141</code><name>Sternigo</name><elevation>1040</elevation><latitude>46.139933</latitude><longitude>11.252223</longitude><enddate>2005-06-07</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0393</code><name>Storo</name><elevation>385</elevation><latitude>45.846767</latitude><longitude>10.562447</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0163</code><name>Storo (Centrale)</name><elevation>393</elevation><latitude>45.859267</latitude><longitude>10.575409</longitude><enddate>2000-10-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0370</code><name>Storo (Lodrone)</name><elevation>392</elevation><latitude>45.829107</latitude><longitude>10.535649</longitude><enddate>2008-06-24</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0110</code><name>Stramentizzo (Diga)</name><elevation>815</elevation><latitude>46.264625</latitude><longitude>11.376144</longitude><enddate>2003-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0392</code><name>Telve</name><elevation>410</elevation><latitude>46.058046</latitude><longitude>11.477478</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0014</code><name>Telve (Pontarso)</name><elevation>925</elevation><latitude>46.115819</latitude><longitude>11.49451</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0003</code><name>Tenna</name><elevation>569</elevation><latitude>46.015735</latitude><longitude>11.263632</longitude><enddate>1990-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0200</code><name>Tenno</name><elevation>415</elevation><latitude>45.91905</latitude><longitude>10.831278</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0148</code><name>Terragnolo (Piazza)</name><elevation>800</elevation><latitude>45.879641</latitude><longitude>11.151135</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0376</code><name>Tesero (Pala De Santa)</name><elevation>2200</elevation><latitude>46.346665</latitude><longitude>11.530301</longitude><enddate>2002-12-02</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0179</code><name>Tione</name><elevation>533</elevation><latitude>46.041087</latitude><longitude>10.730879</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0026</code><name>Tonadico</name><elevation>744</elevation><latitude>46.179197</latitude><longitude>11.836033</longitude><enddate>2003-11-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0419</code><name>Tonadico (Castelpietra)</name><elevation>1045</elevation><latitude>46.198934</latitude><longitude>11.865668</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0193</code><name>Torbole (Belvedere)</name><elevation>90</elevation><latitude>45.870095</latitude><longitude>10.877355</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0354</code><name>Tremalzo</name><elevation>1560</elevation><latitude>45.841658</latitude><longitude>10.684142</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0356</code><name>Trento (Aeroporto)</name><elevation>185</elevation><latitude>46.015993</latitude><longitude>11.12606</longitude><enddate>2021-12-23</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0129</code><name>Trento (Laste)</name><elevation>312</elevation><latitude>46.071801</latitude><longitude>11.135703</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0454</code><name>Trento (Liceo Galilei)</name><elevation>255</elevation><latitude>46.064375</latitude><longitude>11.13742</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0137</code><name>Trento (Piazza Vittoria)</name><elevation>196</elevation><latitude>46.067661</latitude><longitude>11.123841</longitude><enddate>1992-04-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0135</code><name>Trento (Roncafort)</name><elevation>194</elevation><latitude>46.095645</latitude><longitude>11.10137</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0136</code><name>Trento (Ufficio)</name><elevation>218</elevation><latitude>46.09002</latitude><longitude>11.11796</longitude><enddate>1999-12-31</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0088</code><name>Tres</name><elevation>838</elevation><latitude>46.32065</latitude><longitude>11.101437</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0109</code><name>Val Cadino (Segheria Canton)</name><elevation>964</elevation><latitude>46.245819</latitude><longitude>11.414535</longitude><enddate>2020-06-18</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0413</code><name>Val D'Ambiez</name><elevation>1888</elevation><latitude>46.133428</latitude><longitude>10.881405</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0177</code><name>Val di Breguzzo (Ponte Arno')</name><elevation>1148</elevation><latitude>46.032015</latitude><longitude>10.640606</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0166</code><name>Val Di Genova (O.P. Enel)</name><elevation>900</elevation><latitude>46.169604</latitude><longitude>10.727251</longitude><enddate>2012-09-05</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0433</code><name>Val Genova (Malga Caret)</name><elevation>1418</elevation><latitude>46.18142</latitude><longitude>10.634818</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0027</code><name>Val Noana (Diga)</name><elevation>1030</elevation><latitude>46.138717</latitude><longitude>11.839286</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0432</code><name>Val Sella (Montagnola)</name><elevation>956</elevation><latitude>46.006134</latitude><longitude>11.379319</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0114</code><name>Valda</name><elevation>855</elevation><latitude>46.209157</latitude><longitude>11.267122</longitude><enddate>2009-10-06</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0149</code><name>Vallarsa (Diga Di Speccheri)</name><elevation>875</elevation><latitude>45.76847</latitude><longitude>11.134972</longitude><enddate>2013-01-22</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0150</code><name>Vallarsa (Foxi)</name><elevation>665</elevation><latitude>45.790139</latitude><longitude>11.110993</longitude><enddate>2007-11-29</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0363</code><name>Vallarsa (Malga Boffetal)</name><elevation>1550</elevation><latitude>45.750643</latitude><longitude>11.163452</longitude><enddate>2009-07-08</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0381</code><name>Vallarsa (Parrocchia)</name><elevation>737</elevation><latitude>45.780307</latitude><longitude>11.122849</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0364</code><name>Vermiglio (Capanna Presena)</name><elevation>2715</elevation><latitude>46.228822</latitude><longitude>10.578715</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0416</code><name>Vermiglio (Masi di Palu')</name><elevation>1575</elevation><latitude>46.284146</latitude><longitude>10.694689</longitude><enddate>2022-09-13</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0243</code><name>Vetriolo</name><elevation>1490</elevation><latitude>46.04234</latitude><longitude>11.305974</longitude><enddate>1960-12-30</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0228</code><name>Vigo Di Fassa (Stalon De Vael)</name><elevation>2040</elevation><latitude>46.424419</latitude><longitude>11.636119</longitude><enddate>2021-08-19</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0326</code><name>Vigolo Vattaro (frana)</name><elevation>815</elevation><latitude>46.009208</latitude><longitude>11.181368</longitude><enddate>2008-06-10</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0325</code><name>Villa Rendena (frana)</name><elevation>840</elevation><latitude>46.06065</latitude><longitude>10.722841</longitude><enddate>2013-05-29</enddate></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0411</code><name>Villa Rendena (Rifugio Gork)</name><elevation>1203</elevation><latitude>46.080894</latitude><longitude>10.660678</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0101</code><name>Zambana (Idrovora)</name><elevation>205</elevation><latitude>46.156797</latitude><longitude>11.079051</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0059</code><name>Ziano Di Fiemme (Malga Sadole)</name><elevation>1608</elevation><latitude>46.260619</latitude><longitude>11.597609</longitude><enddate /></pointOfMeasureInfo>
+  <pointOfMeasureInfo><code>T0412</code><name>Zuclo (Malga Casinot)</name><elevation>1695</elevation><latitude>45.971281</latitude><longitude>10.742036</longitude><enddate /></pointOfMeasureInfo>
+</ArrayOfPointOfMeasureInfo>
