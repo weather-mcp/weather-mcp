@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.152.0] - 2026-12-30
+
 ### Changed
 
 - **`get_forecast` describes the sky of the whole day.** On the Open-Meteo daily forecast, one overcast hour made a day read `Overcast`, also when the sun shone for most of it. `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` now come from the day's mean cloud cover, and the word is never brighter than the day's sunshine allows, so a clear night does not hide a grey day. Fog, rain, snow and storms read as before. The same goes for `get_weather_summary`. The hourly forecast, `compare_models`, `ensemble_spread` and past weather are unchanged.
@@ -5846,7 +5848,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...HEAD
+[1.152.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...v1.152.0
 [1.151.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...v1.151.0
 [1.150.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...v1.150.1
 [1.150.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...v1.150.0
