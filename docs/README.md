@@ -54,6 +54,8 @@ extend coverage beyond their keyless path:
 ### 📁 Root Level Documentation
 - **[../CLAUDE.md](../CLAUDE.md)** - AI assistant development guide
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** - The annotated `src/` map: one row per module
+- **[TOOL_CONTRACTS.md](./TOOL_CONTRACTS.md)** - Per tool: the limits, waits, routing and failure rules a change must keep
+- **[REQUESTS_AND_CACHING.md](./REQUESTS_AND_CACHING.md)** - The request seam, time and rate budgets, cache rules and shutdown
 - **[../CONTRIBUTING.md](../CONTRIBUTING.md)** - Contribution guidelines
 - **[../SECURITY.md](../SECURITY.md)** - Security policy and vulnerability reporting
 - **[../CHANGELOG.md](../CHANGELOG.md)** - Version history
