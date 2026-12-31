@@ -104,15 +104,15 @@ describe('air quality hours over a clock change', () => {
 });
 
 describe('air quality hours in places with a part-hour offset', () => {
-  // Taken from v1.102.5: ranges print whole hours, so nothing changes here.
-  it('Delhi: the text of before', async () => {
+  // The row of 4:30 PM is the hour that runs at 5:10 PM. Ranges print whole hours.
+  it('Delhi: the whole text', async () => {
     const text = forecastPart(await render(body(DELHI, '2027-01-10T11:30Z'), '2027-01-10T11:40:00Z'));
     expect(text).toBe([
       '## Air Quality Forecast',
       '',
       '### Sunday, Jan 10 — peak US AQI 18 (Good)',
       '',
-      '- **5 PM – 5 PM:** US AQI 12 (Good)',
+      '- **4 PM – 5 PM:** US AQI 11-12 (Good)',
       '- **6 PM – 11 PM:** US AQI 13-18 (Good)',
       '',
       '### Monday, Jan 11 — peak US AQI 23 (Good)',
@@ -122,7 +122,7 @@ describe('air quality hours in places with a part-hour offset', () => {
       '- **12 PM – 5 PM:** US AQI 7-12 (Good)',
       '- **6 PM – 11 PM:** US AQI 13-18 (Good)',
       '',
-      "*Forecast covers 31 hours across 2 day(s). Each period's category reflects its peak AQI.*",
+      "*Forecast covers 32 hours across 2 day(s). Each period's category reflects its peak AQI.*",
       ''
     ].join('\n'));
   });
@@ -135,17 +135,65 @@ describe('air quality hours in places with a part-hour offset', () => {
     const text = await render(body(answer, reading), now);
     expect([lines(text)[1], lines(text).at(-1)]).toEqual([first, last]);
     expect(total(text)).toBe('Forecast covers 23 hours across 1 day(s).');
+    // The row of 11:30 PM is in the source's next day, which this answer does not have.
+    expect(text).toContain('*The air quality model provided no data for the final 1 requested hour(s).*');
   });
 
-  it.each(['2027-01-11T02:30Z', '2027-01-11T02:00Z'])("St John's at 11:10 PM with a reading of %s: nothing is left", async reading => {
-    const text = await render(body(NEWFOUNDLAND, reading), '2027-01-11T02:40:00Z');
+  it.each([['2027-01-11T02:30Z', '2027-01-11T02:40:00Z'], ['2027-01-11T02:00Z', '2027-01-11T02:40:00Z'], ['2027-01-11T02:30Z', '2027-01-11T02:20:00Z']])(
+    "St John's in the hour of 10:30 PM, with a reading of %s: that hour is left", async (reading, now) => {
+      const text = await render(body(NEWFOUNDLAND, reading), now);
+      expect(lines(text)).toEqual(['Sunday, Jan 10', '10 PM – 10 PM = 2']);
+    });
+
+  it("St John's at 11:40 PM with no later day: nothing is left", async () => {
+    const text = await render(body(NEWFOUNDLAND, '2027-01-11T03:00Z'), '2027-01-11T03:10:00Z');
     expect(forecastPart(text)).toContain(NO_FORECAST);
     expect(lines(text)).toEqual([]);
   });
 
-  it("St John's with a reading of 11 PM and a clock that is behind it: nothing is left", async () => {
-    const text = await render(body(NEWFOUNDLAND, '2027-01-11T02:30Z'), '2027-01-11T02:20:00Z');
-    expect(forecastPart(text)).toContain(NO_FORECAST);
+  describe('the days that are asked for', () => {
+    const GANDER = { latitude: 48.9569, longitude: -54.6089 };
+    /** The source as it is: as many days as it is asked for. */
+    const ask = async (point: object, answer: OneOffset, args: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+      vi.setSystemTime(new Date('2027-01-10T17:40:00Z'));
+      const getAirQuality = vi.fn(async (_lat: number, _lon: number, _forecast: boolean, days: number) =>
+        ({ ...body({ ...answer, days }, '2027-01-10T17:30Z'), ...more }));
+      const text = textOf(await handleGetAirQuality({ ...point, ...args }, { getAirQuality } as never, NONE, NONE)).replace(/[\u202F\u00A0]/g, ' ');
+      return { text, days: getAirQuality.mock.calls[0][3] };
+    };
+
+    it.each([[1, 2], [6, 7]])('Newfoundland, %i days: one more is asked for, and only its first row is shown', async (forecast_days, asked) => {
+      const { text, days } = await ask(GANDER, NEWFOUNDLAND, { forecast: true, forecast_days });
+      expect(days).toBe(asked);
+      expect(lines(text)[1]).toMatch(/^1 PM – 5 PM = /);
+      expect(lines(text).at(-1)).toMatch(/^6 PM – 11 PM = /);
+      expect(total(text)).toBe(`Forecast covers ${11 + (forecast_days - 1) * 24} hours across ${forecast_days} day(s).`);
+      expect(text).not.toMatch(/requested hour|loaded before midnight/);
+    });
+
+    it('7 days, all that the model has: the last hour is counted as missing', async () => {
+      const { text, days } = await ask(GANDER, NEWFOUNDLAND, { forecast: true, forecast_days: 7 });
+      expect(days).toBe(7);
+      expect(text).toContain('*The air quality model provided no data for the final 1 requested hour(s).*');
+    });
+
+    it('a day that ended since the answer came needs no note: the day more stands in for it', async () => {
+      const { text } = await ask(GANDER, { ...NEWFOUNDLAND }, { forecast: true, forecast_days: 2 }, {
+        ...body({ ...NEWFOUNDLAND, days: 2 }, '2027-01-10T17:30Z'), pastDaysDropped: 1
+      });
+      expect(text).not.toContain('loaded before midnight');
+      expect(total(text)).toBe('Forecast covers 34 hours across 2 day(s).');
+      expect(text).toContain('for the final 1 requested hour(s).*');
+    });
+
+    it.each<[string, object, OneOffset]>([['Denver', POINT, { ...DENVER_SPRING, from: '2027-01-10' }], ['Delhi', { latitude: 28.61, longitude: 77.21 }, DELHI]])(
+      '%s is asked for the days of the call', async (_name, point, answer) => {
+        expect((await ask(point, answer, { forecast: true, forecast_days: 2 })).days).toBe(2);
+      });
+
+    it('Newfoundland without a forecast is asked for the same as before', async () => {
+      expect((await ask(GANDER, NEWFOUNDLAND, {})).days).toBe(5);
+    });
   });
 
   it('a zone that cannot be read keeps the rows of the source', async () => {

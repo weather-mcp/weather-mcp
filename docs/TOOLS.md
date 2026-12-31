@@ -687,7 +687,7 @@ Air quality index, pollutants, UV index and pollen for any place, from the CAMS 
 - **Which index.** The US AQI for the US and its territories, the European EAQI elsewhere, Canada included. The other one stands on a second line. When the index of the place has no value, the other one takes its place, and a note says so. In `get_weather_summary`, plain coordinates in southern Canada get the US AQI.
 - **`**Main pollutant:**`** is the one that sets the index. The line is left out when a part of the index is missing, which says nothing about the air.
 
-**The forecast** starts at the current hour:
+**The forecast** starts with the hour that is running:
 
 ```
 ### Wednesday, Dec 23 — peak EU AQI 14 (Good) · UV 9 (Very High)

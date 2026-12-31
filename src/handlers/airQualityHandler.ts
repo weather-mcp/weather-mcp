@@ -20,7 +20,7 @@ import {
   AQI_SCALE_LOOKUP_WAIT_MS
 } from '../utils/airQuality.js';
 import type { AQICategory, UVIndexCategory } from '../utils/airQuality.js';
-import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
+import { addCalendarDays, localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import { displayValue } from '../utils/displayBanding.js';
 import type {
   OpenMeteoAirQualityResponse,
@@ -37,10 +37,18 @@ import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAi
 import { fetchSmokeForecast, smokeSectionText, type SmokeForecastSource } from './smokeSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
-import { firstHourNotOver, hoursOnPlaceClock, isWholeHourlyAxis, type PlaceHours } from '../utils/answerClock.js';
+import {
+  endsBeforeLocalMidnight,
+  hoursAfterLastRow,
+  hoursOnPlaceClock,
+  hoursThrough,
+  isWholeHourlyAxis,
+  runningHourRow,
+  type PlaceHours
+} from '../utils/answerClock.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
 import { singleLineText } from '../utils/upstreamText.js';
-import { clockZoneOfAnswer, formatWallClockDateTime } from '../utils/timezone.js';
+import { clockZoneOfAnswer, formatWallClockDateTime, zoneNameFromCoords } from '../utils/timezone.js';
 import { isReadable } from '../utils/unfinishedDay.js';
 import type { UnitPreferences } from '../config/units.js';
 import { formatElevationFromM } from '../utils/unitFormat.js';
@@ -362,12 +370,15 @@ export async function handleGetAirQuality(
     nominatimService
   );
 
-  // Get air quality data
+  // Get air quality data. As in the hourly forecast: in a zone with a part hour the last hour of the last day can be in
+  // the source's next day, so that day is asked for too. The model has 7 days at most.
+  const asksDayMore = forecast && forecastDays < 7 &&
+    endsBeforeLocalMidnight(zoneNameFromCoords(latitude, longitude), Date.now(), forecastDays, process.versions.tz);
   const airQualityData = await openMeteoService.getAirQuality(
     latitude,
     longitude,
     forecast,
-    forecastDays
+    asksDayMore ? forecastDays + 1 : forecastDays
   );
 
   // Optional keyed global pollen fallback (design plan D1/D6). Fires only
@@ -441,7 +452,8 @@ export async function handleGetAirQuality(
       nowMs,
       timeFormat ?? resolveUnitPreferences(undefined).timeFormat
     ),
-    distanceUnit
+    distanceUnit,
+    asksDayMore ? forecastDays : undefined
   );
 
   return prependLocationLine({
@@ -477,7 +489,9 @@ function formatAirQuality(
   singaporeSection?: string,
   timeFormat: '12h' | '24h' = resolveUnitPreferences(undefined).timeFormat,
   smokeSection = '',
-  distanceUnit?: UnitPreferences['distance']
+  distanceUnit?: UnitPreferences['distance'],
+  // The days of the call, where the answer holds one day more for its first hours.
+  daysOfLongerAnswer?: number
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -655,8 +669,14 @@ function formatAirQuality(
     output += `## Air Quality Forecast\n\n`;
     const isWhole = isWholeHourlyAxis(data.hourly.time);
     if (!isWhole) output += '*Hours are missing from this forecast, so a peak below can be too low.*\n\n';
+    const sourceHours = isWhole ? data.hourly : readableHours(data.hourly);
+    const allHours = hoursOnPlaceClock(sourceHours, data.utc_offset_seconds, data.timezone, process.versions.tz);
+    const lastDate = daysOfLongerAnswer === undefined
+      ? sourceHours.time[sourceHours.time.length - 1]?.slice(0, 10)
+      : addCalendarDays(sourceHours.time[0] ?? '', daysOfLongerAnswer - 1);
+    const isCut = daysOfLongerAnswer !== undefined && lastDate !== undefined;
     output += formatHourlyForecast(
-      hoursOnPlaceClock(isWhole ? data.hourly : readableHours(data.hourly), data.utc_offset_seconds, data.timezone, process.versions.tz),
+      isCut ? hoursThrough(allHours, lastDate) : allHours,
       useUSAQI,
       current.time,
       nowMs,
@@ -665,7 +685,9 @@ function formatAirQuality(
       primaryIsUs,
       isWhole,
       timeFormat,
-      data.pastDaysDropped
+      // A day that ended since the answer came is made good by the day more.
+      isCut ? Math.max(0, (data.pastDaysDropped ?? 0) - 1) : data.pastDaysDropped,
+      lastDate
     );
   }
 
@@ -802,7 +824,8 @@ function formatHourlyForecast(
   primaryIsUs: boolean,
   isWhole: boolean,
   timeFormat: '12h' | '24h',
-  pastDaysDropped?: number
+  pastDaysDropped: number | undefined,
+  lastDate: string | undefined
 ): string {
   const hourly = placeHours.block;
   const times = hourly.time;
@@ -819,11 +842,11 @@ function formatHourlyForecast(
     const index = times.findIndex((t) => t.slice(0, 13) >= hour);
     return index === -1 && !isWhole ? times.length : index;
   };
-  let startIdx = firstHourNotOver(placeHours, readingMs, localHourOf(readingMs, timezone)) ?? firstAtOrAfter(nowHour);
+  let startIdx = runningHourRow(placeHours, readingMs, localHourOf(readingMs, timezone)) ?? firstAtOrAfter(nowHour);
   if (startIdx === -1) startIdx = 0;
   // The body can be an hour old, and so can its reading: skip the hours that ended since.
   // Never back: a slow clock, or an hour the series does not hold, leaves the reading's hour.
-  const notOver = firstHourNotOver(placeHours, nowMs, clockHour);
+  const notOver = runningHourRow(placeHours, nowMs, clockHour);
   if (notOver !== undefined) {
     startIdx = Math.max(startIdx, notOver);
   } else if (clockHour !== undefined && clockHour > nowHour) {
@@ -989,8 +1012,9 @@ function formatHourlyForecast(
 
   output += `*Forecast covers ${hoursKnown} hours across ${dayOrder.length} day(s). `;
   output += `Each period's category reflects its peak AQI.*\n`;
-  if (lastIdx < times.length - 1) {
-    const missing = times.length - 1 - lastIdx;
+  // With the hours that stand in no row: the source's day ends before that of the place.
+  const missing = times.length - 1 - lastIdx + hoursAfterLastRow(times, lastDate);
+  if (missing > 0) {
     output += `*The air quality model provided no data for the final ${missing} requested hour(s).*\n`;
   }
   if (uvLinePrinted) {

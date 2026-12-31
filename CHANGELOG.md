@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rain far below freezing is explained.** On a high mountain the model can give rain at a temperature where none falls: the summit of Kilimanjaro read `High -3°C / Low -8°C`, 21 mm and `Slight rain`. When the model gives rain at -2 °C (28 °F) or colder, a line now says to expect snow or ice. It is in the daily and hourly forecast, in current conditions from Open-Meteo and in the summary. The limit is this project's own, and the amounts are unchanged.
 - **`get_forecast` with `include_astronomy` has sunrise, sunset and daylight for US places.** The forecast of the National Weather Service has none, so only the moon and the twilight were there. They are computed by this server, with one line for a polar day or night. Without `include_astronomy` the US answer is unchanged.
 - **The hourly forecast is complete in zones with a part hour.** In Newfoundland and the Marquesas the last hour of the last day was missing. In India, Nepal and other such zones the list started up to an hour late: at 4:06 in Kathmandu with 4:45. It now starts with 3:45, the hour that is running, and ends with the last hour of the day. With 16 days the source has no such last hour in Newfoundland and the Marquesas, and a line says so.
+- **The forecast of `get_air_quality` is complete in zones with a part hour**, in the same way: it starts with the hour that is running and holds the last hour of the last day. With 7 days, all that the model has, the last line counts the missing hour.
 
 ### Changed
 

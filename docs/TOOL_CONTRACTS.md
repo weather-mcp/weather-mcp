@@ -981,6 +981,9 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
   block and forecast are on different scales.
 - **Main pollutant**: ties are all named. No line when a sub-index is missing, or when none equals the index shown.
 - **Bands** go by the figures as shown: the rounded AQI, and the UV index with one decimal.
+- **Hours of the forecast in a zone with a part hour**: as in the hourly list of `get_forecast`. It starts with the row
+  that runs. In Newfoundland, the Marquesas and, over the end of summer time, Adelaide one day more is asked for in the
+  same request, and it is not shown. With 7 days the model has no more, and the last line counts the missing hour.
 - **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak
   under 3 of an incomplete day is not shown. When hours of the forecast are missing, a line at the top says that a peak
   can be too low.
