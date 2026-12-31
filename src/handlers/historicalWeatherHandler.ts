@@ -8,6 +8,7 @@ import { OpenMeteoService, noHistoricalDataError } from '../services/openmeteo.j
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine, type CountryLookup } from '../utils/locationResolver.js';
+import { findReportGaps } from '../utils/reportGaps.js';
 import { quoteCallerValue, validateHistoricalDateRange, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
@@ -112,6 +113,9 @@ import {
 /** What the rows of NOAA's reports leave out, so that a row without rain is not read as a dry hour. */
 const NOAA_NOT_SHOWN_NOTE =
   '*These reports are shown without precipitation amounts and wind gusts; that does not mean there were none.*';
+
+/** The most hours without reports that are named; the rest are counted. A station closed at night has one a day. */
+const MAX_NAMED_GAPS = 8;
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
@@ -975,6 +979,18 @@ export async function handleGetHistoricalWeather(
           output += `- *This report gives no temperature, conditions, wind, humidity or pressure.*\n`;
         }
         output += `\n`;
+      }
+
+      // Older rows can have been cut from a full answer, and the note above says so. The end has its own line below.
+      const gaps = findReportGaps(
+        usable.map(obs => new Date(obs.properties.timestamp).getTime()),
+        isFull ? undefined : noaaRange.start.getTime()
+      );
+      if (gaps.length > 0) {
+        const at = (ms: number): string => formatNamedDateTimeInZone(new Date(ms), prefs.timeFormat, timeZone);
+        const named = gaps.slice(0, MAX_NAMED_GAPS).map(gap => `${at(gap.fromMs)} to ${at(gap.toMs)}`).join('; ');
+        const more = gaps.length > MAX_NAMED_GAPS ? `; and ${gaps.length - MAX_NAMED_GAPS} more` : '';
+        output += `**Hours without ${dropped > 0 ? 'readable ' : ''}reports:** ${named}${more}. *The weather of these hours is not known.*\n\n`;
       }
 
       // NOAA's response gives no indication when the reporting station stopped

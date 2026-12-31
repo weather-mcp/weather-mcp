@@ -74,6 +74,15 @@ export function classifyLastModified(
   return { state: 'current' };
 }
 
+/** A `Last-Modified` this far ahead of our clock says nothing about the age; less is a clock that is a little off. */
+const LAST_MODIFIED_AHEAD_MS = 3_600_000;
+
+/** Whether a `Last-Modified` header can tell the age. When it cannot, `classifyLastModified` fails open. */
+export function canCheckLastModified(header: string | undefined, nowMs: number): boolean {
+  const modifiedMs = header === undefined ? NaN : Date.parse(header);
+  return Number.isFinite(modifiedMs) && modifiedMs - nowMs <= LAST_MODIFIED_AHEAD_MS;
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -129,6 +138,12 @@ export function parseDataAvailabilityCsv(csv: string): Map<string, string> {
     result.set(id, maxDate);
   }
   return result;
+}
+
+/** Whether a keyed `max_date` can tell the age. When it cannot, `classifyMaxDate` fails open. */
+export function canCheckMaxDate(maxDate: string | undefined, nowMs: number): boolean {
+  const maxDay = maxDate === undefined ? undefined : utcDayFromString(maxDate);
+  return maxDay !== undefined && maxDay <= nowMs;
 }
 
 /**

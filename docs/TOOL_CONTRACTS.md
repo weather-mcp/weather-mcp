@@ -751,6 +751,10 @@ Historical weather`.
 
 - **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates. The NOAA rows have no precipitation
   amounts and no gusts, and one line above them says so and that it does not mean there were none.
+- **Hours without reports** (NOAA rows): a hole at the start or between two reports is named below the rows, 8 at most,
+  when it is longer than 3.5 usual steps of the station (`REPORT_GAP_RULE`, `src/utils/reportGaps.ts`; the step is the
+  median, 1 to 3 hours). Not at the start of an answer that `limit` can have cut. The end has its own older line, from 2
+  hours before the end of the range or now.
 - **SPC preliminary storm reports**: automatic for US points and ranges up to 7 report days, from 2011-10-01, within 25
   mi.
   - A failed or not-published day has its own line. Never an implied all-clear.
@@ -1277,12 +1281,12 @@ elsewhere. The `source` override never falls back.
 
 - Products are checked for freshness on every call, by clock: the flat file's `Last-Modified`, or `data_availability`'s
   `max_date`. A stale product is named and excluded, never merged. A missing signal fails open
-  (`src/utils/firmsProducts.ts`).
+  (`src/utils/firmsProducts.ts`): the data are used, and one line names the satellite whose age could not be checked.
 - On the keyless path the clock can lie: NASA re-saves a dead product's files every hour, header only, so
   `Last-Modified` stays current. The second signal is the product's `Global` file. When the regional file is empty, one
   ranged read of `Global` (`FIRMSService.hasGlobalDetections`) decides, and a `Global` file with no row excludes the
   product as no-data, named without a date. A regional file can be honestly empty (Alaska in December), so only `Global`
-  decides. A failed check fails open.
+  decides. A failed check fails open, with the same line.
 - The FIRMS Area API counts calendar UTC days, while the flat files are a rolling 24 h.
 
 **Fire Danger Forecast (EFFIS)**: garnish section below a successful FIRMS answer, for a point in the box 25–72°N,
@@ -1315,7 +1319,7 @@ elsewhere. The `source` override never falls back.
 - **FIRMS**: both satellites are read and merged, so a fire seen on two passes counts each detection. A circle that no
   regional file covers whole reads the worldwide file (about 7 MB for each satellite). A satellite is left out after a
   day (keyless) or two UTC days (keyed), or when its worldwide file is empty. When freshness cannot be checked, it is
-  included.
+  included and named.
 
 ## Saved-location tools
 
@@ -1427,6 +1431,9 @@ The summary does not reach it.
   as valid now. G-AIRMETs cover the contiguous US only.
 - The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR (its age in the heading from 2 h
   on), and PIREPs within 100 nm and 3 h.
+- A `station` with no TAF whose record lists METAR has its own METAR before that of the TAF airport, each under its own
+  code: one METAR request more. With no report of its own the answer is as without it; a failed request is one line. When
+  the TAF lookup failed there is no METAR section, because nothing says that the station has no TAF.
 - A decoded line never says less than the raw text beside it: tops "above" a level are not "up to" it, the second
   hazard value of a PIREP is named, and a ceiling layer with no height is never "no ceiling", nor left out beside a
   layer that has one.
