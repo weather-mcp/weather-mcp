@@ -43,6 +43,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 const FOLDER = 'https://cap-sources.s3.amazonaws.com/do-indomet-es';
 const INDEX = `${FOLDER}/rss.xml`;
@@ -186,7 +187,7 @@ async function getAlerts(detail: Detail, options: Ask = {}): Promise<string> {
   );
   expect(result).not.toHaveProperty('isError');
   expect(result.content).toHaveLength(1);
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 async function getSummary(detail: Detail | undefined): Promise<string> {
@@ -195,7 +196,7 @@ async function getSummary(detail: Detail | undefined): Promise<string> {
     {} as unknown as NOAAService, {} as unknown as OpenMeteoService, {} as unknown as NCEIService, store,
     {} as unknown as GeocodingService, undefined, undefined, nominatimAnswering('do'), google, capOf({})
   );
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 const count = (text: string, needle: string): number => text.split(needle).length - 1;

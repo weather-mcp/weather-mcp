@@ -494,7 +494,7 @@ function meteoAlarmFenced(warnings: MeteoAlarmWarning[], detail: Detail): string
 function meteoAlarmLines(w: MeteoAlarmWarning, detail: Detail): string[] {
   const s = (value: string | undefined): string => oneLine(value as string);
   if (detail === 'summary') {
-    return [`**By severity:** ${s(w.severity)}: 1`, `**By colour:** ${capitalize(s(w.colour))}: 1`];
+    return [`**By severity:** ${s(w.severity)}: 1`, `**By colour:** ${capitalize(s(w.colour))}: 1`, `**By hazard:** ${s(w.event)}: 1`];
   }
   return [
     `⚪ **${s(w.event)}** — ${capitalize(s(w.colour))} (${s(w.severity)})`,
@@ -520,6 +520,7 @@ const METEOALARM_ALLOW: readonly Prefix[] = [
   '**Sender:** ',
   '**By severity:** ',
   '**By colour:** ',
+  '**By hazard:** ',
   '*…and '
 ];
 
@@ -651,7 +652,7 @@ function nationalCapLines(warnings: NationalCapWarning[], detail: Detail, countL
   const s = (value: string | undefined): string => oneLine(value as string);
   const [w, w2] = warnings;
   if (detail === 'summary') {
-    return [`**${countLabel}:** ${s(w.severity)}: 1 | Unknown: 1`];
+    return [`**${countLabel}:** ${s(w.severity)}: 1 | Unknown: 1`, `**By hazard:** ${s(w.event)}: 1 | ${s(w2.headline)}: 1`];
   }
   const lines = [
     `⚪ **${s(w.event)}**`,
@@ -683,6 +684,7 @@ const NATIONAL_CAP_ALLOW: readonly Prefix[] = [
   '**More info:** ',
   '**Sender:** ',
   '**Matched to your location:** ',
+  '**By hazard:** ',
   '**Country-level (no usable geometry):** ',
   '*…and '
 ];
@@ -784,6 +786,7 @@ const JMA_ALLOW: readonly Prefix[] = [
   '- **For:** ',
   '- **Status:** ',
   '- **JMA code:** ',
+  '- **By hazard:** ',
   '*Issued by ',
   '⚠️ **',
   '✅ **No active weather warnings for ',
@@ -834,6 +837,8 @@ describe('JMA alerts', () => {
             lines.push(`- **JMA code:** ${s(kind.code)}`);
           }
         }
+      } else {
+        lines.push(`- **By hazard:** ${kinds('adversarial').map(kind => `${s(kind.name)}: 1`).join(' | ')}`);
       }
       expectLines(walk, lines);
     });
@@ -923,7 +928,10 @@ function geoMetLines(features: GeoMetAlertFeature[], detail: Detail): string[] {
   const [a, b] = features.map(f => f.properties);
   if (detail === 'summary') {
     const type = (value: string | undefined): string => capitalize(s(value).toLowerCase());
-    return [`**By type:** ${type(a.alert_type)}: 1 | ${type(b.alert_type)}: 1`];
+    return [
+      `**By type:** ${type(a.alert_type)}: 1 | ${type(b.alert_type)}: 1`,
+      `**By hazard:** ${s(a.alert_name_en)}: 1 | ${s(b.alert_short_name_en)}: 1`
+    ];
   }
   return [
     `⚪ **${s(a.alert_name_en)}** (${s(a.alert_type)})`,
@@ -941,7 +949,8 @@ const GEOMET_ALLOW: readonly Prefix[] = [
   '**Confidence:** ',
   '**Issued:** ',
   '**Ends:** ',
-  '**By type:** '
+  '**By type:** ',
+  '**By hazard:** '
 ];
 
 function runGeoMet(features: GeoMetAlertFeature[], detail: Detail): Promise<string> {

@@ -13,6 +13,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 type Detail = 'summary' | 'standard' | 'full';
 type Earlier = NonNullable<NationalCapResult['earlierRead']>;
@@ -67,7 +68,7 @@ function answerOf(code: string, result: NationalCapResult, detail: Detail = 'sta
     undefined, undefined, undefined, undefined, national as unknown as NationalCapService
   );
 }
-const textOf = async (...args: Parameters<typeof answerOf>): Promise<string> => (await answerOf(...args)).content[0].text;
+const textOf = async (...args: Parameters<typeof answerOf>): Promise<string> => withoutHazardCounts((await answerOf(...args)).content[0].text);
 
 const headlines = (text: string): string[] => [...text.matchAll(/^\*\*Headline:\*\* HL-(.*)$/gm)].map(match => match[1]);
 const occurrences = (text: string, part: string): number => text.split(part).length - 1;

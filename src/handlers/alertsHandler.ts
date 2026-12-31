@@ -1462,7 +1462,8 @@ function pointGroups(
   const country = withArticle(countryName);
   const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
-    ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`
+    ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n` +
+      (detail === 'summary' ? paragraph(hazardCountLine(forPoint.map(warning => singleLineText(warning.event)))) : '')
     : otherListMatches
       ? allRead
         ? "**For your point: none in MeteoAlarm's list.**\n\n"
@@ -1570,6 +1571,7 @@ function metNorwayParts(
   const named: MetAlertsEntry[] = detail === 'summary' ? [] : uncertain.slice(0, METALERTS_LINE_CAP);
   if (forPoint.length > 0) {
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
+    onlyHere += detail === 'summary' ? paragraph(hazardCountLine(forPoint.map(entry => singleLineText(entry.event)))) : '';
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
@@ -2140,6 +2142,7 @@ async function handleMeteoAlarmAlerts(
           .map(([colour, count]) => `${capitalize(colour)}: ${count}`)
           .join(' | ')}\n`;
       }
+      output += hazardCountLine(sorted.map(warning => singleLineText(warning.event)));
       output += issuedRangeLine(listed);
       output += `\n${matched ?? ''}${COUNTS_ONLY_LINE}`;
     } else {
@@ -2497,6 +2500,7 @@ function renderMetAlerts(
   if (detail === 'summary') {
     if (over.length > 0) {
       output += `**For this point:** ${colourCounts(over)}\n\n`;
+      output += paragraph(hazardCountLine(over.map(entry => singleLineText(entry.event))));
     }
     if (around.length > 0) {
       output += `**${capitalize(aroundPhrase)}:** ${colourCounts(around)}\n\n`;
@@ -3892,6 +3896,11 @@ async function handleJmaAlerts(
       for (const [severity, count] of counts) {
         output += `- **${severity}:** ${count}\n`;
       }
+      output += hazardCountLine(activeKinds.map(({ kind }) => {
+        const name = singleLineText(kind.name);
+        const gloss = kind.name ? glossJmaWarningName(kind.name) : undefined;
+        return name !== undefined && gloss ? `${name} (${gloss})` : name;
+      })).replace(/^(?=.)/, '- ');
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -3974,7 +3983,39 @@ function correctedTimesLine(corrected: number, shown: number): string {
   return `*SMN Argentina's feed labels UTC times as Argentine time. ${times}*\n\n`;
 }
 
-/** Severity counts for one national-CAP block at detail="summary". */
+/** `line` with an empty line after it, or nothing. */
+const paragraph = (line: string): string => (line === '' ? '' : `${line}\n`);
+
+/** How many hazards a line of counts names. */
+const HAZARD_NAMES_CAP = 10;
+
+/**
+ * The hazards of `names` with their counts, for an answer at detail="summary", in the order of the list (the worst first).
+ * A name is printed as published, once for all its spellings in upper and lower case. An entry with no name is counted as
+ * `not named`, so that the counts add up. It says only what the warnings are called: every count, note and ✅ stands
+ * beside it as before.
+ */
+function hazardCountLine(names: ReadonlyArray<string | undefined>): string {
+  const byName = new Map<string, { name: string; count: number }>();
+  for (const name of names) {
+    const key = name?.toLowerCase() ?? '';
+    const known = byName.get(key);
+    if (known) {
+      known.count++;
+    } else {
+      byName.set(key, { name: name ?? 'not named', count: 1 });
+    }
+  }
+  const hazards = [...byName.values()];
+  if (hazards.length === 0 || (hazards.length === 1 && byName.has(''))) {
+    return '';
+  }
+  const rest = hazards.slice(HAZARD_NAMES_CAP).reduce((sum, { count }) => sum + count, 0);
+  const shown = hazards.slice(0, HAZARD_NAMES_CAP).map(({ name, count }) => `${name}: ${count}`);
+  return `**By hazard:** ${[...shown, ...(rest > 0 ? [`others: ${rest}`] : [])].join(' | ')}\n`;
+}
+
+/** Severity counts for one national-CAP block at detail="summary", and below them its hazards. */
 function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]): string {
   if (warnings.length === 0) {
     return '';
@@ -3986,7 +4027,7 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
   }
   return `**${label}:** ${[...bySeverity.entries()]
     .map(([severity, count]) => `${severity}: ${count}`)
-    .join(' | ')}\n`;
+    .join(' | ')}\n${hazardCountLine(warnings.map(({ event, headline }) => singleLineText(event) ?? singleLineText(headline)))}`;
 }
 
 /** The areas of `warnings` by their spelling with case ignored: the first spelling, and the warnings that have the area. */
@@ -4300,6 +4341,10 @@ async function handleGeoMetAlerts(
       if (colours.length > 0) {
         output += `\n**By colour:** ${colours.map(({ colour, count }) => `${capitalize(colour)}: ${count}`).join(' | ')}\n`;
       }
+      const hazards = hazardCountLine(
+        sorted.map(({ properties }) => singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en))
+      );
+      output += hazards === '' ? '' : `\n${hazards}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;

@@ -28,6 +28,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { joinEqualWarnings, warningNames } from '../../src/utils/unservedAlertPlaces.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 interface Point {
   latitude: number;
@@ -85,7 +86,7 @@ async function ask(
   );
   // A disclosure, never an error result (G45).
   expect('isError' in result).toBe(false);
-  return result.content.map(block => block.text).join('');
+  return withoutHazardCounts(result.content.map(block => block.text).join(''));
 }
 
 // ---------------------------------------------------------------------------

@@ -32,6 +32,7 @@ import { logger } from '../../src/utils/logger.js';
 import { distanceToRingKm, type Ring } from '../../src/utils/pointInPolygon.js';
 import { madeWarning, warningList, type ListFacts } from '../helpers/meteoAlarmAnswer.js';
 import { capDocument, documentFolder, exchange, madeReplies } from '../helpers/meteoAlarmShortList.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 interface Point {
   latitude: number;
@@ -196,7 +197,7 @@ async function ask(
     floods
   );
   expect(result).not.toHaveProperty('isError');
-  return result.content.map(({ text }) => text).join('');
+  return withoutHazardCounts(result.content.map(({ text }) => text).join(''));
 }
 
 /** Davos as a saved location, through `get_weather_summary` with the alerts section only. */
@@ -213,7 +214,7 @@ async function davosSummary(source: Source, args: { detail?: string } = {}): Pro
     undefined,
     noLookup as unknown as NominatimService
   );
-  return result.content[0].text;
+  return withoutHazardCounts(result.content[0].text);
 }
 
 /** The answer in two parts: up to the second group, and from there. */

@@ -879,6 +879,8 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 
 **Every MeteoAlarm answer ends with MeteoAlarm's link and its notice about delays**, as its terms ask. In Great Britain the source line of the flood warnings follows it, and in mainland Norway the credit for MET Norway's own list. At `detail: "summary"` the counts are followed by the times of issue of the first and the last warning, for example `**Issued:** 2026-12-23 13:08 (+01:00) to 2026-12-25 07:55 (+01:00)`.
 
+**At `detail: "summary"` a `**By hazard:**` line names the hazards beside the counts**, the most severe first, for example `**By hazard:** Frost: 26 | Wind: 11`. This is the default level of `get_weather_summary`. The names are the publisher's own and in its language; Japanese ones have an English gloss where one is known. At most ten are named and the rest are counted as `others`. An entry without a name is `not named`. MeteoAlarm, MET Norway's list, the national CAP feeds, Canada and Japan have the line. The names are those of the listed warnings only, so a hazard that is not there is not an all-clear.
+
 **In Sweden, Switzerland, the United Kingdom, Estonia and Latvia the warnings for your point come first.** The server reads the areas that these warnings draw and compares them with the point on your computer. Every warning in the list stays in the answer. For example, in Davos with `detail: "summary"`:
 
 > ⚠️ **79 active warnings for Switzerland**

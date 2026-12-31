@@ -31,6 +31,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 import type { EaFloodList } from '../../src/utils/eaFloodWarnings.js';
+import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -142,7 +143,7 @@ async function callAlerts(options: CallOptions): Promise<string> {
   expect(nominatim.reverseCountry).not.toHaveBeenCalled();
   expect(result.content).toHaveLength(1);
   const [block] = result.content;
-  return block?.type === 'text' ? block.text : '';
+  return withoutHazardCounts(block?.type === 'text' ? block.text : '');
 }
 
 function serbia(list: MeteoAlarmWarning[], detail?: string): Promise<string> {
