@@ -10,11 +10,12 @@
  * and their keys. `src/utils/arsoObservations.ts` parses.
  *
  * **Why the national file is only the list.** ARSO rewrites it in place, and for some minutes it holds a part of the
- * stations. As a reading it would then hide the nearest station; as a list a small part is refused and a large one
- * is held for minutes, not hours. The stations that it lacks then come from the committed list
- * (`src/data/arsoStations.ts`), which stands in for a list that failed too. A whole list is used alone, so a new station
- * is found and a closed one goes. A number of the committed list that is gone or has moved gives no reading, because the
- * parser of a station's file tests the place, and brings in the second station. So the
+ * stations. As a reading it would then hide the nearest station; as a list a small part is refused and one that lacks
+ * a station of the committed list (`src/data/arsoStations.ts`) is held for minutes, not hours. The stations that it lacks
+ * come from the committed list, which stands in for a list that failed too. A part and a closed station look the same in
+ * a list. So a filled-in station whose file gives no reading is set aside for an hour, and the next call has both of its
+ * tries for other stations. A committed number that has moved gives no reading either, because the parser of a station's
+ * file tests the place, and a list that has the number again is used for it at once. So the
  * station is chosen first, and that needs the elevation of the main answer: the list starts beside the main
  * request, the files wait for the elevation. With none, and when the section has stopped waiting, no file is asked
  * for. When the first station gives no reading, or one that does not fit the main answer, the second one is tried, and no third.
@@ -35,7 +36,6 @@ import {
   ARSO_MAX_STATIONS_TRIED,
   ARSO_STATION_MAX_RESPONSE_BYTES,
   ARSO_STATION_UNUSABLE_MESSAGE,
-  ARSO_WHOLE_LIST_STATIONS,
   arsoReading,
   arsoStationParser,
   isArsoStationId,
@@ -53,6 +53,15 @@ const ARSO_LIST_PATH = '/observationAms_si_latest.xml';
 /** Per-request cap. A stated failure; applied as the smaller of this and the client timeout. */
 export const ARSO_REQUEST_TIMEOUT_MS = 5_000;
 
+/** How long a station that ARSO's list lacks is not asked for again after its file gave no reading (project choice). */
+export const ARSO_SET_ASIDE_MS = 60 * 60_000;
+
+/** The committed stations that a list lacks. */
+function lackingIn(listed: readonly StationInfo[]): StationInfo[] {
+  const ids = new Set(listed.map(({ stationId }) => stationId));
+  return ARSO_STATIONS.filter(({ stationId }) => !ids.has(stationId));
+}
+
 export interface ArsoObservationsServiceConfig {
   timeout?: number;
   /** Base URL override, so tests can point at a fixture host. */
@@ -62,6 +71,8 @@ export interface ArsoObservationsServiceConfig {
 export class ArsoObservationsService implements MeasuredReadingsSource {
   private stations: GarnishJsonReader<StationInfo[]>;
   private values: GarnishJsonReader<ArsoValues>;
+  /** Until when a filled-in station is not asked for. Its keys are numbers of the committed list, so it is bounded. */
+  private setAsideUntil = new Map<string, number>();
 
   constructor(config: ArsoObservationsServiceConfig = {}) {
     const { timeout = Math.min(CacheConfig.apiTimeoutMs, ARSO_REQUEST_TIMEOUT_MS), baseUrl = ARSO_BASE_URL } = config;
@@ -94,18 +105,18 @@ export class ArsoObservationsService implements MeasuredReadingsSource {
   /** The stations of ARSO's own list. */
   async getStations(): Promise<StationInfo[]> {
     const ttlFor = (list: StationInfo[]): number =>
-      list.length < ARSO_WHOLE_LIST_STATIONS ? CacheConfig.ttl.measuredReadings : CacheConfig.ttl.measuredStations;
+      lackingIn(list).length > 0 ? CacheConfig.ttl.measuredReadings : CacheConfig.ttl.measuredStations;
     return this.stations.pull('getStations', 'arso-stations', ttlFor, () =>
       this.stations.read('getStations', ARSO_LIST_PATH, {})
     );
   }
 
   /** The stations to choose from: ARSO's list, with the committed one for what it lacks. The reader has logged a failure. */
-  private async getKnownStations(): Promise<readonly StationInfo[]> {
+  private async getKnownStations(): Promise<{ stations: StationInfo[]; filledIn: ReadonlySet<StationInfo> }> {
     const listed = await this.getStations().catch((): StationInfo[] => []);
-    if (listed.length >= ARSO_WHOLE_LIST_STATIONS) return listed;
-    const ids = new Set(listed.map(({ stationId }) => stationId));
-    return [...listed, ...ARSO_STATIONS.filter(({ stationId }) => !ids.has(stationId))];
+    const now = Date.now();
+    const filledIn = lackingIn(listed).filter(({ stationId }) => now >= (this.setAsideUntil.get(stationId) ?? 0));
+    return { stations: [...listed, ...filledIn], filledIn: new Set(filledIn) };
   }
 
   /** The newest values of one listed station. */
@@ -128,13 +139,21 @@ export class ArsoObservationsService implements MeasuredReadingsSource {
     elevation?: Promise<unknown>,
     fits?: (temperatureC: number) => boolean
   ): Promise<StationReading[]> {
-    const stations = await this.getKnownStations();
+    const { stations, filledIn } = await this.getKnownStations();
     // It may never settle, for example when the caller gave up. Then nothing more is asked.
     const chosen = nearestStations(stations, latitude, longitude, await elevation, ARSO_MAX_STATIONS_TRIED);
     return firstStationReading(
       chosen,
       isOver,
-      async (station) => arsoReading(station, await this.getValues(station), Date.now()),
+      async (station) => {
+        let reading: StationReading | undefined;
+        try {
+          reading = arsoReading(station, await this.getValues(station), Date.now());
+        } finally {
+          if (reading === undefined && filledIn.has(station)) this.setAsideUntil.set(station.stationId, Date.now() + ARSO_SET_ASIDE_MS);
+        }
+        return reading;
+      },
       fits
     );
   }

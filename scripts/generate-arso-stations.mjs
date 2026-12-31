@@ -27,11 +27,14 @@ async function fetchList() {
   return response.text();
 }
 
-const { ARSO_WHOLE_LIST_STATIONS, parseArsoStations } = await import(resolve(ROOT, 'dist', 'utils', 'arsoObservations.js'));
+/** Fewest stations of a whole list (102 and 104 seen). ARSO serves a part of it while it rewrites the file. */
+const MIN_STATIONS = 100;
+
+const { parseArsoStations } = await import(resolve(ROOT, 'dist', 'utils', 'arsoObservations.js'));
 const body = process.argv[2] === undefined ? await fetchList() : readFileSync(process.argv[2], 'utf8');
 const stations = parseArsoStations(body).sort((a, b) => (a.stationId < b.stationId ? -1 : 1));
-if (stations.length < ARSO_WHOLE_LIST_STATIONS) {
-  throw new Error(`The file holds ${stations.length} stations, expected ${ARSO_WHOLE_LIST_STATIONS} or more: try again in some minutes`);
+if (stations.length < MIN_STATIONS) {
+  throw new Error(`The file holds ${stations.length} stations, expected ${MIN_STATIONS} or more: try again in some minutes`);
 }
 
 writeFileSync(OUTPUT_PATH, [

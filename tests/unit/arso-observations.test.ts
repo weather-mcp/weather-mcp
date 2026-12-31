@@ -39,6 +39,10 @@ const NOW = Date.parse('2026-12-28T01:22:00Z');
 const load = (name: string): string =>
   readFileSync(new URL(`../fixtures/arso-observations/${name}.xml`, import.meta.url), 'utf8');
 const LIST = load('list');
+/** The list of 28 December with the two committed stations that it does not have. */
+const WHOLE = LIST.replace('</data>', ARSO_STATIONS.filter(({ stationId }) => !LIST.includes(`>${stationId}<`)).map((s) =>
+  `<metData><domain_meteosiId>${s.stationId}</domain_meteosiId><domain_longTitle>${s.name}</domain_longTitle><domain_lat>${s.latitude}</domain_lat>` +
+  `<domain_lon>${s.longitude}</domain_lon><domain_altitude>${s.elevationM}</domain_altitude></metData>\n`).join('') + '</data>');
 const PART = load('list-part');
 const LJUBLJANA = load('ljubljana');
 const STATIONS = parseArsoStations(LIST);
@@ -307,7 +311,7 @@ describe('ArsoObservationsService', () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     mockGet.mockReset();
     bodies = {
-      [LIST_URL]: LIST,
+      [LIST_URL]: WHOLE,
       [BEZIGRAD_URL]: LJUBLJANA,
       [VIC_URL]: load('vic'),
       [`${BASE}/observationAms_KOPER_KAPET-IJA_latest.xml`]: load('koper'),
@@ -340,7 +344,7 @@ describe('ArsoObservationsService', () => {
     expect(urls().slice(3)).toContain(LIST_URL);
   });
 
-  it('holds a list with less than 100 stations for 10 minutes only, and with 100 for 12 hours', async () => {
+  it('holds a list that lacks a committed station for 10 minutes only, also one of 102, and a whole one for 12 hours', async () => {
     // At 02:07Z the list had 83 of 102 stations: those of 02:00Z, without the half-hourly ones, Koper among them.
     const entries = LIST.match(/<metData>.*<\/metData>\r?\n/g) as string[];
     const of = (count: number): string => `${LIST.slice(0, LIST.indexOf('<metData>'))}${entries.slice(0, count).join('')}</data>`;
@@ -349,12 +353,15 @@ describe('ArsoObservationsService', () => {
     expect(await service.getStations()).toHaveLength(99);
     vi.setSystemTime(NOW + 10 * MINUTE - 1);
     expect(await service.getStations()).toHaveLength(99);
-    bodies[LIST_URL] = of(100);
+    bodies[LIST_URL] = LIST;
     vi.setSystemTime(NOW + 10 * MINUTE + 1);
-    expect(await service.getStations()).toHaveLength(100);
+    expect(await service.getStations()).toHaveLength(102);
+    bodies[LIST_URL] = WHOLE;
+    vi.setSystemTime(NOW + 20 * MINUTE + 2);
+    expect(await service.getStations()).toHaveLength(104);
     vi.setSystemTime(NOW + 12 * 60 * MINUTE);
     await service.getStations();
-    expect(urls()).toEqual([LIST_URL, LIST_URL]);
+    expect(urls()).toEqual([LIST_URL, LIST_URL, LIST_URL]);
   });
 
   it('does not give the values of the old place when the list has moved a number', async () => {
@@ -448,11 +455,41 @@ describe('ArsoObservationsService', () => {
     expect(await near(45.548, 13.73, Promise.resolve(5))).toMatchObject([{ stationId: 'KOPER_KAPET-IJA_', temperatureC: 11.3 }]);
   });
 
-  it('a whole list is used alone: a station that ARSO has closed is not asked for', async () => {
-    bodies[LIST_URL] = swap(LIST, 'LJUBL-ANA_BEZIGRAD_', 'LJUBL-ANA_NEW_');
+  it('a list of over 100 stations that lacks only the nearest one is filled in too', async () => {
+    const entry = (WHOLE.match(/<metData>.*<\/metData>\r?\n/g) as string[]).find((text) => text.includes('LJUBL-ANA_BEZIGRAD_')) as string;
+    bodies[LIST_URL] = swap(WHOLE, entry, '');
+    expect(parseArsoStations(bodies[LIST_URL])).toHaveLength(103);
+    expect(await ljubljana()).toEqual([EXPECTED]);
+  });
+
+  it.each<[string, () => string | Error | undefined]>([
+    ['is gone', () => undefined],
+    ['has stopped at an old reading', () => LJUBLJANA.replaceAll(' 1:10 UTC', ' 0:10 UTC')]
+  ])('a station that ARSO has closed, whose file %s, is asked for once an hour and not on each call', async (_name, body) => {
+    const service = new ArsoObservationsService();
+    bodies[LIST_URL] = swap(WHOLE, 'LJUBL-ANA_BEZIGRAD_', 'LJUBL-ANA_NEW_');
+    bodies[BEZIGRAD_URL] = body() as string;
     bodies[VIC_URL] = load('vic').replaceAll(' 0:20 UTC', ' 1:10 UTC');
-    expect(await ljubljana()).toMatchObject([{ stationId: 'LJUBL-ANA_VIC_' }]);
-    expect(urls()).not.toContain(BEZIGRAD_URL);
+    const asks = async (minutes: number): Promise<number> => {
+      vi.setSystemTime(NOW + minutes * MINUTE);
+      await ljubljana(undefined, undefined, service).catch(() => undefined);
+      return urls().filter((url) => url === BEZIGRAD_URL).length;
+    };
+    expect(await asks(0)).toBe(1);
+    expect(await ljubljana(undefined, undefined, service)).toMatchObject([{ stationId: 'LJUBL-ANA_VIC_' }]);
+    expect(await asks(11)).toBe(1);
+    expect(await asks(59)).toBe(1);
+    expect(await asks(61)).toBe(2);
+  });
+
+  it('a station set aside is used again as soon as the list has it', async () => {
+    const service = new ArsoObservationsService();
+    bodies[LIST_URL] = PART;
+    bodies[BEZIGRAD_URL] = new Error('x');
+    await ljubljana(undefined, undefined, service).catch(() => undefined);
+    bodies[LIST_URL] = WHOLE;
+    bodies[BEZIGRAD_URL] = LJUBLJANA;
+    expect(await ljubljana(undefined, undefined, service)).toEqual([EXPECTED]);
   });
 
   it('a committed station that has moved gives no reading, and the second one answers', async () => {

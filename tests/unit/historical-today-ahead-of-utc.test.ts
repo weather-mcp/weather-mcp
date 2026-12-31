@@ -384,6 +384,47 @@ describe('by hour, near a border where our zone can be the wrong one', () => {
     expect(zoneLine(text as unknown as string)).toBe('- **Timezone:** Asia/Urumqi');
   });
 
+  it.each([
+    { name: 'Shihezi', place: SHIHEZI, auto: 28800, zone: 'Asia/Shanghai', now: '2026-12-24T16:30:00Z', ours: 'Asia/Urumqi', behind: 'Asia/Dhaka' },
+    { name: 'Tornio', place: TORNIO, auto: 7200, zone: 'Europe/Helsinki', now: '2026-12-24T22:30:00Z', ours: 'Europe/Stockholm', behind: 'Europe/Berlin' }
+  ])('$name: a day that has begun on the clock of the archive only is answered', async ({ place, auto, zone, now, ours, behind }) => {
+    const archive = guardedArchive(auto, zone);
+    for (const range of [on('2026-12-25'), on('2026-12-24', '2026-12-25')]) {
+      const text = await ask(archive, now, { ...place, ...range });
+      expect(zoneLine(text)).toBe(`- **Timezone:** ${zone}`);
+      expect(rows(text).at(-1)?.[0]).toBe('Dec 25, 2026, 12:00 AM');
+    }
+    expect(asked(archive.zoneRequest)).toEqual(['auto 2026-12-24..2026-12-24']);
+
+    // No answer, or a zone where the day has not begun: the refusal of before.
+    for (const answer of [async () => { throw new Error('down'); }, async () => ({ timezone: behind })]) {
+      const other = guardedArchive(auto, zone);
+      other.zoneRequest.mockImplementation(answer as never);
+      const refusal = await ask(other, now, { ...place, ...on('2026-12-25') }).catch((e: unknown) => e);
+      expect((refusal as Error).message).toBe(`Start date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-24 (${ours}).`);
+      expect(other.zoneRequest).toHaveBeenCalledTimes(1);
+      expect(other.request).not.toHaveBeenCalled();
+    }
+  });
+
+  it('near Michigan City, in the US: NOAA gets the day from the midnight of the zone that has begun it', async () => {
+    const MICHIGAN_CITY = { latitude: 41.5, longitude: -86.9 };
+    const archive = guardedArchive(-18000, 'America/New_York');
+    const noaa = { getHistoricalObservations: vi.fn(async () => { throw new Error('stop here'); }) };
+    await ask(archive, '2026-12-25T05:30:00Z', { ...MICHIGAN_CITY, ...on('2026-12-25') }, { noaa }).catch(() => undefined);
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+    const [, , start, end] = noaa.getHistoricalObservations.mock.calls[0] as unknown as [number, number, Date, Date];
+    expect([start, end].map((date) => date.toISOString())).toEqual(['2026-12-25T05:00:00.000Z', '2026-12-25T05:30:00.000Z']);
+  });
+
+  it('no question before the refusal far from a border, or hours before the day begins anywhere near', async () => {
+    for (const [place, now] of [[TOKYO, '2026-12-24T14:30:00Z'], [SHIHEZI, '2026-12-24T12:00:00Z']] as const) {
+      const archive = guardedArchive(0);
+      await expect(ask(archive, now, { ...place, ...on('2026-12-25') })).rejects.toThrow('cannot be in the future');
+      expect(archive.zoneRequest).not.toHaveBeenCalled();
+    }
+  });
+
   it('far from a border, or for days alone, no zone is asked for', async () => {
     for (const place of [TOKYO, SYDNEY, DELHI, KATHMANDU]) {
       const archive = guardedArchive(0);
