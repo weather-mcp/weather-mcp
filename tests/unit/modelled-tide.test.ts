@@ -304,6 +304,23 @@ describe('formatModelledSection window and small range', () => {
   });
 });
 
+describe('the heading of the section fits what follows', () => {
+  const headingOf = (input: Parameters<typeof formatModelledSection>[0]): string | undefined =>
+    formatModelledSection(input, T0 + HOUR, 'UTC').split('\n')[0];
+  const tide = series(bump(10, 4));
+
+  it.each<[string, Parameters<typeof formatModelledSection>[0], string]>([
+    ['a temperature and a list', { sstC: 25.7, tide, suppressTideList: false }, '## 🌊 Modelled Tide and Sea Temperature'],
+    ['a temperature only', { sstC: 25.7, suppressTideList: false }, '## 🌊 Modelled Sea Temperature'],
+    ['a temperature beside official predictions', { sstC: 25.7, tide, suppressTideList: true }, '## 🌊 Modelled Sea Temperature'],
+    ['a temperature, and a series with no value', { sstC: 25.7, tide: series(Array<null>(60).fill(null)), suppressTideList: false }, '## 🌊 Modelled Sea Temperature'],
+    ['a list only', { tide, suppressTideList: false }, '## 🌊 Modelled Tide'],
+    ['the line on a small range only', { tide: series(Array<number>(60).fill(0.05)), suppressTideList: false }, '## 🌊 Modelled Tide']
+  ])('%s', (_name, input, heading) => {
+    expect(headingOf(input)).toBe(heading);
+  });
+});
+
 describe('formatModelledSection copy and zones', () => {
   const TZ = process.env['TZ'];
   afterEach(() => {

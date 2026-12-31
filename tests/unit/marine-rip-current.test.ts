@@ -51,7 +51,7 @@ import { formatRipCurrentBlock, selectRipCurrentRisk } from '../../src/utils/sur
 /** After the MFL (08:11Z) and the TBW (08:55Z) text, before both expire (22:00Z). */
 const NOW = Date.parse('2026-12-21T09:05:00Z');
 const OBSERVED_HEADING = '## 🌊 Observed Water Levels, Tides and Buoys';
-const MODELLED_HEADING = '## 🌊 Modelled Tide and Sea Temperature';
+const MODELLED_HEADING = '## 🌊 Modelled Sea Temperature';
 
 interface Point {
   latitude: number;

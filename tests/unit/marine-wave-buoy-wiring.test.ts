@@ -66,7 +66,7 @@ const SAN_FRANCISCO: Point = { latitude: 37.8, longitude: -122.45 };
 const MOOLOOLABA: Point = { latitude: -26.6, longitude: 153.15 };
 
 const OBSERVED_HEADING = '## 🌊 Observed Water Levels, Tides and Buoys';
-const MODELLED_HEADING = '## 🌊 Modelled Tide and Sea Temperature';
+const MODELLED_HEADING = '## 🌊 Modelled Sea Temperature';
 const OLD_INTRO = '*Observed and preliminary data from NOAA CO-OPS and NDBC — not for navigation.*';
 const NEW_INTRO =
   '*Observed and preliminary data from NOAA CO-OPS, NOAA NDBC and Australian wave buoys (IMOS/AODN) — not for navigation.*';
