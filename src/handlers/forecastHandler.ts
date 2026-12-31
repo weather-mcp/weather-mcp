@@ -136,6 +136,7 @@ import {
   hasText,
   isCalendarDate,
   isPeriodObject,
+  periodSpanMs,
   selectPeriods,
   withReadableTimes,
   withoutEndedPeriods,
@@ -1782,9 +1783,8 @@ async function formatNOAAForecast(
     }
 
     // The hours after midnight of a night whose next day is not listed: their frostbite line stands under the night.
-    const morningAfter = thermalLines.size > 0 && granularity === 'daily' && period.endTime
-      ? DateTime.fromISO(period.endTime, { zone: timezone }).minus({ milliseconds: 1 }).toISODate()
-      : null;
+    const span = thermalLines.size > 0 && granularity === 'daily' ? periodSpanMs(period) : null;
+    const morningAfter = span ? DateTime.fromMillis(span.to - 1, { zone: timezone }).toISODate() : null;
     if (morningAfter && !shownDates.includes(morningAfter)) {
       const text = thermalLines.get(morningAfter);
       output += text ? `${text}\n` : '';
@@ -3002,9 +3002,11 @@ function sentenceCase(text: string): string {
  * from the per-day labels: a leading run of good days is called out where one
  * exists, otherwise the day counts are stated plainly. The maximum daily-high
  * spread is always given so the reader can size the disagreement themselves.
+ * `shown` is the header's count of days: days cut at the end are not "all" either.
  */
 function overallAgreementLine(
   result: ModelComparisonResult,
+  shown: number,
   timezone: string,
   tempU: string,
   withDate: boolean
@@ -3031,9 +3033,9 @@ function overallAgreementLine(
 
   let summary: string;
   if (good === assessable.length) {
-    summary = assessable.length === days.length
+    summary = assessable.length === shown
       ? `Good across all ${assessable.length} ${plural(assessable.length, 'day', 'days')}`
-      : `Good on the ${assessable.length} of ${days.length} days that could be compared`;
+      : `Good on the ${assessable.length} of ${shown} days that could be compared`;
   } else {
     // Leading run of good days — the practically useful shape of the answer
     // ("trust the next three days, watch the weekend").
@@ -3301,7 +3303,7 @@ async function formatModelComparisonForecast(
   }
 
   const withDate = comparison.days.length > WEEKDAY_ONLY_MAX_DAYS;
-  output += overallAgreementLine(comparison, timezone, tempU, withDate);
+  output += overallAgreementLine(comparison, shown, timezone, tempU, withDate);
   output += `\n`;
 
   if (detail === 'summary') {
@@ -3354,6 +3356,7 @@ async function formatModelComparisonForecast(
  */
 function ensembleOverallLine(
   result: EnsembleSpreadResult,
+  shown: number,
   timezone: string,
   tempU: string,
   withDate: boolean
@@ -3379,9 +3382,9 @@ function ensembleOverallLine(
 
   let summary: string;
   if (high === assessable.length) {
-    summary = assessable.length === days.length
+    summary = assessable.length === shown
       ? `High across all ${assessable.length} ${plural(assessable.length, 'day', 'days')}`
-      : `High on the ${assessable.length} of ${days.length} days that could be compared`;
+      : `High on the ${assessable.length} of ${shown} days that could be compared`;
   } else {
     // Leading run of high-confidence days — the practically useful shape of
     // the answer ("trust the next three days, watch the weekend").
@@ -3615,7 +3618,7 @@ async function formatEnsembleSpreadForecast(
   output += clockChangeLine(spread.days.map(day => day.date), response.utc_offset_seconds, response.timezone, process.versions.tz, false);
 
   const withDate = spread.days.length > WEEKDAY_ONLY_MAX_DAYS;
-  output += ensembleOverallLine(spread, timezone, tempU, withDate);
+  output += ensembleOverallLine(spread, shown, timezone, tempU, withDate);
   output += `\n`;
 
   if (detail === 'summary') {
