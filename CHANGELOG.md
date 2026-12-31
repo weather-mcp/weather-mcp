@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.152.3] - 2026-12-31
+
 ### Fixed
 
 - **`get_alerts` reads all warnings of a storm day in Europe.** When a country's full MeteoAlarm feed is too slow, the server reads the short list and the document of each warning, and it stopped at 200. On 31 December the Swiss list named 267, so 67 were left out and only counted as `could not be read`. The limit is now 1,000. The most severe warnings are read first. Those of unknown severity are no longer read last. This also holds for the Netherlands.
@@ -5881,7 +5883,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...HEAD
+[1.152.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...v1.152.3
 [1.152.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...v1.152.2
 [1.152.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...v1.152.1
 [1.152.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...v1.152.0

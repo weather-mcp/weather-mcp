@@ -9,7 +9,7 @@ person needs before any change. The detail is in `docs/`: `TOOL_CONTRACTS.md` (p
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It works worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.152.2 (Production Ready)
+- **Version:** 1.152.3 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -360,15 +360,15 @@ Input validated on every user-facing function; the right error class; security e
 
 ## Project Status
 
-- **Version:** 1.152.2 — Production Ready ✅
-- **Test Coverage:** 43,600 tests, 100% pass rate
+- **Version:** 1.152.3 — Production Ready ✅
+- **Test Coverage:** 43,745 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.152.3:** Every warning of a storm day in Europe is read, and clearer forecast, river, aviation and aurora lines
 - **New in v1.152.2:** Rain amounts that differ and light rain are named in the forecast comparison
 - **New in v1.152.1:** US alert times follow the 24-hour clock
-- **New in v1.152.0:** Hazards named beside the counts of warnings, and a sky word for the whole day
 
 ## Useful References
 
@@ -382,7 +382,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-31 (v1.152.2)
+**Last Updated:** 2026-12-31 (v1.152.3)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
