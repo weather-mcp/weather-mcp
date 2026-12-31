@@ -129,7 +129,7 @@ import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
-import { geoMetAlertType, geoMetColourCounts, geoMetLeftOut, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
+import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -1571,7 +1571,7 @@ function metNorwayParts(
   const named: MetAlertsEntry[] = detail === 'summary' ? [] : uncertain.slice(0, METALERTS_LINE_CAP);
   if (forPoint.length > 0) {
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
-    onlyHere += detail === 'summary' ? paragraph(hazardCountLine(forPoint.map(entry => singleLineText(entry.event)))) : '';
+    onlyHere += detail === 'summary' ? metAlertsHazards(forPoint) : '';
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
@@ -1584,7 +1584,7 @@ function metNorwayParts(
   }
   if (uncertain.length > 0) {
     onlyHere += `**Only in MET Norway's own list, area uncertain (may apply here):** ${colourCounts(uncertain)}\n\n`;
-    onlyHere += detail === 'summary' ? '' : metAlertsLines(uncertain, METALERTS_LINE_CAP, METALERTS_NO_AREA_MARK);
+    onlyHere += detail === 'summary' ? metAlertsHazards(uncertain) : metAlertsLines(uncertain, METALERTS_LINE_CAP, METALERTS_NO_AREA_MARK);
   }
 
   const box = mainlandNorwayBox();
@@ -2498,12 +2498,14 @@ function renderMetAlerts(
   }
 
   if (detail === 'summary') {
+    output += metAlertsHazards(uncertain);
     if (over.length > 0) {
       output += `**For this point:** ${colourCounts(over)}\n\n`;
-      output += paragraph(hazardCountLine(over.map(entry => singleLineText(entry.event))));
+      output += metAlertsHazards(over);
     }
     if (around.length > 0) {
       output += `**${capitalize(aroundPhrase)}:** ${colourCounts(around)}\n\n`;
+      output += metAlertsHazards(around);
     }
     if (ended.length > 0) {
       output += `**Cancelled, downgraded or test messages:** ${ended.length}\n\n`;
@@ -3986,18 +3988,34 @@ function correctedTimesLine(corrected: number, shown: number): string {
 /** `line` with an empty line after it, or nothing. */
 const paragraph = (line: string): string => (line === '' ? '' : `${line}\n`);
 
-/** How many hazards a line of counts names. */
+/** The hazards of one group of MET Norway's list, as a paragraph below the count of the group. */
+const metAlertsHazards = (entries: readonly MetAlertsEntry[]): string =>
+  paragraph(hazardCountLine(entries.map(entry => singleLineText(entry.event))));
+
+/** How many hazards a line of counts names, and how many characters of each name it prints. */
 const HAZARD_NAMES_CAP = 10;
+const HAZARD_NAME_CHARS = 80;
 
 /**
- * The hazards of `names` with their counts, for an answer at detail="summary", in the order of the list (the worst first).
- * A name is printed as published, once for all its spellings in upper and lower case. An entry with no name is counted as
+ * A publisher's name as the line of hazards prints it: at most `HAZARD_NAME_CHARS` characters, and nothing in it that
+ * reaches the next name. `|` stands between two names there, and a backtick or `*` could pair with one in another name.
+ */
+function hazardName(name: string | undefined): string | undefined {
+  const plain = singleLineText(name?.replaceAll('|', '/').replaceAll('`', "'").replaceAll('*', ''));
+  const chars = [...(plain ?? '')];
+  return chars.length > HAZARD_NAME_CHARS ? `${chars.slice(0, HAZARD_NAME_CHARS).join('').trimEnd()}…` : plain;
+}
+
+/**
+ * The hazards of `names` with their counts, for an answer at detail="summary". The caller gives the most severe first, so
+ * that `others` never hides one of them behind milder ones. A name is printed once for all its spellings in upper and
+ * lower case, as published but for `hazardName`. An entry with no name is counted as
  * `not named`, so that the counts add up. It says only what the warnings are called: every count, note and ✅ stands
  * beside it as before.
  */
-function hazardCountLine(names: ReadonlyArray<string | undefined>): string {
+function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
   const byName = new Map<string, { name: string; count: number }>();
-  for (const name of names) {
+  for (const name of published.map(hazardName)) {
     const key = name?.toLowerCase() ?? '';
     const known = byName.get(key);
     if (known) {
@@ -4015,7 +4033,7 @@ function hazardCountLine(names: ReadonlyArray<string | undefined>): string {
   return `**By hazard:** ${[...shown, ...(rest > 0 ? [`others: ${rest}`] : [])].join(' | ')}\n`;
 }
 
-/** Severity counts for one national-CAP block at detail="summary", and below them its hazards. */
+/** Severity counts for one national-CAP block at detail="summary", and below them its hazards. `warnings` is sorted, the worst first. */
 function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]): string {
   if (warnings.length === 0) {
     return '';
@@ -4342,7 +4360,7 @@ async function handleGeoMetAlerts(
         output += `\n**By colour:** ${colours.map(({ colour, count }) => `${capitalize(colour)}: ${count}`).join(' | ')}\n`;
       }
       const hazards = hazardCountLine(
-        sorted.map(({ properties }) => singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en))
+        geoMetByColourThenType(sorted).map(({ properties }) => singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en))
       );
       output += hazards === '' ? '' : `\n${hazards}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
