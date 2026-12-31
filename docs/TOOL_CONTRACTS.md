@@ -281,6 +281,8 @@ that `get_alerts` shows, the summary shows too.
 - Entries that the publisher marks green are not listed or counted. Nor is an `AllClear` entry that names an earlier message and ends no later than
   its own `sent`. One line states how many. Any other `AllClear` entry is a warning, because Iceland marks all of its warnings so.
 - An entry with a warning but no identifier, or with an unreadable CAP `status`, is counted in a not-an-all-clear line and takes the ✅ away.
+- `headline` and `areaDesc` can hold one `&amp;` too many. `decodeDoubledAmpersand` (`src/utils/upstreamText.ts`) undoes exactly one, in one pass, only in those two fields, before `singleLineText`. Never run a general entity decoder there: it could write
+  `<`, a backtick or a line break.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own `awareness_type` word.
 - *The Netherlands* is read from the short Atom list and its CAP documents, because its JSON feed is 38 MB. That list leaves out warnings that
   start after tomorrow or have no end time, so a Dutch answer says so and never has a ✅. An unread document is counted. A list that fails or is over
@@ -542,6 +544,11 @@ In TOOLS.md: `### 9. get_marine_conditions`. Waves, swell and currents from Open
 
 - **NOAA path**: the wave period is NWS's primary period (main waves, not the mean). The note that the water may be distant is left out only when `/points`
   says `marine`. There is no daily forecast on this path.
+- **An NWS gridpoint marine series of all zeros is a fill value for "not forecast", not a calm sea.** An office with no wave forecast for a cell fills the series with `0`. A `0` inside a varying series is
+  a reading. A wave period that displays as 0.0 s is absent, because zero is physically impossible for a period. `extractNOAAMarineConditions` checks `isAllZero` (`src/utils/gridpointSeries.ts`) before the
+  unit guard and returns `null` with no height, so the handler answers from Open-Meteo.
+- **Ocean current**: Open-Meteo Marine sends it in km/h by default, and it was printed as m/s until 2026-12-30 (G434). It is read by the unit in the answer. Its direction is where the water goes, wave and wind
+  directions are where they come from, and a speed of 0 has none (G445).
 - **`forecast`**: the first three days also list the modelled wave height range for each 6 local hours, from midnight (same request). A block with any missing
   hour reads `not known (hours missing)`. A day with no complete block has no list. One caveat after the last list. No sea-state word and no verdict on when to go.
 - **Rip current risk** (US beaches): garnish block above the sea-state block on both paths, 6 s wait. **Its absence is never a low risk.**
@@ -576,6 +583,14 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   strike's own time and by its arrival on the monotonic clock), a safe level reads ⚪ UNKNOWN (NO RECENT DATA), never SAFE.
 - ELEVATED and above, the first 30 minutes, and outages do not change by that rule.
 - When only a part of the window was watched, the strike rate is that of the watched minutes. It feeds `Active Thunderstorm` only, never the level.
+
+- **The strike buffer** holds only strikes with finite, in-range coordinates and a time no later than ingest plus 5 minutes. `parseStrike` (`src/utils/strikeBuffer.ts`) is the only way in, and latitude or longitude 0 is valid.
+  Rejects are counted per reason and warned at most once a minute, with no topic or payload text, because a warning per message hands the broker the stderr write rate and copies its bytes into the log.
+- **`mqtt` may be absent** (`optionalDependencies`), and the server must still boot. It is loaded through a memoised, single-flight dynamic `import()` at its one call site, never statically: `src/server/weatherServer.ts` imports every
+  service unconditionally above the tool gate, so a static import turns a missing package into a server that cannot start.
+  - Its absence is a **contract** failure: a distinct error that names the package and the remedy, never an empty result.
+  - Only the "module not found" code counts as absent. Any other import failure is a real fault, goes on unchanged, and is **not** memoised, so it is retried.
+  - The import must resolve before any connection state is touched: an `await` between a synchronously set in-flight guard and the check that reads it lets every concurrent caller past (v1.25.0).
 
 ## get_river_conditions
 
@@ -652,6 +667,15 @@ In TOOLS.md: `### 13. get_wildfire_info`. NIFC named incidents in the US, NASA F
 - An outline with no usable place takes the nearest reported point of its IRWIN id inside the radius, except one that stays at 100 %, which keeps its line that the distance
   is unknown. An outline takes the lower containment of the two lists.
 - A failed incident list is one stated not-an-all-clear line, never cached, not `isError`. The ✅ needs both lists complete and empty in range.
+
+**NASA FIRMS (elsewhere)**. A dead feed and a quiet region both answer with zero rows.
+
+- Products are checked for freshness on every call, by clock: the flat file's `Last-Modified`, or `data_availability`'s `max_date`. A stale product is named and excluded, never merged. A missing signal fails open
+  (`src/utils/firmsProducts.ts`).
+- On the keyless path the clock can lie: NASA re-saves a dead product's files every hour, header only, so `Last-Modified` stays current. The second signal is the product's `Global` file. When the regional file is empty, one ranged
+  read of `Global` (`FIRMSService.hasGlobalDetections`) decides, and a `Global` file with no row excludes the product as no-data, named without a date. A regional file can be honestly empty (Alaska in December), so only
+  `Global` decides. A failed check fails open.
+- The FIRMS Area API counts calendar UTC days, while the flat files are a rolling 24 h.
 
 **Fire Danger Forecast (EFFIS)**: garnish section below a successful FIRMS answer, for a point in the box 25–72°N, 25°W–50°E. Never under a failed FIRMS answer.
 
