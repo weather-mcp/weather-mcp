@@ -367,7 +367,8 @@ function formatOpenMeteoMarineConditions(
     current.wave_height ?? undefined,
     current.wind_wave_height ?? undefined,
     current.swell_wave_height ?? undefined,
-    current.wave_period ?? undefined
+    current.wave_period ?? undefined,
+    current.swell_wave_period ?? undefined
   );
 
   output += formatSeaStateBlock(safety);
