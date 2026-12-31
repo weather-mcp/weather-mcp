@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`get_forecast` describes the sky of the whole day.** On the Open-Meteo daily forecast, one overcast hour made a day read `Overcast`, also when the sun shone for most of it. `Clear sky`, `Mainly clear`, `Partly cloudy` and `Overcast` now come from the day's mean cloud cover. Fog, rain, snow and storms read as before. The same goes for `get_weather_summary`. The hourly forecast, `compare_models`, `ensemble_spread` and past weather are unchanged.
 - **`get_weather_summary` names the hazards beside the counts of warnings.** In Europe, Canada, Japan and the countries with a national CAP feed, the summary gave only numbers and colours. A line such as `**By hazard:** Frost: 26 | Wind: 11` now stands beside them, with the publisher's own names. `get_alerts` has it at `detail: "summary"`. Every count, note and ✅ is as before.
+- **`get_alerts` says where to look in a country that it does not cover.** The answer now has a link to the World Meteorological Organization's map of official warnings, and says that an empty map is not an all-clear.
 
 ### Fixed
 

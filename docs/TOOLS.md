@@ -943,6 +943,8 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 - **NVE's landslide warnings have a section of their own** too, for the same reason. See *Landslide warnings in mainland Norway* below.
 - No coordinate is sent to any of the four services. NVE gets the number of a region for avalanches, and dates and the numbers of its own warnings for landslides. When MeteoAlarm failed, and only then, it gets the same for floods.
 
+**In a country that no source covers**, the answer says that no public weather warnings were checked and that this is not an all-clear. It links the World Meteorological Organization's map of official warnings (https://severeweather.wmo.int), which many countries take part in, but not all. The server does not read that site.
+
 **Overseas places of France, the Netherlands and Norway are not covered.** These three MeteoAlarm feeds hold warnings for the European part of the country only. So the feed is not read for a point outside that part: Guadeloupe, Martinique, Saint-Martin, Saint-Barthélemy, French Guiana, Saint-Pierre and Miquelon, Réunion, Mayotte, New Caledonia, French Polynesia, Wallis and Futuna and the remote French islands; Aruba, Curaçao, Bonaire, Saba, Sint Eustatius and Sint Maarten; and Bouvet Island. (Svalbard and Jan Mayen have a source of their own, see the next paragraphs.) Without a Google key the answer names the place and says what was not checked:
 
 > Weather alerts are not yet available for Réunion.

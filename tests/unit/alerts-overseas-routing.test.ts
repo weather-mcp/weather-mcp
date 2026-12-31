@@ -348,6 +348,7 @@ describe('a failed country lookup at Réunion is unchanged (D8)', () => {
       '# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n' +
         'Weather alerts are not yet available for this location.\n\n' +
         'No public weather warnings were checked here. **This is not an all-clear.** The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n' +
+        'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\n' +
         `${COVERAGE}\n${LOOKUP_NOTE}\n`
     );
   });

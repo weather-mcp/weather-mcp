@@ -4911,6 +4911,14 @@ function renderGoogleAlerts(
 }
 
 /**
+ * True for every country, and a link only: the server never asks this site. It is a map of the WMO members that take part
+ * and not a list of services, so its silence proves nothing either.
+ */
+const WMO_POINTER =
+  'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. ' +
+  'Not every country takes part, so an empty map is not an all-clear.\n\n';
+
+/**
  * The clean not-covered message (D1): names the region, states the current
  * coverage, and never surfaces a wrong-country upstream error. The one-line
  * note appears only when a real reverse lookup *failed* — an absent lookup
@@ -4950,6 +4958,7 @@ function notCoveredResult(
     output += reverseLookupFailed
       ? ` The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n`
       : `\n\n`;
+    output += WMO_POINTER;
   }
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
