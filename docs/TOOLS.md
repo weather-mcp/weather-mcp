@@ -661,22 +661,28 @@ Checks whether NOAA and Open-Meteo answer. **Call it after any weather tool retu
 - **It checks only these two.** It lists the other upstreams (RainViewer, JMA, NIFC, FIRMS, NWPS, Blitzortung and more), and a good result says nothing about them.
 
 ### 8. get_air_quality
-Get comprehensive air quality data for any location worldwide.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `forecast` (optional): Include an hourly AQI forecast grouped by day (default: false)
-- `forecast_days` (optional): Days of forecast when `forecast=true` (1-7, default: 5; 7 days / 168 hours is the model maximum)
+Air quality index, pollutants, UV index and pollen for any place, from the CAMS models through Open-Meteo.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+**Parameters** (besides the [location](#common-parameters)):
 
-**Description:**
-Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere, Canada included; see **Primary scale** below). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. A period with hours that have no value says so: `US AQI 40 (Good); 5 of 6 hours missing`, or `not known (hours missing)` when it has none, and the closing line counts only the hours that have a value. The forecast starts at the current local hour, by the clock of the computer that the server runs on, also when a stored answer is used again in a later hour; the reading above it keeps its own time. The hours are on the clock of the place, also after a clock change inside the forecast. Ranges print whole hours, so in a place with a part-hour UTC offset `5 PM` can stand for the value of 5:30 PM. Days with no UV data omit the UV clause. When the UV data of a day is incomplete (it ends before the sun has set, which is common on the last day, or it has a gap), a peak below 3 is not shown, because the missing hours can be much stronger: the heading says `UV not known (data incomplete)`. A peak of 3 or more stays, as `UV 8 (Very High) or higher (data incomplete)`. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `forecast` | boolean | `false` | Adds an hourly forecast, grouped by day |
+| `forecast_days` | 1–7 | 5 | Days of forecast (7 days, 168 hours, is all that the model has) |
 
-**Hours of strong sun.** With `forecast=true`, each day whose UV index reaches 3 has a line directly under its heading that gives the hours:
+**Examples:**
+```
+"What's the air quality in Los Angeles?"
+"Get air quality forecast for Paris for the next 5 days"
+```
+
+**The answer** has the index with its category, health advice also for sensitive groups, the pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃) and the UV index with advice.
+
+- **Which index.** The US AQI for the US and its territories, the European EAQI elsewhere, Canada included. The other one stands on a second line. When the index of the place has no value, the other one takes its place, and a note says so. In `get_weather_summary`, plain coordinates in southern Canada get the US AQI.
+- **`**Main pollutant:**`** is the one that sets the index. The line is left out when a part of the index is missing, which says nothing about the air.
+
+**The forecast** starts at the current hour:
 
 ```
 ### Wednesday, Dec 23 — peak EU AQI 14 (Good) · UV 9 (Very High)
@@ -684,531 +690,215 @@ Provides current air quality conditions using the Open-Meteo Air Quality API wit
 - **UV 3 or higher:** 9 AM through 2 PM, and 4 PM through 5 PM
 ```
 
-- **An hour counts on its rounded value,** the same rounding as in the day heading. An hour at 2.75 counts as 3, and an hour at 2.3 does not. A day headed `UV 3` or more always has the line, and a day headed `UV 2` or less never has it.
-- **"Through" includes the last hour named.** When the UV drops below 3 and rises again, each stretch is listed separately, as above. A stretch of one hour is that hour alone, such as `2 PM`.
-- **`hours not known (the UV data for this day is incomplete)`** replaces the hours when the day has a gap in its UV data, or when the data stops before the UV has fallen to 0 in the afternoon. The hours that remain could make the strong sun look shorter than it is. This is common on the last day, where the model's data often ends partway through. Hours left out of the forecast because the AQI data ended count as missing too. When the data stops after the UV has reached 0, the hours are given as usual. If the forecast itself lacks hours, or an hour has an unreadable time, a line at the top says `Hours are missing from this forecast, so a peak below can be too low.` The hours that came and have not ended are still shown. Every AQI peak then reads `or higher`, and so does a UV peak of 3 or more, with `hours not known` below it. A lower UV peak reads `UV not known (data incomplete)`.
-- **The first day starts at the current hour,** as its AQI periods do, so earlier hours of strong sun are not listed.
-- **The clock** of the UV hours and of the 6-hour periods follows the server's 12-hour or 24-hour setting: `6 PM – 11 PM` or `18:00 – 23:00`. In places with a part-hour offset the 24-hour text has the minutes, such as `18:45 – 23:45` in Nepal; the 12-hour text gives the hour only.
-- **The hours are model values** from the CAMS air quality forecast, one per hour. The UV index in `get_forecast` comes from another model and can differ. A footnote under the forecast says so whenever a UV line is shown.
+- Each 6-hour period has its range with the category of the peak. "Through" includes the hour named.
+- **Missing hours are named**: `5 of 6 hours missing`, `not known (hours missing)`, `UV not known (data incomplete)`, or a peak `or higher`. This is common on the last day. The strong sun can then last longer than the hours shown.
+- The hours are model values. The UV index of `get_forecast` comes from another model and can differ.
+- The UV hours are not in `get_weather_summary`.
 
-There is no parameter for this. `get_weather_summary` does not show it.
+**Pollen.**
 
-A forecast that is reused after local midnight leaves out the day that has ended. If that is fewer days than requested, the answer says how many it covers. When no day is left (`forecast_days: 1`), Open-Meteo is asked again. The current conditions above the forecast can still be from before midnight; they carry their own observation time.
+| Place | What you get |
+|---|---|
+| Europe | Alder, birch, grass, mugwort, olive and ragweed in grains/m³. No key |
+| Elsewhere, with `GOOGLE_POLLEN_API_KEY` | A Universal Pollen Index (0–5) for grass, trees and weeds with the plants in season, in 65+ countries. Types out of season are left out. [Setup](./GOOGLE_POLLEN_KEY_SETUP.md) |
+| Elsewhere, no key | No pollen section |
 
-**Primary scale.** The primary index is the US AQI for a point inside boxes drawn around the US and its territories (all of Alaska with the Aleutians, Hawaii, Puerto Rico, the US Virgin Islands, Guam, the Northern Mariana Islands and American Samoa), and the European EAQI everywhere else, Canada included. The other scale's value, when Open-Meteo returns one, follows on a secondary line, and the forecast's day and period lines name the primary scale (`US AQI` or `EU AQI`). When the point's own scale has no current value and the other scale has one, the other scale is shown as the primary index, under a one-line note naming both (`*The European AQI was not available for this point; the US AQI is shown.*`), and the secondary line is left out. The forecast follows the same rule for a whole response, from European to US only: an EAQI point whose European forecast series is empty uses the US series, and a US point whose US series is empty shows no forecast. When the forecast's scale differs from the scale of the block above it, one note under the forecast heading says which part fell back: `*The European AQI forecast was not available for this point; the forecast is on the US AQI.*`, or, when the block fell back and the forecast did not, `*The forecast is on the European AQI, this point's own scale.*` (or the US AQI). Three of the US boxes overlap a box drawn around Canada: about 41.6°N to 49°N across the contiguous US, the Northwest Angle of Minnesota (about 49.15°N to 49.39°N), and southeast Alaska with the neighbouring Yukon and British Columbia. Inside that overlap the point's country decides:
+A rejected Google key is named in a note. Any other failure leaves the section out.
 
-- A country of `ca` gives the EAQI, as the rest of Canada has. Toronto, Montréal, Ottawa, Victoria and Whitehorse read the EAQI.
-- Any other country keeps the US AQI. Seattle reads the US AQI.
-- A saved or geocoded location uses its stored country code. When the location supplies no country code (coordinates, or a saved or geocoded place without one), the coordinates, rounded to 4 decimal places, go to Nominatim's reverse lookup. The answer is cached, so with caching on (the default) a point that also needs the AQHI country check below makes one lookup, not two.
-- If the lookup fails, finds no country, or has not answered within 6 seconds, the point keeps the US AQI. The lookup runs at the same time as the air-quality request, and a failure never fails the call.
+**Sections that come by themselves.** The three country sections below are not in `get_weather_summary`.
 
-A point outside the overlap makes no lookup for the scale. In `get_weather_summary`, the air-quality section uses only the country that its location already carries (a saved or geocoded place). A point given there by coordinates makes no lookup and keeps the box's scale, so Toronto by coordinates reads the US AQI in the summary.
+**Wildfire smoke in PM10** (Europe, Turkey, North Africa and part of the Middle East). `- **Wildfire smoke in this PM10:** 81 μg/m³ (CAMS model for Europe, not a measurement)` is the part of the PM10 above it that comes from wildfires. **No line does not mean that there is no smoke.**
 
-**Main pollutant.** Under the primary index's category, a `**Main pollutant:**` line names the pollutant whose own sub-index sets the index (for example `**Main pollutant:** PM2.5`), on the scale the block shows. When two or more pollutants tie, all are named, in the order PM2.5, PM10, nitrogen dioxide, ozone, sulphur dioxide and (US scale only) carbon monoxide. The line is left out when any of that scale's sub-indices is missing, because the missing one could be the pollutant that sets the index, and when none of them equals the displayed index. Its absence says nothing about the air. The secondary line for the other scale has no main pollutant. The line also appears in the `get_weather_summary` air-quality section.
+**`## Air Quality Health Index (Canada)`**, within 25 km of an AQHI community: Environment Canada's observed AQHI and its forecast.
 
-**Pollen — three states.** Pollen rides the CAMS *European* model on the same Open-Meteo endpoint, so it has exactly three behaviors:
+- 1–3 Low, 4–6 Moderate, 7–10 High, `10+` Very High health risk. **It is another scale than the AQI above it**, made from stations and not from a model, so the two can disagree.
+- Some communities, in Québec and the North, publish no observation, and the section says so. An observation over 3 hours old, or a forecast over 24 hours old, is not shown as current.
+- After midnight, `Tomorrow` in the last forecast can be today; the issue line says so.
+- **No section says nothing about the air quality.**
 
-1. **European locations (keyless):** current levels for six species (alder, birch, grass, mugwort, olive, ragweed) in grains/m³, shown automatically. No key needed, and this path never contacts Google.
-2. **Elsewhere, with an optional `GOOGLE_POLLEN_API_KEY`:** a grass/tree/weed **Universal Pollen Index** (0–5) with category labels and an in-season plant list, from Google's Pollen API (65+ countries, including the US). The section carries the attribution line `Source: Includes pollen data from Google`, which Google's API terms require to appear with the data. Only types actually carrying an index render — Google omits the index entirely for out-of-season types. An answer is kept for six hours at most and never past midnight at the place. See [GOOGLE_POLLEN_KEY_SETUP.md](./GOOGLE_POLLEN_KEY_SETUP.md).
-3. **Elsewhere, without that key:** no pollen section renders.
+**`## Air Quality Measured in Singapore (NEA)`**: the 24-hour PSI and the 1-hour PM2.5 for the five regions.
 
-The Google fallback fires only when *every* CAMS species comes back empty, so partial European coverage keeps the richer keyless data. It is garnish, never contract: a quota error, timeout, or uncovered country degrades silently to no section and never fails the air-quality call. The one exception is a **rejected key**, which adds a single note (`*Note: GOOGLE_POLLEN_API_KEY was rejected; global pollen data is unavailable.*`) so a misconfiguration isn't hidden forever.
+- The two cover different periods and can disagree. Neither is an AQI. **No region is chosen for your point**; the note links NEA's list of towns.
+- The words are NEA's: 0–50 Good, 51–100 Moderate, 101–200 Unhealthy, 201–300 Very unhealthy, above 300 Hazardous.
+- Readings over 2 hours old are not shown. `not published` is a region with no value. **No section says nothing about the air quality.**
 
-**Wildfire smoke in PM10 (Europe).** Where the CAMS model for Europe gives an amount, the answer has one line directly below the PM10 line. Near Ourense, Spain, on 15 August 2025 it would have read:
-
-```
-- **PM10 (Coarse Particulate Matter):** 96 μg/m³
-- **Wildfire smoke in this PM10:** 81 μg/m³ (CAMS model for Europe, not a measurement)
-```
-
-It is the part of the PM10 above it that comes from wildfires, for the same hour. It is modelled for a grid cell of about 11 km, not measured, and it has no category and no advice. There is no parameter, no key and no extra request: the value comes with the main air-quality answer, and is asked for only for points in and around the model's area (about 30°N to 72°N, 25°W to 45°E). That area is wider than Europe: it also covers Turkey, the north of Africa and part of the Middle East. There is no smoke forecast for the next days.
-
-The line appears only when the amount is above 0 as displayed and not more than the PM10. **A missing line does not mean that there is no smoke.** The model can miss a fire, and the line is also missing when the model has no value for the point. `get_weather_summary` shows the line in its air-quality section.
-
-**Canada (ECCC AQHI):** near a Canadian Air Quality Health Index community, the answer gains a `## Air Quality Health Index (Canada)` section from Environment and Climate Change Canada. It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it.
-
-The section is picked in three steps, and each step that fails means no section:
-
-1. The point must be inside a box drawn around Canada. Outside it, no ECCC request is made, and no country lookup is made for the AQHI section. The same holds for a saved or geocoded place that is known to be in another country.
-2. An AQHI community must be within 25 km of the point, measured over ECCC's whole community list. If none is, no country lookup is made for the AQHI section (Banff, about 107 km from the nearest community, gets no section).
-3. The place's country must be `ca`. A saved or geocoded location's country code is used as is; otherwise the coordinates go to Nominatim's reverse lookup. A US point near the border, such as Detroit beside Windsor, gets no section. A failed lookup also gets no section.
-
-ECCC is sent the community's id only, never a coordinate. The section shows:
-
-- The community name and its distance from the point, in the configured distance unit.
-- The latest observed AQHI, with its category and local observation time. Some communities, in Québec and parts of the North, publish forecasts but no observations; they show `**Observed:** no observation is published for this community.` An observation more than 3 hours old is not shown as current: the line reads `the latest observation, from <time>, is more than 3 hours old.`
-- ECCC's latest public period forecast (for example Tonight, Tomorrow, Tomorrow Night, Day 3), with each period's date, the issue time, and `amended` when ECCC amended it. A forecast issued more than 24 hours ago is not shown, because its period labels count from the issue time: the line reads `the latest forecast, issued <time>, is more than 24 hours old.` From local midnight until ECCC's next issue (about 6 AM), `Tomorrow` in the last forecast is today. The issue line then says so after the issue time: `; the day names count from Fri Dec 25, and today is Sat Dec 26`. ECCC's names and the dates beside them stay as they are.
-- ECCC's special note for the observation, when it publishes one.
-- A part that failed reads `not available.`, and the other part still renders.
-
-Values are rounded to a whole number, and the category comes from the number shown: 1-3 Low, 4-6 Moderate, 7-10 High, above 10 shown as `10+` and Very High Health Risk. Times are in the point's local zone, with its abbreviation where one exists (Whitehorse shows `GMT-7`).
-
-The AQHI is a different scale from the AQI above it, and it is computed from monitoring stations rather than a model, so the two can disagree. The section says so in one line, then ends with the source and the licence line ECCC's terms require, verbatim:
+**`## Smoke Forecast Near the Ground (NOAA model)`** (contiguous US, Alaska, Hawaii), when smoke reaches 5 μg/m³, a limit of this project:
 
 ```
-*Source: Environment and Climate Change Canada, Air Quality Health Index.*
-
-Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.
-```
-
-The section is garnish and a positive assertion only. **Its absence says nothing about the air quality.** It is left out when neither part has anything to show, when the community list or the country lookup fails, or when it has not finished within 6 seconds. It runs at the same time as the main air-quality request. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the AQHI section.
-
-**Singapore (NEA PSI and PM2.5):** for a place in Singapore, the answer gains a `## Air Quality Measured in Singapore (NEA)` section from Singapore's National Environment Agency (NEA). It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it.
-
-```
-## Air Quality Measured in Singapore (NEA)
-
-| Region | 24-hour PSI | 1-hour PM2.5 |
-|---|---|---|
-| North | 31 (Good) | 6 μg/m³ |
-| South | 33 (Good) | 9 μg/m³ |
-| East | 34 (Good) | 9 μg/m³ |
-| West | 38 (Good) | 9 μg/m³ |
-| Central | 40 (Good) | 6 μg/m³ |
-
-- **24-hour PSI:** covers the 24 hours to 12:00 PM, Singapore time (44 minutes ago)
-- **1-hour PM2.5:** one-hour average, stamped 12:00 PM, Singapore time (44 minutes ago)
-```
-
-A note and the licence line follow. How to read it:
-
-- **The two values cover different periods.** The Pollutant Standards Index (PSI) covers 24 hours and the PM2.5 covers one hour, so they can disagree when the air changes quickly.
-- **All five regions are shown, and none is chosen for your point.** NEA publishes a value per region, not per station or address. The positions in its files are places for a map label, so the nearest one is not always the right region. The note links NEA's own list of towns.
-- **The PSI is not an AQI.** It is Singapore's own index, so do not compare it with the US or European AQI in the same answer. The word beside it is NEA's: 0-50 Good, 51-100 Moderate, 101-200 Unhealthy, 201-300 Very unhealthy, above 300 Hazardous. It is chosen from the whole number shown. The one-hour PM2.5 has no word.
-- **A region with no usable value reads `not published`.** If one of the two files cannot be used, its column and its time line are left out.
-- **Readings more than 2 hours old are not shown.** Times are Singapore time and follow the server's 12-hour or 24-hour setting. A good file is cached for 5 minutes.
-
-The server downloads two national files from data.gov.sg and sends no coordinate. A point outside a box drawn around Singapore makes no request, and neither does a place whose known country is not Singapore. The place's country must be `sg`: a saved or geocoded location's country code is used as is; otherwise the coordinates go to Nominatim's reverse lookup, and only when a file has something to show. Johor Bahru, inside the box, gets no section.
-
-The section is garnish and a positive assertion only. **Its absence says nothing about the air quality.** It is left out when neither file has anything to show, when the country lookup fails, or when it has not finished within 6 seconds. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the section. It ends with the licence line for the [Singapore Open Data Licence 1.0](https://data.gov.sg/open-data-licence).
-
-**United States (NOAA smoke forecast):** when NOAA's model expects smoke from fires near the ground, the answer gains a `## Smoke Forecast Near the Ground (NOAA model)` section. It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it. The answer for Sabine Pass, Texas, at 12:50 AM on December 26, 2026:
-
-```
-## Smoke Forecast Near the Ground (NOAA model)
-
 - **Now:** under 5 μg/m³
 - **Sat, Dec 26:** highest about 12 μg/m³, around 3 PM
-- **Sun, Dec 27:** highest about 10 μg/m³, around 5 PM
-
-*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of Dec 25, 9 PM. This is a forecast, not a measurement, and not an air quality index. Each amount is the state at the time given, not an average over the hour or the day. Amounts can be wrong by a factor of two or more. A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*
 ```
 
-How to read it:
-
-- **It is a model forecast, not a measurement.** The source is one run of NOAA's RAP weather model, published by the National Weather Service: smoke from fires, wild or planned, about 8 m above the ground, one value an hour for about two days. Each value is the state at that hour, not an average: the name of the service still says `1hr_avg`, but NOAA's notice SCN 22-42 says that the RAP values are instantaneous. The model can miss a fire, and a fire that started or grew after the run is not in it.
-- **5 μg/m³ is this project's own limit.** The section appears when the running hour, or the highest hour of a listed day, reaches 5 as displayed. An amount below that reads `under 5 μg/m³`. There is no category, no air quality index and no advice.
-- **Now** is the running hour. `not known` means that the model run has no value for it.
-- **Days** are dates of the place, three at most. Each line gives the highest hour still to come. A date with fewer than 6 hours left in the data is listed only when it reaches 5. A date with a missing hour reads `not known (hours missing)`. When the data end before 11 PM, the last date says so: `(forecast ends at 6 PM)`.
-- **A run more than 30 hours old is not shown.** The note names the time of the run. Times follow the server's 12-hour or 24-hour setting.
-- **It can disagree with the PM2.5 in the same answer.** That one is from another model (CAMS) and counts all fine particles.
-
-The server sends the point, rounded to 2 decimal places, to NOAA's map service: one request, and a good answer is kept for an hour. Only a point inside boxes drawn around the contiguous US, Alaska and Hawaii is asked for, and never a place whose known country is not the US. Raw coordinates in the south of Canada or the north of Mexico lie inside a box and can get the section, because the model covers them too.
-
-The section is garnish. **Its absence says nothing about the air, and it does not mean clean air.** It is left out when the amounts are under the limit, outside the model's area, when the run is too old, and when the request fails or has not finished within 6 seconds. The answer does not say which. It runs at the same time as the main request and can make an answer one to two seconds longer. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the section.
-
-**Examples:**
-```
-"What's the air quality in Los Angeles?"
-"Check pollution levels in Beijing"
-"Get air quality forecast for Paris for the next 5 days"
-```
-
-**Returns:**
-- Air Quality Index (AQI) with appropriate scale (US or European)
-- Health risk category and recommendations
-- Pollutant concentrations (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃)
-- In the area of the European model: the part of the PM10 that comes from wildfire smoke, when the model gives an amount (no line does not mean no smoke)
-- UV Index with sun protection guidance
-- Pollen — CAMS species in grains/m³ for Europe, or a Universal Pollen Index elsewhere when `GOOGLE_POLLEN_API_KEY` is set
-- Near a Canadian AQHI community: ECCC's observed AQHI and its period forecast, in its own section
-- In Singapore: NEA's 24-hour PSI and one-hour PM2.5 for its five regions, in their own section
-- In the contiguous US, Alaska and Hawaii: NOAA's model forecast of smoke near the ground, in its own section, from 5 μg/m³ (no section does not mean clean air)
-- Activity recommendations for sensitive groups
-- Optional 5-day hourly forecast
+- **It is a forecast, not a measurement or an air quality index.** Amounts can be wrong by a factor of two or more, and the model can miss a fire. Measured smoke: [fire.airnow.gov](https://fire.airnow.gov).
+- It counts smoke from fires only, about 8 m above the ground. The PM2.5 below it is from another model and counts all fine particles.
+- **No section, or a low amount, does not mean clean air.**
 
 ### 9. get_marine_conditions
-Get marine weather conditions including wave height, swell, ocean currents, and sea state with automatic source selection for Great Lakes and coastal bays.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `forecast` (optional): Include daily marine forecast (default: false). Where NOAA answers (the Great Lakes and some US bays), there is none, and a note says so. The first three days also show the range of wave heights for each 6 hours — see **Waves through the day** below
-- `forecast_days` (optional): Number of forecast days when `forecast=true` (1-16, default: 5). The marine model typically provides ~10 days of data — trailing days without data are omitted with a note.
+Waves, swell, wind and currents for any sea, with tides, buoys and US rip current risk where they are published.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+> **Not for navigation.** The data has limited accuracy near coasts. Use official marine forecasts.
 
-**Description:**
-Provides comprehensive marine weather data with intelligent dual-source support:
-- **Great Lakes & Coastal Bays**: Automatically uses NOAA gridpoint data for all 5 Great Lakes (Superior, Michigan, Huron, Erie, Ontario) and major US coastal bays (Chesapeake Bay, San Francisco Bay, Tampa Bay, Puget Sound, Lake Okeechobee). Provides wave height, wave period, wave direction, and wind conditions — the forecast grid's values for the interval that contains the request time. NOAA answers only where the gridpoint carries a wave forecast. Where it does not, the Open-Meteo model answers instead. This is the case for land points inside these regions, and on 2026-11-25 it was the case for all of San Francisco Bay. NOAA fills an unforecast wave series with zeros, so an all-zero height series is treated as no forecast, not as a calm sea. The period reads `Primary Wave Period`, the NWS's own name for it: it is the period of the main waves, off the coast mostly the swell, while the height is that of all waves together. The average period of all waves is often much shorter. The line `… the nearest covered water body, which may be distant from the requested point` stands only when the NWS does not say that the point itself is on the water. The name of the water comes from a box drawn around it, so a point at sea just outside the Golden Gate still reads `San Francisco Bay`.
-- **Ocean Coverage**: Uses Open-Meteo Marine API for global ocean coverage, including significant wave height categorised on WMO Code Table 3700 (the Douglas sea scale), using the code table's own terms, wind waves vs swell separation, wave period/direction, ocean currents, and a safety line that is judged on wave height only.
-- **Automatic Selection**: Intelligent geographic detection automatically selects the best data source with zero configuration required.
-- **Rip current risk**: At some US beaches, the report shows the daily rip current risk in the words of the National Weather Service, above the sea state. No line is not a low risk. See below.
-- **Observed tides, water levels and buoys**: Near US coasts and the Great Lakes, the report ends with an observed-water section from NOAA CO-OPS (Tides & Currents) and the NOAA National Data Buoy Center (NDBC). Near some Australian coasts, the same section shows the nearest wave buoy with a recent reading (IMOS/AODN). See below.
-- **Modelled tide and sea temperature**: Worldwide, the report then ends with a modelled section from Open-Meteo Marine: the sea surface temperature and the next 48 hours of high and low tide as hour windows. See below.
+**Parameters** (besides the [location](#common-parameters)):
 
-An Open-Meteo daily forecast that is reused after local midnight leaves out the day that has ended. If that is fewer days than requested, the answer says how many it covers. When no day is left (`forecast_days: 1`), Open-Meteo is asked again. The current conditions above the forecast can still be from before midnight; they carry their own observation time.
-
-**Important:** Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation — always consult official marine forecasts.
-
-**Waves through the day (automatic):**
-
-With `forecast=true`, each of the first three forecast days also shows the lowest and highest modelled wave height for each 6 hours of the day, in the local time of the place. `12 AM – 5 AM` covers the six hourly values from midnight to 5 AM; it reads `00:00 – 05:00` when the server's clock setting is 24-hour. In places with a part-hour UTC offset, and after a clock change in the range, the 6-hour wave ranges can be up to one hour off. There is no parameter. When both ends of a range round to the same number, that unit shows one value, such as `1.1m (3.5–3.7ft)`. One day from off Sydney Heads, captured 2026-12-21:
-
-```
-**Thu, Dec 24:**
-  - Max Wave Height: 3.9m (12.7ft) (Rough)
-  - Wave Direction: SE (137°)
-  - Max Wave Period: 8.9s
-  - Swell Height: 1.3m (4.3ft)
-  - Swell Direction: ENE (70°)
-  - Wave height through the day:
-    - 12 AM – 5 AM: 1.1–1.3m (3.7–4.3ft)
-    - 6 AM – 11 AM: 1.0–1.1m (3.4–3.6ft)
-    - 12 PM – 5 PM: 1.4–3.0m (4.5–9.7ft)
-    - 6 PM – 11 PM: 3.1–3.9m (10.2–12.7ft)
-```
-
-- **Today's list starts at midnight,** as the day's maximum does, so it can include hours that have already passed.
-- **A block with any missing hour reads `not known (hours missing)`.** A range from only some of the hours could read lower than the sea will be. When no block of a day is complete, the day has no list. So a day can show a maximum and no ranges at all.
-- **The ranges are modelled wave height only.** One note after the last list says so: `*These ranges are modelled wave height only. They leave out wind, currents, tide and weather, and single waves can be about twice the height shown. The lowest range is the lowest modelled waves, not a statement that the sea is safe.*`
-- **The tool gives no advice on when to go out.** It does not pick a time, and a low range does not mean that the sea is safe.
-
-Later days show the daily lines only. When NOAA answers for the Great Lakes or a US coastal bay, the report has no daily forecast, so it has no ranges either.
-
-**Rip current risk at US beaches (automatic):**
-
-At a US beach, the report can show the rip current risk that the National Weather Service (NWS) publishes for each day. There is no parameter, no key is needed, and it does not depend on `forecast`. The block stands near the top, above the sea-state lines. From Miami Beach (25.7907, -80.1300), captured 2026-12-21:
-
-```
-**NWS headline when issued:** HIGH RIP CURRENT RISK IN EFFECT FROM THIS EVENING THROUGH WEDNESDAY EVENING
-
-**Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.
-
-*Issued Dec 21, 2026, 3:11 AM EST for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. A day not listed does not mean low risk. Check the flags and ask the lifeguards. For statements in force use get_alerts.*
-```
-
-**No line is not a low risk.** The tool repeats what the NWS wrote when it can find and read it. When it cannot, it prints nothing and gives no reason.
-
-How to read the block:
-
-- **The word is the NWS's own:** `Low`, `Moderate` or `High`. The tool adds no rating or advice on swimming. **Low is not safe.**
-- **It is for a forecast zone, not for one beach.** The zone code, such as `FLZ173`, is in the line. Where the NWS gives a word for each part of a zone, each part is shown. On Nantucket on 2026-12-21 the line read `Monday: East Coast High, South Coast High.`
-- **The days are named, counted from the issue date** in the local time of the place, and go no further than two days after it. A day that has ended is left out.
-- **A day not listed is not a low risk.** An afternoon text can start with tomorrow: the San Juan text issued on Monday 2026-12-21 at 3:59 PM gave Tuesday and Wednesday only. A day under a holiday name, such as `CHRISTMAS DAY`, is not read, so that day can be missing. A day whose word cannot be read with certainty is left out too.
-- **The headline is the NWS's own, word for word.** It shows only when the text has one about rip currents. Its time words, such as *this evening*, count from the issue time, not from now. The headline and the day words can differ: the headline can say High where no day does. Read both.
-- **The `Safety:` line below it is about waves only, and says so.** For 0.6 m waves it reads `**Safety:** Small waves. Judged on wave height only, not on wind, currents, rip currents or storms.` Small waves and a High rip current risk can stand in one answer, as at Miami Beach on 2026-12-21. Read the risk, not the waves.
-
-**At the water's edge, the block can be missing.** The NWS counts some points on the sand as sea, and a point at sea has no beach zone. At Cocoa Beach on 2026-12-21, a point on the sand showed nothing, and a point about 500 m inland showed `Monday: High`. If a beach shows no block, ask again with the name of the town or with a point a little inland.
-
-Other reasons for no block:
-
-- **The NWS office publishes no surf zone forecast.** On 2026-12-21 only 18 offices had one. Beaches of other offices show nothing, for example Galveston, Key West, Tybee Island, Myrtle Beach, Virginia Beach and Ocean City (Maryland) on that day.
-- **The office's forecast has no risk word.** Of those 18 offices, 13 gave the word: Boston, Brownsville, Corpus Christi, Guam, Jacksonville, Los Angeles, Melbourne (Florida), Miami, Mobile, San Diego, San Juan, Tallahassee and Tampa Bay. The other five gave none: Honolulu, Eureka, the San Francisco Bay Area, Medford and Portland. So there is no block in Hawaii, northern and central California or the Pacific Northwest.
-- **The zone is not in the forecast, or has no word in it.** On that day, this was the case for Santa Monica and for the coast of San Luis Obispo County, both in the area of the Los Angeles office.
-- **The text is too old, or cannot be read with certainty.** A forecast past its own expiry, or issued more than 30 hours ago, is not used.
-- **The request failed or was too slow.** See [Marine Rip Current Risk](ERROR_HANDLING.md#marine-rip-current-risk).
-
-The source is the surf zone forecast (`SRF`) of the local NWS office. The text is cached for 5 minutes. `get_weather_summary` does not show the block. For a rip current statement in force, use `get_alerts`.
-
-**Observed tides, water levels and buoys (automatic):**
-
-There is no parameter. The section comes after the marine report on both source paths, under the heading `## 🌊 Observed Water Levels, Tides and Buoys`. Its first line says the data is observed and preliminary, and not for navigation. It has up to five parts, always in this order: tide predictions, water level, water temperature, buoy, Australian wave buoy. The first four come from NOAA.
-
-- **`### Tide predictions`**: the nearest CO-OPS tide-prediction station within 25 km. It lists the predicted high and low tides over the next 48 hours, in the point's local time, in feet and metres above MLLW (mean lower low water). The Great Lakes have no tide predictions, so a Great Lakes point gets no tide part.
-- **`### Water level now`**: the nearest CO-OPS water-level station within 25 km. It shows the newest reading, its time and its age. The datum is MLLW, or LWD (low water datum) for a Great Lakes station. A preliminary reading says `(preliminary, not quality-controlled)`. A reading older than 3 hours is not shown, and neither is one when the station has two different heights at its newest time.
-- **`### Water temperature`**: the nearest CO-OPS station within 25 km whose water-temperature sensor is active. CO-OPS lists the state of each sensor. A station whose sensor CO-OPS marks inactive, or which lists no water-temperature sensor, is skipped, and the next nearest station is used. A station whose sensor state cannot be read is kept. The part shows the station, the newest reading in °F and °C (for example `**Water temperature:** 81.1°F (27.3°C)`), its time and its age. Only the newest reading counts. It is not shown when it is older than 3 hours, more than 5 minutes in the future, outside −5 to 50 °C, or flagged by CO-OPS (any quality flag that is not `0`), nor when two readings share the newest time and differ or include a flagged one. An older reading is never shown in its place. The part makes one request, and no farther station is tried.
-- **`### Buoy observation`**: the nearest NDBC station within 50 km whose latest observation is no more than 3 hours old and carries a wave height, a wind speed, a water temperature or a pressure. A fresh station farther away wins over a stale one nearer. The part shows only what the station published: waves, wind, water and air temperature, sea-level pressure. A calm (direction 0 with speed 0) reads `calm`.
-- **`### Wave buoy (Australia)`**: the nearest Australian wave buoy within 50 km whose newest reading has a usable wave height and is no more than 6 hours old. The data comes from the Australian Ocean Data Network (AODN), which collates the readings of several buoy operators, among them the Integrated Marine Observing System (IMOS). The part shows the station, the operator, the time and age of the reading, and the significant wave height with the peak period and direction where the buoy publishes them. For example, at Sydney on 2026-12-12:
-
-  ```
-  ### Wave buoy (Australia)
-  - **Station:** Sydney, 20.6 km (12.8 mi) NE of this point
-  - **Operator:** Manly Hydraulics Laboratory -NSW Department of Planning, Industry and Environment
-  - **Observed:** Dec 13, 2026, 5:00 AM GMT+11 (2.9 hours ago)
-  - **Waves:** height 1.1m (3.6ft), peak period 12.1s, from SSE (168°)
-  ```
-
-Notes on the Australian part:
-
-- **It is one buoy's reading, not the sea state at your point.** The buoy may sit in different water, for example inside a bay or across a headland. The data is not quality controlled. Both limits are printed under the reading.
-- **Age.** The feed refreshes hourly, and a reading is usually half an hour to three hours old. A reading over 3 hours old is marked `stale, older than 3 hours`. It is normal to see that mark for part of an hour. A reading over 6 hours old is not shown.
-- **Only a buoy's newest reading counts.** If that reading is too old, more than 5 minutes in the future, or has no usable wave height, the buoy is passed over for the next nearest one. An older reading is never shown in its place.
-- **Period and direction.** Some buoys send a period of zero, which is no reading. The period is then left out, and so is the direction beside it. The mean wave period is not shown, because the feed does not define it for every operator.
-- **Coverage is thin and changes.** The feed held about 78 buoys on 2026-12-12, and only 21 of them had reported in the last 6 hours. Most research buoys had been silent for two days. Melbourne and Perth had no buoy to show that day. When no buoy qualifies, the part is left out with no message. That says nothing about the sea.
-- **Distance.** AODN says that some buoy positions are accurate only to 1 to 2 km, so the distance and bearing are approximate.
-- **Bureau of Meteorology buoys are left out.** The feed held two on 2026-12-12 (Cape Sorell and Cape Du Couedic).
-
-Each NOAA part names its station with its id, its distance and its bearing from the point. The Australian part gives the buoy's name, distance, bearing and operator, but no id. NOAA station names are shown as NOAA publishes them, so the same station can be `BOSTON` in one part and `Boston` in the next. A CO-OPS station name, or an Australian buoy or operator name, is put on one line: a line break, a control character or a direction-override mark becomes a space, and a run of spaces becomes one.
-
-The answer can show up to three water temperatures: the CO-OPS station's, the buoy's and the modelled sea surface temperature in the section below. They are separate sources at separate places. Each one is labelled with its station and distance, or as modelled, so a difference between them is a difference between places and methods.
-
-The section is US-centred, apart from the Australian part. What each state renders:
-
-- **No station in range.** A part with no station inside its radius is left out. When none of the four NOAA parts has a station in range, they give one coverage line: `No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).` Expect this line inland and on most non-US coasts. A water-temperature station in range also suppresses the line, so the section can hold the water-temperature part alone. The line speaks for NOAA only. Above an Australian part it keeps its first sentence and drops the second.
-- **A lookup failed.** The part says so in one line: `Tide predictions could not be retrieved.`, `The current water level could not be retrieved.`, `The water temperature could not be retrieved.`, `Buoy observations could not be retrieved.` or `Australian wave buoy readings could not be retrieved.` A NOAA part (the first four) also says so when it has no answer after 12 seconds; the Australian part waits up to 20. The other parts and the marine report above still render. A NOAA station list that could not be read, was read only in part (cut off at its size limit, or with a station row that could not be read), or came back with an error, no stations or a count that differs from its list, is a failure and never means "no station nearby", so the coverage line is not printed beside a NOAA failure. It can stand above the Australian failure line. That failure line can appear anywhere in the request box described below, even far from any buoy.
-- **The station has no recent data.** The part says `Station <name> (<id>) published no recent reading.` This includes a water level older than 3 hours, two different water levels at the newest time, no prediction in the 48-hour window, and a water temperature that is too old, flagged or out of range. When a station's newest water-level or water-temperature row has a time but no usable value, the part says the station published no recent reading and never shows an older value. The Australian part never prints this line.
-- **The station refuses the datum.** Some stations publish only other datums (MSL, NAVD). This applies to the tide and water-level parts only; the water temperature has no datum. No farther station is tried. If a station refuses the datum, its part is omitted. The observed section is omitted only when that refusal leaves every other part with no block to display: the coverage line would be false there.
-
-No coordinate is sent to NOAA or AODN for this section. The server reads the national CO-OPS station indexes and the national NDBC latest-observations file, and picks the station locally. The CO-OPS data requests name only the station id. A station index read in full is cached for 24 hours; one cut off or with a row that could not be read is not cached. Tide predictions are cached for 6 hours, the water level and the water temperature for 6 minutes and the buoy file for 10 minutes.
-
-For the Australian part, the server downloads the last 7 hours of readings from every buoy in one request, and picks the buoy locally. It makes this request only for a point between 8° and 48° S and between 108° and 160° E. The readings are cached for 15 minutes, and a failed request is not cached. The first answer usually waits about 5 seconds for the feed, at times over 10. After 20 seconds the part gives its failure line; the request goes on, so a call shortly after can have the reading. There is no retry.
-
-The section never replaces the modelled sea state above it, and the model never fills in a missing observation: no observed water level, water temperature or buoy reading is ever replaced by a modelled value. The modelled section below is a separate section with its own heading and its own labels. There is no station selector. `get_weather_summary` does not show the section.
-
-**Modelled tide and sea temperature (automatic):**
-
-There is no parameter. The section comes after the observed section (or after the marine report, where there is no observed section), on both source paths, under the heading `## 🌊 Modelled Tide and Sea Temperature`. Its first line is the source and the attribution: `*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*` It has up to two parts. Each part shows only when it has a value.
-
-- **Sea surface temperature.** One line, in the same form as the buoy part's water temperature: `**Sea surface temperature (modelled):** 77.9°F (25.7°C)`. It shows when the model has a value and the answer came in time, even beside an NDBC buoy reading. The buoy can be up to 50 km away, and the two lines are labelled observed and modelled. Against 54 fresh NDBC buoys the model read 0.38 °C low on average, with a median error of 0.40 °C. The largest errors were in shallow bays (up to 4.3 °C in Florida Bay) and at the Gulf Stream edge.
-- **`### Modelled high and low tide`.** The highs and lows of the modelled sea level over the next 48 hours, in the point's local time, for example `- High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)`. Across a daylight-saving change each end carries its own zone (`between 1:00 AM EDT and 1:00 AM EST`), and a window that runs past midnight names its end date.
-
-**Hour windows, not clock times.** Open-Meteo publishes hourly sea-level values. Each high or low is shown as the hour that starts at its stamp. A comparison on 2026-12-09 checked these windows against NOAA CO-OPS predictions at ten open-coast stations: four in Hawaii, three on the US West Coast, two on the US East Coast, and Midway. It paired each of 534 official highs and lows with the nearest raw hourly extremum of the same kind within 4 hours: a modelled hour higher than the hour before it and at least as high as the hour after it, or, for a low, lower than the hour before and no higher than the hour after. About three in four official times (394) fell inside the window of the matched raw extremum. 514 fell inside it or within 30 minutes of it, and 529 within 60 minutes. The farthest fell 102 minutes outside, at Honolulu. Where the model tracks the tide closely (La Jolla, Port San Luis, Atlantic City), the official time fell a median 31 to 34 minutes after the stamp, so the hour that starts at the stamp holds it. The wider spread at Honolulu and Nawiliwili is the model's own timing error. The section intro states the limit: `On open coasts the official high or low can fall up to about two hours outside its window.` When equal hourly values make the high or low, the window spans all of them, so two equal values give a two-hour window. The server does not add 30 minutes to the stamp: the cause of the offset is not documented, and a correction would print a precision the model does not have.
-
-**Heights are against global mean sea level, not chart datum.** Each height is in metres and feet, with a sign. Local mean sea level can differ from the model's zero by about half a metre: from −0.5 m to +0.7 m at the CO-OPS stations measured. Use the heights to compare one tide with the next, not to read a depth.
-
-**Times can be wrong by hours in enclosed water.** In straits, sounds, estuaries and behind islands, the modelled times were wrong by 1.5 to 4 hours (Long Island Sound, Delaware Bay, the Salish Sea). At some stations there (Friday Harbor, Cherry Point, Kings Point) most modelled highs and lows matched no official one within 4 hours. Nothing in the response marks these places, so the part always ends with: `*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*`
-
-**Small highs and lows are dropped.** A high and the low beside it are listed only when their displayed heights differ by at least 0.08 m. Without this floor, a small, noisy tide lists many false highs and lows: in one 48-hour window Baltimore gave 19, against 7 in the official table. The cost is at mixed tides with a weak second high and low. There, a minor high and low under 8 cm apart is skipped, and the list shows the main high and low only. In the sweep, Galveston listed 3 of its 7 official highs and lows and St Petersburg 6 of 8. A gap in the list is not a missing tide.
-
-**A small tidal range gets one line and no list.** When the whole modelled range over the next 48 hours is under 0.20 m, and the model has a value for every hour of that window, the tide part is one line with no heading: `The modelled tidal range here over the next 48 hours is small, 0.13 m (0.4 ft), so highs and lows are not listed.` Expect this in the Baltic and the Black Sea. A Mediterranean point measured 0.14 m.
-
-**Official predictions win.** When the observed section's `### Tide predictions` part lists at least one CO-OPS prediction in its 48-hour window, the modelled tide part is left out: no list and no small-range line. Two tables a few lines apart, on different datums and up to hours apart in time, would invite the wrong one. The sea surface temperature still shows. In every other case the modelled tide part renders when the model has a value and the answer came in time: no CO-OPS station within 25 km, a failed lookup, a station that published no prediction in the window, or a station that refuses the datum.
-
-**What a missing section or part means.** It means that the model has no value here, or that the request failed or had no answer after 12 seconds. It is never a statement about the tide. The model has no sea-level or sea-temperature cell on the Great Lakes, the Caspian, inland, at up-river ports (London, Hamburg, Shanghai, Philadelphia, Washington) and in parts of Puget Sound and the Inside Passage (Seattle, Tacoma, Juneau). This is independent of the wave model: a point with no wave cell (far north or south) can still get the section, and a Great Lakes point with waves gets none. The tide part is also left out when the hourly series does not cover the current time, or when no high or low passes the floor. It never says "no tide". For the failures, see [Marine Modelled Tide and Sea Temperature](ERROR_HANDLING.md#marine-modelled-tide-and-sea-temperature).
-
-The section is one extra request to Open-Meteo Marine, with the same coordinate as the wave report and no retry. The answer is cached for 1 hour. It never changes the marine report or the observed section above it. `get_weather_summary` does not show the section.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `forecast` | boolean | `false` | Adds a daily forecast. Not where NOAA answers |
+| `forecast_days` | 1–16 | 5 | Days of forecast. The model has about 10; later days are left out, with a note |
 
 **Examples:**
 ```
 "What are the ocean conditions off the coast of California?"
 "Get wave height and swell for surfing in Hawaii"
-"Check marine conditions in the Atlantic Ocean" (latitude: 30.0, longitude: -60.0)
 ```
 
-**Returns:**
-- Significant wave height (meters/feet) with safety category
-- Wind waves (locally generated) height and direction
-- Swell height, period, and direction. The `Sea state:` line says `from distant systems` only when the swell period is 8 seconds or more, a limit set by this server, and says nothing on wind waves and swell when both heights read 0.0
-- Ocean current velocity (m/s and knots) and direction. The velocity is converted by the unit that Open-Meteo's answer names; with no known unit it is left out and the direction stays. The direction is the one that the water flows toward; wave, swell and wind directions are the ones they come from. A speed of 0 has no direction
-- Sea state interpretation on WMO Code Table 3700 (the Douglas sea scale), `Calm` → `Phenomenal`. The header's severity marker, the header word, the wave-line category and the legend all derive from one nine-rung table, so they cannot name different rungs; the legend's five severity rows (🟢 🟡 🟠 🔴 🟣) are generated from that table with the true combined range of each tier's rungs. ⚪ marks a report with no wave-height data — it is not a severity and appears in no legend row. The category and the `Safety:` line are keyed on the wave height **as displayed** (metres, one decimal), and the words that the `Sea state:` line adds, such as `choppy`, on the height and the period as displayed, so a label can never disagree with the number beside it. An exact boundary height (a printed `4.0 m`) is placed in the higher rung — the cautious side — whereas WMO's own coding rule assigns it to the lower code figure. **Both render paths — Open-Meteo and the NOAA Great Lakes and coastal-bay path — produce the marker, the `Sea state:` line, the `Safety:` line and the legend from that same table, through one shared helper**, so the two cannot describe the same sea differently; the cross-path parity contract in `tests/unit/marine-render-parity.test.ts` compares the block from both reports field by field. On the NOAA path, a wave height of `0` inside a series that also has non-zero values is a reading and bands as `Calm`. A height series that is all zeros, or no height at the request time, means no NOAA report, and the Open-Meteo model answers instead. A NOAA wave period that displays as `0.0s` is left out, and so is a wave-direction series of all zeros.
-- A `**Safety:**` line inside the sea-state block, on **both** paths. It judges the wave height only, and
-  says so on every report that has one: `Judged on wave height only, not on wind, currents, rip currents or storms.`
-  For low waves it describes the waves and never says that the sea is safe or good for an activity. With
-  no wave height it reads `Consult local marine forecast`, without that sentence
-- A note when the marine model has no cell at the requested point. The model covers ocean and
-  large-lake water cells only, and answers with a null reading rather than an error elsewhere, so
-  the report says so explicitly instead of returning a blank sea state. When the point came from a
-  geocoded place name the note also explains the land-centroid resolution — a coastal city name
-  often resolves to an inland administrative centroid — and suggests passing
-  `latitude`/`longitude` for a point just offshore. It does not restate the resolved place or its
-  coordinates: the `**Location:**` header above the report already carries both. It makes no
-  claim about distance to a coastline, which this server cannot compute.
-- Wave period
-- Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note). The first three days also give the lowest and highest modelled wave height for each 6 hours, with one note on what the ranges leave out (see *Waves through the day* above)
-- At US beaches where the National Weather Service publishes it: the daily rip current risk (`Low`, `Moderate` or `High`) for the forecast zone, with the NWS's own headline when there is one and the issue time. No line is not a low risk, and Low is not safe (see *Rip current risk at US beaches* above)
-- Near US coasts and the Great Lakes: high and low tide predictions for the next 48 hours, the current observed water level, the current observed water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC; see *Observed tides, water levels and buoys* above). Elsewhere, usually one line saying that no NOAA station is in range
-- Near an Australian wave buoy with a recent reading: the buoy's significant wave height, with its peak period and direction where published, its distance, operator and age (IMOS/AODN; one buoy's reading, not quality controlled; see above)
-- Worldwide, where the model has a sea cell: the modelled sea surface temperature and the next 48 hours of modelled high and low tide as hour windows (Open-Meteo Marine; heights against global mean sea level; not for navigation; the tide list is left out where CO-OPS predictions render; see *Modelled tide and sea temperature* above)
+**Sources.** NOAA for the five Great Lakes and some US waters (Chesapeake Bay, San Francisco Bay, Tampa Bay, Puget Sound, Lake Okeechobee) where it has a wave forecast. Open-Meteo Marine, a model, everywhere else. The answer names its source.
+
+**The answer:**
+
+- **Wave height** is the significant height of all waves. Single waves can be about twice as high. Wind waves and swell have their own lines. NOAA's `Primary Wave Period` is that of the main waves, mostly the swell.
+- **Sea state** goes by WMO Code Table 3700 (the Douglas scale), from `Calm` to `Phenomenal`, by the height as shown. A height exactly on a limit takes the higher step. ⚪ means that there is no wave height.
+- **`**Safety:**` judges the wave height only**, not wind, currents, rip currents or storms. It never says that the sea is safe.
+- **Directions.** A current's direction is where the water goes. Wave, swell and wind directions are where they come from.
+- **No sea cell.** For a point on land a note says so. A town name often resolves to a point inland: give coordinates just off the shore.
+- NOAA's grid can be for the nearest water, which may be distant from your point, and the answer says so.
+
+**Waves through the day.** The first three forecast days also have the wave range for each 6 hours, such as `12 AM – 5 AM: 1.1–1.3m (3.7–4.3ft)`.
+
+- **The lowest range is the lowest modelled waves, not a statement that the sea is safe.** It leaves out wind, currents, tide and weather. The tool gives no advice on when to go out.
+- Today's list starts at midnight. A block with a missing hour reads `not known (hours missing)`.
+
+**The parts below come by themselves and are not in `get_weather_summary`.**
+
+#### Rip current risk (US beaches)
+
+```
+**Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.
+```
+
+- The word is that of the National Weather Service: `Low`, `Moderate` or `High`. **Low is not safe.** It is for a forecast zone, not for one beach. Check the flags and ask the lifeguards.
+- **No line, or a day that is not listed, is not a low risk.** Many offices publish no risk (none in Hawaii, northern and central California or the Pacific Northwest), and a text can be too old or not readable.
+- NWS's own headline stands above it when there is one. Its "this evening" counts from the issue time. Read both.
+- **The `Safety:` line is about waves only.** Small waves and a High risk can stand in one answer: read the risk.
+- A point on the sand can count as sea and show nothing. Ask again with the name of the town, or with a point a little inland.
+- For statements in force use [get_alerts](#3-get_alerts).
+
+#### Observed water levels, tides and buoys
+
+`## 🌊 Observed Water Levels, Tides and Buoys` is observed and preliminary data near the coasts of the US, the Great Lakes and Australia. Each part names its station and distance.
+
+| Part | What | Range |
+|---|---|---|
+| Tide predictions | NOAA CO-OPS high and low tides for 48 hours, above MLLW. None on the Great Lakes | 25 km |
+| Water level now | Newest reading, at most 3 hours old, above MLLW or LWD | 25 km |
+| Water temperature | Newest reading, at most 3 hours old | 25 km |
+| Buoy observation | NOAA NDBC: waves, wind, temperatures, pressure, at most 3 hours old | 50 km |
+| Wave buoy (Australia) | Height, peak period and direction, at most 6 hours old, `stale` over 3 hours. Not quality controlled | 50 km |
+
+- **A buoy is one place, not the sea state at your point.** It can lie in other water, such as inside a bay.
+- A part says when its lookup failed or its station has no recent reading. On other coasts one line says that no NOAA station is in range. When no Australian buoy qualifies, there is no line, which says nothing about the sea.
+- Up to three water temperatures can appear: two observed ones and the modelled one below.
+
+#### Modelled tide and sea temperature
+
+`## 🌊 Modelled Tide and Sea Temperature` works worldwide where the model has a sea cell (not on the Great Lakes, inland or at river ports such as London and Hamburg):
+
+```
+- High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)
+```
+
+- **Not for navigation.** Each tide is an hour window. On open coasts the official time can fall up to about two hours outside it. **In straits, sounds, estuaries and behind islands it can be wrong by several hours.**
+- **Heights are against global mean sea level, not chart datum.** Use them to compare tides, not to read a depth.
+- Highs and lows less than 0.08 m apart are left out, so a gap is not a missing tide. With a range under 0.20 m one line says so and there is no list.
+- Where the observed section lists official predictions, the modelled tides are left out.
+- **A missing part is never a statement about the tide.**
 
 ### 10. get_weather_imagery
-Get weather radar, precipitation, and satellite imagery for visual weather analysis.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `type` (optional): Imagery type - "precipitation" (default), "radar", or "satellite"
-- `animated` (optional): Return the frames of a radar loop in place of one image (default: false). Satellite is always one image
-- `composite` (optional): Return a finished radar or satellite map as an image content block alongside the text (default: false) — see **Composited maps** below
-- `detail` (optional): `summary`/`standard` (default) surface direct image URLs and show 3 representative frames of longer animations; `full` embeds Markdown images and lists every animation frame
+Radar, precipitation and satellite pictures of a place.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+**Parameters** (besides the [location](#common-parameters)):
 
-**Description:**
-Provides access to weather imagery from two sources: precipitation/radar tiles from the RainViewer API (partial coverage, static or animated loops showing up to 2 hours of history), and satellite imagery via NASA GIBS: NOAA GOES-East/West ABI GeoColor for the Americas and the eastern Pacific, and JMA Himawari-9 AHI clean infrared (Band 13) for East Asia, Australia and the western Pacific, day and night. Perfect for visual confirmation of approaching weather systems.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `type` | `precipitation`, `radar`, `satellite` | `precipitation` | The first two are from RainViewer, `satellite` from NASA GIBS |
+| `animated` | boolean | `false` | Frames of up to 2 hours of radar. Satellite is always one image |
+| `composite` | boolean | `false` | Also returns a finished map as an image |
+| `detail` | `summary`, `standard`, `full` | `standard` | `summary` and `standard` give image links, with 3 frames of a long animation. `full` embeds the images and lists every frame |
 
 **Examples:**
 ```
 "Show me the current radar for New York"
 "Get animated precipitation radar for London for the last 2 hours"
 "Show me a satellite image of the hurricane off Florida"
-"Is there any precipitation showing on radar near me?"
 ```
 
-**Returns:**
-- Precipitation radar imagery (static or animated)
-- Satellite snapshot (GOES GeoColor or Himawari-9 clean infrared, when `type="satellite"`)
-- Scan time of the satellite frame
-- Tile URLs for efficient rendering
-- The time and the age of the newest radar frame, and the time of each frame of an animation
-- Coverage area and resolution information
-- Automatic coordinate-to-tile calculation
-- Up to 2 hours of historical radar frames when animated
-- An interactive-map link (RainViewer's live map for radar/precipitation, NASA Worldview for satellite) for viewing the imagery layered over a base map in the browser
+**The answer** has the links to the images, the time and age of the newest frame, and a link to an interactive map (RainViewer or NASA Worldview).
 
-**Radar coverage and age.** RainViewer has data only where it receives a weather radar. It says itself: "Open ocean and high-latitude polar regions usually lack ground radar entirely and are not covered." A radar tile is blank where there is no precipitation and also where there is no radar, and the server cannot tell the two apart, so a blank place does not show that it is dry. The age of the newest observed frame stands beside its time. From 30 minutes (a limit of this project), the answer says that the picture is old and does not show the present state, and its heading is `Latest Radar Frame Received` in place of `Current Imagery`. The newest observed frame is chosen by its time, once for the text, the animation and the composite map; a forecast frame never counts, and one that is more than 5 minutes ahead of the server's clock counts only when there is no other. The answer then has the same heading and says that the age is not known. The age is read after the map is made. When RainViewer sends a time that cannot be read, its whole list is refused with an error, and there is no picture.
+- **A blank place on the radar does not mean that it is dry.** It can also mean that there is no radar: the open sea and polar regions usually have none.
+- **Look at the age.** From 30 minutes, or when the age is not known, the heading reads `Latest Radar Frame Received`, because the picture does not show the present state.
+- The radar links are transparent layers without a map, and they expire after about 2 hours. For a picture to keep, use `composite`.
 
-**Note:** Satellite imagery comes from the geostationary satellite whose sub-point is nearest the requested longitude: GOES-East (75.2°W), GOES-West (137.2°W) or Himawari-9 (140.7°E). The boundaries are 106.2°W (GOES-East | GOES-West), 178.25°W (GOES-West | Himawari-9) and 32.75°E (GOES-East | Himawari-9); a point exactly on a boundary goes to the first of the pair, and both 180 and -180 go to Himawari-9. Much of Europe, Africa, the Middle East and western India lies outside every disk or at its edge, so a frame there may be blank or partly blank (no Meteosat layer is served). Tile URLs are transparent overlays (blank where there is no precipitation or no radar) and RainViewer frames expire after roughly 2 hours — for a durable, human-viewable picture, use `composite: true` or the interactive-map link.
+**Satellite** is the latest scan of the satellite nearest to the place, with its scan time:
 
-**Composited maps (`composite: true`):**
+| Satellite | Shows | Covers |
+|---|---|---|
+| GOES-East, GOES-West | GeoColor: clouds by day, a night view with city lights | The Americas, the eastern Pacific |
+| Himawari-9 | Infrared, day and night. Colours are the temperature of the cloud tops, not true colours | East Asia, Australia, the western Pacific |
 
-Returns a finished 512×512 PNG as an MCP image content block *alongside* the usual text, so the response is `[text, image]`.
+Much of Europe, Africa, the Middle East and western India is outside both or at the edge, so a picture there can be blank.
 
-A radar/precipitation composite contains three layers: a NASA GIBS land/water base map, coastline and national border outlines over it (the OpenStreetMap-derived GIBS `Reference_Features` layer), and the radar/precipitation overlay on top — plus a high-contrast crosshair marking the requested coordinates. The marker shows your place also when no precipitation is drawn; that can mean no precipitation or no radar there, and the attachment text says so. The map ends at 85.05° latitude: for a place beyond it the marker is at the edge, and the text says that the place is not on the map.
+**`composite: true`** returns a map of 512×512 pixels centred on your place, with a marker, beside the text. Radar lies over a base map with coastlines and borders.
 
-A satellite composite (`type: "satellite"`) is the latest scan at zoom 5 from NASA GIBS of the satellite chosen above — the same choice as the satellite tile URLs in the text — with the same coastline and national border outlines drawn over it where they show (GIBS `Reference_Features`, OpenStreetMap-derived; best-effort, and the attachment line says when none show) and the same marker. There is no land/water base map under it: a part of the window outside the satellite's view renders black.
-
-- **GOES-East and GOES-West** serve ABI GeoColor, which shows clouds by day and a night-time view (city lights) after dark.
-- **Himawari-9** serves AHI clean infrared (Band 13), the one Himawari layer on GIBS with data day and night, so one product serves every hour. It shows brightness temperature, not true colour. GIBS draws cloud tops and surfaces warmer than about −20 °C in grey, colder brighter, and the colder tops of tall cloud in a colour scale (cyan and blue, then green, yellow and red, and the very coldest in greys, magenta and white). The attachment line names the satellite and product and credits *Himawari-9 (Japan Meteorological Agency) via NASA GIBS*.
-
-The map is **centered on the requested coordinates**, so the marker sits at the middle of the image and you see roughly equal weather in every direction. (Near a pole the window is clamped to the edge of the Web Mercator projection, so the marker sits off-center — there is no imagery beyond the edge to center it against.)
-
-Rules and caveats:
-- **Outlines are best-effort.** If the GIBS coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), a radar composite is still returned over the base map without outlines and says so: *Coastlines and borders are left out: the outline layer could not be retrieved.* That map is not cached, so the next request tries again. A covered satellite composite follows the same rule.
-- **Outlines drawn nowhere in view.** Where the outline layer draws nothing inside the window (open ocean or a polar row, for example, or the layer serving blank tiles), the map has no outlines and the attachment line says *No coastline or border outlines show in this view.* It makes no claim about the geography: a blank layer and open ocean look the same. That map is cached like a drawn one. This applies to radar and satellite composites alike. On a satellite composite the claim follows what shows in the finished map away from the marker: an outline the satellite image hides counts as none, so an island hidden under the marker, or a dark outline on a dark night scene, reads as none in view.
-- **Satellite composites cover the Americas, the eastern Pacific, East Asia, Australia and the western Pacific.** When the chosen satellite's scan has no imagery around the requested point (Cape Town, for example; western Europe, London included, sits at the edge of the GOES-East view and still gets an image), the response is the normal text plus *No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.* and no image. That is not an error, and it says nothing about the weather there.
-- **The satellite scan time is the one GIBS reports.** The single frame prints `**Scan time:**` from the tile service's `layer-time-actual`, read with one request when the answer is made, with its age in minutes; GIBS serves the latest scan from several servers that can disagree, so a later fetch of the same URL may show a newer or older scan. Where the service does not report it, the line says so. A composite's credit names its scan time, or the earliest and latest when its tiles come from different scans, or says the service did not report it. The request time stays in the `*Generated:*` footer.
-- **Satellite without outlines.** On a covered satellite request, if the coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), the satellite image is still returned, without outlines, and the attachment line says *Coastlines and borders are left out: the outline layer could not be retrieved.* That image is not cached, so the next call tries for the full map again.
-- **Satellite caching.** A finished satellite composite is cached for 10 minutes, about the rate at which GIBS republishes the GOES and Himawari-9 scans. Satellite tiles are also cached for 10 minutes, but only tiles of 32 KiB or less; most tiles are larger and are fetched again for each new composite.
-- **Latest observed frame only.** With `animated: true` the animation frames stay URL-based and only the newest observed frame is composited (forecast/nowcast frames are never used as "the latest radar"). Compositing a full 13-frame loop would be a multi-megabyte payload.
-- **Client rendering varies.** The assistant always receives the image and can describe what it shows; whether it displays inline is up to the MCP client. Text-only clients ignore image blocks per protocol and still get the complete text answer.
-- **Degrades quietly.** If any step of the composite fails — for a satellite composite, any satellite tile or an outline failure that is not an upstream failure — the response is the normal URL-based text plus a one-line note (*Composite map unavailable for this request*). The tool call itself never fails because compositing failed.
-- Typical radar payloads run 30–97 KB (PNG) / 40–129 KB (base64). Satellite composites are larger: the live reads measured about 530 KB (PNG), about 710 KB as base64, for GOES GeoColor, and 260–460 KB (PNG) for Himawari-9. A composite over 1,000,000 bytes is not sent; the response gets the one-line note instead. Attribution is included in the text block: RainViewer and NASA GIBS/ESDIS for radar, NOAA GOES or Himawari-9 (Japan Meteorological Agency) and NASA GIBS/ESDIS for satellite.
+- The newest observed frame only; an animation stays as links.
+- **No precipitation on the map can mean none, or no radar there.**
+- Without satellite coverage the answer says so and has no image. That says nothing about the weather there.
+- When the map cannot be made, or is over 1,000,000 bytes, you get the text with a note. Missing outlines are named too.
+- The assistant always gets the image. Whether you see it depends on your client.
 
 ### 11. get_lightning_activity
-Get real-time lightning strike detection and safety assessment for outdoor activity planning.
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `radius` (optional): Search radius in kilometers (1-500, default: 100), for the statistics and the list. The safety level looks out to 50 km at least
-- `timeWindow` (optional): Historical time window in minutes (5-120, default: 60), for the statistics and the list. The safety level looks at the last 30 minutes at least
-- `detail` (optional): `"summary"`, `"standard"` (default), or `"full"` — `full` lists up to 25 nearest strikes instead of 10; statistics always cover every strike still in the buffer for the area and window, regardless of level
+Live lightning strikes near a place and a safety level, from the Blitzortung.org community network.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+**Parameters** (besides the [location](#common-parameters)):
 
-**Description:**
-Provides real-time lightning strike detection from the Blitzortung.org global lightning detection network. Includes comprehensive safety assessment with 4 risk levels based on strike proximity. Critical for outdoor safety planning including boating, hiking, golfing, and other outdoor activities.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `radius` | 1–500 km | 100 | For the statistics and the list |
+| `timeWindow` | 5–120 minutes | 60 | For the statistics and the list |
+| `detail` | `summary`, `standard`, `full` | `standard` | `full` lists the 25 nearest strikes instead of 10 |
+
+**The safety level always looks at 50 km and 30 minutes at least**, whatever you ask for. A line names a nearer strike that is outside your request.
 
 **Examples:**
 ```
 "Are there any lightning strikes near Miami?"
-"Check for lightning activity within 50km"
-"Is it safe to be outside based on lightning?"
 "Show me recent lightning strikes in the last hour"
 ```
 
-**Returns:**
-- Real-time lightning strikes within specified radius
-- 4-level safety assessment, banded on the nearest-strike distance **as displayed** (rounded to 0.1 km),
-  so the verdict can never disagree with the number shown:
-  - **Extreme** (≤8 km): Active thunderstorm, dangerous conditions
-  - **High** (>8–16 km): Seek shelter immediately
-  - **Elevated** (>16–50 km): Monitor conditions, plan indoor access. A strike shown as 50.0 km is Elevated at
-    every `radius`. With `radius: 50` the list can then be empty, and the line under the level names the strike
-  - **Safe** (>50 km): The nearest recorded strike is beyond 50 km. With limited coverage, closer strikes may have been missed.
-    When 30 watched minutes brought no recent strike from anywhere, the report reads UNKNOWN in place of Safe (see *Coverage states*)
-- With a `timeWindow` under 30 minutes or a `radius` under 50 km, one line under the level that names what the
-  level adds to your request, and only that: `The safety level looks at the last 30 minutes, not only 5.` or
-  `The safety level looks at everything within 50 km, not only 10.` When the nearest strike is outside your
-  request, the line names that strike instead, with its distance and age, because the strike count and the list
-  leave it out. So a strike 3 km away and 6 minutes ago reads EXTREME also when you ask for 5 minutes or for 2 km
-- Comprehensive statistics:
-  - Total strikes and strike density (per sq km)
-  - Strikes per minute rate. When only a part of the window was watched, the rate is that of the watched minutes and
-    says so: `0.33 strikes/minute in the 6.0 minutes watched`. Under one watched minute, or after a gap with more
-    strikes before it, it is a lower limit over the whole window: `at least 0.02 strikes/minute (over all 120 minutes,
-    of which 90.0 were watched)`
-  - Distance to nearest strike. It ends with `(of those you asked for)` when the line under the level names a
-    nearer one
-  - `Active Thunderstorm`: Yes with a strike in the last 10 minutes or a high strike rate, over everything that the
-    level looks at. When the strikes of your request alone would not make it Yes, it reads
-    `Yes (counting strikes outside your request)`
-  - Average distance of all strikes (a mean over the strikes that carry a distance)
-  - A distance that is unknown reads `unavailable` rather than a figure, at the
-    nearest-strike line, the average line and the per-strike rows alike — so a printed
-    `0.0 km` means a strike directly overhead and nothing else
-- Strike details:
-  - Distance, precise timestamp and location for every strike
-  - The list has the nearest strikes, at most 10 (25 with `detail="full"`). When it is cut and the newest strike
-    is not in it, a line above it says so: `Nearest first. The newest of these 40 strikes is not listed: 1.0 minutes
-    ago, 7.5 km away.`
-  - The number of detecting stations, when the feed supplies a non-zero count
-  - Polarity and peak current in kiloamperes (kA) print only on a strike where the feed sends them.
-    The Blitzortung feed has not been seen to send either (a 10-minute read on 2026-12-17: 1,710
-    messages, each with only position, time, status and region), so these lines normally do not appear
-  - Strike type in the statistics: when no strike carries a peak current, the cloud-to-ground and
-    intra-cloud counts are replaced by `Strike type: not published by the feed (cloud-to-ground and
-    in-cloud strikes are counted together above)`. When some do, the counts print over those strikes,
-    with a note giving how many of the total carried a strength. The split (cloud-to-ground above
-    20 kA, by the printed number) is this server's estimate, not a Blitzortung classification. The safety level uses
-    distance and time only and does not depend on any of this
-- Safety recommendations based on proximity
-- Geographic region-optimized data retrieval
+| Level | Nearest strike | Meaning |
+|---|---|---|
+| **EXTREME** | 8 km or less | Active thunderstorm, dangerous |
+| **HIGH** | over 8 to 16 km | Seek shelter immediately |
+| **ELEVATED** | over 16 to 50 km | Watch conditions, plan how to get indoors |
+| **SAFE** | over 50 km | No recorded strike within 50 km, with the area watched the whole time |
 
-**What is watched.** The server listens to the feed in map tiles (geohashes), and picks every tile that
-overlaps the search circle, so a strike anywhere inside the radius can be received. For a radius of 50 km
-or less it listens to the circle of just over 50 km that the safety level looks at.
+**Two more states. Neither is a plain SAFE.**
 
-**Coverage states.** Coverage is counted over the time that the safety level looks at: your `timeWindow`, or
-the last 30 minutes when you ask for less. A plain SAFE needs all of it, and also a usable strike of the last 30 minutes
-from some area that the server watches, near or far: only a strike shows that the feed works. Strikes are collected into
-a live buffer that only fills while an area is subscribed, so a report can carry one of three coverage disclosures in
-place of a plain verdict:
+- **`🟢 SAFE (LIMITED DATA)`**: the area was watched for only a part of the time. **This is normal for the first question about a place**, because strikes are collected only from then on. Ask again in a few minutes. It also follows a dropped connection or a full buffer, and the answer gives the cause. A closer strike may have been missed.
+- **`⚪ UNKNOWN`**: **not an all-clear.** `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed looks the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
 
-- **`🟢 SAFE (LIMITED DATA)`** — a first query for this area. The feed begins buffering strikes only
-  once an area is queried, so coverage starts near zero
-  and builds over the following minutes. The report says to re-check in a few minutes. Historical
-  strikes cannot be backfilled. The exception is a saved location that pre-warm has subscribed
-  (`WEATHER_LIGHTNING_PREWARM`, with this tool enabled): it has coverage from startup and keeps it
-  for as long as it stays saved. A saved location that does not fit the 50-subscription limit is skipped
-  and starts cold, as does every other area on its first query.
-  The same state follows a dropped connection. If the connection to the feed drops and is restored
-  while the server runs, the server asks the feed for every area again. Coverage of an area restarts when
-  the feed has accepted all of its tiles again, because strikes during the gap were not received. The
-  report then names the dropped connection and the time coverage restarted, in place of the first-query
-  explanation, and re-checking in a few minutes works as it does after a first query.
-  The same state also follows a full buffer. The server keeps at most 10,000 strikes for all the areas
-  it watches. When that limit is reached it removes the oldest ones, and coverage of every area then starts
-  after the newest strike removed. The report names the limit as the cause. If a distant strike is still
-  listed, it says that a closer one may have been removed. It sends you to official weather services and
-  does not say to re-check shortly, because the buffer can stay full while a storm lasts. Coverage
-  is full again once the newest removed strike is older than the time window, and at least 30 minutes old.
-  After a dropped connection or a full buffer alike, once 30 minutes are covered with no usable strike of the last
-  30 minutes from any watched area, the report reads `UNKNOWN (NO RECENT DATA)`, below, and still gives the cause
-  and its cautions.
-  Whatever the cause, a nearest distance under limited coverage is an upper limit: a closer strike may have
-  been missed or removed. The report says so, and gives no "no immediate threat" line.
-- **`⚪ UNKNOWN (NO RECENT DATA)`** — the area was watched for 30 minutes or more, and no usable strike of the
-  last 30 minutes came in from any area the server watches. **This is not an all-clear.** It is usual in quiet
-  weather, and in a quiet region it can be the answer for days. But a feed that has stopped, a feed whose
-  messages cannot be used, and a wrong clock on the server's computer look the same. When messages came and none
-  could be used, the report says so. When only a part of the time was covered, it also says that a closer strike
-  may have been missed or removed, and why. The `timeWindow` does not change this. One recent strike in any watched area
-  ends it, so a saved place in a stormier region helps all the others. ELEVATED, HIGH and EXTREME keep their
-  verdict. Consult official weather services.
-- **`⚪ UNKNOWN (LIVE FEED UNAVAILABLE)`** — the server could not get live data from the Blitzortung feed
-  for the whole area. There are three causes: the connection never succeeded, it dropped partway through
-  collection, or the feed refused a part of the area or did not answer for it. **This is not an
-  all-clear**: live strike data is missing for all or part of the area, so current conditions are
-  unknown. The server reconnects automatically in the background (after a
-  refused connection it can wait up to 10 minutes between tries) and a later query may succeed, so the report does **not** suggest an immediate re-check — consult
-  official weather services instead.
+Saved places can be watched from the start: see `WEATHER_LIGHTNING_PREWARM` in [CONFIGURATION.md](./CONFIGURATION.md).
 
-Strikes already buffered from earlier monitoring still render during an outage. Buffered
-**ELEVATED**, **HIGH** and **EXTREME** strikes retain their urgent verdict; buffered safe-band
-strikes inside your request remain listed, and the nearest one outside it is named, but the heading and message say current conditions are UNKNOWN rather than
-claiming no immediate threat.
+**The answer** also has the number of strikes, their density and rate, the nearest and average distance, and a list of the nearest strikes with time, distance and position.
 
-**Note:** Data provided by Blitzortung.org, a free community-operated lightning detection network. May have regional coverage variations.
+- `Active Thunderstorm` is Yes with a strike in the last 10 minutes or a high rate.
+- `unavailable` is a distance that is not known. `0.0 km` is a strike directly overhead.
+- The rate says when it is for the watched minutes only.
+- The feed gives no polarity or strength, so cloud-to-ground and in-cloud strikes are counted together.
+- Coverage differs by region.
 
-**Requires the optional `mqtt` package.** It is installed by default; if the server was installed with `--omit=optional` this tool returns an error naming the package and how to reinstall it, never a "no strikes" result. The same message appears in `get_weather_summary`'s `lightning` section. See [Optional dependency](./CONFIGURATION.md#optional-dependency).
+The tool needs the `mqtt` package, which is installed by default. Without it you get an error, never "no strikes". See [Optional dependency](./CONFIGURATION.md#optional-dependency).
 
 ### 12. get_river_conditions
 Monitor river levels and flood status worldwide — NOAA gauge observations in the US, Environment Agency gauge observations in Great Britain, Environment and Climate Change Canada (ECCC) hydrometric station observations in Canada, GloFAS modeled discharge elsewhere. In Germany, measured readings from gauges on the federal waterways follow the modeled answer, in France, measured readings from the public river stations do, in Sweden, measured flow from the stations of SMHI does, in Czechia, measured readings from the stations of the Czech Hydrometeorological Institute do, in Switzerland, measured readings from the river and lake stations of the Federal Office for the Environment do, and in Latvia, measured water levels from the stations of LVĢMC do.
