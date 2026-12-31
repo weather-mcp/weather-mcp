@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_aviation_weather` names the second turbulence or icing value of a pilot report.** A report of `CONS LGT CHOP OCNL MOD CHOP` read `turbulence LGT CHOP`. It now reads `turbulence LGT CHOP and MOD CHOP`.
 - **`get_aviation_weather` no longer says `no ceiling` for a broken, overcast or obscured layer that has no height.** The line now says `ceiling height not stated`.
 - **`get_river_conditions`: a US gauge just under its action level no longer reads `100% of action stage`** beside `NO FLOODING`. It now reads, for example, `99.6%`.
+- **`get_space_weather` says when NOAA's aurora file is old.** When the time it is valid for is more than 3 hours ago, a line beside the chance says that it may not hold now. The number stays.
+- **`get_aviation_weather` shows the age of a METAR from 2 hours on**, as in `## Latest METAR — EGPI (5.7 hours ago)`. An airfield that is closed sends no new ones.
+- **`get_historical_weather` says what the recent US reports leave out.** The rows from NOAA never had precipitation amounts or wind gusts, and nothing said so. One line above them now does, and says that it does not mean there were none.
 
 ## [1.152.2] - 2026-12-31
 

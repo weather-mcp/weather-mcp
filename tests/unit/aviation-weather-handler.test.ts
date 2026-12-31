@@ -395,6 +395,24 @@ describe('get_aviation_weather — a station', () => {
     expect(bullets[2]).toContain('; no ceiling');
   });
 
+  it.each([
+    [119, ''],
+    [120, ' (2 hours ago)'],
+    [342, ' (5.7 hours ago)'],
+    [Number.NaN, '']
+  ])('a METAR %s minutes old: the heading ends "%s"', async (minutes, suffix) => {
+    const { service } = fakeService({ ...QUIET_HAZARDS,
+      stationInfo: KJFK_INFO,
+      tafByStation: taf('KJFK', 40.6392, -73.7639, {}),
+      tafWorld: [],
+      metar: { ...metar('KJFK'), obsTime: NOW.getTime() / 1000 - minutes * 60 }
+    });
+    const { text } = await render({ station: 'KJFK' }, service);
+    expect(section(text, '## Latest METAR')).toBe(
+      `## Latest METAR — KJFK${suffix}\n\n\`\`\`\n${metar('KJFK').rawOb}\n\`\`\``
+    );
+  });
+
   it.each(['BKN', 'OVC', 'OVX'])('never says "no ceiling" for a %s layer without a height', async cover => {
     const { service } = fakeService({ ...QUIET_HAZARDS,
       stationInfo: KJFK_INFO,
