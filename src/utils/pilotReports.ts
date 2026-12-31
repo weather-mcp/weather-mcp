@@ -78,6 +78,17 @@ function describeHazard(intensity: unknown, type: unknown): string | undefined {
   return kind === undefined ? int : `${int} ${kind}`;
 }
 
+/**
+ * The report's hazard from its two values: `LGT CHOP and MOD CHOP`. A second value that repeats the first or is a
+ * negative (`NEG` at other heights, `NEGclr`) adds no hazard and is left to the raw report.
+ */
+function describeBoth(int1: unknown, type1: unknown, int2: unknown, type2: unknown): string | undefined {
+  const first = describeHazard(int1, type1);
+  const second = describeHazard(int2, type2);
+  if (second === undefined || second === first || second.startsWith('NEG')) return first;
+  return first === undefined ? second : `${first} and ${second}`;
+}
+
 function parseFlightLevel(value: unknown): number | undefined {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
   return isFiniteNumber(n) && n > 0 ? n : undefined;
@@ -128,8 +139,8 @@ export function selectPireps(
 
     const flightLevel = parseFlightLevel(row.fltLvl);
     const aircraft = nonEmpty(row.acType);
-    const turbulence = describeHazard(row.tbInt1, row.tbType1);
-    const icing = describeHazard(row.icgInt1, row.icgType1);
+    const turbulence = describeBoth(row.tbInt1, row.tbType1, row.tbInt2, row.tbType2);
+    const icing = describeBoth(row.icgInt1, row.icgType1, row.icgInt2, row.icgType2);
 
     kept.push({
       obsMs,

@@ -395,6 +395,23 @@ describe('get_aviation_weather — a station', () => {
     expect(bullets[2]).toContain('; no ceiling');
   });
 
+  it.each(['BKN', 'OVC', 'OVX'])('never says "no ceiling" for a %s layer without a height', async cover => {
+    const { service } = fakeService({ ...QUIET_HAZARDS,
+      stationInfo: KJFK_INFO,
+      tafByStation: taf('KJFK', 40.6392, -73.7639, {
+        fcsts: [
+          group({ wdir: 250, wspd: 15, clouds: [{ cover, base: null }] }),
+          group({ wdir: 250, wspd: 15, clouds: [{ cover, base: null }, { cover: 'BKN', base: 3000 }] })
+        ]
+      }),
+      tafWorld: [],
+      metar: metar('KJFK')
+    });
+    const bullets = decodedBullets((await render({ station: 'KJFK' }, service)).text);
+    expect(bullets[0]).toMatch(/; ceiling height not stated$/);
+    expect(bullets[1]).toMatch(/; ceiling 3,000 ft \(BKN\)$/);
+  });
+
   it('states a PROB group\'s number once: PROB40 (40% probability) (claude-MINOR-1)', async () => {
     const probTaf = taf('KJFK', 40.6392, -73.7639, {
       name: 'New York/JF Kennedy Intl',

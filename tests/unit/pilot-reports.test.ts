@@ -165,6 +165,20 @@ describe('selectPireps row content', () => {
     expect(byRaw.empty.flightLevel).toBeUndefined();
   });
 
+  it.each([
+    // Live, 2026-12-31: INW, SEA (icing), ORD, RAP, and two made-up rows.
+    [{ tbInt1: 'LGT', tbType1: 'CHOP', tbInt2: 'MOD', tbType2: 'CHOP' }, 'LGT CHOP and MOD CHOP', undefined],
+    [{ icgInt1: 'LGT', icgInt2: 'MOD', icgType2: 'RIME' }, undefined, 'LGT and MOD RIME'],
+    [{ icgInt1: 'NEG', icgInt2: 'NEGclr' }, undefined, 'NEG'],
+    [{ tbInt1: 'LGT', tbInt2: 'NEG', icgInt2: 'NEGclr' }, 'LGT', undefined],
+    [{ tbInt1: 'LGT', tbInt2: 'LGT' }, 'LGT', undefined],
+    [{ tbInt1: '', tbInt2: 'SEV' }, 'SEV', undefined]
+  ])('names a second value that adds a hazard: %j', (fields, turbulence, icing) => {
+    const [report] = selectPireps([row(fields)], LAT, LON, NOW).listed;
+    expect(report.turbulence).toBe(turbulence);
+    expect(report.icing).toBe(icing);
+  });
+
   it('keeps NEG as reported and adds the type when present', () => {
     const { listed } = selectPireps(
       [

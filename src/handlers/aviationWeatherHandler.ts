@@ -389,6 +389,9 @@ function ceilingText(group: TafGroup): string | undefined {
     const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
     return `ceiling ${formatFeet(group.ceilingFt)}${suffix}`;
   }
+  if (group.isCeilingHeightMissing) {
+    return 'ceiling height not stated';
+  }
   return group.cloudsStated ? 'no ceiling' : undefined;
 }
 

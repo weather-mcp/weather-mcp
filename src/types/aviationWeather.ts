@@ -196,9 +196,15 @@ export interface PilotReport {
   tbInt1?: string | null;
   tbType1?: string | null;
   tbFreq1?: string | null;
+  /** A second layer or value of the same report (`LGT CHOP OCNL MOD CHOP`). */
+  tbInt2?: string | null;
+  tbType2?: string | null;
   icgInt1?: string | null;
   /** Empty string when absent. */
   icgType1?: string | null;
+  /** The second value (`LGT - MOD RIME`); `NEGclr` is the decoder's own word for a clear sky. */
+  icgInt2?: string | null;
+  icgType2?: string | null;
 }
 
 /** One entry of `/api/data/sigmet` (US domestic and international share this shape). */

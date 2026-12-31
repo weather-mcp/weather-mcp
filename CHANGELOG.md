@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_aviation_weather` no longer puts an upper limit on a hazard that goes higher.** For a SIGMET with `TOP ABV FL490` the altitude read `up to 49,000 ft (FL490)`. It now reads `tops above 49,000 ft (FL490)`. The raw SIGMET below it was always right.
+- **`get_aviation_weather` names the second turbulence or icing value of a pilot report.** A report of `CONS LGT CHOP OCNL MOD CHOP` read `turbulence LGT CHOP`. It now reads `turbulence LGT CHOP and MOD CHOP`.
+- **`get_aviation_weather` no longer says `no ceiling` for a broken, overcast or obscured layer that has no height.** The line now says `ceiling height not stated`.
+- **`get_river_conditions`: a US gauge just under its action level no longer reads `100% of action stage`** beside `NO FLOODING`. It now reads, for example, `99.6%`.
+
 ## [1.152.2] - 2026-12-31
 
 ### Fixed

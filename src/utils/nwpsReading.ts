@@ -304,6 +304,17 @@ function highestMet(shown: number, thresholds: ReadonlyArray<readonly [FloodLeve
   return thresholds.find(([, threshold]) => threshold !== undefined && shown >= threshold)?.[0] ?? null;
 }
 
+/**
+ * A reading as a percentage of a flood level. `shown` is the reading as it is printed and compared. A reading under
+ * the level never reads 100%: from 99.5% on it has one decimal, cut and not rounded.
+ */
+export function percentOfLevelText(reading: number, shown: number, level: number): string {
+  const percent = (reading / level) * 100;
+  const whole = percent.toFixed(0);
+  if (whole === '100' && shown < level) return `${(Math.floor((shown / level) * 1000) / 10).toFixed(1)}%`;
+  return `${whole === '-0' ? '0' : whole}%`;
+}
+
 /** One dated number of a series. */
 export interface TimedValue {
   time: number;
