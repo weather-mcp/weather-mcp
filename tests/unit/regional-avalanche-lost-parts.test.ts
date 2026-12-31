@@ -15,7 +15,7 @@ const LECCO_ID = 'IT-25-LC-01';
 const rating = (mainValue: string) => ({ mainValue, validTimePeriod: 'all_day' });
 const row = (regionID: string, mainValue: string, validTime: object): CaamlRow => ({ validTime, regions: [{ regionID }], dangerRatings: [rating(mainValue)] });
 const file = (...bulletins: CaamlRow[]): CaamlBody => ({ bulletins });
-const parts = (answer: RegionalAnswer) => regionalAvalancheParts(answer, 'standard', ITALY_EVENING, 'km');
+const parts = (answer: RegionalAnswer) => regionalAvalancheParts(answer, 'standard', ITALY_EVENING, '24h', 'km');
 
 describe('a number that is lost can be that of a second bulletin for the region', () => {
   const { today, next } = ITALIAN_DAY;

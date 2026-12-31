@@ -860,7 +860,7 @@ Retrieves current weather alerts for safety-critical weather information, routed
 
 When the Canadian or Japanese feed could be read only in part for the requested area (GeoMet still listed more alerts after up to five pages or sent fewer alerts than it counted, or the JMA bulletin carries a warning entry for the area that could not be read), the answer says so, shows the alerts it could read, and does not show the ✅ all-clear.
 
-**Canadian marine warnings are a section of their own.** Environment Canada publishes its marine warnings (a gale warning, for example) by marine zone, apart from its public weather alerts. For a point in Canada the server reads both, and lists the marine warnings under `## Marine warnings — Environment Canada`, before the footer. A zone is listed when its outline contains the point or lies within 10 km of it, nearest first. The 10 km figure is this server's own: the published outlines are coarse, so a point on open water or on the shore can fall just outside them. A zone matched from outside its outline says so: *Matched within 10 km of this zone's outline; the point is outside it.* A point less than 0.01 km from an outline counts as on it. A point can be in more than one zone, where zones overlap or share a border. Each warning is listed by name with the part of the zone it covers, for example `- **Gale warning** — Strait of Georgia - north of Nanaimo`. Ended warnings are not shown, with `active_only: false` too. A warning whose status is neither in effect nor ended is shown with its status as published, `(status: …)`, or `(status not published)`, and is never read as ended. The warnings carry no issue, start or end time of their own, so the section prints the time Environment Canada last updated the zone's page, in UTC (`update time not published` when that time carries no time zone). A matched zone with no warning reads `No marine warning is in effect for <zone> on Environment Canada's marine page (updated <time>).`, with no ✅. The section is the same at every `detail` level, and `get_weather_summary` shows it in its alerts section. A Canadian point more than 10 km from every zone, such as Calgary, gets no section, and its answer is unchanged. A shore point can get one: Toronto lists Lake Ontario.
+**Canadian marine warnings are a section of their own.** Environment Canada publishes its marine warnings (a gale warning, for example) by marine zone, apart from its public weather alerts. For a point in Canada the server reads both, and lists the marine warnings under `## Marine warnings — Environment Canada`, before the footer. A zone is listed when its outline contains the point or lies within 10 km of it, nearest first. The 10 km figure is this server's own: the published outlines are coarse, so a point on open water or on the shore can fall just outside them. A zone matched from outside its outline says so: *Matched within 10 km of this zone's outline; the point is outside it.* A point less than 0.01 km from an outline counts as on it. A point can be in more than one zone, where zones overlap or share a border. Each warning is listed by name with the part of the zone it covers, for example `- **Gale warning** — Strait of Georgia - north of Nanaimo`. Ended warnings are not shown, with `active_only: false` too. A warning whose status is neither in effect nor ended is shown with its status as published, `(status: …)`, or `(status not published)`, and is never read as ended. The warnings carry no issue, start or end time of their own, so the section prints the time Environment Canada last updated the zone's page, in UTC and in the form of the server's clock setting (`update time not published` when that time carries no time zone). A matched zone with no warning reads `No marine warning is in effect for <zone> on Environment Canada's marine page (updated <time>).`, with no ✅. The section is the same at every `detail` level, and `get_weather_summary` shows it in its alerts section. A Canadian point more than 10 km from every zone, such as Calgary, gets no section, and its answer is unchanged. A shore point can get one: Toronto lists Lake Ontario.
 
 **The Canadian ✅ covers the public weather alerts only.** When the marine section is shown and there is no public alert, the ✅ line is followed by `This covers Environment Canada's public weather alerts. Marine warnings are listed separately below.` If the marine zones cannot be read, there is no ✅: the answer reads `No active weather alerts were found in Environment Canada's public weather alerts.`, and the section reads `⚠️ Environment Canada marine warnings could not be read — if this point is on or near Canadian waters, this is not an all-clear.` That is not an error result, nothing is cached, and the next call asks again. A failed read of the public alerts still fails the call, whatever the marine read gave. At Alert, Eureka and Sable Island there is no ✅ at all, because Environment Canada has no public forecast zone there: an empty answer says that this is not an all-clear, and any alert in the list is shown as anywhere else. **The same holds wherever no public forecast zone reaches the point.** Alerts stay in those zones, and about 38 % of Canada's land has none: most of the Arctic between the settlements, and parts of Nunavik, Labrador, northern British Columbia and the Northwest Territories. North of 50° N, a point 5 km or more from every zone, at sea too, gets no ✅ with the code of Canada. The server compares the point with its own copy of the zones, and the answer gives the date of that copy. The alerts are still read, and any alert in the list is shown.
 
@@ -1054,7 +1054,7 @@ The official service is named, with a link to its page, for every place in this 
 
 **Avalanche danger in Switzerland.** For a point in Switzerland the answer has a section `## Avalanche danger (SLF)`, from the WSL Institute for Snow and Avalanche Research SLF. It has the danger level of the bulletin in force for the region that holds your point. When there is a level, a line above the result has it too. For example, in Davos with `detail: "standard"` on 27 December 2026:
 
-> **Avalanche danger (SLF), Davos:** 2 Moderate (2+) all day, valid until 2026-12-28 17:00 Swiss time. Details below.
+> **Avalanche danger (SLF), Davos:** 2 Moderate (2+) all day, valid until 2026-12-28 5:00 PM Swiss time. Details below.
 >
 > ## Avalanche danger (SLF)
 >
@@ -1062,7 +1062,7 @@ The official service is named, with a link to its page, for every place in this 
 >
 > **Danger level: 2 Moderate (2+)**, all day
 >
-> **Valid:** 2026-12-27 17:00 to 2026-12-28 17:00 Swiss time
+> **Valid:** 2026-12-27 5:00 PM to 2026-12-28 5:00 PM Swiss time
 >
 > **Avalanche problems:**
 > - Wind slab, all day. Danger level "moderate" (2+) in all aspects above 2000m.
@@ -1093,7 +1093,7 @@ The official service is named, with a link to its page, for every place in this 
 
 **Avalanche danger in Austria and Italy.** For a point in Austria the answer has a section on avalanche danger from the warning service of the state: Tyrol, Carinthia, Salzburg, Styria, Upper Austria or Lower Austria. For a point in the Italian Alps it is from the service of South Tyrol or Trentino, or from AINEVA, the network of the services of Piedmont, Aosta Valley, Lombardy, Veneto and Friuli Venezia Giulia. For any other place in Italy, Rome for example, one line says that no service is read there. When there is a level, a line above the result has it too. For example, in Obergurgl with `detail: "standard"` on 27 December 2026 (the long description is cut here):
 
-> **Avalanche danger (Tyrol), Gurgler Group:** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-28 17:00 local time. Details below.
+> **Avalanche danger (Tyrol), Gurgler Group:** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-28 5:00 PM local time. Details below.
 >
 > ## Avalanche danger (Avalanche Warning Service Tyrol)
 >
@@ -1103,7 +1103,7 @@ The official service is named, with a link to its page, for every place in this 
 >
 > **Danger level: 2 Moderate**, below 2,200 m (about 7,300 ft), all day
 >
-> **Valid:** 2026-12-27 17:00 to 2026-12-28 17:00 local time
+> **Valid:** 2026-12-27 5:00 PM to 2026-12-28 5:00 PM local time
 >
 > **Avalanche problems:**
 > - Persistent weak layers, all day, level considerable. Slopes facing: N, NE, E, W, NW. Heights: above 2,200 m (about 7,200 ft).
@@ -1111,7 +1111,7 @@ The official service is named, with a link to its page, for every place in this 
 >
 > - **In short:** Avalanches can be released by a single winter sport participant. Defensive route selection is recommended.
 > - **Danger description:** The large quantity of fresh snow of Christmas Day and in particular the deep wind slabs are to be evaluated with care and prudence. […]
-> - **Published:** 2026-12-27 17:00 local time
+> - **Published:** 2026-12-27 5:00 PM local time
 
 - **These are the answers, and only the first one has a level:**
 
@@ -1129,7 +1129,7 @@ The official service is named, with a link to its page, for every place in this 
   Each of the others says that this is not an all-clear. A failure is not an error result, because the weather warnings beside it stand. See [Error Handling](./ERROR_HANDLING.md#avalanche-bulletin-errors-in-austria-and-italy).
 - **In the evening the answer in AINEVA's regions has two levels**, today's and that of the next bulletin. AINEVA's bulletins are valid from midnight to midnight, and the next one comes out at about 17:00. For example, in Cortina d'Ampezzo on the evening of 28 December 2026:
 
-  > **Avalanche danger (Veneto), Ampezzo Dolomites:** 3 Considerable above the tree line, 2 Moderate below the tree line, valid until 2026-12-29 00:00 local time; from then 3 Considerable above 2,200 m, 2 Moderate below 2,200 m. Details below.
+  > **Avalanche danger (Veneto), Ampezzo Dolomites:** 3 Considerable above the tree line, 2 Moderate below the tree line, valid until 2026-12-29 12:00 AM local time; from then 3 Considerable above 2,200 m, 2 Moderate below 2,200 m. Details below.
 
   The section has the next bulletin in one line, without its texts. On the edge of two regions the next level is chosen apart from today's, so it can be for the other region, and the answer then names that region.
 - **When today's bulletin could not be read in the evening**, the answer shows the next one and says so: `The bulletin for today could not be read (…), so a warning may be in force now. This is not an all-clear.` The line at the top then has the start of the validity too, and says that the bulletin for today could not be read. On the edge of two services the level in force of the other one stays first, and the danger may be higher.
@@ -1140,7 +1140,7 @@ The official service is named, with a link to its page, for every place in this 
 - **When one level could not be read, the others are shown** with the line `Another level for this place could not be read, so the danger may be higher.` On the edge of two states or provinces both bulletins are read, and of the levels in force the higher one is shown. The same line stands there when one of the two is not known. When both have the same highest level at other heights or times of day, the one that covers more metres is shown, and a line names the other: `This place is also at the edge of Glockner Group Central (Salzburg), which has 3 Considerable too: above 2,300 m (about 7,500 ft), all day.`
 - **On such an edge the level in force goes first, and a higher one that is over or has not begun is named beside it.** One service can be later than its neighbour with the new bulletin, so both levels are in the answer, at every `detail`. For example, a place on the edge of Tyrol and Salzburg, when Salzburg's last bulletin ended an hour ago and had a higher level:
 
-  > ⚠️ *This place is also at the edge of Chiemgau Alps South (Salzburg), whose bulletin has 4 High above 2,000 m (about 6,500 ft). By this computer's clock that bulletin ended on 2026-12-27 17:00 local time, and no newer one in force was read, so the danger may be higher than the level above. Look at the service's page: https://lawine.salzburg.at/en*
+  > ⚠️ *This place is also at the edge of Chiemgau Alps South (Salzburg), whose bulletin has 4 High above 2,000 m (about 6,500 ft). By this computer's clock that bulletin ended on 2026-12-27 5:00 PM local time, and no newer one in force was read, so the danger may be higher than the level above. Look at the service's page: https://lawine.salzburg.at/en*
 
   For one that has not begun, the line gives the start of its validity. The line at the top names the higher level too: `; Chiemgau Alps South, at the edge too, had 4 High above 2,000 m until 2026-12-27 17:00, no longer valid`. A lower or equal level that is over or has not begun is not named.
 - **A bulletin stays for 48 hours after its end**, with a line that says that it is no longer valid by your computer's clock. Beside a level in force of another region it is named only when its level is higher. The services publish at about 17:00 local time.
@@ -1243,7 +1243,7 @@ Alerts from all sources are sorted most-critical-first; European, Canadian, and 
 - Alert type and severity (Extreme → Severe → Moderate → Minor, where the source provides severity)
 - Urgency, certainty, and response type (US, Europe, and the national CAP feeds)
 - Event description and instructions, verbatim
-- Effective/issued and expiration times (international times shown as published by the source; Argentina's corrected ones are the exception, see above). The times of US alerts are in the zone of the place and follow the server's 12-hour or 24-hour clock (`WEATHER_TIME_FORMAT`, or `WEATHER_UNITS=metric` for 24 hours); this tool has no `time_format` of its own. Times inside the text that the National Weather Service wrote stay as published
+- Effective/issued and expiration times (international times shown as published by the source; Argentina's corrected ones are the exception, see above). The times that this server formats follow the server's 12-hour or 24-hour clock (`WEATHER_TIME_FORMAT`, or `WEATHER_UNITS=metric` for 24 hours); this tool has no `time_format` of its own. These are the times of US alerts (in the zone of the place), of Google's alerts (in the offset of the alert), of Environment Canada's marine zones (UTC), and of the avalanche bulletins of Switzerland, Austria and Italy. Times inside the text that the National Weather Service wrote stay as published
 - Affected geographic areas, and a note on a warning that is drawn beside the point and not over it (the national feeds matched by polygon, and the European countries matched to the point)
 - Recommended actions and safety information
 - Source attribution and, in the European countries whose warnings are matched by country only or for an alert without usable geometry in India/Indonesia/Mexico/Brazil/Argentina/Thailand/Colombia/Saudi Arabia/New Zealand, the country-level coverage note (and always in the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria); in Japan, a disclosure when the point falls in no warning area, when that area has no issuing office, when no bulletin was found for its office, when the resolved area is absent from the office's own bulletin, or when a caveat above the result already casts doubt on the feed (a stale feed, a feed timestamp that could not be read, feed entries that could not be identified, or a warning entry for the area that could not be read) and the area carries nothing — none of those five renders as an all-clear
@@ -2417,6 +2417,8 @@ Get comprehensive air quality data for any location worldwide.
 **Description:**
 Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere, Canada included; see **Primary scale** below). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. A period with hours that have no value says so: `US AQI 40 (Good); 5 of 6 hours missing`, or `not known (hours missing)` when it has none, and the closing line counts only the hours that have a value. The forecast starts at the current local hour, by the clock of the computer that the server runs on, also when a stored answer is used again in a later hour; the reading above it keeps its own time. The hours are on the clock of the place, also after a clock change inside the forecast. Ranges print whole hours, so in a place with a part-hour UTC offset `5 PM` can stand for the value of 5:30 PM. Days with no UV data omit the UV clause. When the UV data of a day is incomplete (it ends before the sun has set, which is common on the last day, or it has a gap), a peak below 3 is not shown, because the missing hours can be much stronger: the heading says `UV not known (data incomplete)`. A peak of 3 or more stays, as `UV 8 (Very High) or higher (data incomplete)`. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
 
+**The source of the values.** The indexes, the UV index, the pollutants and the European pollen are values of the CAMS models (Copernicus Atmosphere Monitoring Service), read from Open-Meteo. They are not measurements. The line `**Modelled Values For:**` gives their time, and the line below it names the source. A section from another source, such as the measured AQHI in Canada or the PSI in Singapore, names its own.
+
 **Hours of strong sun.** With `forecast=true`, each day whose UV index reaches 3 has a line directly under its heading that gives the hours:
 
 ```
@@ -2701,7 +2703,7 @@ The section never replaces the modelled sea state above it, and the model never 
 
 **Modelled tide and sea temperature (automatic):**
 
-There is no parameter. The section comes after the observed section (or after the marine report, where there is no observed section), on both source paths, under the heading `## 🌊 Modelled Tide and Sea Temperature`. Its first line is the source and the attribution: `*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*` It has up to two parts. Each part shows only when it has a value.
+There is no parameter. The section comes after the observed section (or after the marine report, where there is no observed section), on both source paths, under the heading `## 🌊 Modelled Tide and Sea Temperature`. Its first line is the source and the attribution: `*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*` It has up to two parts. Each part shows only when it has a value. With one part only, the heading names that part: `## 🌊 Modelled Sea Temperature` or `## 🌊 Modelled Tide`.
 
 - **Sea surface temperature.** One line, in the same form as the buoy part's water temperature: `**Sea surface temperature (modelled):** 77.9°F (25.7°C)`. It shows when the model has a value and the answer came in time, even beside an NDBC buoy reading. The buoy can be up to 50 km away, and the two lines are labelled observed and modelled. Against 54 fresh NDBC buoys the model read 0.38 °C low on average, with a median error of 0.40 °C. The largest errors were in shallow bays (up to 4.3 °C in Florida Bay) and at the Gulf Stream edge.
 - **`### Modelled high and low tide`.** The highs and lows of the modelled sea level over the next 48 hours, in the point's local time, for example `- High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)`. Across a daylight-saving change each end carries its own zone (`between 1:00 AM EDT and 1:00 AM EST`), and a window that runs past midnight names its end date.
@@ -5123,7 +5125,7 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 | `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall |
 | `pressure_unit` | `inHg`, `hPa` | Barometric pressure |
 | `distance_unit` | `mi`, `km` | Visibility, elevation |
-| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset, the end time in the life-threatening alert banner, US alert times in `get_weather_summary`) |
+| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset, the end time in the life-threatening alert banner, the times in the alerts of `get_weather_summary` that this server formats) |
 
 Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. `get_alerts` takes no unit parameters, so its US alert times follow the server's clock. Warning times shown as published keep their original clock and offset.
 

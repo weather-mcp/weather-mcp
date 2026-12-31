@@ -60,8 +60,8 @@ const ALERT_BLOCK =
   '🟠 **Severe Thunderstorm Warning**\n\n---\n' +
   '**Severity:** Severe | **Urgency:** Immediate | **Certainty:** Likely\n' +
   '**Area:** Greater Bangkok\n' +
-  '**Effective:** 2026-12-06 09:00 (+07:00)\n' +
-  '**Expires:** 2026-12-06 15:00 (+07:00)\n\n' +
+  '**Effective:** 2026-12-06 9:00 AM (+07:00)\n' +
+  '**Expires:** 2026-12-06 3:00 PM (+07:00)\n\n' +
   '**Source:** Thai Meteorological Department (https://tmd.go.th)\n\n' +
   '*Showing standard detail. Use detail="full" for complete alert descriptions.*\n\n';
 

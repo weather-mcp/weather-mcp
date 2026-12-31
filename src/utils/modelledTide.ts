@@ -36,8 +36,10 @@ export const SEA_LEVEL_MAX_SAMPLES = 120;
 export const TIDE_PROMINENCE_FLOOR_M = 0.08;
 /** A display range strictly below this lists no extrema. */
 export const SMALL_TIDE_RANGE_M = 0.2;
-/** Section heading. */
+/** Section heading with both parts. With one part the heading names only that one. */
 export const MODELLED_SECTION_HEADING = '## 🌊 Modelled Tide and Sea Temperature';
+export const MODELLED_TIDE_HEADING = '## 🌊 Modelled Tide';
+export const MODELLED_TEMPERATURE_HEADING = '## 🌊 Modelled Sea Temperature';
 
 const HOUR_MS = 3_600_000;
 const M_TO_FT = 3.28084;
@@ -326,17 +328,15 @@ export function formatModelledSection(
   nowMs: number,
   timezone: string
 ): string {
-  const parts: string[] = [];
-  if (input.sstC !== undefined && Number.isFinite(input.sstC)) {
-    parts.push(`**Sea surface temperature (modelled):** ${formatTemperature(input.sstC)}`);
-  }
-  if (!input.suppressTideList && input.tide !== undefined) {
-    const tide = tidePart(input.tide, nowMs, timezone);
-    if (tide !== undefined) parts.push(tide);
-  }
+  const temperature = input.sstC !== undefined && Number.isFinite(input.sstC)
+    ? `**Sea surface temperature (modelled):** ${formatTemperature(input.sstC)}`
+    : undefined;
+  const tide = !input.suppressTideList && input.tide !== undefined ? tidePart(input.tide, nowMs, timezone) : undefined;
+  const parts = [temperature, tide].filter((part) => part !== undefined);
   if (parts.length === 0) return '';
+  const oneHeading = tide === undefined ? MODELLED_TEMPERATURE_HEADING : MODELLED_TIDE_HEADING;
   return [
-    MODELLED_SECTION_HEADING,
+    parts.length === 2 ? MODELLED_SECTION_HEADING : oneHeading,
     '*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*',
     '',
     parts.join('\n\n'),

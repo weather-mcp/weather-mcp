@@ -303,6 +303,11 @@ says otherwise. Everything here that `get_alerts` shows, the summary shows too.
 follow its 12-hour or 24-hour setting; the tool has no clock parameter, and the summary passes the clock of its call. No
 decision reads the formatted text. NWS's own prose stays as published.
 
+**Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the
+alert; with no usable offset the time stays as published), the update time of an ECCC marine zone (UTC), and the validity
+and publication of the avalanche bulletins of SLF, Austria and Italy. The clock is a required argument on the way, so a
+caller cannot forget it. All other times print as published (`formatPublishedTime`), in both settings.
+
 **On every CAP source** (the national feeds and MeteoAlarm)
 
 - An expiry that names no certain moment never ends a warning.
@@ -671,6 +676,8 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
     5 μg/m³ (project limit), from a run at most 30 h old. No band, no advice.
   - One NWS map-service request at 2 dp, 5 s cap, 6 s wait. A known non-`us` country makes no request.
   - A 0 can also mean outside the grid, so it is never printed. Absence is never clean air.
+- **Model values are never called an observation**: Open-Meteo's values stand under `Modelled Values For`, with one line
+  that names CAMS and Open-Meteo. It speaks only for values with no other source named, because AQHI and PSI are measured.
 
 ## get_marine_conditions
 

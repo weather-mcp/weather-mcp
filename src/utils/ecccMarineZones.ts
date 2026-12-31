@@ -18,7 +18,9 @@
  */
 import { distanceToRingKm, pointInRing, type Ring } from './pointInPolygon.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
+import { clockText } from './timezone.js';
 import { singleLineText } from './upstreamText.js';
+import type { TimeFormat } from '../config/units.js';
 import type { GeoMetMarineFeature } from '../types/geomet.js';
 
 /** The kilometres from a zone's outline within which it still applies to the point. */
@@ -59,7 +61,7 @@ export interface MatchedMarineZone {
   name: string;
   /** 0 when the point is inside the outline. */
   distanceKm: number;
-  /** `YYYY-MM-DD HH:MM UTC`, or `undefined` when the feed gave no usable instant (I9). */
+  /** `YYYY-MM-DD HH:MM UTC`, always the 24-hour clock (`formatMarineSection` prints it in the form that is set), or `undefined` when the feed gave no usable instant (I9). */
   updated: string | undefined;
   /** Parts that hold at least one event that is not ended, in feed order. */
   parts: MarinePart[];
@@ -251,21 +253,22 @@ function statusSuffix(status: MarineEventStatus): string {
   return ` (status: ${status.other})`;
 }
 
-function formatZone(zone: MatchedMarineZone): string {
+function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
+  const updated = zone.updated?.replace(/\d{2}:\d{2}/, (time) => clockText(time, timeFormat));
   const lines: string[] = [`### ${zone.name}`];
   if (zone.distanceKm >= MARINE_ON_OUTLINE_KM) lines.push(MARINE_NEAR_OUTLINE);
   const events = zone.parts.flatMap((part) =>
     part.events.map((event) => `- **${event.name}** — ${part.name}${statusSuffix(event.status)}`)
   );
   if (events.length === 0) {
-    const time = zone.updated === undefined ? 'update time not published' : `updated ${zone.updated}`;
+    const time = updated === undefined ? 'update time not published' : `updated ${updated}`;
     lines.push(`No marine warning is in effect for ${zone.name} on Environment Canada's marine page (${time}).`);
   } else {
     lines.push(events.join('\n'));
     lines.push(
-      zone.updated === undefined
+      updated === undefined
         ? '*Environment Canada marine page for this zone: update time not published.*'
-        : `*Environment Canada marine page for this zone updated ${zone.updated}.*`
+        : `*Environment Canada marine page for this zone updated ${updated}.*`
     );
   }
   return lines.join('\n\n');
@@ -275,11 +278,14 @@ function formatZone(zone: MatchedMarineZone): string {
  * The marine section, or `''` for a successful read with no zone. Every line is its own paragraph or
  * list item (G233); the text ends with one blank line.
  */
-export function formatMarineSection(result: MarineReadResult, options: { attribution: boolean }): string {
+export function formatMarineSection(
+  result: MarineReadResult,
+  options: { attribution: boolean; timeFormat: TimeFormat }
+): string {
   if (!hasMarineSection(result)) return '';
   const blocks: string[] = [MARINE_HEAD];
   if (result.ok) {
-    for (const zone of result.zones) blocks.push(formatZone(zone));
+    for (const zone of result.zones) blocks.push(formatZone(zone, options.timeFormat));
   } else {
     blocks.push(MARINE_FAIL);
   }

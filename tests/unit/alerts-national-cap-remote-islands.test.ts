@@ -727,7 +727,7 @@ async function askCanada(point: Point, geoMet: GeoMetService): Promise<Result> {
 
 const MARINE_SECTION =
   '## Marine warnings — Environment Canada\n\n### Test Bank\n\n- **Gale warning** — Test Bank - all\n\n' +
-  '*Environment Canada marine page for this zone updated 2026-12-24 10:00 UTC.*\n\n';
+  '*Environment Canada marine page for this zone updated 2026-12-24 10:00 AM UTC.*\n\n';
 
 describe('Environment Canada: a place without a public forecast zone', () => {
   const places: Array<[string, Point, string, string]> = [

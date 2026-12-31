@@ -30,6 +30,13 @@ export function formatNamedDateTime(date: Date, timeFormat: '12h' | '24h' = '12h
   });
 }
 
+/** `HH:MM` of a 24-hour clock in the form that is set: `17:05` stays, or becomes `5:05 PM`. The caller must name the form. */
+export function clockText(time: string, timeFormat: '12h' | '24h'): string {
+  if (timeFormat === '24h') return time;
+  const hour = Number(time.slice(0, 2));
+  return `${hour % 12 === 0 ? 12 : hour % 12}${time.slice(2)} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
 /** A named zone read with its present rules at every instant, so that a range can cross the start or end of a correction. */
 class CorrectedZone extends Zone {
   constructor(private readonly zone: string, private readonly zoneData: string | undefined) { super(); }

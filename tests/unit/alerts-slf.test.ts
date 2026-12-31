@@ -221,7 +221,7 @@ describe('get_alerts', () => {
     const pending = ask({ meteoAlarm: { getWarnings: () => later(4_000, async () => warningList([])) }, slf: STATES['level 2'].read });
     await vi.advanceTimersByTimeAsync(4_000);
     const text = await pending;
-    expect(text).toContain('valid until 2026-12-28 17:00 Swiss time (see the note below). Details below.');
+    expect(text).toContain('valid until 2026-12-28 5:00 PM Swiss time (see the note below). Details below.');
     expect(text).toContain("⚠️ *By this computer's clock this bulletin is no longer valid. Look at SLF's page.*");
     expect(text).toContain('**Danger level: 2 Moderate');
   });

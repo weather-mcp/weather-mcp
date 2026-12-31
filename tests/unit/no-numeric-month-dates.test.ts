@@ -100,7 +100,7 @@ const ANSWERS: Array<[string, RegExp, (units: string) => Answer]> = [
     handleGetHistoricalWeather({ ...REYKJAVIK, start_date: '2024-03-01', end_date: '2024-04-10', units }, none, archive(dailyBlock), none, none) as Answer],
   ['past weather from a US station', new RegExp(`^## ${NAMED}, `, 'm'), units =>
     handleGetHistoricalWeather({ ...DENVER, start_date: yesterday(), end_date: yesterday(), units }, noaa(), none, none, none) as Answer],
-  ['air quality', /^\*\*Observation Time:\*\* Apr 3, 2026, /m, () => handleGetAirQuality({ ...LONDON }, openMeteo, none, none) as Answer],
+  ['air quality', /^\*\*Modelled Values For:\*\* Apr 3, 2026, /m, () => handleGetAirQuality({ ...LONDON }, openMeteo, none, none) as Answer],
   ['saved locations, the list', /^\*\*Saved:\*\* Apr 3, 2026$/m, () => handleListSavedLocations(store) as Answer],
   ['one saved location', /^\*\*Saved:\*\* Apr 3, 2026, /m, () => handleGetSavedLocation({ alias: 'home' }, store) as Answer],
   ['wildfire, a mapped outline', /^\*\*Discovery Date:\*\* Jun 28, 2026$/m, () => wildfire([fireOutline], [])],

@@ -34,7 +34,7 @@ const REGION = '**Region:** Gurgler Group. The level is for the whole region, no
 const SCALE = 'The scale runs from 1 Low to 5 Very high. Level 1 is the lowest rating, not "no danger".';
 
 const parts = (answer: RegionalAnswer, detail: Detail = 'standard', nowMs = DECEMBER, distance: 'mi' | 'km' = 'mi') =>
-  regionalAvalancheParts(answer, detail, nowMs, distance);
+  regionalAvalancheParts(answer, detail, nowMs, '24h', distance);
 const gurgl = (change: CaamlRow = {}, detail: Detail = 'standard', nowMs = DECEMBER, distance: 'mi' | 'km' = 'mi') =>
   parts(answerAt(OBERGURGL, { 'AT-07': changedCaaml(change) }, nowMs), detail, nowMs, distance);
 const rating = (mainValue: string, validTimePeriod?: string, elevation?: unknown) => ({ mainValue, validTimePeriod, elevation });

@@ -160,7 +160,7 @@ it('the summary has the current values only', async () => {
   const text = textOf(await handleGetWeatherSummary(
     { latitude: 28.61, longitude: 77.21, include: ['air_quality'] }, NONE, { getAirQuality } as never, NONE, NONE, NONE
   )).replace(/[\u202F\u00A0]/g, ' ');
-  expect(text).toContain('**Observation Time:** Jan 10, 2027, 5:00 PM');
+  expect(text).toContain('**Modelled Values For:** Jan 10, 2027, 5:00 PM');
   expect(text).not.toContain('Air Quality Forecast');
   expect(getAirQuality.mock.calls[0]?.[2] ?? false).toBe(false);
 });

@@ -147,7 +147,7 @@ import {
 } from '../utils/locationResolver.js';
 import { CacheConfig } from '../config/cache.js';
 import { validateOptionalBoolean, validateDetail } from '../utils/validation.js';
-import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
+import { clockText, formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { capInstantMs } from '../utils/capTime.js';
 import {
@@ -400,8 +400,8 @@ export async function handleGetAlerts(
   // Malaysia, where it is the whole answer, and threaded through
   // `get_weather_summary` (G19).
   malaysiaWarningsService?: MalaysiaWarningsReader,
-  // The 12-hour or 24-hour form of the times that this server formats, which are the NWS ones; every other
-  // source's times print as published. `get_weather_summary` passes the clock of its call. Not a tool
+  // The 12-hour or 24-hour form of the times that this server formats: those of NWS, of Google, of ECCC's
+  // marine zones and of the Swiss, Austrian and Italian avalanche bulletins. Every other time prints as published. `get_weather_summary` passes the clock of its call. Not a tool
   // input here: `get_alerts` has no unit parameters, so the server's own setting applies.
   timeFormat: TimeFormat = defaultUnitPreferences.timeFormat
 ): Promise<HandlerResult> {
@@ -469,7 +469,7 @@ export async function handleGetAlerts(
   }
 
   if (countryCode === 'ca' && geoMetService) {
-    return handleGeoMetAlerts(resolved, geoMetService, active_only, detail);
+    return handleGeoMetAlerts(resolved, geoMetService, active_only, detail, timeFormat);
   }
 
   // Svalbard and Jan Mayen, also at sea where no country is known: MET Norway's own list. The service
@@ -493,6 +493,7 @@ export async function handleGetAlerts(
       countryCode,
       active_only,
       detail,
+      timeFormat,
       environmentAgencyService,
       countryCode === 'no' ? metAlertsService : undefined,
       countryCode === 'no' ? avalancheService : undefined,
@@ -535,10 +536,10 @@ export async function handleGetAlerts(
     // Where neither the national list nor Google's is complete, a key means that both are shown.
     if (GOOGLE_UNCONFIRMED_COUNTRIES.has(countryCode) && googleWeatherService?.isKeyAvailable()) {
       return handleNationalCapBesideGoogle(
-        resolved, nationalCapService, googleWeatherService, countryCode, active_only, detail
+        resolved, nationalCapService, googleWeatherService, countryCode, active_only, detail, timeFormat
       );
     }
-    return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail);
+    return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, timeFormat);
   }
 
   // 3c. Japan: JMA's own disaster-prevention feed. Keyless and jurisdictional,
@@ -567,6 +568,7 @@ export async function handleGetAlerts(
         countryCode,
         active_only,
         detail,
+        timeFormat,
         reverseLookupFailed,
         undefined,
         marine,
@@ -583,6 +585,7 @@ export async function handleGetAlerts(
       resolved,
       countryCode,
       reverseLookupFailed,
+      timeFormat,
       marine ? await readMarine(resolved, marine) : undefined,
       overseas
     ),
@@ -694,6 +697,7 @@ async function handleNoaaAlerts(
           null,
           active_only,
           detail,
+          timeFormat,
           true,
           true,
           marine
@@ -716,7 +720,7 @@ async function handleNoaaAlerts(
       refused += `---\n`;
       refused += `*Data source: NOAA National Weather Service*\n`;
       if (refusedMarine) {
-        refused += appendedMarineSection(refusedMarine);
+        refused += appendedMarineSection(refusedMarine, timeFormat);
       }
       return prependLocationLine({ content: [{ type: 'text', text: refused }] }, resolved);
     }
@@ -904,7 +908,7 @@ async function handleNoaaAlerts(
   output += `---\n`;
   output += `*Data source: NOAA National Weather Service*\n`;
   if (servedMarine) {
-    output += appendedMarineSection(servedMarine);
+    output += appendedMarineSection(servedMarine, timeFormat);
   }
 
   return withAlertNote(
@@ -1208,8 +1212,8 @@ async function readMarine(resolved: ResolvedLocation, pending: PendingMarine): P
  * A failure line carries no attribution: nothing from Environment Canada is shown beside it.
  * `''` when there is no section.
  */
-function appendedMarineSection(marine: MarineReadResult): string {
-  const section = formatMarineSection(marine, { attribution: marine.ok });
+function appendedMarineSection(marine: MarineReadResult, timeFormat: TimeFormat): string {
+  const section = formatMarineSection(marine, { attribution: marine.ok, timeFormat });
   return section === '' ? '' : `\n${section.replace(/\n+$/, '')}\n`;
 }
 
@@ -1847,6 +1851,7 @@ async function handleMeteoAlarmAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
+  timeFormat: TimeFormat,
   environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>,
   metAlertsService?: Pick<MetAlertsService, 'getWarnings'>,
   avalancheService?: AvalancheReader,
@@ -2011,7 +2016,7 @@ async function handleMeteoAlarmAlerts(
   const regional = pendingRegional && regionalReads
     ? { reads: regionalReads, answer: regionalAnswer(pendingRegional.place, regionalReads, nowMs) }
     : undefined;
-  const avalanche = nveAvalanche ?? (slf && slfParts(slf, detail, nowMs)) ?? (regional && regionalAvalancheParts(regional.answer, detail, nowMs));
+  const avalanche = nveAvalanche ?? (slf && slfParts(slf, detail, nowMs, timeFormat)) ?? (regional && regionalAvalancheParts(regional.answer, detail, nowMs, timeFormat));
   const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm, nowMs);
   const landslide = landslideAnswer(
     landslides,
@@ -2762,7 +2767,7 @@ const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'sho
  *
  * `beside` is set only by `handleNationalCapBesideGoogle`, which has read both sources: one line under the
  * header says that Google lists an alert too, and Google's section follows the footer. Absent ⇒ the
- * feed is read here and the answer is the feed's alone.
+ * feed is read here and the answer is the feed's alone. `timeFormat` reaches the times of Google's section only.
  *
  * In a summary the read can be completed (`withKept`: documents that failed now and that an earlier try had). The private
  * note then has a function that calls this one with the completed read of that moment, the same Google answer and
@@ -2777,6 +2782,7 @@ async function handleNationalCapAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
+  timeFormat: TimeFormat,
   beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number; leads?: readonly NationalCapWarning[]; inPlaceOf?: AlertNote; order?: WarningOrder }
 ): Promise<HandlerResult> {
   const feed = NATIONAL_CAP_FEEDS[countryCode];
@@ -3431,7 +3437,7 @@ async function handleNationalCapAlerts(
     : 'alerts shown unmodified as issued, times as published';
   output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; ${asShown}.*\n`;
   if (beside?.google) {
-    output += googleSection(beside.google, countryCode, detail);
+    output += googleSection(beside.google, countryCode, detail, timeFormat);
   }
 
   // Only what another try can bring: a document that the publisher's request limit kept back is not asked for
@@ -3471,7 +3477,7 @@ async function handleNationalCapAlerts(
     const completed = complete?.(only);
     // In the reduced answer a document that is over needs no room. With room to spare, one that is only counted would be printed
     const count = completed && (only ? (completed.added ?? []).filter(isInForce).length : completed.count);
-    return completed && handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
+    return completed && handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, timeFormat, {
       national: completed.read, google: beside?.google, moreShown: Math.min(count ?? 0, FULL_DISPLAY_CAP), leads: naming, inPlaceOf, order
     });
   };
@@ -4326,7 +4332,8 @@ async function handleGeoMetAlerts(
   resolved: ResolvedLocation,
   geoMetService: GeoMetService,
   active_only: boolean,
-  detail: Detail
+  detail: Detail,
+  timeFormat: TimeFormat
 ): Promise<HandlerResult> {
   // Started before the alert read so the two run at once; `settle` attaches its handlers now, so an
   // alert-read rejection below (which still fails the call) leaves no unhandled rejection (I11).
@@ -4413,7 +4420,7 @@ async function handleGeoMetAlerts(
 
   // The marine section, before the footer that already credits MSC GeoMet; `''` when no zone matched
   // and the read succeeded, so a Canadian land point renders exactly as before.
-  output += formatMarineSection(marineResult, { attribution: false });
+  output += formatMarineSection(marineResult, { attribution: false, timeFormat });
 
   output += `---\n`;
   output += `*Data source: Environment and Climate Change Canada (MSC GeoMet). Alert content shown unaltered.*\n`;
@@ -4549,13 +4556,14 @@ function parseTimezoneOffsetMinutes(timezoneOffset: unknown): number | undefined
  * Render a UTC instant in the alert's own timezone offset — the "times as
  * issued" doctrine applied to a source that publishes the instant and the
  * offset in separate fields. Falls back to `formatPublishedTime` (which
- * renders the instant as published) when the offset is absent or unparseable.
+ * renders the instant as published, so on the 24-hour clock) when the offset is absent or unparseable.
  * Deliberately does all arithmetic in UTC so the rendered string never depends
  * on the server's own timezone.
  */
 function formatGoogleAlertTime(
   iso: string | undefined | null,
-  timezoneOffset: string | undefined
+  timezoneOffset: string | undefined,
+  timeFormat: TimeFormat
 ): string | undefined {
   if (!iso) {
     return undefined;
@@ -4575,7 +4583,7 @@ function formatGoogleAlertTime(
   const label = `${sign}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
 
   const date = `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
-  const time = `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+  const time = clockText(`${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`, timeFormat);
   return `${date} ${time} (${label})`;
 }
 
@@ -4614,7 +4622,7 @@ function googleListsTooLine(count: number, publisher: string, nationalHasWarning
  * the place or could not be read. That line shows nothing of Google's, so it has no credit. The service has
  * logged its own failure.
  */
-function googleSection(google: Settled<PublicAlertsResult>, countryCode: string, detail: Detail): string {
+function googleSection(google: Settled<PublicAlertsResult>, countryCode: string, detail: Detail, timeFormat: TimeFormat): string {
   const heading = '\n## Google Weather API\n\n';
   if (!google.ok) {
     return google.error instanceof GoogleWeatherKeyRejectedError
@@ -4624,7 +4632,7 @@ function googleSection(google: Settled<PublicAlertsResult>, countryCode: string,
   if (!google.value.covered && google.value.alerts.length === 0) {
     return `${heading}*The Google Weather API does not cover this location.*\n`;
   }
-  return heading + renderGoogleAlerts(google.value, countryCode, detail);
+  return heading + renderGoogleAlerts(google.value, countryCode, detail, timeFormat);
 }
 
 /**
@@ -4643,7 +4651,8 @@ async function handleNationalCapBesideGoogle(
   googleWeatherService: GoogleWeatherService,
   countryCode: string,
   active_only: boolean,
-  detail: Detail
+  detail: Detail,
+  timeFormat: TimeFormat
 ): Promise<HandlerResult> {
   // Both requests start here, with no `await` between them, on the budget of this call.
   const nationalPending = settle(nationalCapService.getWarnings(countryCode));
@@ -4651,7 +4660,7 @@ async function handleNationalCapBesideGoogle(
   const [national, google] = await Promise.all([nationalPending, googlePending]);
 
   if (national.ok) {
-    return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
+    return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, timeFormat, {
       national: national.value,
       google
     });
@@ -4677,7 +4686,7 @@ async function handleNationalCapBesideGoogle(
     output += `*Note: historical alerts are not available for this region — showing current alerts only.*\n\n`;
   }
   output += `⚠️ *${NATIONAL_CAP_FEEDS[countryCode].publisher}'s warning list could not be read, so only Google's alerts are shown. This is not a complete list.*\n\n`;
-  output += renderGoogleAlerts(google.value, countryCode, detail);
+  output += renderGoogleAlerts(google.value, countryCode, detail, timeFormat);
   return withAlertNote(prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved), {
     parts: [unreadPart(`${countryCode} `), googlePart(google.value)]
   });
@@ -4717,6 +4726,7 @@ async function handleGoogleAlerts(
   countryCode: string | null,
   active_only: boolean,
   detail: Detail,
+  timeFormat: TimeFormat,
   reverseLookupFailed: boolean,
   nwsRefused?: boolean,
   marine?: PendingMarine,
@@ -4757,9 +4767,9 @@ async function handleGoogleAlerts(
   }
 
   const verdictAt = output.length;
-  output += renderGoogleAlerts({ alerts, covered }, countryCode, detail, noAllClearNote, overseas, marineShown);
+  output += renderGoogleAlerts({ alerts, covered }, countryCode, detail, timeFormat, noAllClearNote, overseas, marineShown);
   if (marineResult) {
-    output += appendedMarineSection(marineResult);
+    output += appendedMarineSection(marineResult, timeFormat);
   }
 
   return withAlertNote(
@@ -4776,6 +4786,7 @@ function renderGoogleAlerts(
   { alerts, covered }: PublicAlertsResult,
   countryCode: string | null,
   detail: Detail,
+  timeFormat: TimeFormat,
   noAllClearNote?: string,
   overseas?: OverseasArea,
   marineShown = false
@@ -4876,8 +4887,8 @@ function renderGoogleAlerts(
 
         // Times render in the alert's own offset; a null expirationTime
         // (documented as possible) simply omits its line.
-        const effective = formatGoogleAlertTime(alert.startTime, alert.timezoneOffset);
-        const expires = formatGoogleAlertTime(alert.expirationTime, alert.timezoneOffset);
+        const effective = formatGoogleAlertTime(alert.startTime, alert.timezoneOffset, timeFormat);
+        const expires = formatGoogleAlertTime(alert.expirationTime, alert.timezoneOffset, timeFormat);
         if (effective) {
           output += `**Effective:** ${effective}\n`;
         }
@@ -4985,6 +4996,7 @@ function notCoveredResult(
   resolved: ResolvedLocation,
   countryCode: string | null,
   reverseLookupFailed: boolean,
+  timeFormat: TimeFormat,
   marine?: MarineReadResult,
   overseas?: OverseasArea
 ): HandlerResult {
@@ -5022,7 +5034,7 @@ function notCoveredResult(
     output += `\n${LOOKUP_FAILED_NOTE}\n`;
   }
   if (marine) {
-    output += appendedMarineSection(marine);
+    output += appendedMarineSection(marine, timeFormat);
   }
 
   return prependLocationLine({

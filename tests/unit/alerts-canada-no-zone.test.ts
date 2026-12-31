@@ -41,7 +41,7 @@ const NOT_ALL_CLEAR =
   `(list of ${ECCC_FORECAST_ZONES_DATE}) do not reach this point, so a warning for it may be missing here.*\n\n`;
 const MARINE_SECTION =
   '## Marine warnings — Environment Canada\n\n### Test Inlet\n\n- **Gale warning** — Test Inlet - all\n\n' +
-  '*Environment Canada marine page for this zone updated 2026-12-24 10:00 UTC.*\n\n';
+  '*Environment Canada marine page for this zone updated 2026-12-24 10:00 AM UTC.*\n\n';
 
 function zoneAround({ latitude, longitude }: Point): GeoMetMarineFeature {
   const ring = [

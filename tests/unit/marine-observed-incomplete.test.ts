@@ -39,7 +39,6 @@ import {
   parseWaterTempStationIndex,
   type WaterTempStationIndex,
 } from '../../src/utils/coopsWaterTemp.js';
-import { MODELLED_SECTION_HEADING } from '../../src/utils/modelledTide.js';
 import { parseLatestObs } from '../../src/utils/buoyObs.js';
 import { logger } from '../../src/utils/logger.js';
 import { CoopsService } from '../../src/services/coops.js';
@@ -440,7 +439,7 @@ describe('the modelled tide list below a tide part failed by a dropped row (G229
       NOW_FIX
     );
     const report = await appendModelledSection('# Marine Conditions Report\n', pending, observed, TZ_EAST);
-    const at = report.indexOf(MODELLED_SECTION_HEADING);
+    const at = report.search(/^## 🌊 Modelled (?:Tide and Sea|Sea) Temperature$/m);
     if (at === -1) throw new Error(`no modelled section in:\n${report}`);
     return report.slice(at);
   }
