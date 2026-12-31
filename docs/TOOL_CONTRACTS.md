@@ -391,8 +391,7 @@ table is in `src/utils/wis2Observations.ts`.
 - **Another US station**: when the nearest one has no usable report, the next is named with distance and elevation. Only
   a report of the last 6 hours with a temperature is used.
 - **METAR**: `stale` from 90 minutes, not used after 6 hours. With no usable report the answer says that
-  no station within 250 km has reported in the last 6 hours, and names the nearest silent one with its last report time
-  when the source still lists it, never with its values. A fresh report within 100 km goes before an older one from
+  no station within 250 km has reported in the last 6 hours. A fresh report within 100 km goes before an older one from
   a nearer station. Absent groups are left out (gusts are in about 14 % of reports, present weather in about 8 %). `10+`
   keeps its plus sign. A layer with a height and no cover reads `cover not given`.
 - **NOAA precipitation**: an amount that NWS marks as rejected or questionable is not shown. `trace` is under 0.127 mm.

@@ -190,7 +190,7 @@ const requestedIds = (noaa: NoaaFake): string[] => noaa.budgets.map(({ id }) => 
 const substitutionLines = (text: string): string[] =>
   text.split('\n').filter(line => line.startsWith('*') && line.includes('; showing '));
 
-/** The code of the station whose reading is shown; its whole line is held in `noaa-station-line.test.ts`. */
+/** The code of the station whose reading is shown; its whole line is held in `noaa-staleness.test.ts`. */
 const stationLine = (text: string): string | undefined =>
   /^\*\*Station:\*\* .+ \(([A-Z0-9]+)\)(?:, .+)?$/m.exec(text)?.[1];
 const shows = (id: string): string => id;

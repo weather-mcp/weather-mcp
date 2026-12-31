@@ -60,7 +60,6 @@ import {
   SEARCH_TIERS,
   isSearchDone,
   pickNearestStation,
-  pickSilentStation,
   parseVisibilityMiles,
   parseWindDirection,
   type StationPick
@@ -2258,29 +2257,13 @@ function isCalmReport(direction: unknown, speed: number, gust: number | null | u
   return direction === 0 && speed === 0 && !(gust != null && gust > 0);
 }
 
-/**
- * Message shown when no station within any search tier can answer for this point. A station that is there and is
- * silent is named with the time of its last report, and none of its old values.
- */
-function noStationMessage(
-  prefs: UnitPreferences,
-  silent: ReturnType<typeof pickSilentStation>,
-  droughtSuffix = ''
-): string {
+/** Message shown when no station within any search tier can answer for this point. */
+function noStationMessage(prefs: UnitPreferences, droughtSuffix = ''): string {
   const far = withLabel(convertDistanceFromKm(250, prefs), distanceLabel(prefs), 0);
 
   let output = `# Current Conditions — No Recent Station Report Nearby\n\n`;
   output += `ℹ️ **No METAR station within ${far} has reported in the last 6 hours**\n\n`;
-  if (silent === null) {
-    output += `There may be no station there, or one that has stopped reporting: the source lists no report. `;
-  } else {
-    const { observation: { name, icaoId, lat, lon, obsTime }, distanceKm, ageMinutes } = silent;
-    const last = formatInTimezoneWithZone(
-      new Date(obsTime * 1000).toISOString(), guessTimezoneFromCoords(lat, lon), 'medium', prefs.timeFormat
-    );
-    output += `The nearest one with an earlier report is ${singleLineText(name) ?? icaoId} (${icaoId}), ${formatDistanceFromKm(distanceKm, prefs)} from the requested point. `;
-    output += `Its last report was at ${last} (${formatObservationAge(ageMinutes)}), too old to stand for the present weather. `;
-  }
+  output += `There may be no station there, or one that has stopped reporting: the source lists no report. `;
   output += `METAR coverage follows airports, so `;
   output += `remote land and open ocean have real gaps.\n\n`;
   output += `**Tip:** use \`source: "openmeteo"\` for model-interpolated conditions `;
@@ -2316,7 +2299,7 @@ async function findMetarStation(
   aviationWeatherService: AviationWeatherService,
   latitude: number,
   longitude: number
-): Promise<{ pick: StationPick | null; silent: ReturnType<typeof pickSilentStation>; complete: boolean; now: Date }> {
+): Promise<{ pick: StationPick | null; complete: boolean; now: Date }> {
   const seen = new Map<string, MetarObservation>();
   let pick: StationPick | null = null;
   let complete = true;
@@ -2352,8 +2335,7 @@ async function findMetarStation(
   if (!pick && !complete) {
     throw new ServiceUnavailableError('AviationWeather', 'AviationWeather API returned station reports that could not be read');
   }
-  const silent = pick ? null : pickSilentStation([...seen.values()], latitude, longitude, now);
-  return { pick, silent, complete, now };
+  return { pick, complete, now };
 }
 
 /**
@@ -2379,7 +2361,7 @@ async function formatMetarCurrentConditions(
   droughtLine?: Promise<string>,
   countryCode?: string
 ): Promise<string> {
-  const { pick, silent, complete, now } = await findMetarStation(aviationWeatherService, latitude, longitude);
+  const { pick, complete, now } = await findMetarStation(aviationWeatherService, latitude, longitude);
 
   if (!pick) {
     logger.info('No usable METAR station within any search tier', {
@@ -2388,7 +2370,7 @@ async function formatMetarCurrentConditions(
     // No station, but the drought line is a fact about the place, not about a
     // station: `source: "metar"` must not drop it. An empty suffix leaves the
     // no-station bytes unchanged.
-    return noStationMessage(prefs, silent, await droughtLineSuffix(droughtLine));
+    return noStationMessage(prefs, await droughtLineSuffix(droughtLine));
   }
 
   const obs = pick.observation;
