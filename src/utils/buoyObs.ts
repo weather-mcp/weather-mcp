@@ -21,6 +21,7 @@ import { bearingDegrees, calculateDistance } from './distance.js';
 import { formatDirection, formatWaveHeight, formatWavePeriod, formatWindSpeed } from './marine.js';
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
 import { formatPartBlock, formatStationDistance } from './tides.js';
+import { defaultUnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/buoy-obs.test.ts, G160)
@@ -292,7 +293,7 @@ export function formatBuoyLines(near: NearestBuoy, nowMs: number, timezone: stri
   const ageMinutes = Math.max(0, Math.floor((nowMs - row.timeMs) / 60000));
   const lines: string[] = [
     `**Station:** NDBC station ${row.id}, ${formatStationDistance(near.distanceKm, near.bearing)}`,
-    `**Observed:** ${formatInTimezoneWithZone(new Date(row.timeMs).toISOString(), timezone)} (${formatObservationAge(ageMinutes)})`,
+    `**Observed:** ${formatInTimezoneWithZone(new Date(row.timeMs).toISOString(), timezone, 'medium', defaultUnitPreferences.timeFormat)} (${formatObservationAge(ageMinutes)})`,
   ];
   const optional: (string | undefined)[] = [
     wavesLine(row),

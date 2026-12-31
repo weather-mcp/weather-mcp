@@ -21,6 +21,7 @@ import type {
 import { bearingDegrees, calculateDistance, compassPoint, kmToMiles } from './distance.js';
 import { singleLineText } from './upstreamText.js';
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
+import { defaultUnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/tides.test.ts, G160)
@@ -451,7 +452,7 @@ export function formatNoRecentReadingBlock(
 }
 
 function formatInstant(ms: number, timezone: string): string {
-  return formatInTimezoneWithZone(new Date(ms).toISOString(), timezone);
+  return formatInTimezoneWithZone(new Date(ms).toISOString(), timezone, 'medium', defaultUnitPreferences.timeFormat);
 }
 
 /**

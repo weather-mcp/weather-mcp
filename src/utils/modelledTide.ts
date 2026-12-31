@@ -20,6 +20,7 @@ import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
 import { TIDE_WINDOW_HOURS } from './tides.js';
 import { zoneAtInstant } from './timezone.js';
+import { defaultUnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/modelled-tide.test.ts, G160)
@@ -243,8 +244,9 @@ function zoned(ms: number, timezone: string): DateTime {
   return dt.isValid ? dt : DateTime.fromMillis(ms, { zone: 'UTC', locale: 'en-US' });
 }
 
-/** U+202F / U+00A0 before AM/PM vary by zone (G75): normalise to one space. */
+/** U+202F / U+00A0 before AM/PM vary by zone (G75): normalise to one space. The 24-hour form is the server's setting. */
 function clock(dt: DateTime): string {
+  if (defaultUnitPreferences.timeFormat === '24h') return dt.toFormat('HH:mm');
   return dt.toLocaleString(DateTime.TIME_SIMPLE).replace(/[\u202F\u00A0]/g, ' ');
 }
 

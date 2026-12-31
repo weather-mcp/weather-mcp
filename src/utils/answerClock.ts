@@ -169,6 +169,20 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
   return { block: out, sourceTime: kept(source), corrected: { instants: kept(instants), zoneNames: kept(zoneNames), zoneAt } };
 }
 
+/** The instant at which the clock hour that runs at `ms` began. `zone` is one that can be read, as it is at `ms`. */
+export function clockHourBegan(ms: number, zone: string): number {
+  return ms - (ms + IANAZone.create(zone).offset(ms) * 60_000) % HOUR_MS;
+}
+
+/**
+ * The instant of each hourly label as the source means it, by the offset of its answer. `undefined` when the offset
+ * cannot be read, or when the labels are not whole days in one offset (`isWholeHourlyAxis`).
+ */
+export function sourceInstants(time: readonly unknown[], offsetSeconds: unknown): number[] | undefined {
+  if (typeof offsetSeconds !== 'number' || !Number.isFinite(offsetSeconds) || !isWholeHourlyAxis(time)) return undefined;
+  return time.map(label => readAsUtc(label) - Math.trunc(offsetSeconds / 3600) * HOUR_MS);
+}
+
 /**
  * The first row that is not over at `ms`: at or after the running local `hour` (`2027-03-14T23`), and not before the
  * instant at which that clock hour began. The label alone cannot tell the two passes of an hour that comes twice, and
@@ -180,7 +194,7 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
 export function firstHourNotOver(hours: PlaceHours<{ time: string[] }>, ms: number, hour: string | undefined): number | undefined {
   const { block: { time }, corrected } = hours;
   if (!corrected || hour === undefined) return undefined;
-  const began = ms - (ms + IANAZone.create(corrected.zoneAt(ms)).offset(ms) * 60_000) % HOUR_MS;
+  const began = clockHourBegan(ms, corrected.zoneAt(ms));
   const index = time.findIndex((label, i) => label.slice(0, 13) >= hour && corrected.instants[i] >= began);
   if (index !== -1) return index;
   return time[time.length - 1]?.slice(0, 10) === hour.slice(0, 10) ? time.length : undefined;

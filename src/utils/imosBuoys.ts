@@ -25,6 +25,7 @@ import { formatDirection, formatWaveHeight, formatWavePeriod } from './marine.js
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
 import { formatStationDistance } from './tides.js';
 import { singleLineText } from './upstreamText.js';
+import { defaultUnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/imos-buoys.test.ts, G160)
@@ -332,7 +333,7 @@ export function formatImosBuoyBlock(near: NearestImosBuoy, timezone: string): st
     IMOS_PART_HEADING,
     `- **Station:** ${row.site}, ${formatStationDistance(near.distanceKm, near.bearing)}`,
     `- **Operator:** ${row.institution}`,
-    `- **Observed:** ${formatInTimezoneWithZone(new Date(row.timeMs).toISOString(), timezone)} (${ageText})`,
+    `- **Observed:** ${formatInTimezoneWithZone(new Date(row.timeMs).toISOString(), timezone, 'medium', defaultUnitPreferences.timeFormat)} (${ageText})`,
     wavesLine(row),
     '',
     SITE_NOTE,

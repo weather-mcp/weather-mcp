@@ -3,7 +3,7 @@
  * readings of the Goat Canyon gauge (NOAA NWPS, December 2026): 4.44 ft on the 11th, then 16.16 ft on the 30th.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatStageTrend, handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
+import { computeStageTrend, formatStageTrend, handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import { flowTrend } from '../../src/utils/nwpsReading.js';
 
 const norm = (text: string): string => text.replace(/[\u202F\u00A0]/g, ' ');
@@ -44,12 +44,34 @@ describe('readings more than a day apart', () => {
       .toEqual(['**Trend:** (-3.1 ft since the reading before it, 4 days earlier); newest reading in the series: Dec 26, 2026, 6:00 AM']);
   });
 
-  it('24 hours is a trend as before, 25 is not, for stage and flow', () => {
-    expect(formatStageTrend({ direction: 'rising', delta: 1, windowHours: 24 })).toBe('↗ rising (+1.0 ft / 24h)');
-    expect(formatStageTrend({ direction: 'steady', delta: 0, windowHours: 25 })).toBe('(+0.0 ft since the reading before it, 25 hours earlier)');
-    const flow = (hours: number) => flowTrend([{ time: 0, value: 3 }, { time: hours * 3600_000, value: 5 }], 6);
-    expect(flow(24)).toBe('↗ rising (+2000 cfs / 24h)');
-    expect(flow(25)).toBe('(+2000 cfs since the reading before it, 25 hours earlier)');
+  const HOUR = 3_600_000;
+  const stage = (ms: number, change: number) => {
+    const from = Date.parse('2026-12-28T00:00:00Z');
+    const trend = computeStageTrend([[from, 3], [from + ms, 3 + change]].map(
+      ([time, primary]) => ({ validTime: new Date(time).toISOString(), generatedTime: '', primary, secondary: -999 })
+    ));
+    return trend && formatStageTrend(trend);
+  };
+  const flow = (ms: number) => flowTrend([{ time: 0, value: 3 }, { time: ms, value: 5 }], 6);
+
+  it.each([[24 * HOUR - 1], [24 * HOUR]])('%i ms is a trend as before, for stage and flow', ms => {
+    expect(stage(ms, 2)).toBe('↗ rising (+2.0 ft / 24h)');
+    expect(stage(ms, 0)).toBe('→ steady (last 24h)');
+    expect(flow(ms)).toBe('↗ rising (+2000 cfs / 24h)');
+  });
+
+  it.each([
+    [24 * HOUR + 1, '24 hours'], [24.25 * HOUR, '24 hours'], [24.5 * HOUR, '25 hours'], [47.75 * HOUR, '48 hours'], [48 * HOUR, '2 days'], [458 * HOUR, '19 days']
+  ])('%d ms is none, and the text says %s', (ms, span) => {
+    expect(stage(ms, 2)).toBe(`(+2.0 ft since the reading before it, ${span} earlier)`);
+    expect(stage(ms, -0.04)).toBe(`(+0.0 ft since the reading before it, ${span} earlier)`);
+    expect(stage(ms, -0.06)).toBe(`(-0.1 ft since the reading before it, ${span} earlier)`);
+    expect(flow(ms)).toBe(`(+2000 cfs since the reading before it, ${span} earlier)`);
+  });
+
+  it('a whole report with two readings 24 hours and 15 minutes apart', async () => {
+    expect(await lines([['2026-12-29T22:15:00Z', 3], ['2026-12-30T22:30:00Z', 5]], true))
+      .toEqual(['**River Stage:** 5.00 ft  (+2.0 ft since the reading before it, 24 hours earlier)']);
   });
 });
 

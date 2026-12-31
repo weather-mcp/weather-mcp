@@ -333,6 +333,111 @@ describe('by hour', () => {
   });
 });
 
+describe('by hour, near a border where our zone can be the wrong one', () => {
+  const SHIHEZI = { latitude: 44.3023, longitude: 86.0369 };
+  const TORNIO = { latitude: 65.848, longitude: 24.1466 };
+
+  it.each([
+    { name: 'Shihezi, two hours', place: SHIHEZI, auto: 28800, zone: 'Asia/Shanghai', now: '2026-12-24T23:30:00Z', day: '2026-12-25', count: 8, last: 'Dec 25, 2026, 7:00 AM' },
+    { name: 'Tornio, one hour', place: TORNIO, auto: 7200, zone: 'Europe/Helsinki', now: '2026-12-24T23:30:00Z', day: '2026-12-25', count: 2, last: 'Dec 25, 2026, 1:00 AM' }
+  ])('$name: the hours are on the clock of the archive, as after UTC reached the date', async ({ place, auto, zone, now, day, count, last }) => {
+    const archive = guardedArchive(auto, zone);
+    const text = await ask(archive, now, { ...place, ...on(day) });
+    expect(zoneLine(text)).toBe(`- **Timezone:** ${zone}`);
+    expect(rows(text)).toHaveLength(count);
+    expect(rows(text).at(-1)).toEqual(row(last, '2026-12-24T23:00Z'));
+    expect(asked(archive.zoneRequest)).toEqual(['auto 2026-12-24..2026-12-24']);
+    expect(archive.request).toHaveBeenCalledTimes(1);
+    // The zone is kept: the next question costs one request
+    await ask(archive, now, { ...place, start_date: '2026-12-24', end_date: day });
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+    // UTC has reached the date: no zone question
+    const later = await ask(archive, '2026-12-25T00:01:00Z', { ...place, ...on(day) });
+    expect(rows(later).slice(0, count)).toEqual(rows(text));
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['fails', async () => { throw new Error('down'); }],
+    ['names no zone', async () => ({ timezone: 'not a zone' })],
+    ['names another zone with our clock', async () => ({ timezone: 'Asia/Dhaka' })]
+  ])('the question %s: the hours are on our clock, which the answer names', async (_name, answer) => {
+    const archive = guardedArchive(28800);
+    archive.zoneRequest.mockImplementation(answer as never);
+    const text = await ask(archive, '2026-12-24T23:30:00Z', { ...SHIHEZI, ...on('2026-12-25') });
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+    expect(zoneLine(text)).toBe('- **Timezone:** Asia/Urumqi');
+    expect(rows(text)).toHaveLength(6);
+    expect(rows(text).at(-1)).toEqual(row('Dec 25, 2026, 5:00 AM', '2026-12-24T23:00Z'));
+  });
+
+  it('the question never ends: after 5 seconds the hours are on our clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const archive = guardedArchive(28800);
+    archive.zoneRequest.mockImplementation(() => new Promise(() => undefined));
+    let text: string | undefined;
+    const call = ask(archive, '2026-12-24T23:30:00Z', { ...SHIHEZI, ...on('2026-12-25') }).then(value => { text = value; });
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(text).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    await call;
+    expect(zoneLine(text as unknown as string)).toBe('- **Timezone:** Asia/Urumqi');
+  });
+
+  it.each([
+    { name: 'Shihezi', place: SHIHEZI, auto: 28800, zone: 'Asia/Shanghai', now: '2026-12-24T16:30:00Z', ours: 'Asia/Urumqi', behind: 'Asia/Dhaka' },
+    { name: 'Tornio', place: TORNIO, auto: 7200, zone: 'Europe/Helsinki', now: '2026-12-24T22:30:00Z', ours: 'Europe/Stockholm', behind: 'Europe/Berlin' }
+  ])('$name: a day that has begun on the clock of the archive only is answered', async ({ place, auto, zone, now, ours, behind }) => {
+    const archive = guardedArchive(auto, zone);
+    for (const range of [on('2026-12-25'), on('2026-12-24', '2026-12-25')]) {
+      const text = await ask(archive, now, { ...place, ...range });
+      expect(zoneLine(text)).toBe(`- **Timezone:** ${zone}`);
+      expect(rows(text).at(-1)?.[0]).toBe('Dec 25, 2026, 12:00 AM');
+    }
+    expect(asked(archive.zoneRequest)).toEqual(['auto 2026-12-24..2026-12-24']);
+
+    // No answer, or a zone where the day has not begun: the refusal of before.
+    for (const answer of [async () => { throw new Error('down'); }, async () => ({ timezone: behind })]) {
+      const other = guardedArchive(auto, zone);
+      other.zoneRequest.mockImplementation(answer as never);
+      const refusal = await ask(other, now, { ...place, ...on('2026-12-25') }).catch((e: unknown) => e);
+      expect((refusal as Error).message).toBe(`Start date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-24 (${ours}).`);
+      expect(other.zoneRequest).toHaveBeenCalledTimes(1);
+      expect(other.request).not.toHaveBeenCalled();
+    }
+  });
+
+  it('near Michigan City, in the US: NOAA gets the day from the midnight of the zone that has begun it', async () => {
+    const MICHIGAN_CITY = { latitude: 41.5, longitude: -86.9 };
+    const archive = guardedArchive(-18000, 'America/New_York');
+    const noaa = { getHistoricalObservations: vi.fn(async () => { throw new Error('stop here'); }) };
+    await ask(archive, '2026-12-25T05:30:00Z', { ...MICHIGAN_CITY, ...on('2026-12-25') }, { noaa }).catch(() => undefined);
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+    const [, , start, end] = noaa.getHistoricalObservations.mock.calls[0] as unknown as [number, number, Date, Date];
+    expect([start, end].map((date) => date.toISOString())).toEqual(['2026-12-25T05:00:00.000Z', '2026-12-25T05:30:00.000Z']);
+  });
+
+  it('no question before the refusal far from a border, or hours before the day begins anywhere near', async () => {
+    for (const [place, now] of [[TOKYO, '2026-12-24T14:30:00Z'], [SHIHEZI, '2026-12-24T12:00:00Z']] as const) {
+      const archive = guardedArchive(0);
+      await expect(ask(archive, now, { ...place, ...on('2026-12-25') })).rejects.toThrow('cannot be in the future');
+      expect(archive.zoneRequest).not.toHaveBeenCalled();
+    }
+  });
+
+  it('far from a border, or for days alone, no zone is asked for', async () => {
+    for (const place of [TOKYO, SYDNEY, DELHI, KATHMANDU]) {
+      const archive = guardedArchive(0);
+      await ask(archive, '2026-12-24T22:30:00Z', { ...place, ...on('2026-12-25') });
+      expect(archive.zoneRequest).not.toHaveBeenCalled();
+      expect(archive.request).toHaveBeenCalledTimes(1);
+    }
+    const archive = guardedArchive(28800);
+    await ask(archive, '2026-12-24T23:30:00Z', { ...SHIHEZI, ...on('2026-11-10', '2026-12-25') });
+    expect(archive.zoneRequest).not.toHaveBeenCalled();
+  });
+});
+
 describe('by day', () => {
   it('Tokyo, 40 dates to today: the days that are over, asked for up to the UTC date', async () => {
     const archive = guardedArchive(32400);
