@@ -574,7 +574,7 @@ describe.each([
       textOf(await callCurrent({ ...ANCHORAGE, source: 'noaa' }, buildFakes())),
       textOf(await callSummary({ ...ANCHORAGE }, buildFakes())),
     ]) {
-      expect(text).toContain('**Station:** https://api.weather.gov/stations/PAMR');
+      expect(text).toContain('**Station:** Merrill Field (PAMR), ');
       expect(text).toMatch(/\*\*Time:\*\* Dec 24, 2026,? 8:40 AM AKST/);
     }
   });
@@ -591,7 +591,7 @@ describe('a damaged first entry is still the nearest station', () => {
 
     const text = textOf(await callCurrent({ ...ANCHORAGE, units: 'imperial' }, buildFakes()));
 
-    expect(text).toContain('stations/PAFA');
+    expect(text).toContain('**Station:** Fairbanks (PAFA), ');
     expect(text).toMatch(NOTE);
     expect(text.split('requested point').length - 1).toBe(1);
   });
@@ -620,7 +620,7 @@ describe('a damaged first entry is still the nearest station', () => {
       await callHistorical({ ...ANCHORAGE, start_date: '2026-12-23', end_date: '2026-12-24' }, fakes)
     );
 
-    expect(current).toContain('stations/PAMR');
+    expect(current).toContain('**Station:** Merrill Field (PAMR), ');
     expect(current).not.toContain('nearest station');
     expect(past).toContain('**Data source:** NOAA Real-time API');
     expect(fakes.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();

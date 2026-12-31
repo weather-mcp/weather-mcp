@@ -82,7 +82,7 @@ describe('get_alerts, the times of an NWS alert', () => {
     expect(timeLines(half)).toEqual([
       '**Updated:** Dec 30, 2026, 8:43 PM CST',
       '**Effective:** Dec 30, 2026, 8:42 PM CST',
-      '**Expires:** Dec 30, 2026, 9:15 PM CST',
+      '**Expires:** Dec 30, 2026, 9:15 PM CST (the end of this message, not of the hazard: see Ends)',
       '**Onset:** Dec 30, 2026, 8:45 PM CST',
       '**Ends:** Dec 31, 2026, 12:05 AM CST'
     ]);
@@ -90,7 +90,7 @@ describe('get_alerts, the times of an NWS alert', () => {
     expect(timeLines(day)).toEqual([
       '**Updated:** Dec 30, 2026, 20:43 CST',
       '**Effective:** Dec 30, 2026, 20:42 CST',
-      '**Expires:** Dec 30, 2026, 21:15 CST',
+      '**Expires:** Dec 30, 2026, 21:15 CST (the end of this message, not of the hazard: see Ends)',
       '**Onset:** Dec 30, 2026, 20:45 CST',
       '**Ends:** Dec 31, 2026, 00:05 CST'
     ]);
@@ -117,6 +117,27 @@ describe('get_alerts, the times of an NWS alert', () => {
   it('has the same form when no country code is known', async () => {
     const list = noaa([TORNADO]);
     expect(await alerts(list, '24h', 'full', handleGetAlerts, '')).toBe(await alerts(list, '24h'));
+  });
+
+  it.each([
+    ['ends after the message', {}, true],
+    ['ends a minute after the message, in another offset', { expires: '2026-12-30T21:15:00-06:00', ends: '2026-12-31T03:16:00Z' }, true],
+    ['an update that ends after the message', { messageType: 'Update' }, true],
+    ['ends at the same moment, in another offset', { ends: '2026-12-31T03:15:00Z' }, false],
+    ['ends before the message', { ends: '2026-12-30T21:00:00-06:00' }, false],
+    ['no end', { ends: null }, false],
+    ['an unreadable end', { ends: 'later' }, false],
+    ['no expiry', { expires: null }, false],
+    ['a cancellation', { messageType: 'Cancel' }, false],
+    ['a test message', { status: 'Test' }, false]
+  ])('says that `Expires` is the end of the message, not of the hazard: %s', async (_name, change, noted) => {
+    const note = ' (the end of this message, not of the hazard: see Ends)';
+    const text = await alerts(noaa([{ ...TORNADO, ...change }]), '24h');
+    const names = timeLines(text).map(line => TIME_LINE.exec(line)?.[1]);
+    expect(names.slice(0, 4)).toEqual(['Updated', 'Effective', 'Expires', 'Onset']);
+    expect(timeLines(text)[2].endsWith(note)).toBe(noted);
+    expect(text.split(note)).toHaveLength(noted ? 2 : 1);
+    if (noted) expect(names[4]).toBe('Ends');
   });
 
   it('does not read a clock from the arguments, because the tool declares none', async () => {

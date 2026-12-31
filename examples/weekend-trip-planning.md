@@ -135,7 +135,7 @@ get_weather_imagery({
 
 ## 📸 Current Imagery
 
-- **Timestamp:** 2026-12-18T04:40:00.000Z
+- **Timestamp:** Dec 18, 2026, 1:40 PM GMT+9
 - **Image URL:** https://tilecache.rainviewer.com/v2/radar/16cef2f1da92/512/6/56/25/4/1_1.png
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.6769,139.7639,7

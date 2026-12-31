@@ -273,7 +273,7 @@ describe('through the dispatch', () => {
     vi.spyOn(NOAAService.prototype, 'getStations').mockImplementation(noaaFake().getStations as never);
     vi.spyOn(NOAAService.prototype, 'getLatestObservation').mockImplementation(noaaFake().getLatestObservation as never);
     const text = await call('get_weather_summary', { include: ['current'] });
-    expect(text).toContain('- **Station:** https://api.weather.gov/stations/KMDW');
+    expect(text).toContain('- **Station:** Chicago Midway (KMDW), elevation 623ft');
     expect(text).not.toContain('Drought');
     expect(getMonthly).not.toHaveBeenCalled();
     expect(getSeasonal).not.toHaveBeenCalled();

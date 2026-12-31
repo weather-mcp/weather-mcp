@@ -168,9 +168,10 @@ function headParagraphs(text: string): string[] {
   return rest.slice(0, end);
 }
 
+/** The code of the station whose reading is shown; its whole line is held in `noaa-station-line.test.ts`. */
 const stationLine = (text: string): string | undefined =>
-  text.split('\n').find(line => line.startsWith('**Station:**'));
-const shows = (id: string): string => `**Station:** https://api.weather.gov/stations/${id}`;
+  /^\*\*Station:\*\* .+ \(([A-Z0-9]+)\)(?:, .+)?$/m.exec(text)?.[1];
+const shows = (id: string): string => id;
 
 const METRIC = { units: 'metric' };
 const staleSince = (timeFormat: '12h' | '24h'): string =>
@@ -410,10 +411,10 @@ describe('NOAA substitute station: the note and its distance', () => {
     expect(substitutionLines(stale.text)).toEqual([
       `*Nearest station (KAAA) has not reported since ${staleSince('12h')}; showing Bravo Field (KBBB), 7.5 mi from the requested point, instead.*`,
     ]);
-    expect(stale.text.split('\n')).toContain(shows('KBBB'));
+    expect(stationLine(stale.text)).toBe(shows('KBBB'));
 
     const unreadable = await render([ALPHA, BRAVO], include, handleGetWeatherSummary);
     expect(substitutionLines(unreadable.text)).toEqual([UNREADABLE_BRAVO]);
-    expect(unreadable.text.split('\n')).toContain(shows('KBBB'));
+    expect(stationLine(unreadable.text)).toBe(shows('KBBB'));
   });
 });

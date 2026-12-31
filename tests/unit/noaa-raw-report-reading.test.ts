@@ -121,7 +121,14 @@ async function render(
   );
 }
 
-const shows = (id: string): string => `**Station:** https://api.weather.gov/stations/${id}`;
+const STATION_LINES: Record<string, string> = {
+  KAAA: '**Station:** Alpha Field (KAAA), 3.1 mi away',
+  KBBB: '**Station:** Bravo Field (KBBB), 7.5 mi away',
+  KCCC: '**Station:** Charlie Field (KCCC), 12.4 mi away',
+  PHHI: '**Station:** Wheeler Air Force Base / Oahu (PHHI), 0.5 mi away',
+  PHNL: '**Station:** Daniel K Inouye International Airport (PHNL), 11.0 mi away',
+};
+const shows = (id: string): string => STATION_LINES[id]!;
 const RAW_NOTE =
   '*NWS gives no decoded values for this station report. The temperature, dew point, humidity, wind and pressure below are read from the raw text of the same report; NWS may not have checked them.*';
 const RAW_NOTE_DRY =
@@ -309,7 +316,7 @@ describe('NOAA reading from the raw text of a report without decoded values', ()
   it('names the station asked when the report names none', async () => {
     const list = rawList('KAAA', MILD).map(entry => ({ ...entry, properties: { ...entry.properties, station: undefined } }));
     const text = await render(buildNoaaFake([alpha(list as unknown as ObservationResponse[])]));
-    expect(count(text, '**Station:** KAAA')).toBe(1);
+    expect(count(text, shows('KAAA'))).toBe(1);
     expect(count(text, RAW_NOTE)).toBe(1);
   });
 

@@ -356,7 +356,31 @@ describe('handleGetCurrentConditions — METAR search-tier widening', () => {
     const text = textOf(result);
 
     expect(aviation.getMetarsInBoundingBox).toHaveBeenCalledTimes(SEARCH_TIERS.length);
-    expect(text).toContain('No Station Nearby');
+    expect(text).toContain('No Recent Station Report Nearby');
+    expect(text).toContain('There may be no station there, or one that has stopped reporting');
+  });
+
+  it('names the nearest station that is silent, with its last report time and none of its values', async () => {
+    const lastAt = obsTimeMinutesAgo(8 * 60 + 20);
+    const silent = buildMetarObservation({ obsTime: lastAt });
+    const fartherSilent = buildMetarObservation({ icaoId: 'KFAR', name: 'Far Field', lat: SEATTLE.latitude + 0.5, obsTime: lastAt });
+    const text = textOf(await callCurrentConditions(
+      { ...SEATTLE, source: 'metar', units: 'metric', time_format: '24h' }, buildFakes(), undefined, buildAviationFake([fartherSilent, silent])
+    ));
+    const clock = DateTime.fromSeconds(lastAt, { zone: 'America/Los_Angeles' }).setLocale('en-US');
+
+    expect(text).toContain('No Recent Station Report Nearby');
+    expect(text).toContain('**No METAR station within 250 km has reported in the last 6 hours**');
+    expect(text).toContain('The nearest one with an earlier report is Seattle-Tacoma Intl (KSEA), 1.3 km from the requested point.');
+    expect(text).toContain(`${clock.toFormat('HH:mm')} ${clock.toFormat('ZZZZ')} (8.3 hours ago), too old to stand for the present weather.`);
+    expect(text).not.toMatch(/KFAR|There may be no station|\*\*(?:Temperature|Wind|Conditions):/);
+  });
+
+  it('does not name a silent station that is over 250 km away', async () => {
+    const away = buildMetarObservation({ lat: SEATTLE.latitude + 2.4, obsTime: obsTimeMinutesAgo(500) });
+    const text = textOf(await callCurrentConditions({ ...SEATTLE, source: 'metar' }, buildFakes(), undefined, buildAviationFake([], [], [away])));
+    expect(text).toContain('There may be no station there');
+    expect(text).not.toContain('KSEA');
   });
 });
 
@@ -529,7 +553,7 @@ describe('handleGetCurrentConditions — no METAR station within any tier', () =
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(text).toContain('No reporting station near this location');
+    expect(text).toContain('has reported in the last 6 hours**');
     expect(fakes.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
   });
 
@@ -542,7 +566,7 @@ describe('handleGetCurrentConditions — no METAR station within any tier', () =
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(text).toContain('No reporting station near this location');
+    expect(text).toContain('has reported in the last 6 hours**');
     expect(fakes.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
   });
 });

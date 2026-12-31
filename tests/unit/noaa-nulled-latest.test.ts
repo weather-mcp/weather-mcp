@@ -273,7 +273,7 @@ describe('NOAA current conditions with a nulled latest observation', () => {
 
     const text = textOf(await callHandler(noaa));
 
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KBBB');
+    expect(text).toContain('**Station:** Bravo Field (KBBB), elevation 33ft');
     expect(text).toContain('(20 minutes ago)');
     expect(text).toContain('**Temperature:** 64°F');
     expect(text).toMatch(
@@ -376,7 +376,7 @@ describe('NOAA current conditions: note for an empty core', () => {
       [
         '# Current Weather Conditions',
         '',
-        '**Station:** https://api.weather.gov/stations/KAAA',
+        '**Station:** Alpha Field (KAAA), elevation 33ft',
         timeLine(),
         '',
         NO_CORE_NOTE,

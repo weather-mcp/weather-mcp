@@ -50,10 +50,14 @@ import {
   RADAR_GAPS_SENTENCE,
   newestRadarFrame,
   radarFrameAge,
+  radarFrameClockTime,
   radarFrameTimeText,
-  radarFrameWarning
+  radarFrameWarning,
+  type RadarClock
 } from '../utils/radarFrame.js';
 import { WEB_MERCATOR_MAX_LATITUDE } from '../utils/webMercator.js';
+import { guessTimezoneFromCoords } from '../utils/timezone.js';
+import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
 /**
  * What a composite's outline layer (coastlines and borders) contributed:
@@ -340,13 +344,18 @@ async function renderComposite(
   return { base64: encoded.toString('base64'), zoom: z, outlines };
 }
 
+/** The clock of the radar times. The tool has no unit parameter, so the 12-hour or 24-hour form is the server's setting. */
+function radarClock(latitude: number, longitude: number): RadarClock {
+  return { timezone: guessTimezoneFromCoords(latitude, longitude), timeFormat: resolveUnitPreferences(undefined).timeFormat };
+}
+
 /** Lines describing an attached composite, including the required attributions. */
 function compositeAttachmentLines(
   frame: ImageryFrame,
   zoom: number,
   animated: boolean,
   outlines: OutlineState,
-  latitude: number,
+  { latitude, longitude }: { latitude: number; longitude: number },
   now: Date
 ): string {
   const outlineNote =
@@ -357,7 +366,7 @@ function compositeAttachmentLines(
         : ' Coastlines and borders are left out: the outline layer could not be retrieved.';
   const lines = [
     '',
-    `**Composited map attached:** radar frame ${radarFrameTimeText(frame.timestamp, now)} at zoom ${zoom}, rendered over a NASA GIBS base map with ${markerPlaceText(latitude)}.${outlineNote}`,
+    `**Composited map attached:** radar frame ${radarFrameTimeText(frame.timestamp, now, radarClock(latitude, longitude))} at zoom ${zoom}, rendered over a NASA GIBS base map with ${markerPlaceText(latitude)}.${outlineNote}`,
     '',
     `*${RADAR_BLANK_SENTENCE}*`
   ];
@@ -625,7 +634,7 @@ export async function handleGetWeatherImagery(
       }
     } else if (radarFrame !== undefined && radarMap !== undefined) {
       const { base64, zoom, outlines } = radarMap;
-      formatted += compositeAttachmentLines(radarFrame, zoom, result.animated, outlines, resolved.latitude, answer.generatedAt);
+      formatted += compositeAttachmentLines(radarFrame, zoom, result.animated, outlines, resolved, answer.generatedAt);
       content.push({ type: 'image', data: base64, mimeType: 'image/png' });
     } else {
       formatted += COMPOSITE_UNAVAILABLE_NOTE;
@@ -753,18 +762,24 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
  * agents that would otherwise carry an un-renderable image tag).
  */
 function formatFrameLine(
-  frame: { url: string; description?: string },
-  detail: DetailLevel
+  frame: { url: string; description?: string; timestamp: Date },
+  detail: DetailLevel,
+  clock: RadarClock
 ): string {
   if (detail === 'full') {
-    return `![${frame.description || 'Weather imagery'}](${frame.url})`;
+    // The service writes the frame time in UTC; the picture has the same clock as the line above it.
+    const { timestamp } = frame;
+    const text = Number.isFinite(timestamp.getTime())
+      ? frame.description?.replace(timestamp.toISOString(), () => radarFrameClockTime(timestamp, clock))
+      : frame.description;
+    return `![${text || 'Weather imagery'}](${frame.url})`;
   }
   return `**Image URL:** ${frame.url}`;
 }
 
 /** A frame time for a heading; an unreadable one is named, because `toISOString` throws on it. */
-function frameTimeOrUnknown(at: Date): string {
-  return Number.isFinite(at.getTime()) ? at.toISOString() : 'time not readable';
+function frameTimeOrUnknown(at: Date, clock: RadarClock): string {
+  return Number.isFinite(at.getTime()) ? radarFrameClockTime(at, clock) : 'time not readable';
 }
 
 /**
@@ -793,6 +808,7 @@ export function formatWeatherImageryResponse(
   lines.push('');
 
   const radar = response.type !== 'satellite';
+  const clock = radarClock(response.location.latitude, response.location.longitude);
   const newest = radar ? response.newestFrame ?? response.frames[0] : undefined;
   const newestWarning = newest && radarFrameWarning(newest.timestamp, response.generatedAt);
 
@@ -801,7 +817,7 @@ export function formatWeatherImageryResponse(
     lines.push(`## 🎬 Animation Frames (${response.frames.length} frames)`);
     lines.push('');
     if (newest !== undefined) {
-      lines.push(`**Newest frame:** ${radarFrameTimeText(newest.timestamp, response.generatedAt)}`);
+      lines.push(`**Newest frame:** ${radarFrameTimeText(newest.timestamp, response.generatedAt, clock)}`);
       lines.push('');
       if (newestWarning !== undefined) {
         lines.push(newestWarning);
@@ -819,8 +835,8 @@ export function formatWeatherImageryResponse(
     indicesToShow.forEach((index) => {
       const frame = response.frames[index];
       const frameNumber = index + 1;
-      lines.push(`### Frame ${frameNumber} - ${frameTimeOrUnknown(frame.timestamp)}`);
-      lines.push(formatFrameLine(frame, detail));
+      lines.push(`### Frame ${frameNumber} - ${frameTimeOrUnknown(frame.timestamp, clock)}`);
+      lines.push(formatFrameLine(frame, detail, clock));
       lines.push('');
     });
 
@@ -842,9 +858,9 @@ export function formatWeatherImageryResponse(
     lines.push(
       response.type === 'satellite'
         ? singleFrameScanTimeLine(frame.scanTime, response.generatedAt)
-        : `**Timestamp:** ${radarFrameTimeText(frame.timestamp, response.generatedAt)}`
+        : `**Timestamp:** ${radarFrameTimeText(frame.timestamp, response.generatedAt, clock)}`
     );
-    lines.push(formatFrameLine(frame, detail));
+    lines.push(formatFrameLine(frame, detail, clock));
     lines.push('');
   } else {
     lines.push('## ⚠️ No Imagery Available');

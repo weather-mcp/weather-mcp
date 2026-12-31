@@ -354,7 +354,7 @@ describe('drought line in each section branch', () => {
       buildFakes(buildOpenMeteoFake(), buildAviationFake([]))
     );
 
-    expect(withLine).toContain('ℹ️ **No reporting station near this location**');
+    expect(withLine).toMatch(/ℹ️ \*\*No METAR station within .+ has reported in the last 6 hours\*\*/);
     expect(fireWeatherSection(withLine)).toBe(`## Fire Weather\n${SUFFIX}`);
     expect(count(withLine, COOK_LINE)).toBe(1);
     expect(withLine.endsWith(`\n## Fire Weather\n${SUFFIX}\n---\n*Data source: NOAA Aviation Weather Center (aviationweather.gov) — METAR station observation*\n`)).toBe(true);

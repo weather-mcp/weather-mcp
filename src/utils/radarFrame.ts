@@ -5,6 +5,8 @@
  * look the same. So no text of `get_weather_imagery` may call a blank place dry, or the radar global.
  */
 
+import { formatInTimezoneWithZone } from './timezone.js';
+
 /** The `**Coverage:**` value of a radar answer. */
 export const RADAR_COVERAGE = 'Partial: only where RainViewer receives a weather radar';
 
@@ -43,16 +45,27 @@ function ageText(minutes: number): string {
   return `${Math.floor(minutes / 1440)} days`;
 }
 
-/** The frame time with its age: `2026-12-30T06:20:00.000Z (about 5 min old)`. */
-export function radarFrameTimeText(at: Date, now: Date): string {
+/** The clock for the time of a frame: the zone of the place that was asked for, and the 12-hour or 24-hour form. */
+export interface RadarClock {
+  timezone: string;
+  timeFormat: '12h' | '24h';
+}
+
+/** A readable frame time on that clock: `Dec 30, 2026, 7:20 AM GMT+1`. RainViewer gives a number, so the form is this server's. */
+export function radarFrameClockTime(at: Date, { timezone, timeFormat }: RadarClock): string {
+  return formatInTimezoneWithZone(at.toISOString(), timezone, 'medium', timeFormat);
+}
+
+/** The frame time with its age: `Dec 30, 2026, 7:20 AM GMT+1 (about 5 min old)`. */
+export function radarFrameTimeText(at: Date, now: Date, clock: RadarClock): string {
   const age = radarFrameAge(at, now);
   switch (age.kind) {
     case 'unreadable':
       return 'not readable, so the age of this picture is not known';
     case 'ahead':
-      return `${at.toISOString()} (ahead of this server's clock, so the age of this picture is not known)`;
+      return `${radarFrameClockTime(at, clock)} (ahead of this server's clock, so the age of this picture is not known)`;
     default:
-      return `${at.toISOString()} (about ${ageText(age.minutes)} old)`;
+      return `${radarFrameClockTime(at, clock)} (about ${ageText(age.minutes)} old)`;
   }
 }
 

@@ -138,7 +138,7 @@ function heading(day: number): string {
   return `**${name}:**\n`;
 }
 
-const intro = (days: number): string => `## 📅 Marine Forecast\n\n**Next ${days} days:**\n\n`;
+const intro = (days: number): string => `## 📅 Marine Forecast\n\n**Next ${days} ${days === 1 ? 'day' : 'days'}:**\n\n`;
 const count = (text: string, part: string): number => text.split(part).length - 1;
 const listsIn = (text: string): string[] =>
   text.match(/ {2}• Wave height through the day:\n(?: {3}- .*\n)+/g) ?? [];

@@ -412,8 +412,8 @@ describe('METAR current conditions (mocked, deterministic)', () => {
     );
 
     const text = result.content[0].text;
-    expect(text).toContain('# Current Conditions — No Station Nearby');
-    expect(text).toContain('No reporting station near this location');
+    expect(text).toContain('# Current Conditions — No Recent Station Report Nearby');
+    expect(text).toContain('has reported in the last 6 hours**');
 
     // One HTTP call per search tier (0.5°, 2.0°, 5.0°), all 204.
     expect(getSpy).toHaveBeenCalledTimes(3);

@@ -112,7 +112,7 @@ describe.each(TOOLS)('a newest report dated 31 November, through %s', (_tool, ha
 
   it('gives way to a good report of the next station, and the note says why', async () => {
     const text = await render({ KAAA: [report('KAAA', BAD_TIME)], KBBB: [report('KBBB', GOOD_TIME, 18)] }, handler, extra);
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KBBB');
+    expect(text).toContain('**Station:** KBBB Field (KBBB), 6.9 mi away');
     expect(text.split('\n')).toContain(timeLine(GOOD_TIME, '1.2 hours ago'));
     expect(text).toContain('*Nearest station (KAAA) gave no readable observation time; showing KBBB Field (KBBB)');
   });

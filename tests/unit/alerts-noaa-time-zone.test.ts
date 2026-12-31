@@ -164,7 +164,7 @@ describe('NOAA alert times carry the zone of each instant', () => {
     const text = await alertsText(CHICAGO, noaa);
 
     for (const label of ['Updated', 'Effective', 'Expires', 'Onset', 'Ends']) {
-      expect(line(text, label)).toMatch(/ C[SD]T$/);
+      expect(line(text, label)).toMatch(/ C[SD]T(?: \(the end of this message, not of the hazard: see Ends\))?$/);
     }
   });
 

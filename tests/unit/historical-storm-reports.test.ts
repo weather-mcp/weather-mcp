@@ -249,6 +249,26 @@ describe('get_historical_weather SPC storm-report section', () => {
     }
   });
 
+  it.each([
+    ['2025-04-03T11:59:00Z', ' so far; this report day ends at 12:00 UTC on 2025-04-03', '\n*These are the reports so far; this report day ends at 12:00 UTC on 2025-04-03.*\n'],
+    ['2025-04-03T12:00:00Z', '', '']
+  ])('at %s the report day of 2025-04-02 says whether it still runs', async (now, words, line) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    try {
+      const day = { start_date: '2025-04-02', end_date: '2025-04-02' };
+      const empty = await call({ ...FAR_FROM_REPORTS, ...day }, spcWith(published(FIXTURE)));
+      expect(empty).toContain(`\n### 2025-04-02\nNo storm reports within 25 miles${words}.\n`);
+      const listed = await call({ ...NEVADA_MO, ...day }, spcWith(published(FIXTURE)));
+      expect(listed).toContain('- **');
+      expect(listed.includes('so far')).toBe(line !== '');
+      expect(listed).toContain(line);
+      const none = await call({ ...NEVADA_MO, ...day }, spcWith(() => Promise.resolve({ status: 'not-published' })));
+      expect(none).toContain(`SPC published no storm report file for 2025-04-02${words}.\n`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a trimmed file with nothing nearby renders the trim note, never the empty line (G8)', async () => {
     const trimmed: StormReportFile = { reports: [], trimmed: true, skippedRows: 0 };
     const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(trimmed)));

@@ -189,9 +189,10 @@ function start(extra: Record<string, unknown> = {}, outerBudgetMs?: number): Cal
   return state;
 }
 
+/** The code of the station whose reading is shown; its whole line is held in `noaa-station-line.test.ts`. */
 const stationLine = (text: string): string | undefined =>
-  text.split('\n').find(line => line.startsWith('**Station:**'));
-const shows = (id: string): string => `**Station:** https://api.weather.gov/stations/${id}`;
+  /^\*\*Station:\*\* .+ \(([A-Z0-9]+)\)(?:, .+)?$/m.exec(text)?.[1];
+const shows = (id: string): string => id;
 const NO_CORE_NOTE =
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".';
 const substitutionLines = (text: string): string[] =>

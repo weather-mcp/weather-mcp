@@ -172,6 +172,26 @@ export function pickNearestStation(
 }
 
 /**
+ * The nearest station within `FAR_MAX_KM` whose last report is too old for an answer. For the text of an answer with no
+ * station, so that a place with a silent airport does not read as one with none. Its values are never shown.
+ */
+export function pickSilentStation(
+  stations: MetarObservation[],
+  latitude: number,
+  longitude: number,
+  now: Date
+): { observation: MetarObservation; distanceKm: number; ageMinutes: number } | null {
+  const silent = stations
+    .map(observation => ({
+      observation,
+      ageMinutes: ageInMinutes(observation, now),
+      distanceKm: calculateDistance(latitude, longitude, observation.lat, observation.lon)
+    }))
+    .filter(({ ageMinutes, distanceKm }) => ageMinutes > STALE_MAX_AGE_MINUTES && distanceKm <= FAR_MAX_KM);
+  return silent.sort((a, b) => a.distanceKm - b.distanceKm)[0] ?? null;
+}
+
+/**
  * Whether a wider search can still change the choice or what the answer says of it, when every place within
  * `coveredKm` has been asked for. A fresh station near by is enough: the answer makes no claim about others. A stale
  * one near by needs all of `NEAR_MAX_KM`, and one further away, which the answer calls the nearest, all up to itself.

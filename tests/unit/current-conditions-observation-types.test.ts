@@ -139,6 +139,8 @@ const STATION_NAMES: Record<string, string> = {
   KDDD: 'Delta Field',
   KEEE: 'Echo Field',
 };
+/** The station list of these tests has a name and a height, and no position. */
+const stationShown = (id: string, height = '33ft'): string => `${STATION_NAMES[id]} (${id}), elevation ${height}`;
 
 interface World {
   /** Station id to `/latest` body, nearest first. REJECTS fails the request. */
@@ -396,8 +398,8 @@ describe('3b. text fields that are not text (A1)', () => {
     it(`station as ${name} renders the identifier from the station list`, async () => {
       const good = await renderFields(HOT, 'imperial');
       const text = await renderFields({ ...HOT, station: bad }, 'imperial');
-      expect(lineStarting(good, '**Station:**')).toBe(`**Station:** ${stationUrl('KAAA')}`);
-      expect(text).toBe(good.replace(`**Station:** ${stationUrl('KAAA')}`, '**Station:** KAAA'));
+      expect(lineStarting(good, '**Station:**')).toBe(`**Station:** ${stationShown('KAAA')}`);
+      expect(text).toBe(good);
     });
 
     it(`a cloud amount as ${name} renders as null, and the other layers stay`, async () => {
@@ -417,7 +419,7 @@ describe('3b. text fields that are not text (A1)', () => {
         },
       }));
       expect(text).not.toContain('(unavailable)');
-      expect(lineStarting(text, '**Station:**')).toBe('**Station:** KAAA');
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KAAA')}`);
       expect(lineStarting(text, '**Temperature:**')).toBe('**Temperature:** 90°F');
       expect(lineStarting(text, '**Conditions:**')).toBeUndefined();
       expect(lineStarting(text, '**Cloud Cover:**')).toBeUndefined();
@@ -546,7 +548,7 @@ const FULL_SUN_HEAT_LINE =
 function undatedHead(id: string): string {
   return (
     '# Current Weather Conditions\n\n' +
-    `**Station:** ${stationUrl(id)}\n` +
+    `**Station:** ${stationShown(id)}\n` +
     `${UNDATED_TIME_LINE}\n` +
     `\n${UNDATED_WARNING}\n\n`
   );
@@ -616,7 +618,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
       const { text } = await renderWorld({
         latest: { KAAA: mild('KAAA', timestamp, 30), KBBB: mild('KBBB', minutesAgo(20), 18) },
       });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KBBB')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KBBB')}`);
       expect(lineStarting(text, '**Time:**')).toContain('(20 minutes ago)');
       expect(notes(text)).toEqual([NOTE_1_BRAVO]);
       expectNoBrokenTime(text);
@@ -626,7 +628,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
       const { text } = await renderWorld({
         latest: { KAAA: mild('KAAA', timestamp, 30), KBBB: mild('KBBB', STALE, 18) },
       });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KBBB')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KBBB')}`);
       expect(lineStarting(text, '**Time:**')).toContain('(2 days ago)');
       expect(notes(text)).toEqual([NOTE_1_BRAVO, STALE_WARNING]);
     });
@@ -639,7 +641,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
           KCCC: mild('KCCC', minutesAgo(20), 25),
         },
       });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KCCC')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KCCC')}`);
       expect(notes(text)).toEqual([NOTE_1_CHARLIE]);
     });
 
@@ -649,7 +651,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
         latest: { KAAA: mild('KAAA', timestamp, 30), KBBB: mild('KBBB', minutesAgo(20), 18) },
         lists,
       });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KBBB')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KBBB')}`);
       expect(notes(text)).toEqual([NOTE_1_BRAVO]);
 
       // Nothing fresh after it: its own dated entry renders, so no note is due.
@@ -681,7 +683,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
         KCCC: mild('KCCC', minutesAgo(20), 25),
       };
       const { text } = await renderWorld({ latest });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KCCC')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KCCC')}`);
       expect(notes(text)).toHaveLength(1);
       expect(notes(text)[0]).toMatch(
         /^\*Nearest station \(KAAA\) has not reported since Aug 11, 2026.*; showing Charlie Field \(KCCC\) instead\.\*$/
@@ -689,7 +691,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
 
       const { KAAA, KBBB } = latest;
       const { text: without } = await renderWorld({ latest: { KAAA, KBBB } });
-      expect(lineStarting(without, '**Station:**')).toBe(`**Station:** ${stationUrl('KAAA')}`);
+      expect(lineStarting(without, '**Station:**')).toBe(`**Station:** ${stationShown('KAAA')}`);
       expect(notes(without)).toEqual([STALE_WARNING]);
     });
 
@@ -697,7 +699,7 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
       const { text } = await renderWorld({
         latest: { KAAA: REJECTS, KBBB: mild('KBBB', timestamp, 18), KCCC: mild('KCCC', minutesAgo(20), 25) },
       });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KCCC')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KCCC')}`);
       expect(notes(text)).toEqual([UNREADABLE_NOTE_CHARLIE]);
     });
 
@@ -748,7 +750,7 @@ describe('15. a body with no properties object', () => {
 
     it(`${name}: ahead of a fresh station, a note says it could not be read`, async () => {
       const { text } = await renderWorld({ latest: { KAAA: body, KBBB: mild('KBBB', minutesAgo(20), 18) } });
-      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KBBB')}`);
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KBBB')}`);
       expect(notes(text)).toEqual([UNREADABLE_NOTE_BRAVO]);
     });
 
@@ -843,7 +845,7 @@ describe('18. get_weather_summary with a numeric temperature unit', () => {
       latest: { KAAA: observation('KAAA', FRESH, { ...HOT, temperature: { unitCode: 5, value: 32 } }) },
     }));
     expect(text).not.toContain('(unavailable)');
-    expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KAAA')}`);
+    expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KAAA')}`);
     expect(lineStarting(text, '**Temperature:**')).toBeUndefined();
     expect(lineStarting(text, '**Humidity:**')).toBe('**Humidity:** 70%');
   });
