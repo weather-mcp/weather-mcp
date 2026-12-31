@@ -43,6 +43,7 @@ import { ArsoObservationsService } from '../../src/services/arsoObservations.js'
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
+import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
@@ -148,7 +149,8 @@ function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA
     lvgmc: { getReadingsNear: vi.fn(read) },
     rmi: { getReadingsNear: vi.fn(read) },
     knmi: { getReadingsNear: vi.fn(read) },
-    metno: { getReadingsNear: vi.fn(read) }
+    metno: { getReadingsNear: vi.fn(read) },
+    southtyrol: { getReadingsNear: vi.fn(read) }
   };
 }
 const requests = (s: Sources): number =>
@@ -465,6 +467,16 @@ const SCHIPHOL: StationReading = {
   temperatureC: 8.6,
   humidityPct: 76
 };
+const BOLZANO: StationReading = {
+  stationId: '83200MS',
+  name: 'Bozen / Bolzano',
+  latitude: 46.4977,
+  longitude: 11.3128,
+  elevationM: 245,
+  observedAtMs: Date.parse('2026-12-31T00:30:00Z'),
+  temperatureC: 1.4,
+  humidityPct: 100
+};
 const BLINDERN: StationReading = {
   stationId: '0-20000-0-01492',
   name: 'OSLO - BLINDERN',
@@ -744,6 +756,32 @@ const NEW_COUNTRIES: Array<[string, NewCountry]> = [
       '- **Temperature:** 34.7°F (1.5°C)',
       '- **Precipitation, 10 minutes to 8:00 PM:** 0.00 in (0.0 mm)'
     ]
+  }],
+  ['Bolzano', {
+    provider: 'southtyrol',
+    code: 'IT',
+    point: { latitude: 46.4983, longitude: 11.3548 },
+    elevation: 262,
+    nowMs: Date.parse('2026-12-31T00:53:46Z'),
+    reading: BOLZANO,
+    // No wind and no amount: the service states no period for either.
+    metric: [
+      '## Measured nearby (Autonomous Province of Bolzano – South Tyrol)',
+      '',
+      '- **Station:** Bozen / Bolzano, 3.2 km (2.0 mi) away, elevation 245 m (804 ft)',
+      '- **Observed:** Dec 31, 2026, 01:30 GMT+1 (23 minutes ago)',
+      '- **Temperature:** 1.4°C (34.5°F)',
+      '- **Humidity:** 100%',
+      '',
+      "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*",
+      '',
+      '*Source: Autonomous Province of Bolzano – South Tyrol, Agency for Civil Protection, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). This server chose the station and converted the units.*'
+    ],
+    imperial: [
+      '- **Station:** Bozen / Bolzano, 2.0 mi (3.2 km) away, elevation 804 ft (245 m)',
+      '- **Observed:** Dec 31, 2026, 1:30 AM GMT+1 (23 minutes ago)',
+      '- **Temperature:** 34.5°F (1.4°C)'
+    ]
   }]
 ];
 
@@ -915,6 +953,14 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     return (result.content as Array<{ text: string }>).map((block) => block.text).join('\n');
   }
   const counts = (): number[] => spies.map((spy) => spy.mock.calls.length);
+
+  it('Trento asks South Tyrol and nobody else', async () => {
+    const southTyrol = vi.spyOn(SouthTyrolObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]);
+    await call('get_current_conditions', { latitude: 46.0679, longitude: 11.1211 });
+    expect(southTyrol).toHaveBeenCalledTimes(1);
+    expect(counts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
 
   it('each place asks its own provider', async () => {
     const text = await call('get_current_conditions', { ...VIENNA, units: 'metric' });

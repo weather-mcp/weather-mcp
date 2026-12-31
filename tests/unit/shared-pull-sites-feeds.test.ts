@@ -49,6 +49,7 @@ import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
@@ -655,6 +656,20 @@ const SITES: Site[] = [
     make: () => new LvgmcRiversService(),
     call: s => (s as LvgmcRiversService).getReadings(),
     body: () => json('lvgmc-rivers/readings.json')
+  },
+  {
+    name: 'south tyrol getRows',
+    message: 'South Tyrolean station readings request timed out',
+    make: () => new SouthTyrolObservationsService(),
+    call: s => (s as SouthTyrolObservationsService).getRows(),
+    body: () => json('south-tyrol-observations/sensors.json')
+  },
+  {
+    name: 'south tyrol getStations',
+    message: 'South Tyrolean station list request timed out',
+    make: () => new SouthTyrolObservationsService(),
+    call: s => (s as SouthTyrolObservationsService).getStations(),
+    body: () => json('south-tyrol-observations/stations.json')
   },
   {
     name: 'rmi getRows',

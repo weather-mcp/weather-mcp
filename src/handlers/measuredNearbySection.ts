@@ -1,8 +1,8 @@
 /**
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland (FMI), Denmark, Greenland and
  * the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden (SMHI), Switzerland (MeteoSwiss), Germany
- * (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia (LVĢMC), Belgium (RMI), the Netherlands (KNMI) and Norway (MET Norway):
- * routing, the start of the one read and the bounded wait.
+ * (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia (LVĢMC), Belgium (RMI), the Netherlands (KNMI), Norway (MET Norway) and
+ * South Tyrol in Italy (its province): routing, the start of the one read and the bounded wait.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startMeasuredNearby` never throws, the
  * function that it returns never rejects, and `measuredNearbyText` never throws. Each has an answer for "no
@@ -94,7 +94,8 @@ const LOG_SERVICE: Readonly<Record<MeasuredProvider, string>> = {
   rmi: 'RMI',
   knmi: 'KNMI',
   // Not the names of the forecast and the radar nowcast.
-  metno: 'MetNoStations'
+  metno: 'MetNoStations',
+  southtyrol: 'SouthTyrol'
 };
 
 /** The field while the country is not known yet, so no provider is. */
@@ -114,12 +115,13 @@ const ONE_ZONE: Readonly<Partial<Record<MeasuredProvider, string>>> = {
   rmi: 'Europe/Brussels',
   knmi: 'Europe/Amsterdam',
   // Svalbard keeps the time of the mainland.
-  metno: 'Europe/Oslo'
+  metno: 'Europe/Oslo',
+  southtyrol: 'Europe/Rome'
 };
 
 /**
  * The zone of the printed times. Finland, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
- * Netherlands and Norway have one each, and the country is confirmed before any text is made (G400).
+ * Netherlands, Norway and Italy have one each, and the country is confirmed before any text is made (G400).
  * The lookup by coordinates is coarse at a border: it puts the Finnish village of Kilpisjärvi in Norway, an
  * hour behind the main report, and the Latvian village of Indra in Belarus, an hour ahead.
  */
