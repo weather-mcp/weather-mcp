@@ -671,25 +671,6 @@ export function meteoSwissRecentNeeded(
   return (historical.days[historical.days.length - 1] as number) < endDay;
 }
 
-/**
- * Whether the range lies wholly in last year (UTC), the year that MeteoSwiss moves into its histories some weeks after
- * 1 January. Until then no file has it.
- */
-export function isMeteoSwissLastYear(startDate: string, endDate: string, nowMs: number): boolean {
-  const { startDay, endDay } = rangeDays(startDate, endDate);
-  const yearStart = yearStartDay(nowMs);
-  return startDay >= yearStartDay((yearStart - 1) * DAY_MS) && endDay < yearStart;
-}
-
-/**
- * Whether the history of an open series ends on the last day of the year before last: MeteoSwiss has not rewritten its
- * histories yet. It does so for all stations together, so the history of another open series ends there too.
- */
-export function isMeteoSwissHistoryBeforeRewrite(historical: MeteoSwissFile, span: MeteoSwissSpan, nowMs: number): boolean {
-  const lastYearStart = yearStartDay((yearStartDay(nowMs) - 1) * DAY_MS);
-  return span.toDay === null && historical.days.at(-1) === lastYearStart - 1;
-}
-
 // ---------------------------------------------------------------------------
 // Due days, days and coverage
 // ---------------------------------------------------------------------------

@@ -61,8 +61,6 @@ import {
   METEOSWISS_SECTION_WAIT_MS,
   formatMeteoSwissSection,
   isInMeteoSwissBox,
-  isMeteoSwissHistoryBeforeRewrite,
-  isMeteoSwissLastYear,
   limitMeteoSwissCandidates,
   listMeteoSwissCandidates,
   meteoSwissFirstPeriod,
@@ -202,20 +200,16 @@ async function findProduct(
   context: SectionContext,
   product: MeteoSwissProduct,
   candidates: readonly MeteoSwissCandidate[],
-  readFile: FileReader,
-  history: { lacksLastYear: boolean }
+  readFile: FileReader
 ): Promise<MeteoSwissSectionProduct | undefined> {
   const { startDate, lastDate, nowMs } = context;
   for (const { station, distanceKm, span } of candidates) {
     const first = meteoSwissFirstPeriod(span, startDate, lastDate, nowMs);
-    if (first === null || (history.lacksLastYear && span.toDay === null)) continue;
+    if (first === null) continue;
 
     const file = await readFile(station.code, first);
     if (file === null) return undefined;
     const historical = first === 'historical' ? file : null;
-    if (historical !== null && isMeteoSwissLastYear(startDate, lastDate, nowMs)) {
-      history.lacksLastYear ||= isMeteoSwissHistoryBeforeRewrite(historical, span, nowMs);
-    }
     let recent = first === 'recent' ? file : null;
     if (historical !== null && meteoSwissRecentNeeded(historical, span, lastDate, nowMs)) {
       recent = await readFile(station.code, 'recent');
@@ -241,10 +235,8 @@ async function finishWork(
   if (prepared === undefined) return '';
 
   const readFile = fileReader(context);
-  // From 1 January until MeteoSwiss rewrites its histories, one file of up to 6 MB shows that the others lack last year too.
-  const history = { lacksLastYear: false };
   const find = (product: MeteoSwissProduct): Promise<MeteoSwissSectionProduct | undefined> =>
-    findProduct(context, product, limitMeteoSwissCandidates(prepared[product], elevationM), readFile, history);
+    findProduct(context, product, limitMeteoSwissCandidates(prepared[product], elevationM), readFile);
 
   const parts: MeteoSwissSectionParts = {};
   const temperature = await find('temperature');

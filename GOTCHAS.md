@@ -14046,6 +14046,22 @@ A dropped word must not turn into a limit, and a missing height must not turn in
 
 **Status:** active. Not lintable.
 
+## G465 — The last date of one file says nothing about another file's copy
+
+**Trigger:** using what one file, station or product shows to skip the request for another one.
+
+**Rule:** a file's last date describes that copy only. Each file has its own cache age, so one copy can still show last year's cutoff
+while its neighbour already has the answer. Look at what was read already before you skip anything.
+
+**Why:** a shortcut for MeteoSwiss in January ([G280]) read one history and skipped the other stations. After the yearly rewrite, a
+copy of the first station from before it hid the valid days of the second one for up to 24 hours, with nothing said.
+
+**Verify:** load only the nearest station before a made-up rewrite, move the clock on by an hour, and ask for the missing year.
+
+**Evidence:** outside review of year-change (B1, B2), 2026-12-31. The shortcut was taken out before any release.
+
+**Status:** active. Not lintable. Related: [G280], [G306].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
