@@ -360,7 +360,7 @@ function formatOpenMeteoMarineConditions(
   }
 
   const current = data.current;
-  output += `**Observation Time:** ${formatInTimezone(current.time, zone, 'medium', resolveUnitPreferences(undefined).timeFormat)}\n\n`;
+  output += `**Modelled Values For:** ${formatInTimezone(current.time, zone, 'medium', resolveUnitPreferences(undefined).timeFormat)}\n\n`;
 
   // Overall safety assessment
   const safety = getSafetyAssessment(

@@ -451,7 +451,7 @@ describe('dispatch', () => {
 
       const result = await client.callTool({ name: 'get_marine_conditions', arguments: { ...MIAMI.at } });
       const content = result.content as Array<{ type: string; text: string }>;
-      expect(content[0].text).toContain(`\n\n${blockOf(MIAMI, 'America/New_York')}\n\n**Observation Time:**`);
+      expect(content[0].text).toContain(`\n\n${blockOf(MIAMI, 'America/New_York')}\n\n**Modelled Values For:**`);
       expect(result).not.toHaveProperty('isError');
       expect(points).toHaveBeenCalledTimes(1);
       expect(text).toHaveBeenCalledTimes(1);

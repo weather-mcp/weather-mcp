@@ -114,7 +114,7 @@ describe.each(UNREADABLE.map(zone => ({ zone, name: label(zone) })))('an answer 
       current: { time: '2026-12-25T14:00', interval: 3600, wave_height: 2 },
       daily: { time: ['2026-12-25', '2026-12-26'], wave_height_max: [2, 3] }
     })));
-    expect(line(text, 'Observation Time')).toBe('Dec 25, 2026, 2:00 PM');
+    expect(line(text, 'Modelled Values For')).toBe('Dec 25, 2026, 2:00 PM');
     expect(text).toContain('**Fri, Dec 25:**\n');
     expect(text).toContain('**Sat, Dec 26:**\n');
     expect(text).not.toMatch(BROKEN);
@@ -203,7 +203,7 @@ it('marine: an hour that this computer skips in spring is still printed as it ca
     ...COAST, current: { time: '2027-03-14T02:15', interval: 900, wave_height: 2 },
     daily: { time: ['2027-03-14', '2027-03-15'], wave_height_max: [2, 3] }
   })));
-  expect(line(text, 'Observation Time')).toBe('Mar 14, 2027, 2:15 AM');
+  expect(line(text, 'Modelled Values For')).toBe('Mar 14, 2027, 2:15 AM');
   expect(line(text, 'Timezone')).toBe('local');
 });
 

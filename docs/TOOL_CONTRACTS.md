@@ -672,6 +672,8 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
     5 μg/m³ (project limit), from a run at most 30 h old. No band, no advice.
   - One NWS map-service request at 2 dp, 5 s cap, 6 s wait. A known non-`us` country makes no request.
   - A 0 can also mean outside the grid, so it is never printed. Absence is never clean air.
+- **Model values are never called an observation**: Open-Meteo's values stand under `Modelled Values For`, with one line
+  that names CAMS and Open-Meteo. It speaks only for values with no other source named, because AQHI and PSI are measured.
 
 ## get_marine_conditions
 
