@@ -295,17 +295,22 @@ says otherwise. Everything here that `get_alerts` shows, the summary shows too.
   a message marked `AllClear` that names no earlier message. One that names an earlier message is an end: hidden, not
   counted.
 
-**`By hazard` line (`summary` only)**: MeteoAlarm, MET Norway (each group, the one of uncertain area too), national CAP,
-Canada and Japan
+**`By hazard` line (`summary` only)**: MeteoAlarm, MET Norway (each group, those of uncertain area and elsewhere
+too), national CAP, Canada and Japan
 
 - The names of the listed warnings with counts, ten at most, then `others: N`. An entry with no name is `not named`.
-- The caller gives the most severe first, so `others` never hides a severe one (Canada: Red, Orange, then type).
-- A name is cut after 80 characters; `|` becomes `/`, a backtick `'`, and `*` is left out.
+- The caller gives the most severe first, so `others` never hides a severe one (Canada: the full colour rank, Red,
+  Orange, none or unknown, Yellow; the type only on ties).
+- Names are grouped complete and cut after 80 characters for printing. A name must not format or imitate anything outside
+  itself: Markdown marks, `|` and entities are replaced by look-alikes, `*` and check marks are left out; ordinary names
+  stay as published.
 - The line is never in the private note, so it has no say in the summary's choice between tries. It changes no count,
   note or ✅.
 
-**No coverage**: the answer links the World Meteorological Organization's map of warnings and says that an empty map is
-not an all-clear. The server never asks that site.
+**No coverage**: every answer that says a place is not covered (no source, an overseas place after its own service's
+link, Google's not-covered answer, a point that NWS refuses) links the World Meteorological Organization's map of warnings
+and says that an empty map is not an all-clear. An answer for which a source was read never has the link. The server never
+asks that site.
 
 **NOAA (US)**
 
