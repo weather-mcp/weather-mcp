@@ -261,7 +261,7 @@ function formatNOAAMarineConditions(
   output += isOwnWater ? '' : `*Conditions describe ${region} — the nearest covered water body, which may be distant from the requested point.*\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Region:** ${region}\n`;
-  output += `**Last Updated:** ${formatInTimezone(data.timestamp, timezone)}\n\n`;
+  output += `**Last Updated:** ${formatInTimezone(data.timestamp, timezone, 'medium', resolveUnitPreferences(undefined).timeFormat)}\n\n`;
 
   // Above the sea state on purpose: that block judges the waves alone, and small waves can stand on a High day.
   output += ripCurrentBlock === '' ? '' : `${ripCurrentBlock}\n\n`;
@@ -360,7 +360,7 @@ function formatOpenMeteoMarineConditions(
   }
 
   const current = data.current;
-  output += `**Observation Time:** ${formatInTimezone(current.time, zone)}\n\n`;
+  output += `**Observation Time:** ${formatInTimezone(current.time, zone, 'medium', resolveUnitPreferences(undefined).timeFormat)}\n\n`;
 
   // Overall safety assessment
   const safety = getSafetyAssessment(

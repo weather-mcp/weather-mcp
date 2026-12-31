@@ -2162,9 +2162,9 @@ function formatOpenMeteoFooter(): string {
   return output;
 }
 
-/** A gauge time in the clock that the place had at that time. */
+/** A gauge time in the clock that the place had at that time, in the server's 12-hour or 24-hour form. */
 function formatStamp(validTime: string, timezone: string): string {
-  return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)));
+  return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)), 'medium', resolveUnitPreferences(undefined).timeFormat);
 }
 
 /**

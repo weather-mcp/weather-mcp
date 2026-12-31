@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_marine_conditions` and the US gauges of `get_river_conditions` follow the 24-hour clock in all their times.** With `WEATHER_TIME_FORMAT=24h` the time of the report, tides, water level, water temperature, buoys, rip current issue time and US river gauges still read `4:00 PM`, in one marine answer beside wave ranges such as `12:00 – 17:00`. They now read `16:00`. The 12-hour text is unchanged.
+
 ## [1.150.0] - 2026-12-30
 
 ### Security
