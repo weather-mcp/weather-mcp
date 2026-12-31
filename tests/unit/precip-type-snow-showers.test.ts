@@ -36,6 +36,9 @@ describe('light snow showers, as small as the rounding', () => {
     ['a rest of 0.1 mm after the subtraction', 5.5, 3.78, 0, 2.2, METRIC_PREFERENCES, 'snow 3.8 cm'],
     ['a rest of 0.1 mm beside steady rain: the steady rain stays', 6.8, 0.63, 5.8, 0.7, METRIC_PREFERENCES, 'snow 0.6 cm, rain 5.80 mm'],
     ['inches', 0.01, 0.07, 0, 0.01, IMPERIAL_PREFERENCES, 'snow 0.1 in'],
+    ['snow that is all of 1 mm', 1.0, 0.7, 0, 0.1, METRIC_PREFERENCES, 'snow 0.7 cm'],
+    ['the same in inches', 0.02, 0.14, 0, 0.01, IMPERIAL_PREFERENCES, 'snow 0.1 in'],
+    ['a little more in inches', 0.03, 0.21, 0, 0.01, IMPERIAL_PREFERENCES, 'snow 0.2 in'],
   ])('%s', (_case, total, snow, rain, showers, prefs, text) => {
     expect(line(total, snow, rain, showers, prefs)).toBe(`**Precipitation Type:** ${text}\n`);
   });

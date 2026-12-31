@@ -222,6 +222,7 @@ export interface StageTrend {
   direction: 'rising' | 'falling' | 'steady';
   delta: number; // ft, latest minus baseline
   windowHours: number; // actual window used (may differ from TREND_WINDOW_HOURS)
+  farApartMs?: number; // exact time between the two readings, only when it is more than a day
 }
 
 /**
@@ -253,7 +254,7 @@ export function computeStageTrend(
   const direction: StageTrend['direction'] =
     Math.abs(delta) < TREND_STEADY_THRESHOLD_FT ? 'steady' : delta > 0 ? 'rising' : 'falling';
 
-  return { direction, delta, windowHours: window.hours };
+  return { direction, delta, windowHours: window.hours, farApartMs: window.farApartMs };
 }
 
 /**
@@ -264,7 +265,7 @@ export function formatStageTrend(trend: StageTrend): string {
   // The sign is that of the printed number: a fall of 0.04 ft is no `-0.0`.
   const shown = displayValue(trend.delta, 1);
   const signed = `${shown < 0 ? '-' : '+'}${Math.abs(shown).toFixed(1)}`;
-  const farApart = farApartChange(`${signed} ft`, trend.windowHours);
+  const farApart = farApartChange(`${signed} ft`, trend.farApartMs);
   if (farApart !== undefined) return farApart;
   if (trend.direction === 'steady') {
     return `→ steady (last ${trend.windowHours}h)`;
