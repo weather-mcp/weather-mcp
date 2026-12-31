@@ -9,6 +9,10 @@
  * omits the lines with one warn, class only, skipped when the service already logged
  * the failure (`loggedFailure.ts`). No line is ever a claim of safety.
  *
+ * On the day that has begun, the worst hour can be over. Then the line is for the worst hour that is
+ * still to come, when that hour passes a band; else the line of the whole day stays, and says that
+ * its hour has passed. So no day loses its line.
+ *
  * - Open-Meteo (`resolveForecastThermalStress`): one hourly request (fixed °F and mph,
  *   no retry) supplies the inputs when a day passes, so a mild forecast makes no extra
  *   request and renders exactly as before.
@@ -64,6 +68,34 @@ const FROSTBITE_MARK = '🥶 **Frostbite risk';
 /** Does a date's text hold a frostbite line? Its worst hour can be in the night, so it stays under the first period. */
 export function holdsFrostbiteLine(text: string): boolean {
   return text.includes(FROSTBITE_MARK);
+}
+
+const PASSED_HOUR_NOTE = '*That hour has passed.*';
+
+/** The hour that runs at `nowMs`, written as the hours of a series are. `null` when the zone cannot be read. */
+function runningHour(nowMs: number, zone: string | undefined): string | null {
+  const now = DateTime.fromMillis(nowMs, { zone });
+  return now.isValid ? now.toFormat("yyyy-MM-dd'T'HH:00") : null;
+}
+
+/** Whether an hour is one of today's that ended before the hour that runs now. */
+function isPassed(time: string, running: string | null): boolean {
+  return running !== null && time.slice(0, 10) === running.slice(0, 10) && time < running;
+}
+
+/** The dates whose hours are partly over: the date of the running hour, when it is shown. */
+function begunDates(dates: readonly string[], running: string | null): string[] {
+  return running === null ? [] : dates.filter((date) => date === running.slice(0, 10));
+}
+
+/**
+ * The line for one side (heat or cold) of a day. `whole` is the line of the day's worst hour, and `ahead` makes the
+ * line of the worst hour that is still to come. An hour that has passed gives way to one ahead, and is marked when
+ * no hour ahead passes a band.
+ */
+function preferAhead(whole: string | null, time: string | undefined, running: string | null, ahead: () => string | null): string | null {
+  if (whole === null || time === undefined || !isPassed(time, running)) return whole;
+  return ahead() ?? `${whole} ${PASSED_HOUR_NOTE}`;
 }
 
 const FULL_SUN_CAVEAT =
@@ -149,6 +181,16 @@ function publishedHeatLine(peak: DailyPublishedWbgt, prefs: UnitPreferences): st
   );
 }
 
+/** The series without the temperatures of the hours that have passed, so that no picker can choose one. */
+function hoursFrom(series: ThermalHourSeries, running: string | null): ThermalHourSeries {
+  return { ...series, temperatureF: withoutPassed(series.temperatureF, series.time, running) };
+}
+
+/** Values with `null` at every hour that has passed. The positions stay. */
+function withoutPassed(values: readonly (number | null)[], time: readonly string[], running: string | null): (number | null)[] {
+  return values.map((value, i) => (typeof time[i] === 'string' && isPassed(time[i], running) ? null : value));
+}
+
 /**
  * Maps the NOAA resolver marks when it set a line from an NWS product (HeatRisk or
  * published WBGT); read only by `renderThermalStressByDay` for its header.
@@ -167,7 +209,8 @@ export async function resolveForecastThermalStress(
   forecast: OpenMeteoForecastResponse,
   prefs: UnitPreferences,
   // For the hourly list: read these hours on the clock of the place also when the zone name cannot be read, as its rows are.
-  onListClock = false
+  onListClock = false,
+  nowMs: number = Date.now()
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
@@ -235,11 +278,21 @@ export async function resolveForecastThermalStress(
       offsetSeconds: hours.utc_offset_seconds, zone, zoneData: process.versions.tz
     });
     const peaks = pickDailyThermalPeaks(placeHours.block, dates, DisplayThresholds.temperature.showHeatIndex);
+    const running = runningHour(nowMs, zone);
+    const aheadPeaks = pickDailyThermalPeaks(
+      hoursFrom(placeHours.block, running), begunDates(dates, running), DisplayThresholds.temperature.showHeatIndex
+    );
     for (const date of dates) {
       const peak = peaks.get(date);
       if (!peak) continue;
+      const ahead = aheadPeaks.get(date);
       // Cold before heat: the current-conditions order.
-      const rendered = [peak.cold ? coldLine(peak.cold, prefs) : null, peak.heat ? heatLine(peak.heat, prefs) : null]
+      const rendered = [
+        preferAhead(peak.cold ? coldLine(peak.cold, prefs) : null, peak.cold?.time, running, () =>
+          ahead?.cold ? coldLine(ahead.cold, prefs) : null),
+        preferAhead(peak.heat ? heatLine(peak.heat, prefs) : null, peak.heat?.time, running, () =>
+          ahead?.heat ? heatLine(ahead.heat, prefs) : null)
+      ]
         .filter((line): line is string => line !== null)
         .map((line) => `${line}\n`)
         .join('');
@@ -337,6 +390,16 @@ function hoursOf(dates: readonly string[], timeZone: string): { instantsMs: numb
   return { instantsMs, time };
 }
 
+/** The lines of one day on the NOAA path, and the hour that each is for. */
+interface DayLines {
+  cold: string | null;
+  coldTime: string | undefined;
+  heat: string | null;
+  heatTime: string | undefined;
+  /** The heat line bands off NWS's published WBGT. */
+  isHeatPublished: boolean;
+}
+
 const identity = (v: number): number => v;
 
 /**
@@ -350,7 +413,8 @@ export async function resolveNoaaForecastThermalStress(
   longitude: number,
   timeZone: string,
   gatePeriods: readonly ForecastPeriod[],
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  nowMs: number = Date.now()
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
@@ -403,47 +467,64 @@ export async function resolveNoaaForecastThermalStress(
       };
       const windChillF = sampleGridpointHourly(props.windChill, 'windChill', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs);
 
-      const peaks = pickDailyThermalPeaks(series, gateDates, DisplayThresholds.temperature.showHeatIndex);
-      const published = pickDailyPublishedWindChill(time, windChillF, gateDates);
-
       // Published WBGT only on dates passing the heat gate (codex-R1), sampled on its own
       // uom (G163: a wrong one warns once and every sample is null).
       const heatDates = noaaHeatGateDates(gatePeriods, timeZone);
-      const publishedWbgt =
+      const wbgtF =
         heatDates.length > 0
-          ? pickDailyPublishedWbgt(
-              time,
-              sampleGridpointHourly(
-                props.wetBulbGlobeTemperature,
-                'wetBulbGlobeTemperature',
-                'wmoUnit:degC',
-                celsiusToFahrenheit,
-                instantsMs
-              ),
-              heatDates
+          ? sampleGridpointHourly(
+              props.wetBulbGlobeTemperature,
+              'wetBulbGlobeTemperature',
+              'wmoUnit:degC',
+              celsiusToFahrenheit,
+              instantsMs
             )
-          : new Map<string, DailyPublishedWbgt>();
+          : time.map(() => null);
 
-      for (const date of gateDates) {
-        const coldPeak = published.get(date) ?? peaks.get(date)?.cold;
-        const coldText = coldPeak ? coldLine(coldPeak, prefs) : null;
-        if (coldText !== null) cold.set(date, coldText);
+      /** The two lines of each date, with the hour that each is for. */
+      const linesOf = (dates: readonly string[], from: string | null): Map<string, DayLines> => {
+        const hoursLeft = from === null ? series : hoursFrom(series, from);
+        const peaks = pickDailyThermalPeaks(hoursLeft, dates, DisplayThresholds.temperature.showHeatIndex);
+        const published = pickDailyPublishedWindChill(time, withoutPassed(windChillF, time, from), dates);
+        const publishedWbgt = pickDailyPublishedWbgt(
+          time, withoutPassed(wbgtF, time, from), dates.filter((date) => heatDates.includes(date))
+        );
+        const out = new Map<string, DayLines>();
+        for (const date of dates) {
+          const coldPeak = published.get(date) ?? peaks.get(date)?.cold;
 
-        // The interval holding the peak, read at that sample's own instant (codex-R3,
-        // G182: a repeated fall-back hour has two instants under one key).
-        const pub = publishedWbgt.get(date);
-        const instant = pub ? instantsMs[pub.sampleIndex] : undefined;
-        const span = instant === undefined ? null : intervalSpanMsAt(props.wetBulbGlobeTemperature, instant);
-        let heatText: string | null;
-        if (pub && span !== null && span <= NWS_WBGT_MAX_INTERVAL_MS) {
+          // The interval holding the peak, read at that sample's own instant (codex-R3,
+          // G182: a repeated fall-back hour has two instants under one key).
+          const pub = publishedWbgt.get(date);
+          const instant = pub ? instantsMs[pub.sampleIndex] : undefined;
+          const span = instant === undefined ? null : intervalSpanMsAt(props.wetBulbGlobeTemperature, instant);
           // Published wins where usable, even when it renders nothing (decision 4).
-          heatText = publishedHeatLine(pub, prefs);
-          if (heatText !== null) nwsSourced = true;
-        } else {
+          const isPublished = pub !== undefined && span !== null && span <= NWS_WBGT_MAX_INTERVAL_MS;
           const heatPeak = peaks.get(date)?.heat;
-          heatText = heatPeak ? heatLine(heatPeak, prefs) : null;
+          out.set(date, {
+            cold: coldPeak ? coldLine(coldPeak, prefs) : null,
+            coldTime: coldPeak?.time,
+            heat: isPublished ? publishedHeatLine(pub, prefs) : heatPeak ? heatLine(heatPeak, prefs) : null,
+            heatTime: isPublished ? pub.time : heatPeak?.time,
+            isHeatPublished: isPublished,
+          });
         }
-        if (heatText !== null) heat.set(date, heatText);
+        return out;
+      };
+
+      const running = runningHour(nowMs, timeZone);
+      const whole = linesOf(gateDates, null);
+      const left = linesOf(begunDates(gateDates, running), running);
+      for (const date of gateDates) {
+        const day = whole.get(date);
+        if (!day) continue;
+        const rest = left.get(date);
+        const coldText = preferAhead(day.cold, day.coldTime, running, () => rest?.cold ?? null);
+        if (coldText !== null) cold.set(date, coldText);
+        const heatText = preferAhead(day.heat, day.heatTime, running, () => rest?.heat ?? null);
+        if (heatText === null) continue;
+        heat.set(date, heatText);
+        if (heatText === rest?.heat ? rest.isHeatPublished : day.isHeatPublished) nwsSourced = true;
       }
     }
     if (heatRisk.size > 0) nwsSourced = true;
