@@ -13268,7 +13268,7 @@ area. NVE deletes old versions of its service without notice.
 **Trigger:** adding a national weather or river station source, or reading ARSO, CHMI or LVĢMC.
 
 **Rule:**
-1. A file that the publisher rewrites in place can be served as a part (ARSO: 25, 26, 27, 83 and 88 of 102 stations, for about 3.5 of 10 minutes). Refuse a small part and hold a large one for minutes only. One minimum count is not enough.
+1. A file that the publisher rewrites in place can be served as a part (ARSO: 25, 26, 27, 83 and 88 of 102 stations, for about 3.5 of 10 minutes). Refuse a small part and hold a large one for minutes only. One minimum count is not enough. For ARSO's current readings the committed list `src/data/arsoStations.ts` fills the gap: make it again (`npm run generate:arso-stations`) when stations change.
 2. One file can mix stations with 10- and 30-minute intervals. Read the interval before you name a period.
 3. A daily file can be missing for the first hour of the UTC day (CHMI, until about 01:02Z).
 4. `LATITUDE` in a station list can be degrees, minutes and seconds as one number (LVĢMC). Use `GEOGR2` and `GEOGR1`.
@@ -13903,6 +13903,34 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Rule:** name it as the primary period, and compare it with a buoy's dominant period (`DPD`), never with its average (`APD`).
 
 **Evidence:** 2026-12-30, number-leftovers: at 13 of 15 buoys on both coasts and Hawaii the grid was within 2 s of the dominant period, and 2 to 10 s above the average.
+
+**Status:** active. Not lintable.
+
+## G454 — Open-Meteo counts snow showers twice, and its daily weather code is the highest of any hour
+
+**Found:** 2026-12-30, question tour. **Trigger:** reading `showers_sum`, `snowfall_sum` or the daily `weather_code` of Open-Meteo.
+
+**Rule:** rain plus showers is not the liquid water of a day. `showers_sum` includes showers that fall as snow, and `snowfall_sum` has the same water again (0.7 cm for each mm, 7 in for each in). Compare the parts with `precipitation_sum`. The daily `weather_code` is the highest code of any hour, not the usual sky of the day.
+
+**Why:** Sapporo at -3 °C read `snow 3.9 cm, rain 2.20 mm`: `rain_sum` 0, `showers_sum` 2.2 mm, `snowfall_sum` 3.92 cm, `precipitation_sum` 5.5 mm. The daily code was the highest hourly code on 371 of 371 days in 53 places.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/precip-type-snow-showers.test.ts`.
+
+## G455 — Open-Meteo's archive has `Asia/Shanghai` in Xinjiang, and we have `Asia/Urumqi`
+
+**Found:** 2026-12-30, small faults. **Trigger:** putting hours that were asked for in UTC on the clock of a place.
+
+**Rule:** near a zone border and in Xinjiang the archive's clock can differ from ours by one or two hours. Where one answer must fit the archive's other days, ask it for its zone (`canHaveOtherClock`, `getArchiveZone`), and name the clock in the text.
+
+**Why:** for three places in Xinjiang the archive named `Asia/Shanghai`. Today's past weather there stood two hours off from that of every other day (433 towns).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/historical-today-ahead-of-utc.test.ts`. Related: [G359].
+
+## G456 — The open hydrology API of Finland (SYKE) has daily values only
+
+**Found:** 2026-12-30, research. **Trigger:** looking for Finnish river gauges.
+
+**Rule:** `Hydrologiarajapinta` 1.2 has one value for each station and day, stamped 00:00 with no zone. The newest day is there early with flag 108 (momentary values are missing). Never show it as a current reading.
 
 **Status:** active. Not lintable.
 
