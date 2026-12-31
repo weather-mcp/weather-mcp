@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A measured reading for places in South Tyrol (Italy), with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest temperature and humidity of one nearby station of the Autonomous Province of Bolzano – South Tyrol, with its distance, elevation and age. A place in Trentino, Belluno or Lombardy near the border of the province can get it too, for example Trento from Salorno, 19 km away; the heading says whose station it is. The places that had such a reading already have the same answers as before.
+  - **Which station.** The nearest one within 25 km that is within 200 m of the elevation of your place, with a reading at most 60 minutes old. The stations stand from 212 m to 3,399 m, but on many slopes and passes none is near enough in height.
+  - **No wind and no precipitation.** The province does not say what time these values cover, so they are not shown. It calls its values raw and not validated, and the answer says that they are not checked.
+  - Outside these places, Italy has no such section. A missing section says nothing about the weather.
+
 ## [1.150.0] - 2026-12-30
 
 ### Security
