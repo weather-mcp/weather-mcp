@@ -24,15 +24,14 @@
  * - The coordinates of the geometry are metres of EPSG:25832, so `LAT` and `LONG` are read.
  */
 
-import { DateTime } from 'luxon';
 import type { StationInfo, StationReading } from '../types/measuredStation.js';
 import {
   MEASURED_ELEVATION_RANGE_M,
   MEASURED_RANGES,
   isPlausiblePosition,
+  italianClockMs,
   newestSample,
   uniqueStations,
-  utcMinuteStampMs,
   valueInRange,
   type StationSample
 } from './measuredNearby.js';
@@ -56,8 +55,6 @@ export const SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE = 'South Tyrolean station rea
 /** Fixed message: the station list was not usable. */
 export const SOUTH_TYROL_LIST_UNUSABLE_MESSAGE = 'South Tyrolean station list returned an unusable response';
 
-const ZONE = 'Europe/Rome';
-const HOUR_MS = 3_600_000;
 const UNITS = { LT: '°C', LF: '%' } as const;
 const RANGES = { LT: MEASURED_RANGES.temperature, LF: MEASURED_RANGES.humidity } as const;
 type Quantity = keyof typeof UNITS;
@@ -88,12 +85,7 @@ const STAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):00(CET|CEST)$/;
  */
 export function southTyrolStampMs(text: unknown): number | undefined {
   const match = typeof text === 'string' ? STAMP.exec(text) : null;
-  if (match === null) return undefined;
-  const clockMs = utcMinuteStampMs(match.slice(1, 6).join(''));
-  if (clockMs === undefined) return undefined;
-  const offsetHours = match[6] === 'CEST' ? 2 : 1;
-  const ms = clockMs - offsetHours * HOUR_MS;
-  return DateTime.fromMillis(ms, { zone: ZONE }).offset === offsetHours * 60 ? ms : undefined;
+  return match === null ? undefined : italianClockMs(match.slice(1, 6).join(''), match[6] === 'CEST' ? 2 : 1);
 }
 
 /** German and Italian, as the province writes its places; one of them when they are the same. */

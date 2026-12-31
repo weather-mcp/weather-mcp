@@ -410,6 +410,18 @@ export function utcMinuteStampMs(text: unknown): number | undefined {
   return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : undefined;
 }
 
+/**
+ * The instant of an Italian clock time, `YYYYMMDDHHMM`, that states its offset, or `undefined` when the time does not
+ * exist or the offset is not the one in force in Italy at that instant. In the hour that the October night repeats both
+ * are, so a wrong one is not caught there.
+ */
+export function italianClockMs(text: string, offsetHours: 1 | 2): number | undefined {
+  const clockMs = utcMinuteStampMs(text);
+  if (clockMs === undefined) return undefined;
+  const ms = clockMs - offsetHours * 60 * MINUTE_MS;
+  return DateTime.fromMillis(ms, { zone: 'Europe/Rome' }).offset === offsetHours * 60 ? ms : undefined;
+}
+
 /** One value of a series, for `newestSample`. */
 export interface StationSample {
   /** `undefined` for a time that cannot be read: it can be the newest. */

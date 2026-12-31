@@ -4,13 +4,18 @@
  * `TrentinoObservationsService` fetches; `measuredNearby.ts` owns the limits, the choice and the text.
  *
  * Posture (G7, G8, G197, G272, G408):
- * - **A stamp carries its offset**, `2026-12-31T20:45:00+01`, and is read by it. Seen in winter only. A service that wrote
- *   `+01` beside summer time would give times an hour ahead of the clock, which are no reading, never a wrong age.
+ * - **A stamp is local clock time with its offset**, `2026-12-31T20:45:00+01`. Seen in winter only, so the offset must also be
+ *   the one in force in Italy at that instant: a service that kept `+01` beside summer time would make an old reading look
+ *   an hour fresher. Such a time is no time, so there is no reading. **One exception:** in the hour that the October night
+ *   repeats, both offsets are valid, so a wrong one is not caught, and for that one hour a year an age can be wrong by an hour.
  * - Temperature and humidity only. The values are "aggregated by 15 minutes" and nothing says how for the wind (`wind10m`
  *   can be a height or a period), and a sum of 15 minutes is no period that the section can name.
  * - The newest temperature decides, alone, and an unusable one is no reading (`newestSample`). The humidity needs its time.
+ *   A row that is damaged can be the newest, so it counts, with an unknown time.
  * - **An unknown number, a snow field and a silent station get the same answer**: a document with empty lists. That is
- *   "no reading", so the next station is tried. The document does not name its station, so nothing here can test it.
+ *   "no reading", so the next station is tried. The document does not name its station, so nothing here can test it. Only
+ *   an empty element is an empty list. A list with anything but rows, or one that comes twice, is a faulty answer: refused
+ *   for the temperature, so it is logged and not cached, and no humidity for the humidity.
  * - The list holds closed stations too, with an `enddate`. Only an entry with an empty one counts.
  */
 
@@ -23,9 +28,9 @@ import {
   decimalOf,
   isCurrent,
   isPlausiblePosition,
+  italianClockMs,
   newestSample,
   uniqueStations,
-  utcMinuteStampMs,
   valueInRange,
   type StationSample,
   type ValueRange
@@ -48,8 +53,6 @@ export const TRENTINO_MAX_STATIONS_TRIED = 2;
 export const TRENTINO_LIST_UNUSABLE_MESSAGE = 'Trentino station list returned an unusable response';
 /** Fixed message: the values of a station were not usable. */
 export const TRENTINO_STATION_UNUSABLE_MESSAGE = 'Trentino station readings returned an unusable response';
-
-const HOUR_MS = 3_600_000;
 
 /** The newest values of one station. Without a temperature it has no reading. */
 export type TrentinoValues = { observedAtMs: number; temperatureC: number; humidityPct?: number } | { temperatureC?: undefined };
@@ -108,41 +111,51 @@ export function parseTrentinoStations(body: unknown): StationInfo[] {
 
 const STAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):00\+0([12])$/;
 
-/** The instant of a stamp such as `2026-12-31T20:45:00+01`, or `undefined` for another form or a time that does not exist. */
+/**
+ * The instant of a stamp such as `2026-12-31T20:45:00+01`, or `undefined` for another form, a time that does not exist, or
+ * an offset that is not the one in force in Italy at that instant.
+ */
 export function trentinoStampMs(text: unknown): number | undefined {
   const match = typeof text === 'string' ? STAMP.exec(text) : null;
-  if (match === null) return undefined;
-  const clockMs = utcMinuteStampMs(match.slice(1, 6).join(''));
-  return clockMs === undefined ? undefined : clockMs - Number(match[6]) * HOUR_MS;
+  return match === null ? undefined : italianClockMs(match.slice(1, 6).join(''), match[6] === '2' ? 2 : 1);
 }
 
-/** The newest value of the series `<listName><entryName>…`, in the one unit that is read. */
-function newestOf(
+/**
+ * Every row of the series `<listName><entryName>…`, in the one unit that is read: `[]` for an empty element, and
+ * `undefined` for a list that is missing, comes twice, is too long or holds anything but rows. A row that is no element
+ * with children stays, with an unknown time.
+ */
+function samplesOf(
   root: Node,
   listName: string,
   entryName: string,
   unit: string,
   range: ValueRange
-): { atMs: number; value: number } | undefined {
+): StationSample[] | undefined {
   const list = root[listName];
-  if (!isNode(list)) return undefined;
-  const samples = entriesOf(list[entryName], TRENTINO_STATION_UNUSABLE_MESSAGE).map(
-    (entry): StationSample => ({
-      atMs: trentinoStampMs(entry.date),
-      value: entry['@_UM'] === unit ? valueInRange(decimalOf(entry.value), range) : undefined
-    })
+  if (list === '') return [];
+  if (!isNode(list) || Object.keys(list).join() !== entryName) return undefined;
+  const rows: unknown[] = Array.isArray(list[entryName]) ? list[entryName] : [list[entryName]];
+  if (rows.length > TRENTINO_MAX_ENTRIES) return undefined;
+  return rows.map((row) =>
+    isNode(row)
+      ? {
+          atMs: trentinoStampMs(row.date),
+          value: row['@_UM'] === unit ? valueInRange(decimalOf(row.value), range) : undefined
+        }
+      : { atMs: undefined, value: undefined }
   );
-  return newestSample(samples);
 }
 
-/** The newest values of one station. Throws a fixed error when the body is not the document. */
+/** The newest values of one station. Throws a fixed error when the body is not the document, or its list of temperatures is faulty. */
 export function parseTrentinoValues(body: unknown): TrentinoValues {
   const message = TRENTINO_STATION_UNUSABLE_MESSAGE;
   const root = rootOf(body, 'lastData', TRENTINO_STATION_MAX_RESPONSE_BYTES, message);
-  if (!('temperature_list' in root)) throw new Error(message);
-  const temperature = newestOf(root, 'temperature_list', 'air_temperature', '°C', MEASURED_RANGES.temperature);
+  const temperatures = samplesOf(root, 'temperature_list', 'air_temperature', '°C', MEASURED_RANGES.temperature);
+  if (temperatures === undefined) throw new Error(message);
+  const temperature = newestSample(temperatures);
   if (temperature === undefined) return {};
-  const humidity = newestOf(root, 'relative_humidity_list', 'relative_humidity', '%', MEASURED_RANGES.humidity);
+  const humidity = newestSample(samplesOf(root, 'relative_humidity_list', 'relative_humidity', '%', MEASURED_RANGES.humidity) ?? []);
   return {
     observedAtMs: temperature.atMs,
     temperatureC: temperature.value,

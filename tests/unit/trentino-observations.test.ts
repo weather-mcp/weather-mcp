@@ -18,6 +18,8 @@ vi.mock('axios', async (importOriginal) => {
   return { ...actual, default: { ...actual.default, create: mockCreate } };
 });
 
+import { METRIC_PREFERENCES } from '../../src/config/units.js';
+import { measuredNearbyText, startMeasuredNearby, type MeasuredSources } from '../../src/handlers/measuredNearbySection.js';
 import { TrentinoObservationsService } from '../../src/services/trentinoObservations.js';
 import type { StationReading } from '../../src/types/measuredStation.js';
 import { logger } from '../../src/utils/logger.js';
@@ -92,10 +94,24 @@ describe('trentinoStampMs', () => {
   it.each([
     ['2026-12-31T20:45:00+01', '2026-12-31T19:45:00Z'],
     ['2026-07-15T20:45:00+02', '2026-07-15T18:45:00Z'],
-    ['2026-07-15T20:45:00+01', '2026-07-15T19:45:00Z'],
+    // The night in October: the hour from 02:00 stands twice, and the offset tells the two apart.
+    ['2026-10-25T02:45:00+02', '2026-10-25T00:45:00Z'],
+    ['2026-10-25T02:45:00+01', '2026-10-25T01:45:00Z'],
+    // The night in March.
+    ['2026-03-29T01:45:00+01', '2026-03-29T00:45:00Z'],
+    ['2026-03-29T03:00:00+02', '2026-03-29T01:00:00Z'],
     ['2027-01-01T00:00:00+01', '2026-12-31T23:00:00Z']
   ])('%s is %s', (text, iso) => {
     expect(trentinoStampMs(text)).toBe(Date.parse(iso));
+  });
+
+  it.each([
+    ['the winter offset in summer', '2026-07-15T20:45:00+01'],
+    ['the summer offset in winter', '2026-12-31T20:45:00+02'],
+    ['the hour that March leaves out, with +01', '2026-03-29T02:45:00+01'],
+    ['the hour that March leaves out, with +02', '2026-03-29T02:45:00+02']
+  ])('refuses %s', (_name, text) => {
+    expect(trentinoStampMs(text)).toBeUndefined();
   });
 
   it.each(['2026-12-31T20:45:00', '2026-12-31T20:45:00Z', '2026-12-31T20:45:00+03', '2026-02-30T20:45:00+01', '', undefined])(
@@ -128,6 +144,47 @@ describe('parseTrentinoValues', () => {
     expect(parseTrentinoValues(swap(LASTE, NEWEST_TEMPERATURE, entry))).toEqual({});
   });
 
+  const NEWEST_ROW = /    <air_temperature UM="°C">\s*<date>2026-12-31T20:45:00\+01<\/date>\s*<value>2\.9<\/value>\s*<\/air_temperature>\n/;
+  /** The newest row as `row`, at its own place or before all the others. */
+  const withNewest = (row: string, first: boolean): string => {
+    const without = swap(LASTE, NEWEST_ROW, first ? '' : row);
+    return first ? swap(without, '<temperature_list>', `<temperature_list>${row}`) : without;
+  };
+
+  it.each([
+    ['another unit', '<air_temperature UM="°F"><date>2026-12-31T20:45:00+01</date><value>2.9</value></air_temperature>'],
+    ['no unit', '<air_temperature><date>2026-12-31T20:45:00+01</date><value>2.9</value></air_temperature>'],
+    ['nothing in it', '<air_temperature/>'],
+    ['text only', '<air_temperature>fault</air_temperature>']
+  ])('only the newest row has %s: no older one stands in, in either order', (_name, row) => {
+    expect(parseTrentinoValues(withNewest(row, false))).toEqual({});
+    expect(parseTrentinoValues(withNewest(row, true))).toEqual({});
+  });
+
+  const HUMIDITY = /<relative_humidity_list>[\s\S]*<\/relative_humidity_list>/;
+  const NOW_AND_BEFORE = [
+    '<relative_humidity UM="%"><date>2026-12-31T20:30:00+01</date><value>99</value></relative_humidity>',
+    '<relative_humidity UM="%"><date>2026-12-31T20:45:00+01</date><value>100</value></relative_humidity>'
+  ];
+  it.each([
+    ['a row with nothing in it', `${NOW_AND_BEFORE.join('')}<relative_humidity/>`],
+    ['a row of text, first', `<relative_humidity>fault</relative_humidity>${NOW_AND_BEFORE.join('')}`],
+    ['the newest row in another unit', `${NOW_AND_BEFORE[0]}${NOW_AND_BEFORE[1].replace('"%"', '"g"')}`],
+    ['the newest row in another unit, first', `${NOW_AND_BEFORE[1].replace('"%"', '"g"')}${NOW_AND_BEFORE[0]}`],
+    ['an error in place of the rows', '<error>fault</error>'],
+    ['text beside the rows', `${NOW_AND_BEFORE.join('')}fault`],
+    ['text in place of the rows', 'fault']
+  ])('a humidity list with %s drops the humidity only', (_name, rows) => {
+    const list = (inner: string): string => swap(LASTE, HUMIDITY, `<relative_humidity_list>${inner}</relative_humidity_list>`);
+    expect(parseTrentinoValues(list(NOW_AND_BEFORE.join('')))).toHaveProperty('humidityPct', 100);
+    expect(parseTrentinoValues(list(rows))).toEqual({ observedAtMs: QUARTER_TO, temperatureC: 2.9 });
+  });
+
+  it('a humidity list that comes twice drops the humidity only', () => {
+    const twice = swap(LASTE, '<relative_humidity_list>', '<relative_humidity_list /><relative_humidity_list>');
+    expect(parseTrentinoValues(twice)).toEqual({ observedAtMs: QUARTER_TO, temperatureC: 2.9 });
+  });
+
   it('a temperature in another unit is none', () => {
     expect(parseTrentinoValues(LASTE.replaceAll('UM="°C"', 'UM="°F"'))).toEqual({});
   });
@@ -145,13 +202,12 @@ describe('trentinoReading', () => {
     expect([at(60 * MINUTE), at(60 * MINUTE + 1), at(-5 * MINUTE), at(-5 * MINUTE - 1)]).toEqual([true, false, true, false]);
   });
 
-  it('a service that kept +01 beside summer time gives no reading, never a wrong age', () => {
-    const summer = parseTrentinoValues(LASTE.replaceAll('2026-12-31T20', '2026-07-15T20'));
-    // 20:45 of the local clock is 18:45 UTC, and the stamp says 19:45.
-    expect(trentinoReading(LASTE_STATION, summer, Date.parse('2026-07-15T18:56:40Z'))).toBeUndefined();
+  it('a service that kept +01 beside summer time gives no value at all', () => {
+    expect(parseTrentinoValues(LASTE.replaceAll('2026-12-31T20', '2026-07-15T20'))).toEqual({});
   });
 });
 
+const FAULT = '<lastData><temperature_list><error>fault</error></temperature_list></lastData>';
 const CONTACT = 'the Trentino station readings service';
 const SECRETS = ['meteotrentino.it', 'T0129', '46.07', 'codice'];
 
@@ -186,6 +242,12 @@ describeGarnishRead(mockGet, mockCreate, {
     ['a cut document', () => LASTE.slice(0, 900)],
     ['the list', () => LIST],
     ['no list of temperatures', () => '<lastData><wind_list /></lastData>'],
+    ['an error in the list of temperatures', () => FAULT],
+    ['text in the list of temperatures', () => '<lastData><temperature_list>temporarily unavailable</temperature_list></lastData>'],
+    ['text beside the temperatures', () => LASTE.replace('<temperature_list>', '<temperature_list>fault')],
+    ['an error beside the temperatures', () => LASTE.replace('<temperature_list>', '<temperature_list><error>fault</error>')],
+    ['two lists of temperatures', () => LASTE.replace('<temperature_list>', '<temperature_list /><temperature_list>')],
+    ['two empty lists of temperatures', () => EMPTY.replace('<temperature_list />', '<temperature_list /><temperature_list />')],
     ['CDATA', () => LASTE.replace('<value>2.9<', '<value><![CDATA[2.9]]><')]
   ],
   secrets: SECRETS
@@ -196,6 +258,8 @@ describe('TrentinoObservationsService', () => {
   let bodies: Record<string, string | Error>;
   let listBody: string;
   let status: number;
+  /** Station numbers whose answer has status 206. */
+  let partial: string[];
   /** `list`, or the number that was asked for. */
   const asked = (): string[] =>
     mockGet.mock.calls.map(([url, config]) => {
@@ -221,12 +285,13 @@ describe('TrentinoObservationsService', () => {
     mockGet.mockReset();
     listBody = LIST;
     status = 200;
+    partial = [];
     // From Trento: Laste, Liceo Galilei and Roncafort, in this order.
     bodies = { T0129: LASTE, T0454: EMPTY, T0135: RONCAFORT };
     mockGet.mockImplementation(async (url: string, config: { params: { codice?: string } }) => {
       const data = url.endsWith('/getListOfMeteoStations') ? listBody : bodies[config.params.codice as string];
       if (data instanceof Error) throw data;
-      return { status, data };
+      return { status: partial.includes(config.params.codice as string) ? 206 : status, data };
     });
   });
   afterEach(() => {
@@ -239,7 +304,8 @@ describe('TrentinoObservationsService', () => {
     expect(await trento(service)).toEqual([
       { ...LASTE_STATION, observedAtMs: QUARTER_TO, temperatureC: 2.9, humidityPct: 100 }
     ]);
-    await trento(service);
+    vi.setSystemTime(NOW + 9 * MINUTE);
+    expect(await trento(service)).toHaveLength(1);
     expect(asked()).toEqual(['list', 'T0129']);
     vi.setSystemTime(NOW + 10 * MINUTE + 1);
     await trento(service);
@@ -262,8 +328,59 @@ describe('TrentinoObservationsService', () => {
     const service = new TrentinoObservationsService();
     bodies.T0129 = EMPTY;
     expect(await trento(service)).toEqual([]);
+    vi.setSystemTime(NOW + 9 * MINUTE);
     await trento(service);
     expect(asked()).toEqual(['list', 'T0129', 'T0454']);
+    vi.setSystemTime(NOW + 10 * MINUTE + 1);
+    await trento(service);
+    expect(asked().slice(3)).toEqual(['T0129', 'T0454']);
+  });
+
+  it.each<[string, () => string, string[]]>([
+    ['a part of the document (status 206)', () => LASTE, ['T0129']],
+    ['an error in the list', () => FAULT, []]
+  ])('a station answer with %s is refused with one log line, the second station answers, and the next call asks again', async (_name, body, parts) => {
+    const service = new TrentinoObservationsService();
+    bodies.T0129 = body();
+    bodies.T0454 = RONCAFORT;
+    partial = parts;
+    expect(await trento(service)).toMatchObject([{ stationId: 'T0454', temperatureC: 3.8 }]);
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([
+      ['Trentino station readings request failed', expect.objectContaining({ service: 'Trentino', operation: 'getValues' })]
+    ]);
+    bodies.T0129 = LASTE;
+    partial = [];
+    vi.setSystemTime(NOW + MINUTE);
+    expect(await trento(service)).toMatchObject([{ stationId: 'T0129', temperatureC: 2.9 }]);
+    expect(asked()).toEqual(['list', 'T0129', 'T0454', 'T0129']);
+  });
+
+  it('a damaged newest row brings in the second station', async () => {
+    bodies.T0129 = swap(LASTE, '</temperature_list>', '<air_temperature/></temperature_list>');
+    bodies.T0454 = RONCAFORT;
+    expect(await trento()).toMatchObject([{ stationId: 'T0454', observedAtMs: QUARTER_TO }]);
+  });
+
+  describe('the section', () => {
+    const shown = async (): Promise<string> => {
+      const sources = { trentino: new TrentinoObservationsService() } as unknown as MeasuredSources;
+      const finish = startMeasuredNearby(sources, undefined, 46.0679, 11.1211, 'it');
+      return measuredNearbyText((await finish?.(194, 3)) ?? null, METRIC_PREFERENCES, Date.now());
+    };
+
+    it.each([
+      ['+02', '19:50', ''],
+      ['+01', '19:50', ''],
+      ['+01', '18:50', ''],
+      ['+02', '18:50', '20:45 GMT+2 (5 minutes ago)']
+    ])('in summer, 20:45 with %s, seen at %s UTC', async (offset, clock, observed) => {
+      vi.setSystemTime(Date.parse(`2026-07-15T${clock}:00Z`));
+      bodies.T0129 = LASTE.replace(/2026-12-31T(\d\d:\d\d:00)\+01/g, `2026-07-15T$1${offset}`);
+      const section = await shown();
+      if (observed === '') expect(section).toBe('');
+      else expect(section).toContain(observed);
+      expect(asked()).toEqual(observed === '' ? ['list', 'T0129', 'T0454'] : ['list', 'T0129']);
+    });
   });
 
   it('a failed first station brings in the second, and is an error when none gives a reading', async () => {

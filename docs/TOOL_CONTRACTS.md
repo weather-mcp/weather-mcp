@@ -280,8 +280,9 @@ limits and the choice are in `measuredNearby.ts`. Easy to break:
   answer under 50 temperatures is refused, and a list under 220 is held for 10 minutes only.
 - Trentino (Meteotrentino): the list, then the values of one station, two at most, because the methods for all stations
   need a key. Temperature and humidity only: the values are "aggregated by 15 minutes", and nothing says how, nor what
-  `wind10m` means. The stamp carries its offset. The newest row decides, usable or not. A document with empty lists is
-  "no reading": a silent station and an unknown number look the same. Only stations with an empty `enddate` count. A list
+  `wind10m` means. A stamp counts only when its offset is the one in force at that instant. The newest row decides, usable,
+  damaged or not. A document with empty lists is "no reading": a silent station and an unknown number look the same. A
+  temperature list with anything but rows is a failure, never "no reading". Only stations with an empty `enddate` count. A list
   under 60 is refused, and one under 105 is held for 10 minutes only. The values are raw, and the text says so.
 
 **Station reports in 48 more countries (WIS2)**: the same garnish section, on the Open-Meteo path only. The country

@@ -635,6 +635,8 @@ So does one with fewer than 50 stations with a usable temperature (98 were seen)
 stations (231 were seen). A list with 100 to 219 is used and kept for 10 minutes only, because the nearest station can be
 missing from it; the answer names the station and its distance. For Trentino the numbers are 60 (refused) and 105 (kept
 for 10 minutes only), of 112 seen. A Trentino station that sends nothing is no failure: the second one is tried.
+A temperature list with an error or text in it counts as not usable. The Trentino times are local with their offset, and one
+whose offset is not the one in force on that date is not used either.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours, as are the terrain heights, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
