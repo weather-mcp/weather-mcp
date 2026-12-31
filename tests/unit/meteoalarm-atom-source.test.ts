@@ -118,7 +118,7 @@ describe('the saved Dutch list', () => {
       expect(request.responseType).toBe('text');
       expect(request.maxRedirects).toBe(0);
     }
-    expect(requests[0]).toMatchObject({ maxContentLength: 12 * 1024 * 1024, timeout: CacheConfig.apiTimeoutMs });
+    expect(requests[0]).toMatchObject({ maxContentLength: 20 * 1024 * 1024, timeout: CacheConfig.apiTimeoutMs });
     expect(requests[1]).toMatchObject({ maxContentLength: 2_000_000, timeout: 10_000 });
   });
 
@@ -314,18 +314,30 @@ describe('a document that is not the one the list names', () => {
 });
 
 describe('the limits', () => {
-  it('reads 200 of 201 documents, the most severe ones, and counts the other', async () => {
-    const names = Array.from({ length: 201 }, (_, i) => `doc-${i}`);
+  it('reads 1,000 of 1,001 documents, the most severe ones, and counts the other', async () => {
+    const names = Array.from({ length: 1_001 }, (_, i) => `doc-${i}`);
     const replies = madeReplies(names);
-    replies[INDEX_PATH] = shortList(names.map(name => ({ name, severity: name === 'doc-200' ? 'Extreme' : 'Minor' })));
+    replies[INDEX_PATH] = shortList(names.map(name => ({ name, severity: name === 'doc-1000' ? 'Extreme' : 'Minor' })));
     const { service, paths } = exchange(replies);
     const list = await service.getWarnings('nl');
-    expect(paths()).toHaveLength(201);
-    expect(paths()[1]).toBe(`${DOCUMENT_FOLDER}doc-200`);
-    expect(paths()).not.toContain(`${DOCUMENT_FOLDER}doc-199`);
-    expect(list).toHaveLength(200);
+    expect(paths()).toHaveLength(1_001);
+    expect(paths()[1]).toBe(`${DOCUMENT_FOLDER}doc-1000`);
+    expect(paths()).not.toContain(`${DOCUMENT_FOLDER}doc-999`);
+    expect(list).toHaveLength(1_000);
     expect(list.unreadableCount).toBe(1);
-    expect(list.documentOutcomes).toEqual(outcomes({ loaded: 200, unsettled: 1 }));
+    expect(list.documentOutcomes).toEqual(outcomes({ loaded: 1_000, unsettled: 1 }));
+  });
+
+  it('over the limit, reads a warning of unknown severity and leaves out a mild one', async () => {
+    const names = Array.from({ length: 1_001 }, (_, i) => `doc-${i}`);
+    const replies = madeReplies(names);
+    replies[INDEX_PATH] = shortList(names.map(name => ({ name, severity: name === 'doc-1000' ? 'Odd' : 'Minor' })));
+    const { service } = exchange(replies);
+    const list = await service.getWarnings('nl');
+    // Read first, and still at its old place in the answer: the last.
+    expect(list.at(-1)?.event).toBe('Wind doc-1000');
+    expect(events(list)).not.toContain('Wind doc-999');
+    expect(list.unreadableCount).toBe(1);
   });
 
   it('starts no document 20 s after the refresh began', async () => {

@@ -18,8 +18,8 @@ import { capSeverityRank } from './alertOrder.js';
 import { isAllowedFeedUrl, normalizeIndexEntries, parseCapIndex, parseXml } from './capParse.js';
 import { capInstantMs } from './capTime.js';
 
-/** Largest list read, in bytes: 8 times the largest list of 2026-12-24 (Germany, 1.44 MB). */
-export const METEOALARM_INDEX_MAX_BYTES = 12 * 1024 * 1024;
+/** Largest list read, in bytes: 8 times the largest list seen (Switzerland, a storm day, 2026-12-31: 2.18 MB). */
+export const METEOALARM_INDEX_MAX_BYTES = 20 * 1024 * 1024;
 /** Most entries read: 8 times the German list (954). A longer list is refused whole. */
 export const METEOALARM_INDEX_MAX_ENTRIES = 8_000;
 /** Oldest `updated` that is still read: 18 missed rebuilds. */
@@ -56,8 +56,13 @@ export interface MeteoAlarmListedDocument {
 }
 
 export interface MeteoAlarmIndex {
-  /** The documents to read, each once, the most severe first. */
+  /** The documents to read, each once, the most severe first and an unknown severity last. */
   documents: MeteoAlarmListedDocument[];
+  /**
+   * The same documents in the order to read them, in case not all can be read: also the most severe first, but
+   * one with an entry of unknown or missing severity right after the extreme ones, because it can be anything.
+   */
+  readOrder: MeteoAlarmListedDocument[];
   /** Entries, and other members of the list, that name no usable document. */
   unreadable: number;
   /** The `updated` time of the list, as published. */
@@ -101,10 +106,19 @@ function parsedOrRefused<T>(parse: () => T): T {
   }
 }
 
+const UNKNOWN_SEVERITY = capSeverityRank(undefined);
+
+/** The rank for the order of reading: what is not known comes with the most severe. */
+function readRankOf(rank: number): number {
+  return rank === UNKNOWN_SEVERITY ? capSeverityRank('Extreme') : rank;
+}
+
 /** What the entries with one `id` say of their document. */
 interface EntryFacts {
   /** The best severity rank. */
   rank: number;
+  /** The best rank for `MeteoAlarmIndex.readOrder`. */
+  readRank: number;
   /** As `MeteoAlarmListedDocument.identifiers`. */
   identifiers: Set<string>;
 }
@@ -122,8 +136,10 @@ function entryFactsById(feed: RawRecord): Map<string, EntryFacts> {
     }
     const id = textOf(entry.id);
     if (id) {
-      const known = facts.get(id) ?? { rank: Infinity, identifiers: new Set<string>() };
-      known.rank = Math.min(known.rank, capSeverityRank(textOf(entry.severity)));
+      const known = facts.get(id) ?? { rank: Infinity, readRank: Infinity, identifiers: new Set<string>() };
+      const rank = capSeverityRank(textOf(entry.severity));
+      known.rank = Math.min(known.rank, rank);
+      known.readRank = Math.min(known.readRank, readRankOf(rank));
       known.identifiers.add(textOf(entry.identifier) ?? '');
       facts.set(id, known);
     }
@@ -133,8 +149,8 @@ function entryFactsById(feed: RawRecord): Map<string, EntryFacts> {
 
 /**
  * The documents to read, most severe first; `unreadable` counts the entries that name no usable
- * document. A document that several entries name is listed once, by its most severe entry; equal ones
- * keep the order of the list. A refused link counts once, however many entries carry it.
+ * document. This is the order of the answer; `readOrder` is the order of reading. A document that several
+ * entries name is listed once, by its most severe entry; equal ones keep the order of the list. A refused link counts once, however many entries carry it.
  *
  * The feed `id` must be MeteoAlarm's own for this country (`belongsTo`).
  *
@@ -191,18 +207,25 @@ export function readMeteoAlarmIndex(
     const link = new URL(entry.documentUrl);
     link.hash = '';
     const url = link.href;
-    const own = factsById.get(entry.identifier) ?? { rank: capSeverityRank(undefined), identifiers: new Set(['']) };
+    const own = factsById.get(entry.identifier) ?? {
+      rank: UNKNOWN_SEVERITY,
+      readRank: readRankOf(UNKNOWN_SEVERITY),
+      identifiers: new Set([''])
+    };
     const known = factsByUrl.get(url);
     factsByUrl.set(url, {
       rank: Math.min(known?.rank ?? Infinity, own.rank),
+      readRank: Math.min(known?.readRank ?? Infinity, own.readRank),
       identifiers: new Set([...(known?.identifiers ?? []), ...own.identifiers])
     });
   }
 
+  const ranked = [...factsByUrl]
+    .sort(([, a], [, b]) => a.rank - b.rank)
+    .map(([url, { identifiers, readRank }]) => ({ document: { url, identifiers: [...identifiers] }, readRank }));
   return {
-    documents: [...factsByUrl]
-      .sort(([, a], [, b]) => a.rank - b.rank)
-      .map(([url, { identifiers }]) => ({ url, identifiers: [...identifiers] })),
+    documents: ranked.map(({ document }) => document),
+    readOrder: [...ranked].sort((a, b) => a.readRank - b.readRank).map(({ document }) => document),
     unreadable: dropped + refused.size + (index.nonElementCount ?? 0) + (index.unknownMemberCount ?? 0),
     updated
   };
