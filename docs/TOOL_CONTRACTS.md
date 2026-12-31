@@ -1204,7 +1204,8 @@ Easy to break:
   cut and not rounded. One at the level or over it, or printed so, never reads less. `under 0.1 cfs` reads `under 1%`.
 - Flood levels are NOAA's own, not rounded, one row for each that is published. The category comes from NOAA's status
   and does not depend on them. A failed threshold lookup leaves the rows out. Forecast points are marked by the number
-  as shown, in tenths under 0.5 cfs; one that reads `under 0.1 cfs` is compared as sent.
+  as shown, in tenths under 0.5 cfs; one that reads `under 0.1 cfs` is compared as sent. Flow and level are
+  compared to 0.001 cfs, so a level up to that much above the flow counts as met.
 - The forecast series lists 80 future points at most. The rest is counted with its highest level.
 - A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never 0. A crest with no height shows
   its flow alone.

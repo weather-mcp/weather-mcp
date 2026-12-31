@@ -233,9 +233,14 @@ describe('US forecast points under 0.5 cfs', () => {
   it.each([
     [0.000035, 0.000035, 'action'], // 0.035 cfs both
     [0.0000311, 0.0000311, 'action'],
-    [0.000035, 0.0000350001, null],
+    [0.000035, 0.000036, null],
+    [0.0000304, 0.0000311, null],
     [0.0004, 0.0004, 'action'],
-    [0.0004, 0.0004004, null], // prints 0.4 cfs, published 0.4004 cfs
+    [0.0004, 0.0004004, 'action'], // 0.4 cfs at 0.4004: the same to 0.001 cfs counts as met, the cautious side
+    [0.0004, 0.000401, null],
+    [0.0010004, 0.0010004, 'action'], // prints 1 cfs
+    [0.001, 0.0010004, 'action'], // marked in v1.152.3 too
+    [0, 0.0000311, null],
     [0.0004, 0.00039999, 'action'],
     [1.1, 1.1, 'action']
   ])('%s kcfs at a level of %s kcfs', (flowKcfs, action, expected) => {
@@ -243,11 +248,12 @@ describe('US forecast points under 0.5 cfs', () => {
     expect(deriveFloodLevel({ first: 'flow', flowKcfs, unnamed: [] }, flood as never).level).toBe(expected);
   });
 
-  it('a tie under 0.1 cfs is one, whatever the units', () => {
+  it('a tie under 0.1 cfs is one, whatever the units, and a dry river is at no level', () => {
     for (let i = 1; i < 500; i++) {
       const cfs = i / 10_000;
       expect(level(cfs, flows(cfs))).toBe('action');
-      expect(level(cfs, flows(cfs + 0.00001))).toBeNull();
+      expect(level(cfs, flows(cfs + 0.0011))).toBeNull();
+      expect(level(0, flows(cfs))).toBeNull();
     }
   });
 
