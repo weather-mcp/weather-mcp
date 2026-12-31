@@ -513,6 +513,15 @@ export async function resolveNoaaForecastThermalStress(
       };
       const windChillF = sampleGridpointHourly(props.windChill, 'windChill', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs);
 
+      // A date with no period of its own is the morning after the last night: only the hours inside a period
+      // count there, and only for the cold line.
+      const spans = gatePeriods.map((period) => [Date.parse(period.startTime), Date.parse(period.endTime)] as const);
+      instantsMs.forEach((ms, i) => {
+        if (shownDates.includes(time[i].slice(0, 10)) || spans.some(([from, to]) => ms >= from && ms < to)) return;
+        series.temperatureF[i] = null;
+        windChillF[i] = null;
+      });
+
       // Published WBGT only on dates passing the heat gate (codex-R1), sampled on its own
       // uom (G163: a wrong one warns once and every sample is null).
       const heatDates = noaaHeatGateDates(gatePeriods, timeZone);
@@ -570,7 +579,7 @@ export async function resolveNoaaForecastThermalStress(
         const { text: heatText, isUnknown: isHeatUnknown } = preferAhead(day.heat, day.heatIndex, today, () => rest?.heat ?? null, () =>
           hasUnknownHourAhead('heat', series, date, today, wbgtF));
         if (isColdUnknown || isHeatUnknown) unknownDates.add(date);
-        if (heatText === null) continue;
+        if (heatText === null || !shownDates.includes(date)) continue;
         heat.set(date, heatText);
         if (heatText === rest?.heat ? rest.isHeatPublished : day.isHeatPublished) nwsSourced = true;
       }

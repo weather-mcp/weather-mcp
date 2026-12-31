@@ -100,7 +100,8 @@ request, but a failure is one stated line. A validation error with minutely, sea
   hourly request. NOAA: the gridpoint that the forecast already reads, with the published wind chill where present, and
   NWS's published WBGT where usable (°C, peak interval 24 h at most), else the estimate. Not in the summary. Today's
   line is for the worst hour still ahead that passes a band; with none, the day's line stays and says that its hour has
-  passed.
+  passed. NOAA daily: the hours after midnight of a last night with no day below it give their frostbite line, and no
+  heat line, under that night.
 - *NWS HeatRisk*: levels 1–4 at local noon, in NWS's words, on the NOAA path, contiguous US, whatever the temperature.
   Positive assertion only.
 - *Sky word of a day* (Open-Meteo daily list): codes 0 to 3 come from the day's mean cloud cover (20, 50, 80 %), never
@@ -190,6 +191,8 @@ has `Sea-Level Pressure`.
 - *Gust.* A gust that NWS leaves out of a decoded report (`null`, flag `Z`) is read from that report's raw text when the
   text's wind speed and direction agree with NWS's. The wind line says so, nothing is computed from it, and a line
   without a gust says nothing about gusts.
+- *Visibility word.* `fog`, `dense fog` and `haze/mist` come from the number, but never beside a report that names
+  another cause (`presentWeather`, not the weather in the vicinity) and none that fits. No weather named: the number alone.
 - *Clouds.* When NWS sends an empty list of layers, `Cloud Cover` is read from the raw text of that same report and says
   so. All or nothing: every group in a known form, heights rising, amounts not falling, all copies equal. `SKC` and a
   height of 000 are refused; remarks are never read. No other line uses these clouds, so the sun wording of the heat

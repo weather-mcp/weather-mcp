@@ -323,7 +323,7 @@ export interface ConditionsComparison {
   bucket: WeatherCodeBucket;
   count: number;
   participantCount: number;
-  /** Up to 2 non-modal models, named with their raw WMO code (never a description — A4). */
+  /** Every non-modal model, named with their raw WMO code (never a description — A4). */
   dissenters: { model: string; code: number }[];
   perModel: { model: string; code: number }[];
 }
@@ -421,7 +421,7 @@ function buildConditionsConsensus(codeValues: ModelValue[], models: readonly str
     bucket: modalBucket,
     count: modalCount < 0 ? 0 : modalCount,
     participantCount: codeValues.length,
-    dissenters: dissenters.slice(0, 2),
+    dissenters,
     perModel: codeValues.map(v => ({ model: v.model, code: v.value }))
   };
 }
