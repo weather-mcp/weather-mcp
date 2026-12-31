@@ -57,6 +57,7 @@ import { intervalSpanMsAt, isAllZero, sampleGridpointHourly } from '../utils/gri
 import { heatRiskLevelAt, heatRiskLine } from '../utils/nwsHeatRisk.js';
 import { isSunUp } from '../utils/astronomy.js';
 import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
+import { periodSpanMs } from '../utils/noaaForecastPeriod.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
@@ -418,8 +419,10 @@ export function noaaDisplayedDates(periods: readonly ForecastPeriod[], timeZone:
   return [...dates].sort();
 }
 
-/** Every whole-hour instant of each local date (23 or 25 on DST days), and its wall-clock key. */
-function hoursOf(dates: readonly string[], timeZone: string): { instantsMs: number[]; time: string[] } {
+/** Every whole-hour instant of each local date (23 or 25 on DST days) that `isPart` keeps, and its wall-clock key. */
+function hoursOf(
+  dates: readonly string[], timeZone: string, isPart: (date: string, ms: number) => boolean
+): { instantsMs: number[]; time: string[] } {
   const instantsMs: number[] = [];
   const time: string[] = [];
   for (const date of dates) {
@@ -427,6 +430,7 @@ function hoursOf(dates: readonly string[], timeZone: string): { instantsMs: numb
     const end = start.plus({ days: 1 }).startOf('day');
     if (!start.isValid || !end.isValid) continue;
     for (let ms = start.toMillis(); ms < end.toMillis(); ms += HOUR_MS) {
+      if (!isPart(date, ms)) continue;
       instantsMs.push(ms);
       time.push(DateTime.fromMillis(ms, { zone: timeZone }).toFormat("yyyy-MM-dd'T'HH:mm"));
     }
@@ -499,7 +503,11 @@ export async function resolveNoaaForecastThermalStress(
     const cold = new Map<string, string>();
     const heat = new Map<string, string>();
     const unknownDates = new Set<string>();
-    const { instantsMs, time } = hoursOf(gateDates, timeZone);
+    // A date with no period of its own is the morning after the last night: only the hours inside a period are part
+    // of the answer there, for the peak and for the check on missing hours alike.
+    const spans = gatePeriods.map(periodSpanMs);
+    const { instantsMs, time } = hoursOf(gateDates, timeZone, (date, ms) =>
+      shownDates.includes(date) || spans.some((span) => span !== null && ms >= span.from && ms < span.to));
     if (instantsMs.length > 0) {
       // An all-zero windSpeed series is the "not forecast" fill (G163, A4), not a calm week.
       const windSeries = isAllZero(props.windSpeed) ? undefined : props.windSpeed;
@@ -512,15 +520,6 @@ export async function resolveNoaaForecastThermalStress(
         cloudCover: sampleGridpointHourly(props.skyCover, 'skyCover', 'wmoUnit:percent', identity, instantsMs),
       };
       const windChillF = sampleGridpointHourly(props.windChill, 'windChill', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs);
-
-      // A date with no period of its own is the morning after the last night: only the hours inside a period
-      // count there, and only for the cold line.
-      const spans = gatePeriods.map((period) => [Date.parse(period.startTime), Date.parse(period.endTime)] as const);
-      instantsMs.forEach((ms, i) => {
-        if (shownDates.includes(time[i].slice(0, 10)) || spans.some(([from, to]) => ms >= from && ms < to)) return;
-        series.temperatureF[i] = null;
-        windChillF[i] = null;
-      });
 
       // Published WBGT only on dates passing the heat gate (codex-R1), sampled on its own
       // uom (G163: a wrong one warns once and every sample is null).
@@ -578,8 +577,10 @@ export async function resolveNoaaForecastThermalStress(
         if (coldText !== null) cold.set(date, coldText);
         const { text: heatText, isUnknown: isHeatUnknown } = preferAhead(day.heat, day.heatIndex, today, () => rest?.heat ?? null, () =>
           hasUnknownHourAhead('heat', series, date, today, wbgtF));
-        if (isColdUnknown || isHeatUnknown) unknownDates.add(date);
-        if (heatText === null || !shownDates.includes(date)) continue;
+        // The morning after the last night gives a cold line only.
+        const hasHeat = shownDates.includes(date);
+        if (isColdUnknown || (isHeatUnknown && hasHeat)) unknownDates.add(date);
+        if (heatText === null || !hasHeat) continue;
         heat.set(date, heatText);
         if (heatText === rest?.heat ? rest.isHeatPublished : day.isHeatPublished) nwsSourced = true;
       }

@@ -81,6 +81,13 @@ export function isImpossibleInstant(value: unknown): boolean {
   return typeof value === 'string' && ZONED_ISO_INSTANT.test(value) && zonedInstantMs(value) === undefined;
 }
 
+/** The first instant of a period and the one after its last, or null when either is not sure or they are reversed. */
+export function periodSpanMs(period: ForecastPeriod): { from: number; to: number } | null {
+  const from = zonedInstantMs(period.startTime);
+  const to = zonedInstantMs(period.endTime);
+  return from !== undefined && to !== undefined && from < to ? { from, to } : null;
+}
+
 /** True when the start time of the entry is a time. */
 export function hasPeriodStart(period: ForecastPeriod): boolean {
   return isCalendarDate(period.startTime);

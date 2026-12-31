@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_forecast` no longer leaves out the frostbite line for the last night.** On the US daily forecast a line for the hours after midnight stood under the next day. When that day was not in the list, for example with `days: 1`, the line was missing. It now stands under the night, for the hours that belong to it.
 - **US current conditions name no fog when the report gives another cause.** The word beside the visibility came from the number alone, so light snow at 0.8 miles read `(fog)` and heavy rain at 2 miles read `(haze/mist)`. When the report names snow, rain, smoke, dust or another cause, and no fog, mist or haze that fits, the line now has the number only.
 - **A hidden sky is in words.** `**Cloud Cover:** VV at 1411ft` now reads `Sky hidden, vertical visibility 1411ft`.
-- **`compare_models` names every model that expects other weather.** It named two at most, so a third one with a thunderstorm was left out.
-- **`compare_models` and `ensemble_spread` count a day without a comparison.** With such a day in the range, `Good across all 2 days` now reads `Good on the 2 of 3 days that could be compared`.
+- **`compare_models` names every model that expects other weather.** It named two at most, so a third one with a thunderstorm was left out. This is the conditions line of `detail: "standard"` and `"full"`; `"summary"` stays one short line for each day.
+- **`compare_models` and `ensemble_spread` count a day without a comparison.** With such a day in the range, also at its end, `Good across all 2 days` now reads `Good on the 2 of 3 days that could be compared`.
 
 ## [1.152.2] - 2026-12-31
 

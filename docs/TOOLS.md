@@ -348,7 +348,8 @@ forecast cannot address. Fetches five global models in one request —
 **UKMO** (UK Met Office) — and summarizes where they agree and where they
 diverge. It never dumps five forecasts: you get per-day temperature spreads
 with an agreement band, how many models predict measurable precipitation,
-wind ranges, and a conditions consensus with any dissenting models named.
+wind ranges, and, with `detail="standard"` or `"full"`, a conditions consensus that
+names every dissenting model.
 
 Open-Meteo's `best_match` blend is shown as a headline **Best match** reference
 line but is **excluded from every spread statistic** — it is a blend of
