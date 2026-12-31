@@ -86,6 +86,13 @@ describe('Open-Meteo error text is fixed', () => {
       );
     });
 
+    it('takes only the exact reason for that', async () => {
+      for (const reason of ['No data is available for this location (model offline)', 'No data', 'no data is available for this location']) {
+        const { error } = await drive(make, { status: 400, data: { error: true, reason } });
+        expect(formatErrorForUser(error as Error)).not.toContain('its model does not cover it');
+      }
+    });
+
     it('keeps the reason out of the log without LOG_PII', async () => {
       await drive(make, { status: 400, data: { error: true, reason: SENTINEL } });
       expect(JSON.stringify(warn.mock.calls)).not.toContain(SENTINEL);
