@@ -2340,7 +2340,7 @@ German one:
   precipitation.
 - **A month file is not there (HTTP 404).** CHMI has no such file, so its days read `no value`. This is not a
   failure of the station. When too few days are left, the server tries the next station.
-- **The page of the month files fails.** It is read only on the first three days of a month. The server then
+- **The page of the month files fails.** It is read only on the first seven days of a month. The server then
   looks for the file of the last month in the folder of that month.
 
 A call asks for at most eight station files, failed ones included, besides the three lists and that page. The
