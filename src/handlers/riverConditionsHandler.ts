@@ -20,6 +20,7 @@ import {
   firstQuantity,
   flowCfsText,
   flowThresholdCfs,
+  farApartChange,
   flowTrend,
   hasPlausibleValidTime,
   hasRealThreshold,
@@ -257,14 +258,16 @@ export function computeStageTrend(
 
 /**
  * Render a trend as an inline clause, e.g. "↘ falling (-0.4 ft / 6h)".
- * Steady trends omit the near-zero magnitude.
+ * Steady trends omit the near-zero magnitude. Readings more than a day apart get the change without a direction.
  */
 export function formatStageTrend(trend: StageTrend): string {
+  const signed = `${trend.delta >= 0 ? '+' : ''}${trend.delta.toFixed(1)}`;
+  const farApart = farApartChange(`${signed} ft`, trend.windowHours);
+  if (farApart !== undefined) return farApart;
   if (trend.direction === 'steady') {
     return `→ steady (last ${trend.windowHours}h)`;
   }
   const arrow = trend.direction === 'rising' ? '↗' : '↘';
-  const signed = `${trend.delta >= 0 ? '+' : ''}${trend.delta.toFixed(1)}`;
   return `${arrow} ${trend.direction} (${signed} ft / ${trend.windowHours}h)`;
 }
 
@@ -2185,6 +2188,19 @@ const PASSED_CATEGORY_SCOPE = ' (for a time that has passed)';
 interface GaugeTrend {
   quantity: NwpsQuantity;
   text: string;
+  /** The time of the newest reading that the trend compares. */
+  latestTime: string;
+}
+
+function newestStamp(times: readonly number[]): string {
+  return new Date(times.reduce((newest, time) => Math.max(newest, time), -Infinity)).toISOString();
+}
+
+/** The trend line of a gauge with no usable current reading. An old newest reading gets its time. */
+function trendWithoutReading(trend: GaugeTrend, timezone: string, now: number): string {
+  const isOld = readingAge(trend.latestTime, now) !== null;
+  const newest = isOld ? `; newest reading in the series: ${formatStamp(trend.latestTime, timezone)}` : '';
+  return `**Trend:** ${trend.text}${newest}\n`;
 }
 
 /**
@@ -2197,7 +2213,10 @@ function gaugeTrend(series: StageFlowSeries | undefined): GaugeTrend | undefined
   const { points } = seriesPoints(series);
   if (quantity === 'stage') {
     const trend = computeStageTrend(points);
-    return trend && { quantity, text: formatStageTrend(trend) };
+    const times = points
+      .filter(p => isRealValue(p.primary) && hasPlausibleValidTime(p.validTime))
+      .map(p => Date.parse(p.validTime));
+    return trend && { quantity, text: formatStageTrend(trend), latestTime: newestStamp(times) };
   }
   const flows = points.flatMap(point => {
     const { flowKcfs } = readSeriesPoint(point, series);
@@ -2206,7 +2225,7 @@ function gaugeTrend(series: StageFlowSeries | undefined): GaugeTrend | undefined
       : [];
   });
   const text = flowTrend(flows, TREND_WINDOW_HOURS);
-  return text === undefined ? undefined : { quantity, text };
+  return text === undefined ? undefined : { quantity, text, latestTime: newestStamp(flows.map(flow => flow.time)) };
 }
 
 /**
@@ -2376,7 +2395,7 @@ function formatGaugeDetails(
     output += `### Current Conditions\n`;
     output += `*NOAA sent a reading with a time that this server cannot read, so its values are not shown.*\n`;
     if (trend) {
-      output += `**Trend:** ${trend.text}\n`;
+      output += trendWithoutReading(trend, timezone, now);
     }
     output += formatObservedSeriesNote(stageflow?.observed);
     output += `**Flood Category:** ${formatUndatedCategory(observedCategory)}\n\n`;
@@ -2384,7 +2403,7 @@ function formatGaugeDetails(
     output += `### Current Conditions\n`;
     output += `*No current observations available*\n`;
     if (trend) {
-      output += `**Trend:** ${trend.text}\n`;
+      output += trendWithoutReading(trend, timezone, now);
     }
     output += formatObservedSeriesNote(stageflow?.observed);
     const category = readBareCategory(gauge.status.observed, 'observed', now);
