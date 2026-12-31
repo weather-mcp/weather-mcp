@@ -48,7 +48,8 @@ In TOOLS.md: `### 1. get_forecast`, and the sections from `## Forecast heat stre
 **Life-threatening alert banner** (NWS-served points: the US and its territories)
 
 - Positive assertion only: its absence is never an all-clear.
-- Its end is the later of `ends` and `expires`.
+- Its end is the later of `ends` and `expires`,
+  printed in the clock form of the call, else the server's.
 - A flash flood warning with the damage threat `CATASTROPHIC` passes the gate with any severity. It comes after an alert
   that passes by the CAP fields.
 - A message that NWS marks as a test never sets it off. Real alerts are looked at first. A test that alone passes the
@@ -287,6 +288,10 @@ In TOOLS.md: `### 3. get_alerts`. In [COVERAGE.md](./COVERAGE.md): `## Weather a
 Contract throughout. Alerts are routed by country, and each source below says when a ✅ is allowed. **No change may add
 or widen a ✅, or hide a warning that is shown today.** The text is verbatim in the publisher's language unless a line
 says otherwise. Everything here that `get_alerts` shows, the summary shows too.
+
+**US (NWS) times**: Updated, Effective, Expires, Onset and Ends are formatted by the server in the zone of the place and
+follow its 12-hour or 24-hour setting; the tool has no clock parameter, and the summary passes the clock of its call. No
+decision reads the formatted text. NWS's own prose stays as published.
 
 **On every CAP source** (the national feeds and MeteoAlarm)
 
