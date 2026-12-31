@@ -93,7 +93,9 @@ request, but a failure is one stated line. A validation error with minutely, sea
   Positive assertion only. Not in the summary.
 - *Heat stress and frostbite*: per day, on both paths, when the high or low passes a gate. Open-Meteo: one garnish
   hourly request. NOAA: the gridpoint that the forecast already reads, with the published wind chill where present, and
-  NWS's published WBGT where usable (°C, peak interval 24 h at most), else the estimate. Not in the summary.
+  NWS's published WBGT where usable (°C, peak interval 24 h at most), else the estimate. Not in the summary. Today's
+  line is for the worst hour still ahead that passes a band; with none, the day's line stays and says that its hour has
+  passed.
 - *NWS HeatRisk*: levels 1–4 at local noon, in NWS's words, on the NOAA path, contiguous US, whatever the temperature.
   Positive assertion only.
 - *Precipitation type* (snow, rain, freezing rain): per day, on the Open-Meteo path.
@@ -221,7 +223,7 @@ has `Sea-Level Pressure`.
 **Measured nearby, Europe and Greenland**: garnish section, last in the answer, on the Open-Meteo path only. Finland
 (FMI), Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden (SMHI), Switzerland
 (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia (LVĢMC), Belgium (RMI), the Netherlands (KNMI),
-Norway with Svalbard (MET Norway).
+Norway with Svalbard (MET Norway) and South Tyrol in Italy (its province).
 
 - One station: the nearest within 25 km, within 200 m of the elevation in the main answer, and within 25 °C of its
   temperature. The last is a project limit against a broken sensor: compared unrounded in °C, off when the main answer
@@ -240,21 +242,27 @@ Norway with Svalbard (MET Norway).
 What is particular to one provider (its requests, caps, quality marks and refusals) stands in the rows of its two
 modules: `grep -n '<name>.ts' docs/ARCHITECTURE.md` with `fmiObservations`, `dmiObservations`, `geosphereObservations`,
 `smhiCurrent`, `meteoSwissCurrent`, `dwdObservations`, `arsoObservations`, `chmiObservations`, `lvgmcObservations`,
-`rmiObservations` or `meteoGateObservations` (KNMI and MET Norway). The limits and the choice are in
-`measuredNearby.ts`. Easy to break:
+`rmiObservations`, `meteoGateObservations` (KNMI and MET Norway) or `southTyrolObservations`. The limits and the choice
+are in `measuredNearby.ts`. Easy to break:
 
 - GeoSphere Austria's one national request has a 30 s cap and is never repeated by the seam, so an answer after the wait
   fills the cache for the next call.
 - SMHI's other four lists are asked for only when a station within 25 km has a current temperature.
 - DWD's precipitation indicator 1 beside an amount that prints as 0 is said in the line.
-- ARSO's national file serves as the station list only: the publisher serves a part of it while it rewrites it. ARSO's
-  stations have no wind and rain from a 30-minute interval. Its credit `Vir: Agencija Republike Slovenije za okolje` is
-  exact.
+- ARSO's national file serves as the station list only: the publisher serves a part of it while it rewrites it. What a
+  list under 100 stations lacks, or a failed list, comes from the committed `src/data/arsoStations.ts`; a whole list is
+  used alone. Readings always come from the station's own file. A station that reports every 30 minutes gives no wind
+  and no rain. Its credit `Vir: Agencija Republike Slovenije za okolje` is exact.
 - LVĢMC's wind is an hourly mean and is labelled so. RMI's values are not validated, and the text says so. The query for
   RMI's values always has a time filter.
 - KNMI and MET Norway give no wind, because the hub states no period, and there is no rain in the Netherlands. The Dutch
   temperature is `PT1M`, never `PT0S`, which is measured near the grass. Heights come from a terrain model, and the text
   says so.
+- South Tyrol: code `it` in two boxes, so places in Trentino, Belluno and Lombardy near its stations get it too. The
+  stations are those of the province's own service, and the heading and credit name the province. Temperature and
+  humidity only, because no period is stated for wind and rain. Two reads of the whole province, no coordinate sent. A
+  stamp counts only when its `CET` or `CEST` is the one in force at that instant. The values are raw, and the text says
+  so.
 
 **Station reports in 48 more countries (WIS2)**: the same garnish section, on the Open-Meteo path only. The country
 table is in `src/utils/wis2Observations.ts`.
@@ -720,6 +728,7 @@ forced source.
   level. The ✅ goes when that level is a flood level or not known. At `full`, points of a stage-first series with a flow
   and no stage are counted too, with the level of the flow.
 - A reading over 6 h old has its age, keeps its category and never has a ✅.
+- A trend whose two readings are over 24 h apart gives the change and the span, with no direction word (project limit).
 - A flood category that is no text is named as unreadable, never a ✅, and the service state is then not known.
 
 **Environment Agency (Great Britain)**: observed levels.

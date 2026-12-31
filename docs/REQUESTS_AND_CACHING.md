@@ -153,6 +153,8 @@ Where the time is not the whole rule. The entry name is that of `CacheConfig.ttl
 - **Austrian and Italian avalanche bulletins**: one entry per service (in the evening with AINEVA's two files), never
   past the next end of validity, not with `CACHE_ENABLED=false`. Never written: a file not read whole (cut, or with a
   damaged region number), one with a level that may be higher, or one whose bulletin for today could not be read.
+- **South Tyrol station values**: the readings of the province on `measuredReadings`, its station list on
+  `measuredStations`. The join is made on each call.
 - **`ecccStations`**: `ecccReading` instead when `unreadableRows` is over 0.
 - **EA rain gauges**: the national list on `stations` (metadata only), a gauge's readings on `eaLatestReadings`.
 - **`snotelData`, `droughtMonitor`**: the key carries the UTC date. A SNOTEL site with no data is cached as a null
