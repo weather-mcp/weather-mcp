@@ -753,7 +753,7 @@ Historical weather`.
   amounts and no gusts, and one line above them says so and that it does not mean there were none.
 - **Hours without reports** (NOAA rows): a hole at the start or between two reports is named below the rows, 8 at most,
   when it is longer than 3.5 usual steps of the station (`REPORT_GAP_RULE`, `src/utils/reportGaps.ts`; the step is the
-  median, 1 to 3 hours). Not at the start of an answer that `limit` can have cut. The end has its own older line, from 2
+  median, 1 to 3 hours). Only reports inside the asked range, up to now, count. Not at the start of an answer that `limit` can have cut. The end has its own older line, from 2
   hours before the end of the range or now.
 - **SPC preliminary storm reports**: automatic for US points and ranges up to 7 report days, from 2011-10-01, within 25
   mi.
@@ -1440,8 +1440,8 @@ The summary does not reach it.
   as valid now. G-AIRMETs cover the contiguous US only.
 - The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR (its age in the heading from 2 h
   on), and PIREPs within 100 nm and 3 h.
-- A `station` with no TAF whose record lists METAR has its own METAR before that of the TAF airport, each under its own
-  code: one METAR request more. With no report of its own the answer is as without it; a failed request is one line. When
+- A `station` with no TAF has its own METAR before that of the TAF airport, each under its own code: one METAR request
+  more, whatever the station's record says it sends. With no report of its own the answer is as without it; a failed request is one line. When
   the TAF lookup failed there is no METAR section, because nothing says that the station has no TAF.
 - A decoded line never says less than the raw text beside it: tops "above" a level are not "up to" it, the second
   hazard value of a PIREP is named, and a ceiling layer with no height is never "no ceiling", nor left out beside a

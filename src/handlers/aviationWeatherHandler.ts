@@ -302,7 +302,8 @@ export async function runTafChain(
       });
       return { kind: 'none' };
     }
-    if (reference.station !== undefined && pick.taf.icaoId === reference.station) {
+    // The same code as `tafAirport` reads: a padded one must not make the station its own neighbour.
+    if (reference.station !== undefined && singleLineText(pick.taf.icaoId) === reference.station) {
       return { kind: 'own', taf: pick.taf };
     }
     return { kind: 'nearest', pick };
@@ -525,10 +526,14 @@ export async function fetchStationMetar(
   }
 }
 
+/** The raw report as it came, or `undefined` when it holds nothing but spaces and control characters. */
+function rawReport({ rawOb }: MetarObservation): string | undefined {
+  return typeof rawOb === 'string' && singleLineText(rawOb) !== undefined ? rawOb : undefined;
+}
+
 /** Whether the asked station's own METAR gets a section: a report, or a failed request. */
 function hasMetarNews(outcome: MetarOutcome | undefined): boolean {
-  return outcome?.kind === 'failed' ||
-    (outcome?.kind === 'found' && typeof outcome.metar.rawOb === 'string' && outcome.metar.rawOb.length > 0);
+  return outcome?.kind === 'failed' || (outcome?.kind === 'found' && rawReport(outcome.metar) !== undefined);
 }
 
 /** From this age on the heading says how old the METAR is; an airfield that is closed sends none. A project limit. */
@@ -546,7 +551,7 @@ export function renderMetarSection(outcome: MetarOutcome, now: Date): string {
   const heading = `## Latest METAR — ${outcome.icao}`;
   switch (outcome.kind) {
     case 'found': {
-      const raw = typeof outcome.metar.rawOb === 'string' && outcome.metar.rawOb.length > 0 ? outcome.metar.rawOb : undefined;
+      const raw = rawReport(outcome.metar);
       return raw !== undefined
         ? [`${heading}${oldMetarSuffix(outcome.metar, now)}`, '', fenceRawText(raw)].join('\n')
         : [heading, '', `No current METAR for ${outcome.icao}.`].join('\n');
@@ -1134,11 +1139,9 @@ async function tafAndMetar(
   // rather than a misleading "could not be retrieved".
   const icao = tafAirport(taf);
   const hasIcao = icao !== undefined && /^[A-Z0-9]{4}$/.test(icao);
-  // Only `nearest` and `none` say that the station has no TAF; a failed lookup does not. The station's record names what
-  // it sends: 349 of 349 reporting stations had METAR in it (2026-12-31), so no other one is asked.
-  const siteType = reference.stationInfo?.siteType;
-  const sendsMetar = Array.isArray(siteType) && siteType.includes('METAR');
-  const station = sendsMetar && (taf.kind === 'nearest' || taf.kind === 'none') ? reference.station : undefined;
+  // Only `nearest` and `none` say that the station has no TAF; a failed lookup does not. The station's record does not
+  // decide: it can lack the list of what the station sends, and it is kept for a day.
+  const station = taf.kind === 'nearest' || taf.kind === 'none' ? reference.station : undefined;
   const [own, chosen] = await Promise.all([
     station !== undefined ? fetchStationMetar(aviationWeatherService, station) : undefined,
     hasIcao ? fetchStationMetar(aviationWeatherService, icao) : undefined

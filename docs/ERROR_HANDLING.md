@@ -1676,7 +1676,8 @@ information for it and that is not an all-clear. The user's view is in
 **TAF (contract).** A failed TAF request renders `TAF could not be retrieved (<reason>).` It never
 falls through to a nearest-airport search after a failed request for the station's own TAF, and it never renders the
 "No TAF-issuing airport within 135 nm (250 km)" sentence, which is a statement about distance that
-only a completed search can make. With no TAF airport chosen, the METAR section is left out.
+only a completed search can make. With no TAF airport chosen, only a `station` with a
+report of its own has a METAR section.
 
 **METAR and pilot reports (optional parts).** A failure is one line, with no reason, and the rest of
 the reply is unchanged:
