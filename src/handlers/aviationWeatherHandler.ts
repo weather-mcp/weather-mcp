@@ -525,6 +525,12 @@ export async function fetchStationMetar(
   }
 }
 
+/** Whether the asked station's own METAR gets a section: a report, or a failed request. */
+function hasMetarNews(outcome: MetarOutcome | undefined): boolean {
+  return outcome?.kind === 'failed' ||
+    (outcome?.kind === 'found' && typeof outcome.metar.rawOb === 'string' && outcome.metar.rawOb.length > 0);
+}
+
 /** From this age on the heading says how old the METAR is; an airfield that is closed sends none. A project limit. */
 const METAR_AGE_FROM_MINUTES = 120;
 
@@ -1114,20 +1120,31 @@ export function renderAviationHeader(reference: AviationReference): string {
     : `# Aviation Weather — ${reference.station}`;
 }
 
-/** The TAF chain, then the chosen airport's METAR. Never rejects. */
+/**
+ * The TAF chain, then the chosen airport's METAR, and before it the asked station's own when that has no TAF.
+ * Without a report of its own the answer is as if it had not been asked for. Never rejects.
+ */
 async function tafAndMetar(
   aviationWeatherService: AviationWeatherService,
   reference: AviationReference,
   now: Date
-): Promise<{ taf: TafOutcome; metar?: MetarOutcome }> {
+): Promise<{ taf: TafOutcome; metars: MetarOutcome[] }> {
   const taf = await runTafChain(aviationWeatherService, reference, now);
   // The METAR lookup re-checks the identifier; a TAF row with an odd one gets no METAR section
   // rather than a misleading "could not be retrieved".
   const icao = tafAirport(taf);
-  if (icao === undefined || !/^[A-Z0-9]{4}$/.test(icao)) {
-    return { taf };
-  }
-  return { taf, metar: await fetchStationMetar(aviationWeatherService, icao) };
+  const hasIcao = icao !== undefined && /^[A-Z0-9]{4}$/.test(icao);
+  // Only `nearest` and `none` say that the station has no TAF; a failed lookup does not. The station's record names what
+  // it sends: 349 of 349 reporting stations had METAR in it (2026-12-31), so no other one is asked.
+  const siteType = reference.stationInfo?.siteType;
+  const sendsMetar = Array.isArray(siteType) && siteType.includes('METAR');
+  const station = sendsMetar && (taf.kind === 'nearest' || taf.kind === 'none') ? reference.station : undefined;
+  const [own, chosen] = await Promise.all([
+    station !== undefined ? fetchStationMetar(aviationWeatherService, station) : undefined,
+    hasIcao ? fetchStationMetar(aviationWeatherService, icao) : undefined
+  ]);
+  const metars = [hasMetarNews(own) ? own : undefined, chosen];
+  return { taf, metars: metars.filter((metar): metar is MetarOutcome => metar !== undefined) };
 }
 
 function logFeedFailure(feed: string, outcome: FeedOutcome<unknown>): void {
@@ -1155,9 +1172,9 @@ export async function handleGetAviationWeather(
     ...GAIRMET_FORECAST_HOURS.map(hour => (async () => aviationWeatherService.getGAirmets(hour))())
   ]);
 
-  const tafResult: { taf: TafOutcome; metar?: MetarOutcome } =
-    tafSettled.status === 'fulfilled' ? tafSettled.value : { taf: { kind: 'failed', error: tafSettled.reason } };
-  const { taf: tafOutcome, metar: metarOutcome } = tafResult;
+  const tafResult: { taf: TafOutcome; metars: MetarOutcome[] } =
+    tafSettled.status === 'fulfilled' ? tafSettled.value : { taf: { kind: 'failed', error: tafSettled.reason }, metars: [] };
+  const { taf: tafOutcome, metars } = tafResult;
   const pirepOutcome: PirepOutcome = pirepSettled.status === 'fulfilled' ? pirepSettled.value : { kind: 'failed' };
   const sigmets = settledFeed(sigmetSettled);
   const gairmets = gairmetSettled.map(settledFeed);
@@ -1171,9 +1188,7 @@ export async function handleGetAviationWeather(
     renderHazardsSection(sigmets, gairmets, reference, settledAt, at),
     renderTafSection(tafOutcome, reference)
   ];
-  if (metarOutcome !== undefined) {
-    sections.push(renderMetarSection(metarOutcome, settledAt));
-  }
+  sections.push(...metars.map(metar => renderMetarSection(metar, settledAt)));
   sections.push(renderPirepSection(pirepOutcome, reference, at), renderAviationFooter());
 
   const result: AviationHandlerResult = { content: [{ type: 'text', text: sections.join('\n\n') }] };

@@ -536,6 +536,7 @@ The start date decides for the whole range: a US range that starts earlier comes
 - **Precipitation, snowfall and gusts of an hour are for the hour that ends at the time shown** (archive). In daily rows they cover 23:00 on the evening before to 23:00 on the date.
 - **Archive rows:** an hour without a precipitation line was dry **or has no value**. `**Precipitation not known:**` counts the hours without one.
 - **Recent US dates (NOAA reports) show no precipitation amounts and no wind gusts. That does not mean that there were none**, and a line above the rows says so. Read the official station record below for the daily amount.
+- **`**Hours without reports:**`** below those rows names each hole at the start or between two reports that is longer than 3.5 of the station's usual steps (3.5 hours for an hourly station), 8 at most. **The weather of those hours is not known; it need not have been quiet.** Reports that stop before the end have a line of their own.
 - **Today.** Rows end at the present hour. A daily answer has no row for a day that is not over. For the rest of the day use `get_forecast`.
 - **Clock changes.** Times follow the clock of the place on that day, and a `**Timezone:**` line names the zone where needed. An hour that comes twice has the zone's short name. In daily answers a note names the days whose values are up to one hour off. **Some answers are one hour off without a note.** In Aysén (Chile), when you ask from April to September: winter dates since 2025, and in Cochrane nearly every date. And where the server runs on a Node with old time zone data: winter dates from before November 2026 in Vancouver, Edmonton, Yellowknife and Winnipeg, most dates from before 20 September 2026 in Morocco, and winter dates from before October 2024 in Paraguay.
 
@@ -1075,7 +1076,7 @@ Detections from the VIIRS instrument on NOAA-20 and NOAA-21, about 3 hours after
 
 - **These are heat detections, not confirmed fires.** They can be industry, gas flares or farm burning. There is no name, size or containment.
 - **No detection is not an all-clear.** Clouds can hide a fire, and small or new fires can be missed.
-- A satellite with old, empty or missing data is named in a note. When the server cannot check how old the data are, it uses them without a note. When none can be used, you get an error, never an empty answer.
+- A satellite with old, empty or missing data is named in a note. When the server cannot check how old the data are, it uses them, and a note says so. When none can be used, you get an error, never an empty answer.
 
 #### Fire danger forecast (EFFIS)
 
@@ -1199,7 +1200,7 @@ A full answer is in [`examples/aviation-briefing.md`](../examples/aviation-brief
 
 1. **`## Hazards at this point`**: `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET that starts later is under `**Issued and not valid yet:**`. `tops above 49,000 ft (FL490)` means that there is no upper limit.
 2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. `ceiling height not stated` is a ceiling with no height in the text; `ceiling 3,000 ft (OVC), or lower` means that another layer has none. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
-3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw. From 2 hours of age on the heading gives it (`5.7 hours ago`): a closed airfield sends no new ones.
+3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw. A `station` that sends METAR and has no TAF has its own first, under its own code. From 2 hours of age on the heading gives it (`5.7 hours ago`): a closed airfield sends no new ones.
 4. **`## Pilot reports (PIREPs)`**: within 100 nm (185 km) in the last 3 hours, newest first, up to 10. Two values for turbulence or icing are both named; a second one that is negative is only in the raw text. **None reported says nothing about conditions.**
 
 **Units and times are always those of aviation**: knots, statute miles, feet and flight levels, nautical miles, UTC. The unit settings do not change them.

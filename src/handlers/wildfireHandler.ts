@@ -82,6 +82,8 @@ import { buildFireDangerSection } from './fireDangerSection.js';
 import {
   FIRMS_PRODUCTS,
   satelliteDisplayName,
+  canCheckLastModified,
+  canCheckMaxDate,
   classifyLastModified,
   classifyMaxDate
 } from '../utils/firmsProducts.js';
@@ -1166,6 +1168,11 @@ async function formatFIRMSWildfire(
       output += `*Note: not every satellite is included — ${parts.join('; ')}.*\n\n`;
     }
 
+    if (collected.unchecked.length > 0) {
+      output += `*Note: it could not be checked whether the data of ${collected.unchecked.map(p => p.displayName).join(' and ')} are up to date. `;
+      output += `They are included, and newer detections can be missing.*\n\n`;
+    }
+
     if (keyRejected) {
       output += `*Note: FIRMS_MAP_KEY was rejected; showing keyless 24-hour data.*\n\n`;
     } else if (dayRange > 1 && !firmsService.isKeyAvailable()) {
@@ -1280,6 +1287,8 @@ interface FirmsCollection {
    * every hour while empty.
    */
   noData: FIRMSProduct[];
+  /** Contributing products whose age, or whose empty file, could not be checked (fail open), in table order. */
+  unchecked: FIRMSProduct[];
   /** Products whose request failed (other than a key rejection), in table order. */
   failed: Array<{ product: FIRMSProduct; error: unknown }>;
   /** The keyed path's key was rejected and the keyless path answered instead (D3). */
@@ -1363,12 +1372,13 @@ async function collectFirmsDetections(
     );
     if (!keyRejected) {
       const collection: FirmsCollection = {
-        raw: [], contributing: [], stale, noData: [], failed: [], keyRejected: false, keyed: true
+        raw: [], contributing: [], stale, noData: [], unchecked: [], failed: [], keyRejected: false, keyed: true
       };
       settled.forEach((result, i) => {
         const product = toFetch[i];
         if (result.status === 'fulfilled') {
           collection.contributing.push(product);
+          if (!canCheckMaxDate(availability?.get(product.id), nowMs)) collection.unchecked.push(product);
           collection.raw = collection.raw.concat(result.value);
         } else {
           collection.failed.push({ product, error: result.reason });
@@ -1405,14 +1415,16 @@ async function collectKeyless(
       if (freshness.state === 'stale') {
         return { kind: 'stale' as const, lastDataDate: freshness.lastDataDate };
       }
-      if (result.detections.length === 0 && !(await productHasData(firmsService, regionFile, product))) {
+      const hasData = result.detections.length > 0 || await productHasData(firmsService, regionFile, product);
+      if (hasData === false) {
         return { kind: 'no-data' as const };
       }
-      return { kind: 'current' as const, detections: result.detections };
+      const isChecked = hasData === true && canCheckLastModified(result.lastModified, nowMs);
+      return { kind: 'current' as const, detections: result.detections, isChecked };
     })
   );
   const collection: FirmsCollection = {
-    raw: [], contributing: [], stale: [], noData: [], failed: [], keyRejected: false, keyed: false
+    raw: [], contributing: [], stale: [], noData: [], unchecked: [], failed: [], keyRejected: false, keyed: false
   };
   settled.forEach((result, i) => {
     const product = FIRMS_PRODUCTS[i];
@@ -1432,6 +1444,7 @@ async function collectKeyless(
       return;
     }
     collection.contributing.push(product);
+    if (!outcome.isChecked) collection.unchecked.push(product);
     collection.raw = collection.raw.concat(outcome.detections);
   });
   return collection;
@@ -1441,20 +1454,20 @@ async function collectKeyless(
  * Whether a current product whose regional file has no rows sends data anywhere.
  * The point's file is `Global` itself → no, with no request. Otherwise the
  * product's `Global` file decides: only a definite `false` means no data. A check
- * that could not tell (`undefined`) or threw answers yes (fail open, design D2).
+ * that could not tell or threw answers `undefined`: the product counts (fail open, design D2), and a note says so.
  */
 async function productHasData(
   firmsService: FIRMSService,
   regionFile: FIRMSRegionFile,
   product: FIRMSProduct
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   if (regionFile === 'Global') {
     return false;
   }
   try {
-    return (await firmsService.hasGlobalDetections(product)) !== false;
+    return await firmsService.hasGlobalDetections(product);
   } catch {
-    return true;
+    return undefined;
   }
 }
 

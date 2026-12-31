@@ -2964,8 +2964,11 @@ satellite's detections and one note naming each satellite left out, for example
 detection anywhere in the world is left out the same way, with no date because the file gives none:
 *Note: not every satellite is included — NOAA-20: no detections anywhere in NASA's 24-hour file.*
 The tool reads the start of the worldwide file only when the file for the point's region is empty. If
-that read fails, or its answer is not a FIRMS data file, the satellite is included as before: the
-failure is logged and the answer does not change. A satellite whose answer is not a FIRMS data file (an error page, an
+that read fails, or its answer is not a FIRMS data file, the satellite is included, the
+failure is logged, and a note says that its age is not known. The same goes for a file with no usable date, and with a key
+for a failed or incomplete list of dates:
+*Note: it could not be checked whether the data of NOAA-20 are up to date. They are included, and newer detections can be missing.*
+A satellite whose answer is not a FIRMS data file (an error page, an
 empty answer, or a file whose rows cannot be read) is treated like a failed request. The error block
 above appears only when no satellite answered usably. It carries the first failed satellite's fixed
 error: a rate limit (HTTP 429) reads `FIRMS service rate limit reached. Please try again later.`, any

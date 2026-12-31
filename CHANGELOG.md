@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_aviation_weather` shows the station's own METAR when it has no TAF.** For such a `station` the answer had only the METAR of the nearest airport with a TAF. It now has both, each under its own name, and the TAF still says which airport it is for.
+- **`get_historical_weather` names the hours without reports.** For recent US dates, a hole at the start or in the middle of the reports looked like quiet hours. A line below the rows now names it: `**Hours without reports:** Dec 20, 2026, 9:53 AM to Dec 20, 2026, 3:53 PM. *The weather of these hours is not known.*` One or two missed hourly reports are usual and get no line.
+- **`get_wildfire_info` says when it could not check how old the satellite data are.** Outside the US it used such data without a word. Which data are used did not change.
+
 ### Changed
 
 - **The tool reference is short enough to read.** `docs/TOOLS.md` went from 600 KB to about 130 KB. For each tool it now has the parameters with limits and defaults, an example, what each part of the answer means, where it covers, and what the answer does not say. The sections for single countries are tables. How the server waits, chooses, counts and refuses is in `docs/TOOL_CONTRACTS.md`, `docs/ERROR_HANDLING.md` and `docs/COVERAGE.md`. All headings that other pages link to are kept. No output changed.
