@@ -1,10 +1,12 @@
 # CLAUDE.md - AI Assistant Guide for Weather MCP Server
 
-This document provides context and guidelines for AI assistants (Claude, etc.) working with this codebase.
+Context and rules for AI assistants working with this codebase. It is loaded into every session, so it holds only what a
+person needs before any change. The detail is in `docs/`: `TOOL_CONTRACTS.md` (per tool), `ARCHITECTURE.md` (per module) and
+`REQUESTS_AND_CACHING.md` (requests, budgets, cache).
 
 ## Project Overview
 
-**Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
+**Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It works worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
 - **Version:** 1.150.0 (Production Ready)
@@ -17,8 +19,8 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 
 ### Core Components
 
-The annotated map, one row per module, is in `docs/ARCHITECTURE.md`. It is about 50 KB, so it is not
-loaded here. **Before you change a module, read its row**: `grep -n '<module>.ts' docs/ARCHITECTURE.md`
+The annotated map, one row per module, is in `docs/ARCHITECTURE.md`. It is about 300 KB, so read it by row,
+never whole. **Before you change a module, read its row**: `grep -n '<module>.ts' docs/ARCHITECTURE.md`
 (a row can continue on the lines below it). The row states the module's bounds, its failure posture and
 what must stay true. A new module needs a row there, or `./scripts/check-doc-versions.sh` fails.
 
@@ -95,70 +97,43 @@ Tools 18 to 21 are in the `full` and `all` presets only, and `get_weather_summar
 - **Explicit returns:** All functions must return on all code paths
 - **No unused variables:** Compiler enforces `noUnusedLocals` and `noUnusedParameters`
 
-### Adding New Features
+### Adding a feature, a tool or an upstream
 
-1. **Types First:** Define TypeScript interfaces in `src/types/` — every field of a third-party response optional
-2. **Validation:** Add validators to `src/utils/validation.ts`
-3. **Handler:** Create or extend a handler in `src/handlers/` following existing patterns
-4. **Service (if needed):** Add API methods to an existing service or create a new one in `src/services/`
-5. **Tool Registration:** Register in `src/server/weatherServer.ts` (`TOOL_DEFINITIONS` and the `CallToolRequestSchema` dispatch)
-6. **Tests:** Write comprehensive tests (see Testing section below)
-7. **Documentation:** `CHANGELOG.md` `[Unreleased]`, `docs/TOOLS.md`, the page of the topic (`docs/FEATURES.md`, `docs/COVERAGE.md`, `docs/DATA_SOURCES.md` or `docs/CONFIGURATION.md`), `README.md` only for a new tool, a main limit or a licence credit (npm shows its first 64 KB, so it stays short), `.devdocs/ROADMAP.md` status row, a `docs/ARCHITECTURE.md` row for each new module; this file only if architecture or a convention changed
+1. **Verify the live response shape** before writing the parser; record what you saw in the plan doc.
+2. **Types first:** interfaces in `src/types/<upstream>.ts`, every field of a third-party response optional.
+3. **Validation:** validators in `src/utils/validation.ts`.
+4. **Service:** a method on an existing service or a new class in `src/services/`. Decide [garnish or contract](#garnish-vs-contract) first: that decides retries, error class and failure rendering. Cache with a `CacheConfig.ttl` entry.
+5. **Handler:** create or extend one in `src/handlers/`, following the existing patterns.
+6. **Register a new tool** in `src/server/weatherServer.ts` (`TOOL_DEFINITIONS` and the `CallToolRequestSchema` dispatch) and in `src/config/tools.ts` (`TOOL_NAMES`, presets). `TOOL_NAMES` is the single source; `ToolName` is derived from it. `tests/unit/tool-name-parity.test.ts` reads the dispatch **as text**, so write the arm as `case 'your_tool':` on one line, single-quoted.
+7. **Tests:** unit tests with fixture responses, and see [Testing](#testing).
+8. **Documentation:** `CHANGELOG.md` `[Unreleased]`, `docs/TOOLS.md`, the tool's section in `docs/TOOL_CONTRACTS.md`, the page of the topic (`docs/FEATURES.md`, `docs/COVERAGE.md`, `docs/DATA_SOURCES.md` or `docs/CONFIGURATION.md`), `README.md` only for a new tool, a main limit or a licence credit (npm shows its first 64 KB, so it stays short), `.devdocs/ROADMAP.md` status row, a `docs/ARCHITECTURE.md` row for each new module; this file only if architecture or a convention changed.
 
 ### Error Handling
 
-Always use custom error classes from `src/errors/ApiError.ts`:
+Use the custom error classes of `src/errors/ApiError.ts`, never `throw new Error('Invalid coordinates')` on a tool's own path:
 
 ```typescript
-import { InvalidLocationError, RateLimitError, ServiceUnavailableError } from '../errors/ApiError.js';
-
-// Bad
-throw new Error('Invalid coordinates');
-
-// Good
 throw new InvalidLocationError('NOAA', 'Coordinates outside US coverage');
 ```
 
-**Security:** All errors are sanitized via `formatErrorForUser()` before returning to users. **Any other site that puts a caught error's text into a tool result reads it through `errorTextForCaller(error)`, never `error.message`**: a remote caller (the HTTP entry) then gets a path-free `remoteMessage` where the error carries one, and one fixed sentence in place of a runtime or library error's text (`TypeError` and its siblings, or anything with a string `code` or `syscall`). A local caller gets the message unchanged. An error whose message names a host path gives it a `remoteMessage`, as the saved-location store's errors do. The `get_weather_summary` section line reads an `ApiError`'s `userMessage` (pre-written, no host detail) and passes every other error through `errorTextForCaller`.
+**Security:** All errors are sanitized via `formatErrorForUser()` before returning to users. **Any other site that puts a caught error's text into a tool result reads it through `errorTextForCaller(error)`, never `error.message`**: a remote caller (the HTTP entry) then gets a path-free `remoteMessage` where the error carries one, and one fixed sentence in place of a runtime or library error's text. A local caller gets the message unchanged. An error whose message names a host path gives it a `remoteMessage`. The `get_weather_summary` section line reads an `ApiError`'s `userMessage` (pre-written, no host detail) and passes every other error through `errorTextForCaller`.
 
-A refusal that quotes a value the caller sent on this call throws `CallerInputError` (`src/errors/ApiError.ts`) with the value through `quoteCallerValue` (`src/utils/validation.ts`), and `formatErrorForUser` does not apply its network-code replacements to it.
+A refusal that quotes a value the caller sent on this call throws `CallerInputError` with the value through `quoteCallerValue` (`src/utils/validation.ts`).
 
-`ApiServiceName` is a **closed union**. Newer, peripheral services (FIRMS, Google Pollen, Google Weather, ACIS, NIFC, GeoMet, MeteoAlarm, JMA) deliberately stay outside it and throw plain `Error`s with fixed, pre-written messages — see the conventions below for when that is right.
+`ApiServiceName` is a **closed union**. Newer, peripheral services (FIRMS, Google Pollen, Google Weather, ACIS, NIFC, GeoMet, MeteoAlarm, JMA) deliberately stay outside it and throw plain `Error`s with fixed, pre-written messages; [Garnish vs contract](#garnish-vs-contract) says when that is right.
 
 ### Logging
 
-Use structured logging from `src/utils/logger.ts`:
+Use `logger` from `src/utils/logger.ts` with structured fields (`logger.info('Cache hit', { key: cacheKey })`).
+A security-relevant event carries `securityEvent: true`. All logs go to `stderr` (MCP protocol requirement); **never log to `stdout`**.
 
-```typescript
-import { logger } from '../utils/logger.js';
+**Default logs carry no identifying location text and no coordinate finer than 2 dp, at any `LOG_LEVEL`.** Identifying text is anything the user typed or the geocoder returned about a place: a query, a saved name, an alias, notes, alternate names, a description.
 
-// Security events
-logger.warn('Rate limit exceeded', {
-  service: 'NOAA',
-  securityEvent: true
-});
-
-// General logging
-logger.info('Cache hit', { key: cacheKey });
-logger.error('API request failed', { error: err.message });
-```
-
-**Important:** All logs go to `stderr` (MCP protocol requirement). Never log to `stdout`.
-
-**Default logs carry no identifying location text and no coordinate finer than 2 dp, at any
-`LOG_LEVEL`.** Identifying text is anything the user typed or the geocoder returned about a place:
-a query, a saved name, an alias, notes, alternate names, a description. Coordinates go through
-`redactCoordinatesForLogging`; identifying text is logged only behind `isPiiLoggingEnabled()`; an
-error caught on a user-driven path is logged through `describeErrorForLogging` (class and code;
-message and stack only under `LOG_PII`), never by passing the `Error` to `logger.error`, because its
-message is the user-facing text and embeds what they typed. The dispatch catch in
-`src/server/weatherServer.ts` logs `argKeys` (declared names only) and `extraArgCount`, never `args`; an unknown tool is `unknown`. The saved `name` is the geocoder's full
-address and is not logged even under `LOG_PII`. `tests/unit/log-privacy.test.ts` holds the sentinel
-contract. The `Error` argument of `logger.error` is an allowlisted channel, locked by
-`tests/unit/logger-error-channel.test.ts`: a new `logger.error(…, error)` site needs an allowlist entry
-with its reason there, and an entry that matches no call fails the test. `Failed to parse saved
-locations` logs the error class and path only, even under `LOG_PII`, because a `JSON.parse` message
-quotes the file.
+- Coordinates go through `redactCoordinatesForLogging`. Identifying text is logged only behind `isPiiLoggingEnabled()`.
+- An error caught on a user-driven path is logged through `describeErrorForLogging` (class and code; message and stack only under `LOG_PII`), never by passing the `Error` to `logger.error`, because its message embeds what the user typed.
+- The dispatch catch in `src/server/weatherServer.ts` logs `argKeys` (declared names only) and `extraArgCount`, never `args`; an unknown tool is `unknown`.
+- Not logged even under `LOG_PII`: the saved `name` (the geocoder's full address), and the message of `Failed to parse saved locations` (class and path only, because a `JSON.parse` message quotes the file).
+- `tests/unit/log-privacy.test.ts` holds the sentinel contract. A new `logger.error(…, error)` site needs an allowlist entry with its reason in `tests/unit/logger-error-channel.test.ts`; an entry that matches no call fails the test.
 
 ## Project Conventions (hard-won rules)
 
@@ -211,13 +186,11 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - Persist nothing from Google APIs beyond the in-memory cache (ToS).
 - **Vendored third-party code lives in `src/vendor/`**, carries its upstream licence and provenance (package, version, upstream commit) in the file header, and is proven equivalent by a differential test against the upstream package, which stays a devDependency for that test alone. The small zero-dependency leaf packages (`tz-lookup`, `astronomy-engine`) are pinned **exactly** in `package.json`: the lockfile does not ship.
 
-### Caching and concurrency
+### Requests and concurrency
 
 The full rules, with the reasons and the tests that hold them, are in `docs/REQUESTS_AND_CACHING.md`. **Read it before you add a
-client or change a timeout, a retry or a cache entry.**
+client or change a timeout, a retry or a cache entry.** The cache rules are under [Caching Strategy](#caching-strategy).
 
-- TTLs live in `CacheConfig.ttl.*` (`src/config/cache.ts`), never as a number or `Infinity` at the call. Reuse an entry when the volatility matches.
-- Cache the *table*, not the per-date slice, for anything derived from a bulk pull (normals).
 - Dedupe concurrent same-key pulls **only** through `sharedPull` (`src/utils/sharedPull.ts`), so a rejected pull is never cached nor left behind.
 - A per-upstream rate budget is one `RequestSpacer` per upstream, built in the composition root and passed to every client of that upstream. It reserves
   each start slot synchronously before any `await` (G20) and spaces starts, not completions.
@@ -240,221 +213,63 @@ client or change a timeout, a retry or a cache entry.**
 
 ## Testing
 
-### Test Structure
-
 ```
 tests/
-├── unit/          # Fast, no network. Fixture-based handler/service tests plus pure-module tests.
-│                  #   Run under tests/setup/no-network.ts, which refuses every outbound socket
-├── integration/   # Offline, loopback only. Run under tests/setup/loopback-only.ts, which
-│                  #   refuses every non-loopback connect (local servers, child processes, a fixture MQTT broker)
-└── live/          # Real upstreams. Never in `npm test`, CI or publish — run by hand with
-                   #   `npm run test:live` (serial, retry 1, 120 s timeout); some can flake
+├── unit/          # No network: a unit test that opens a socket fails with EUNITNET. May write temp files
+├── integration/   # Offline, loopback only: any other connect fails with ENONLOOPBACK
+└── live/          # Real upstreams. Never in `npm test`, CI or publish; by hand; some can flake
 ```
-
-`npm test` runs the `unit` and `integration` projects and makes no non-loopback connection. The
-`integration` guard is in-process: a child that a test spawns is not covered, so give it loopback-only
-targets. Both projects load `tests/setup/locale.ts`, so they give one result whatever the computer's
-language. The documented test count is every declared test, `live` included, collected without running
-any (`scripts/lib/collect-test-count.sh`).
-
-Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-routing.test.ts`). When a change must leave an existing path untouched, the existing test file for that path is the **lock** — it should pass unedited; if you have to edit it, the path changed.
-
-### Testing Requirements
-
-- **Framework:** Vitest (configured in `package.json`)
-- **Coverage floors:** Seventeen files each have a per-file floor at their measured coverage, rounded down: eight measured on 2026-12-09 (`src/utils/cache.ts`, `validation.ts`, `units.ts`, `temperatureConversion.ts`, `unitFormat.ts`, `unitPreferences.ts`, `src/config/units.ts`, `src/errors/ApiError.ts`) and nine on 2026-12-24 (`src/handlers/alertsHandler.ts`, `lightningHandler.ts`, `wildfireHandler.ts`, `src/services/nationalCap.ts`, `noaa.ts`, `locationStore.ts`, `src/utils/capActiveFilter.ts`, `src/server/httpApp.ts`, `tokenVerifier.ts`) (`vitest.config.ts` `coverage.thresholds`). `npm run test:coverage` enforces them on the Node 22 CI leg. A rise is not required
-- **Performance:** `npm test` takes about 20 s. Unit tests make no network connection and may write temp files. The rule is enforced: a unit test that opens a socket fails with `EUNITNET`. A test that opens a loopback server goes in `tests/integration/`, where any other connect fails with `ENONLOOPBACK`. A test that must reach a real upstream belongs in `tests/live/`
-- **No Flakiness:** Unit tests must be deterministic (pin percentile methods, clustering order, time zones)
-
-### Running Tests
 
 ```bash
-npm test                    # Offline gate: unit + integration (what CI and publish run)
-npm run test:live          # Live upstreams: tests/live/ only, by hand (once per /release); with no file named it runs them all
-                            # LIVE_SKIP_RATIONED=true leaves out SMN Argentina and the lightning broker; other starts need a tests/live/ path
-npm run test:watch         # Watch mode (unit + integration)
-npm run test:coverage      # With coverage report (unit + integration)
+npm test                                  # Offline gate: unit + integration (what CI and publish run), about 20 s
+npm run test:live                         # tests/live/ only, by hand (once per /release); with no file named it runs them all
+                                          # LIVE_SKIP_RATIONED=true leaves out SMN Argentina and the lightning broker
+npm run test:coverage                     # With the per-file coverage floors
 npx vitest run tests/unit/cache.test.ts   # One file
-npx vitest run --project unit             # Unit tests only, offline-guarded
+npx vitest run --project unit             # Unit tests only
 ```
 
-### Writing Tests
-
-Follow existing patterns in `tests/unit/`:
-
-```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
-
-describe('FeatureName', () => {
-  beforeEach(() => {
-    // Setup
-  });
-
-  it('should handle normal case', () => {
-    // Arrange
-    const input = 'test';
-
-    // Act
-    const result = myFunction(input);
-
-    // Assert
-    expect(result).toBe('expected');
-  });
-
-  it('should handle edge case', () => {
-    // Test edge cases, nulls, empty values, boundaries
-  });
-});
-```
+- **Framework:** Vitest. Follow the existing patterns in `tests/unit/`: arrange, act, assert; nulls, empty values and boundaries.
+- Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-routing.test.ts`).
+- **The existing test file for a path that must not change is the lock.** It should pass unedited; if you have to edit it, the path changed.
+- A test that opens a loopback server goes in `tests/integration/`. That guard is in-process: a child that a test spawns is not covered, so give it loopback-only targets. A test that must reach a real upstream belongs in `tests/live/`.
+- **No flakiness:** unit tests are deterministic (pin percentile methods, clustering order, time zones). Both projects load `tests/setup/locale.ts`, so they give one result whatever the computer's language.
+- **Coverage floors:** the files listed in `vitest.config.ts` `coverage.thresholds` each keep their measured coverage, rounded down. `npm run test:coverage` enforces them on the Node 22 CI leg. A rise is not required.
+- The documented test count is every declared test, `live` included, collected without running any (`scripts/lib/collect-test-count.sh`).
 
 ## Security Considerations
 
-### Input Validation
-
-**All user inputs must be validated** using functions from `src/utils/validation.ts`:
-
-```typescript
-import { validateLatitude, validateLongitude } from '../utils/validation.js';
-
-// Always validate coordinates
-validateLatitude(latitude);   // Throws if invalid
-validateLongitude(longitude);
-```
-
-### Security Event Logging
-
-Log security-relevant events with `securityEvent: true`:
-
-```typescript
-logger.warn('Invalid request parameters', {
-  service: 'NOAA',
-  status: 400,
-  securityEvent: true  // Enables security monitoring
-});
-```
-
-### Bounds Checking
-
-**Defense-in-depth:** Limit array processing to prevent resource exhaustion:
-
-```typescript
-// Example from forecastHandler.ts
-if (series.values.length > maxEntries) {
-  logger.warn('Gridpoint series exceeds max entries', {
-    length: series.values.length,
-    maxEntries,
-    securityEvent: true
-  });
-  series.values = series.values.slice(0, maxEntries);
-}
-```
-
-### No Hardcoded Secrets
-
-- No API keys required (all default APIs are public); optional keys come only from environment variables
-- Never commit `.env` files
+- **Validate all user input** with the functions of `src/utils/validation.ts` (`validateLatitude`, `validateLongitude`, …) before anything else.
+- **Log security-relevant events** (a refused request, a trimmed array, a rate limit) with `securityEvent: true`.
+- **Bound every upstream array** before you process it: warn with `securityEvent`, cut it, and say so in the answer.
+- **No hardcoded secrets.** Optional keys come only from environment variables. Never commit a `.env` file.
 
 ## Configuration
 
-### Environment Variables
+Every variable, with its default and limits, is in `docs/CONFIGURATION.md`, and those of the HTTP entry (`WEATHER_HTTP_*`, `WEATHER_OAUTH_*`; the stdio entry ignores them) in `docs/REMOTE_HOSTING.md`. A changed or new variable is changed there and in `.env.example`.
 
-```bash
-# Cache Configuration
-CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
-                               # warns and stays on. false reaches every service cache, except that a MET Norway
-                               # forecast is held for 3 hours or until its `Expires`, and its warning list for 5 minutes or
-                               # until a later `Expires`, 30 minutes at most, and its radar nowcast until its `Expires`, 15 minutes at most (its terms),
-                               # SLF's avalanche bulletin for up to 15 minutes, FOEN's Swiss river values and station list for 10 minutes (their terms on load), and MET Malaysia's warning list for 60 seconds (its rate limit)
-WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals and climate-trend tables on disk in ~/.weather-mcp/archive-cache/ (default: true;
-                               # read in src/config/cache.ts as `diskEnabled`); true/false/1/0, any case — anything else warns and
-                               # stays on. CACHE_ENABLED=false also turns it off. Files hold 2 dp keys: the directory records places asked about
-CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
-                               # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, the SMHI and MeteoSwiss station-file caches at 32 each, the two DWD station-file caches and GeoSphere Austria's daily values at 32 each, RMI's daily values, the two CHMI daily-file caches the two caches of FMI's daily values, the three of DMI's, the two of ARSO's, the Estonian and the ECCC daily values at 32 each, JMA's month pages at 64, the two national CAP document caches (Argentina's own, and the one the other feeds share) at 1000 or more each, the cache of the MeteoAlarm documents at 7600 or more, and GIBS base-map and satellite tiles above 32 KiB are not cached
+| Variables | Read in |
+|-----------|---------|
+| `ENABLED_TOOLS` (default preset `basic`) | `src/config/tools.ts` |
+| `WEATHER_DEFAULT_LOCATION` | `src/config/defaultLocation.ts` |
+| `CACHE_ENABLED`, `CACHE_MAX_SIZE`, `WEATHER_ARCHIVE_DISK_CACHE`, `API_TIMEOUT_MS` | `src/config/cache.ts` |
+| `WEATHER_UNITS` and the overrides for each unit | `src/config/units.ts`; per call `src/utils/unitPreferences.ts`, formatted by `src/utils/unitFormat.ts` |
+| `NCEI_API_TOKEN`, `FIRMS_MAP_KEY`, `GOOGLE_POLLEN_API_KEY`, `GOOGLE_WEATHER_API_KEY` | `src/config/api.ts` |
+| `LOG_LEVEL`, `LOG_PII` (`isPiiLoggingEnabled`, the one read site) | `src/utils/logger.ts` |
+| `WEATHER_HTTP_*`, `WEATHER_OAUTH_*` | `src/config/http.ts` |
+| `DOTENV_CONFIG_PATH` | `src/config/envFile.ts` |
 
-# API Configuration
-API_TIMEOUT_MS=30000           # API timeout in milliseconds (5000-120000, default: 30000; a whole number, else warn + default) — the requests of one tool call share max(API_TIMEOUT_MS, 55 s); a direct connection that does not open fails at 5 s
+An unrecognized cache, API, log-level or unit value warns on stderr and falls back to the default; `LOG_PII` and `ANALYTICS_ENABLED` are on only for exactly `true`; the HTTP entry refuses to start without a valid configuration. All four keys are optional, and every tool works without them. The two Google keys need a Google Cloud billing account and are separate keys.
 
-# Tool selection
-ENABLED_TOOLS=basic            # Preset (basic | standard | full | all) and/or names,
-                               # e.g. basic,+air_quality  or  all,-marine  (src/config/tools.ts)
-
-# Default location (used when a tool is called with no location at all)
-WEATHER_DEFAULT_LOCATION=home  # saved alias | "lat,lon" | free-text place name
-
-# Lightning
-WEATHER_LIGHTNING_PREWARM=true # Subscribe saved locations so lightning coverage accumulates
-                               # before the first query, and keep them subscribed while they
-                               # stay saved (re-read every 30 min; a removed one ages out within
-                               # about an hour). Default: true. Set false (or 0, any case) to skip
-                               # it and the MQTT connection it opens; anything else warns and pre-warms. No effect when get_lightning_activity
-                               # is disabled (default basic preset: ENABLED_TOOLS=basic,+lightning).
-
-# Units / Localization
-WEATHER_UNITS=imperial         # imperial | metric (default: imperial)
-# Optional per-unit overrides (follow WEATHER_UNITS if unset):
-#   WEATHER_TEMPERATURE_UNIT (F|C), WEATHER_WIND_SPEED_UNIT (mph|kmh|ms|kn),
-#   WEATHER_PRECIPITATION_UNIT (inch|mm), WEATHER_PRESSURE_UNIT (inHg|hPa),
-#   WEATHER_DISTANCE_UNIT (mi|km), WEATHER_TIME_FORMAT (12h|24h)
-
-# Optional API keys (all four are optional; every tool works without them —
-# see "Optional API keys" in docs/CONFIGURATION.md for the standing key policy)
-# NCEI_API_TOKEN=...           # Free registration — NCEI's own normals API (US normals are keyless via RCC ACIS)
-# FIRMS_MAP_KEY=...            # Free registration — targeted wildfire queries, 1-5 day history
-# GOOGLE_POLLEN_API_KEY=...    # NOT a free registration: needs a Google Cloud billing
-                               # account (free tier 5,000 lookups/month). Adds pollen
-                               # outside Europe. docs/GOOGLE_POLLEN_KEY_SETUP.md
-# GOOGLE_WEATHER_API_KEY=...   # Also NOT a free registration (same billing requirement,
-                               # separate key — a Pollen-restricted key will not work).
-                               # Adds official alerts beyond US/Canada/Europe/India/
-                               # Philippines/Indonesia/Mexico/Brazil/Argentina/Thailand/Colombia/Saudi Arabia/New Zealand/Solomon Islands/Turks and Caicos/
-                               # Botswana/Belize/Madagascar/Nigeria/Costa Rica/Ecuador/Panama/
-                               # Paraguay/Libya/Qatar/Bahrain/Tanzania/Cameroon/Egypt/Dominican Republic/Algeria/Japan/Malaysia.
-                               # docs/GOOGLE_WEATHER_KEY_SETUP.md
-
-# Remote hosting — weather-mcp-http only (src/config/http.ts; the stdio entry ignores them)
-# WEATHER_HTTP_HOST=127.0.0.1           # Bind address (default 127.0.0.1)
-# WEATHER_HTTP_PORT=3939                # Bind port, 1-65535 (default 3939)
-# WEATHER_HTTP_PUBLIC_URL=https://weather.example.net/mcp
-#                                       # Required. The MCP endpoint, the token audience and the
-#                                       # Host every request must name; its path is the route
-# WEATHER_OAUTH_ISSUER=https://auth.example.net/realms/home
-#                                       # Required. Its RFC 8414 / OIDC metadata must name this
-#                                       # exact issuer and publish a jwks_uri, or startup refuses
-# WEATHER_OAUTH_REQUIRED_SCOPES=        # Comma-separated scopes every token must carry
-
-# Logging
-LOG_LEVEL=1                    # 0/DEBUG, 1/INFO, 2/WARN, 3/ERROR — number or name,
-                               # names case-insensitive (default: 1). An unrecognized
-                               # value warns on stderr and falls back to INFO.
-# LOG_PII=false                # true logs full-precision coordinates, geocoding
-                               # queries, saved-location aliases and failed-call error
-                               # text. Never the saved name or broker credentials.
-
-# .env file
-# DOTENV_CONFIG_PATH=/path/to/.env   # The only .env the server reads; never ./.env (src/config/envFile.ts)
-```
-
-**The server's configuration comes from its process environment and an explicitly named file,
-never from the directory it was started in.** An MCP client starts the server inside the open
-project, so a `./.env` would let that project configure it. `src/config/envFile.ts` is the first
-import of both entries. It passes every dotenv option explicitly, so no other `DOTENV_*` variable
-changes its behaviour, and a variable the client set always wins over the file.
-
-`DOTENV_CONFIG_PATH` is read in `src/config/envFile.ts`; cache and API variables are validated in `src/config/cache.ts`; `LOG_LEVEL` is parsed
-in `src/utils/logger.ts`, which is also the one read site for `LOG_PII`
-(`isPiiLoggingEnabled`); unit variables are parsed and validated in
-`src/config/units.ts`; optional keys in `src/config/api.ts`.
-Per-call unit parameters are resolved by `src/utils/unitPreferences.ts` and formatted
-via `src/utils/unitFormat.ts`.
+**The server's configuration comes from its process environment and an explicitly named file, never from the directory it was started in.** An MCP client starts the server inside the open project, so a `./.env` would let that project configure it. `src/config/envFile.ts` is the first import of both entries. It passes every dotenv option explicitly, so no other `DOTENV_*` variable changes its behaviour, and a variable the client set always wins over the file.
 
 ## Caching Strategy
 
-TTLs and their reasons are the entries and comments of `src/config/cache.ts`. The rules for writing an entry, the entries
-with a condition, the archive disk layer and the shutdown order are in `docs/REQUESTS_AND_CACHING.md`; **read it before you
-add or change a cache entry**. What must always hold:
+TTLs live in `CacheConfig.ttl.*` (`src/config/cache.ts`), with their reasons as comments, never as a number or `Infinity` at the call. Reuse an entry when the volatility matches. The entries
+with a condition, the archive disk layer and the shutdown order are in `docs/REQUESTS_AND_CACHING.md`. What must always hold:
 
 - **A failure is never written**, and neither is a damaged or cut list. A not-covered answer is cached as a typed null.
+- Cache the *table*, not the per-date slice, for anything derived from a bulk pull (normals).
 - **A metadata entry never holds a reading** (G7). Age, staleness, choice and "in force" are worked out on each call.
 - Alerts are kept 5 minutes (`alerts`), longer only where the source's terms ask for it (MET Norway's list, SLF's bulletin).
 - `CACHE_ENABLED=false` reaches every service cache, except the few sources whose terms or rate limit forbid a quick repeat
@@ -467,21 +282,9 @@ add or change a cache entry**. What must always hold:
 
 ## Commit Conventions
 
-Follow [Conventional Commits](https://www.conventionalcommits.org/):
+Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:` `fix:` `perf:` `refactor:` `test:` `docs:` `chore:` `security:`.
 
-```
-feat: Add new feature
-fix: Bug fix
-perf: Performance improvement
-refactor: Code refactoring
-test: Add/update tests
-docs: Documentation changes
-chore: Tooling, dependencies, etc.
-security: Security improvements
-```
-
-Body: a short description, then `**Changes:**` / `**Benefits:**` bullets when the
-change warrants it, and `Addresses <issue/plan reference>.` when there is one.
+Body: a short description, then `**Changes:**` / `**Benefits:**` bullets when the change warrants it, and `Addresses <issue/plan reference>.` when there is one.
 **No `Co-Authored-By` or generated-with trailers.**
 
 ## Saved Locations
@@ -515,48 +318,10 @@ Name-based lookups echo the place in a `**Location:**` header (`formatLocationLi
 coordinates; only plain coordinates give no line. `get_forecast` and `get_current_conditions` put the same line under a banner that an error carries.
 `ResolvedLocation` carries `country_code` when known, which country-routed tools use to skip the reverse-geocode lookup.
 
-## Common Tasks
+## Running It
 
-### Adding a New MCP Tool
-
-1. Create handler: `src/handlers/newFeatureHandler.ts`
-2. Define types: `src/types/<upstream>.ts`
-3. Add service method if needed: `src/services/`
-4. Register tool in `src/server/weatherServer.ts` (`TOOL_DEFINITIONS` + dispatch) and in `src/config/tools.ts` (`TOOL_NAMES`, presets).
-   `TOOL_NAMES` is the single source — `ToolName` is derived from it and cannot be edited — and
-   `tests/unit/tool-name-parity.test.ts` pins the registry and the dispatch to it. That test reads
-   the dispatch **as text**, so write the arm as `case 'your_tool':` on one line, single-quoted:
-   a reformatted label fails it (deliberately — a `switch` has no runtime representation to enumerate)
-5. Write tests: `tests/unit/` and `tests/integration/` (offline, loopback only); a check against the real upstream goes in `tests/live/`
-6. Update documentation: `docs/TOOLS.md`, `docs/ARCHITECTURE.md`, `docs/FEATURES.md`, `docs/COVERAGE.md`, `docs/DATA_SOURCES.md`, the tool table in `README.md`, `CHANGELOG.md`
-
-### Adding External API Integration
-
-1. Create type definitions in `src/types/` (all fields optional)
-2. Add client methods to existing service or create new service class
-3. Decide garnish vs contract (see conventions) — that decides retries, error class, and failure rendering
-4. Add caching with an appropriate `CacheConfig.ttl` entry
-5. Verify the live response shape before writing the parser; record what you saw in the plan doc
-6. Write unit tests with fixture responses; never let a unit test hit the network
-
-### Debugging
-
-```bash
-# Run in development mode (loads the repo .env through scripts/dev-entry.mjs,
-# which names it in DOTENV_CONFIG_PATH unless one is already set; a spawned dist/ does not)
-npm run dev
-
-# Enable debug logging
-LOG_LEVEL=0 npm run dev
-
-# Run specific test
-npx vitest run tests/unit/cache.test.ts
-
-# Build and check for errors
-npm run build
-```
-
-Note: MCP clients spawn `dist/index.js` at session start — a rebuild alone is invisible to an already-running client; restart the session to pick it up.
+`npm run dev` loads the repo `.env` through `scripts/dev-entry.mjs`, which names it in `DOTENV_CONFIG_PATH` unless one is already set; a spawned `dist/` does not. `LOG_LEVEL=0 npm run dev` gives debug logs.
+MCP clients spawn `dist/index.js` at session start: a rebuild alone is invisible to an already-running client, so restart the session.
 
 ## Code Quality Standards
 
@@ -570,43 +335,24 @@ npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
 
-The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22, 24 and 26 (`engines` is `>=22.7.0`), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`, and `publish.yml` publishes the tarball it smoked. `./scripts/pack-mcpb.sh` and `./scripts/smoke-mcpb.sh` (pack the Claude Desktop bundle, unpack it and start it from its own manifest) run in CI on Node 22 and 24, and `bundle.yml` runs them again on a published release before it attaches `weather-mcp.mcpb`. Actions are pinned by SHA and npm by exact version in `publish.yml`, and the npm pin is the same in `ci.yml`, `publish.yml` and `bundle.yml`. `./scripts/smoke-image.sh IMAGE` (check a built container image: its files, user and labels, then stdio and HTTP) runs in the `image` job of `ci.yml` on amd64 and arm64, and in `publish.yml`'s `image` job on amd64 before the push; `publish.yml` then signs the pushed digest in `attest-image`. An identity token in any `publish.yml` job is a right to publish to npm, so only `attest-image` and the npm job hold one. The npm job (`publish-npm`) has no checkout and runs no build: it publishes the file that the `build` job packed and smoked, after a check of its hash, name and version. The builder image in that file is pinned by digest and Dependabot does not move it. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no row in the `docs/ARCHITECTURE.md` map, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path (only `/home/you/`, `/home/user/` and the image's `/home/node/` pass).
+The publish path has a stricter, narrower gate with no bypass: `npm audit --omit=dev --audit-level=high`. CI runs on Node 22, 24 and 26 (`engines` is `>=22.7.0`) and also smokes the packed tarball, the Claude Desktop bundle and the container image. `./scripts/check-doc-versions.sh` also fails on a gap in the `docs/ARCHITECTURE.md` map and on a committed home path.
 
-`.github/workflows/source-health.yml` is scheduled four times an hour on `main` and checks the weather sources that are due. It holds only `contents: read` and `actions: read`, publishes nothing, and writes only its own history artifact; no push or pull request starts it. It shares the npm pin with the three workflows above, so all four move together.
+**Before you change a workflow, read "What the workflows must keep" in `docs/publishing/PUBLISHING.md`.** Above all: an identity token in any `publish.yml` job is a right to publish to npm, so only `attest-image` and `publish-npm` hold one, and actions are pinned by SHA and npm by one exact version in all four workflows.
 
 ### Linting
 
-`npm run lint` runs ESLint over `src/`, `tests/` and `scripts/` with the flat config in
-`eslint.config.js`, which lists its own ignores (flat config reads no `.gitignore`). Four
-rule families: `typescript-eslint`'s `recommended` preset, `no-console` in `src/` (off only in
-the logger, `src/index.ts`'s fatal record, the three config parsers and the `.env` loader that
-run before the logger exists — never a blanket `allow`), `import-x/no-cycle`, and the two type-aware promise
-rules `@typescript-eslint/no-floating-promises` and `@typescript-eslint/no-misused-promises`
-over `src/`, `scripts/**/*.ts` and `tests/`. The typed rules read types through `tsconfig.eslint.json`, a
-program that `npm run typecheck` also checks and the build does not read: a linted file it omits
-is a parse error, so a new test directory must be added to its `include`. They roughly double the lint's wall time
-(about 18 s against about 9.5 s).
-`@typescript-eslint/no-explicit-any` applies to `tests/` as it does to `src/`: a cast to reach a private member goes through a local structural type (`as unknown as { member: … }`), never `any`. A new `eslint-disable` needs a `-- reason`;
-unused ones fail the run.
+`npm run lint` runs ESLint over `src/`, `tests/` and `scripts/` with the flat config in `eslint.config.js`, which lists its own ignores.
 
-**The two TypeScript entries in `package.json` are deliberate.** `@typescript/native` is
-TypeScript 7, the `tsc` that `npm run build` runs. `typescript` is
-`npm:@typescript/typescript6` — the TS 6 API, which typescript-eslint needs to parse at all,
-because TS 7 ships no JS API. Dependabot ignores `typescript` majors so the shim never jumps
-to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
-(typescript-eslint#10940).
+- `no-console` in `src/` is off only in the logger, `src/index.ts`'s fatal record, the three config parsers and the `.env` loader, which run before the logger exists; never a blanket `allow`.
+- `import-x/no-cycle`, `no-floating-promises` and `no-misused-promises` are errors. The typed rules read types through `tsconfig.eslint.json`: a linted file it omits is a parse error, so a new test directory must be added to its `include`.
+- `no-explicit-any` applies to `tests/` too: a cast to reach a private member goes through a local structural type (`as unknown as { member: … }`).
+- A new `eslint-disable` needs a `-- reason`; unused ones fail the run.
 
-### Code Review Checklist
+**The two TypeScript entries in `package.json` are deliberate.** `@typescript/native` is TypeScript 7, the `tsc` that `npm run build` runs. `typescript` is `npm:@typescript/typescript6`, the TS 6 API, which typescript-eslint needs because TS 7 ships no JS API. Dependabot ignores `typescript` majors. Collapse the pair when typescript-eslint supports TS 7 (typescript-eslint#10940).
 
-- [ ] TypeScript strict mode compliance
-- [ ] Input validation on all user-facing functions
-- [ ] Error handling with custom error classes (or fixed-message plain `Error` for garnish/keyed services)
-- [ ] Security event logging where appropriate
-- [ ] Tests for new functionality (unit + integration); existing lock tests pass unedited
-- [ ] Documentation updated (inline comments + README + docs/TOOLS.md + CHANGELOG)
-- [ ] No console outside the logger, the config parsers and the `.env` loader — enforced by `npm run lint`
-- [ ] No hardcoded values (use config/)
-- [ ] Rendered output read against live points, not just tests
+### Before review
+
+Input validated on every user-facing function; the right error class; security events logged; tests for the new behaviour, with the lock tests unedited; documentation updated; no hardcoded values (use `src/config/`); **rendered output read against live points, not just tests**.
 
 ## Project Status
 
@@ -622,24 +368,13 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ## Useful References
 
-- **MCP Specification:** https://spec.modelcontextprotocol.io/
-- **NOAA API Docs:** https://www.weather.gov/documentation/services-web-api
-- **Open-Meteo Docs:** https://open-meteo.com/en/docs
-- **Project Docs:**
-  - `README.md` - User-facing documentation
-  - `docs/TOOLS.md` - Per-tool parameter reference
-  - `docs/FEATURES.md`, `docs/COVERAGE.md`, `docs/DATA_SOURCES.md`, `docs/CONFIGURATION.md` - The long text behind the README's short sections
-  - `docs/ARCHITECTURE.md` - The annotated `src/` map, one row per module
-  - `CHANGELOG.md` - Version history (the single source for what shipped when)
-  - `.devdocs/ROADMAP.md` - Planning status index — single source of truth for feature-idea status (idea/planned/shipped/rejected); update it whenever an idea changes state
-  - `.devdocs/archive/completed/` - Shipped design + implementation plans: the *why* behind each feature (D-numbered decisions, live-verification notes)
-  - `.devdocs/reports/` - Code review, security audit, test coverage reports
-
-## Getting Help
-
-- **Issues:** https://github.com/weather-mcp/weather-mcp/issues
-- **Discussions:** Use GitHub Discussions for questions
-- **Security:** See SECURITY.md for vulnerability reporting
+- **Specs:** [MCP](https://spec.modelcontextprotocol.io/), [NOAA API](https://www.weather.gov/documentation/services-web-api), [Open-Meteo](https://open-meteo.com/en/docs)
+- **For contributors:** `docs/TOOL_CONTRACTS.md`, `docs/ARCHITECTURE.md`, `docs/REQUESTS_AND_CACHING.md`, `docs/publishing/PUBLISHING.md`
+- **For users:** `README.md`, `docs/TOOLS.md` (parameters), `docs/FEATURES.md`, `docs/COVERAGE.md`, `docs/DATA_SOURCES.md`, `docs/CONFIGURATION.md`
+- `CHANGELOG.md` - the single source for what shipped when
+- `.devdocs/ROADMAP.md` - the single source of truth for the status of an idea (idea/planned/shipped/rejected)
+- `.devdocs/archive/completed/` - shipped plans: the *why* behind each feature (D-numbered decisions, live-verification notes); `.devdocs/reports/` - reviews, audits, coverage
+- Issues and questions: https://github.com/weather-mcp/weather-mcp/issues and GitHub Discussions; vulnerabilities: `SECURITY.md`
 
 ---
 

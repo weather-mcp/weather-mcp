@@ -797,6 +797,16 @@ gh attestation verify oci://ghcr.io/weather-mcp/weather-mcp:X.Y.Z --repo weather
 
 These commands have not been run against a published image. The first release that holds these jobs is their first real run. Nothing local tests the login, the push or the signing.
 
+### 3.4 What the workflows must keep
+
+Read this before you change a file in `.github/workflows/`.
+
+- **Audit gate:** `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass.
+- **CI legs:** the gate runs on Node 22, 24 and 26. `./scripts/smoke-tarball.sh` runs in CI and in `publish.yml` before the publish, and `publish.yml` publishes the tarball it smoked. `./scripts/pack-mcpb.sh` and `./scripts/smoke-mcpb.sh` run in CI on Node 22 and 24, and in `bundle.yml` before it attaches the file. `./scripts/smoke-image.sh IMAGE` runs in the `image` job of `ci.yml` on amd64 and arm64, and of `publish.yml` on amd64 before the push.
+- **Pins:** actions by SHA, npm by exact version. The npm pin is the same in `ci.yml`, `publish.yml`, `bundle.yml` and `source-health.yml`, so all four move together. The builder image is pinned by digest, and Dependabot does not move it.
+- **Identity tokens:** a token in any `publish.yml` job is a right to publish to npm, so only `attest-image` and `publish-npm` hold one. `publish-npm` has no checkout and runs no build.
+- **`source-health.yml`** is scheduled four times an hour on `main` and checks the weather sources that are due. It holds only `contents: read` and `actions: read`, publishes nothing, and writes only its own history artifact. No push or pull request starts it.
+
 ---
 
 ## Step 4: Git Tag Workflow
