@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.152.1] - 2026-12-30
+
 ### Fixed
 
 - **US alert times follow the 24-hour clock.** With `WEATHER_TIME_FORMAT=24h` or metric units, the times of US alerts in `get_alerts` still read `Dec 31, 2026, 9:00 PM CST`. They now read `Dec 31, 2026, 21:00 CST`. The same goes for the end time in the life-threatening alert banner of `get_forecast`, `get_current_conditions` and `get_weather_summary`, and for the alerts in that summary, which also follow `time_format` and `units` of the call. The 12-hour text is unchanged, and so are times inside the text that the National Weather Service wrote.
@@ -5852,7 +5854,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...HEAD
+[1.152.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...v1.152.1
 [1.152.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...v1.152.0
 [1.151.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...v1.151.0
 [1.150.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...v1.150.1
