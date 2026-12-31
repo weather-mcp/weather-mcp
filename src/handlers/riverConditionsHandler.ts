@@ -19,16 +19,15 @@ import {
   deriveFloodLevel,
   firstQuantity,
   flowCfsText,
+  flowPercentText,
   flowThresholdCfs,
   farApartChange,
-  flowCfs,
   flowTrend,
   hasPlausibleValidTime,
   hasRealThreshold,
   isRealValue,
   isPlaceholderTime,
   isUnreadableValidTime,
-  percentOfLevelText,
   pickTrendWindow,
   publishedThreshold,
   readingAge,
@@ -36,6 +35,7 @@ import {
   readSeriesPoint,
   recentCrests,
   seriesPoints,
+  stagePercentText,
   stageThresholdsInFeet,
   thresholdStageText,
   type FloodLevel,
@@ -2463,14 +2463,14 @@ function formatGaugeDetails(
       if (observed?.first === 'flow') {
         const actionFlow = flowThresholdCfs(gauge.flood, 'action');
         if (observed.flowKcfs !== undefined && actionFlow !== undefined) {
-          const pctToAction = percentOfLevelText(observed.flowKcfs * 1000, flowCfs(observed.flowKcfs), actionFlow);
+          const pctToAction = flowPercentText(observed.flowKcfs, actionFlow);
           output += `**${readingName('flow')} ${pctToAction} of action flow**\n\n`;
         }
       } else if (observed?.first === 'stage') {
         const actionStage = publishedThreshold(cat, 'action', 'stage');
         const unitKnown = !isFlowFirst || stageThresholdsInFeet(gauge.flood);
         if (observed.stageFt !== undefined && actionStage !== undefined && actionStage > 0 && unitKnown) {
-          const pctToAction = percentOfLevelText(observed.stageFt, displayValue(observed.stageFt, 2), actionStage);
+          const pctToAction = stagePercentText(observed.stageFt, actionStage);
           output += `**${readingName('stage')} ${pctToAction} of action stage**\n\n`;
         }
       }

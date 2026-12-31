@@ -788,11 +788,12 @@ function sigmetFeet(value: unknown): string | undefined {
 
 /**
  * Whether the raw text puts the tops above `top` (`TOP ABV FL490`). The feed's `top` is then 49000, the
- * same as for `TOP FL490`, so only the text tells that the hazard goes higher.
+ * same as for `TOP FL490`, so only the text tells that the hazard goes higher. A text can name several levels,
+ * and a line break can stand anywhere in it; one level that is the feed's `top` is enough.
  */
 function isTopAbove(top: number, raw: unknown): boolean {
-  const level = typeof raw === 'string' ? /\bTOPS?\s+ABV\s+FL\s?(\d{3})\b/.exec(raw)?.[1] : undefined;
-  return level !== undefined && Number(level) * 100 === top;
+  if (typeof raw !== 'string') return false;
+  return [...raw.matchAll(/\bTOPS?\s+ABV\s+FL\s*(\d{3})\b/g)].some(([, level]) => Number(level) * 100 === top);
 }
 
 /**

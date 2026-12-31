@@ -201,6 +201,25 @@ describe('get_space_weather — all four inputs answer', () => {
     expect(lines[3]).toBe(OLD);
   });
 
+  it('judges the age of the grid after the last wait, and the other sections at the time of the call', async () => {
+    let time = GRID.forecastTimeMs + 3 * 60 * 60 * 1000 - 1;
+    vi.spyOn(Date, 'now').mockImplementation(() => time);
+    const { fns, swpc } = source();
+    fns.getKpRows.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      time += 2;
+      return KP;
+    });
+    const ask = async (nowMs?: number): Promise<string> =>
+      (await handleGetSpaceWeather(FAIRBANKS, swpc, store(), geocoder().service, nowMs)).content[0].text;
+    const before = await ask(time);
+    const slow = await ask();
+    expect(before).not.toContain('is old');
+    expect(section(slow, 'Aurora')).toContain("\n*NOAA's file is old: ");
+    const rest = (text: string): string => text.slice(0, text.indexOf('## Aurora'));
+    expect(rest(slow)).toBe(rest(before));
+  });
+
   it('a cell the grid does not hold renders its own line, not 0 %', async () => {
     const { swpc } = source();
     const { text } = await run({ latitude: 10, longitude: 10 }, swpc);

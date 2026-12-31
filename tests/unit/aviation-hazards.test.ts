@@ -936,6 +936,15 @@ describe('altitude text', () => {
   });
 
   it.each([
+    ['the level second', 'TOPS ABV FL450. TOPS ABV FL490.'],
+    ['the level first', 'TOPS ABV FL490. TOPS ABV FL450.'],
+    ['a line break after FL', 'TOP ABV FL\n  490']
+  ])('SIGMET, %s: the tops are above the level', (_label, rawSigmet) => {
+    expect(formatSigmetAltitude({ base: null, top: 49000, rawSigmet })).toBe('tops above 49,000 ft (FL490)');
+  });
+
+  it.each([
+    ['two other levels above', 'TOPS ABV FL450. TOPS ABV FL470.'],
     ['TOP FL490', 'TOP FL490 MOV W 05KT'],
     ['another level above', 'TOP ABV FL450'],
     ['a base above', 'SEV TURB ABV FL490'],

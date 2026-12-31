@@ -388,9 +388,10 @@ function ceilingText(group: TafGroup): string | undefined {
       (note): note is string => note !== undefined
     );
     const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
-    return `ceiling ${formatFeet(group.ceilingFt)}${suffix}`;
+    const orLower = group.hasLayerWithoutHeight ? ', or lower: another layer has no height stated' : '';
+    return `ceiling ${formatFeet(group.ceilingFt)}${suffix}${orLower}`;
   }
-  if (group.isCeilingHeightMissing) {
+  if (group.hasLayerWithoutHeight) {
     return 'ceiling height not stated';
   }
   return group.cloudsStated ? 'no ceiling' : undefined;
