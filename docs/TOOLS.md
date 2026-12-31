@@ -465,7 +465,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
   | Philippines | Only flood advisories and cyclone warnings were seen in the feed. An empty list says nothing about heavy rain, thunderstorms or gales |
   | Cameroon | Some warnings end in the feed hours before their own text does |
   | Egypt | Few warnings are sent through the feed |
-  | Dominican Republic | The list holds only the 50 newest messages, almost all on floods and rain |
+  | Dominican Republic | The list holds only recent messages, 50 at most, almost all on floods and rain |
   | Algeria | The list could not be compared with the service's own [warning map](https://ametvigilance.meteo.dz) |
 
 - In the Dominican Republic and Algeria a line names the areas of the warnings that are not shown.

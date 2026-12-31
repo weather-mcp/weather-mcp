@@ -169,7 +169,7 @@ with the message for the main feed (French in Cameroon, English in the other fiv
 The answers for Cameroon and Egypt have no ✅ even when both feeds were read and hold no warning. Cameroon
 ends some warnings hours before their own text does, and Egypt sends few warnings through its feeds. The
 answer says so. It is not an error result. The same holds for the Dominican Republic, whose list has only
-the 50 newest messages of INDOMET, almost all about floods and heavy rain, and for Algeria, whose list could
+recent messages of INDOMET, 50 at most, almost all about floods and heavy rain, and for Algeria, whose list could
 not be compared with the weather office's own warning map.
 
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example

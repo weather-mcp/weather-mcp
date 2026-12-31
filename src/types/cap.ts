@@ -161,8 +161,8 @@ export interface NationalCapWarning {
    */
   sent?: string;
   /**
-   * The send time to show, for a warning whose times were corrected (`correctMislabelledUtc`,
-   * `src/utils/capMislabelledUtc.ts`). The key is present only on a corrected warning, so it also
+   * The send time to show, for a warning whose times were corrected (`correctMislabelledUtc`, or
+   * `correctMislabelledSent` for this one alone, `src/utils/capMislabelledUtc.ts`). The key is present only on a corrected warning, so it also
    * marks one. It is for display and is never used for identity.
    */
   issued?: string;
@@ -466,6 +466,14 @@ export interface NationalCapFeed {
    * Default: off, so the times are read as published.
    */
   utcStampedAs?: string;
+  /**
+   * The offset label that the publisher puts on a `sent` in UTC, where its other times are right. The field
+   * alone corrects nothing: the read of each document must prove the fault (`correctMislabelledSent`), and
+   * then only the printed issue time changes. Not beside `utcStampedAs`. Do not set it beside
+   * `discloseImpossibleExpiry`: that rule compares `expires` with `sent`, so a warning that is valid for less
+   * than the offset would count as unavailable. Default: off.
+   */
+  sentUtcStampedAs?: string;
   /**
    * When `true`, each byte of the feed's index and documents that is not valid UTF-8 is read as Latin-1
    * (`decodeUtf8WithLatin1Bytes`, `src/utils/latin1Repair.ts`). Set it where the publisher's files say

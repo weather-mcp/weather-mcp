@@ -51,7 +51,7 @@ const INDEX = `${FOLDER}/rss.xml`;
 const SENDER = 'forecaster@example.invalid';
 const CONTACT = 'placeholder contact';
 const REASON =
-  "INDOMET's list holds only its 50 newest messages, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).";
+  "INDOMET's list holds only its recent messages, 50 at most, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).";
 const INCOMPLETE = `⚠️ *${REASON} This is not a complete list.*`;
 const EMPTY =
   "ℹ️ **No active warning found in INDOMET's feed. This is not an all-clear.**\n\n" +

@@ -46,8 +46,8 @@ answer shows no ✅ and says that the official warnings of the place were not re
 A fourth exception is the Dominican Republic, described next.
 
 **In the Dominican Republic a key adds Google's list to INDOMET's.** The server reads the
-warnings of INDOMET, the national weather service, with no key. That list holds only the
-50 newest messages, almost all about floods and heavy rain, and Google's own coverage page
+warnings of INDOMET, the national weather service, with no key. That list holds only
+recent messages, 50 at most, almost all about floods and heavy rain, and Google's own coverage page
 lists no weather alerts for the country, so neither list is complete. With a key, both are
 asked at the same time and both are shown, INDOMET's first and Google's under the heading
 `## Google Weather API`. Neither gives a ✅. When INDOMET's list cannot be read and Google

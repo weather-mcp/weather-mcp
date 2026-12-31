@@ -126,7 +126,7 @@ import {
   isRationed
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
-import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning } from '../types/cap.js';
+import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
@@ -3063,7 +3063,7 @@ async function handleNationalCapAlerts(
     const remainder = naming.slice(shown.length);
     const corrected = shown.filter(warning => warning.issued !== undefined).length;
     if (corrected > 0) {
-      output += correctedTimesLine(corrected, shown.length);
+      output += correctedTimesLine(corrected, shown.length, feed);
       saysTimesCorrected = true;
     }
     for (const warning of shown) {
@@ -3288,7 +3288,7 @@ async function handleNationalCapAlerts(
           namesThisPlace(warning));
       const corrected = shown.filter(warning => warning.issued !== undefined).length;
       if (corrected > 0) {
-        output += correctedTimesLine(corrected, shown.length);
+        output += correctedTimesLine(corrected, shown.length, feed);
         saysTimesCorrected = true;
       }
       for (const warning of shownMatched) {
@@ -3433,7 +3433,7 @@ async function handleNationalCapAlerts(
     : '';
   // The licence (CC BY 4.0) asks for a change to be stated.
   const asShown = saysTimesCorrected
-    ? 'alert text shown unmodified as issued, times corrected as stated above'
+    ? `alert text shown unmodified as issued, ${feed?.sentUtcStampedAs === undefined ? 'times' : 'issue times'} corrected as stated above`
     : 'alerts shown unmodified as issued, times as published';
   output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; ${asShown}.*\n`;
   if (beside?.google) {
@@ -3992,9 +3992,16 @@ function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], count
 
 /**
  * The line above national-CAP warnings when `corrected` of the `shown` blocks have corrected times.
- * The words name Argentina, the one feed with `utcStampedAs`; a second such feed needs its own.
+ * The words name the one feed with each setting, Argentina with `utcStampedAs` and Brazil with
+ * `sentUtcStampedAs`; a second such feed needs its own.
  */
-function correctedTimesLine(corrected: number, shown: number): string {
+function correctedTimesLine(corrected: number, shown: number, feed: NationalCapFeed | undefined): string {
+  if (feed?.sentUtcStampedAs !== undefined) {
+    const issues = corrected === shown
+      ? `The issue time${shown > 1 ? 's' : ''} below ${shown > 1 ? 'are' : 'is'} corrected to Brasília time.`
+      : `The issue times of ${corrected} of the ${shown} warnings below are corrected to Brasília time; the others are shown as published.`;
+    return `*INMET's feed labels the UTC time of issue as Brasília time. ${issues} All other times are as published.*\n\n`;
+  }
   const times = corrected === shown
     ? 'The times below are corrected to Argentine time.'
     : `The times of ${corrected} of the ${shown} warnings below are corrected to Argentine time; the others are shown as published.`;

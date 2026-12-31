@@ -176,7 +176,9 @@
  * fault. A correction for the whole feed would end live warnings early on the day of the repair, a
  * false all-clear; a document that proves nothing keeps its published times. The record is corrected
  * once, before it is cached, because one proof is the time of the read: judged again an hour later, it
- * could fail. `sent` stays as published, because references name a message by it.
+ * could fail. `sent` stays as published, because references name a message by it. A feed whose send time
+ * alone has the fault sets `sentUtcStampedAs`: `correctMislabelledSent` then gives the issue time to print, and
+ * nothing else moves.
  *
  * **Latin-1 bytes in a UTF-8 file.** A feed may set `repairLatin1Bytes`. Its publisher declares UTF-8, but
  * some files hold a letter such as `Ñ` as one Latin-1 byte, and the transport's own decode would turn it into
@@ -238,7 +240,7 @@ import {
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
 import { readCapStatus } from '../utils/capStatus.js';
-import { correctMislabelledUtc, isUncorrectedCopy } from '../utils/capMislabelledUtc.js';
+import { correctMislabelledSent, correctMislabelledUtc, isUncorrectedCopy } from '../utils/capMislabelledUtc.js';
 import { decodeUtf8WithLatin1Bytes } from '../utils/latin1Repair.js';
 import { isRefusedTunnel } from '../utils/circuitBreaker.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
@@ -442,7 +444,12 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     // The channel <link> names the host avisos.inmet.gov.br, which serves no CAP. It is listed for
     // the quiet-envelope check only, so it never authorises a document fetch.
-    quietIndexLinkHosts: ['avisos.inmet.gov.br']
+    quietIndexLinkHosts: ['avisos.inmet.gov.br'],
+    // `sent` is UTC with the local label, so it reads three hours late: 11 documents were saved 9 to 62 minutes
+    // before their own `sent` (3 and 24 December 2026). `onset` and `expires` agree with the texts. Only first
+    // messages carry a clock time; an update has a date alone. Not `discloseImpossibleExpiry`: with this `sent` a
+    // warning that is valid for less than three hours seems to end before it was sent (29 December 2026).
+    sentUtcStampedAs: '-03:00'
   },
   ar: {
     name: 'Argentina',
@@ -982,12 +989,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     descriptionAtStandard: true,
     // 3 of the 1,426 warnings expired before they were sent.
     discloseImpossibleExpiry: true,
-    // The index holds the 50 newest messages, and up to 47 warnings were in force at one time. In 777 of the
+    // The index holds 50 messages at most, and none much older than two weeks when it was last written: 50 of 8.8
+    // days on 2026-12-16, and only the 7 of that day on 2026-12-31, after 38 days with none. Up to 47 warnings were
+    // in force at one time, and some were valid for up to 61 days. By the limit of 50 alone, in 777 of the
     // 5,457 hours with a warning in force, one of them had already left the index; in 597 of those hours the
     // list had none at all (June and July 2026). All 1,426 warnings are about floods, rain or thunderstorms, so
     // the empty list says nothing about heat, wind or the sea.
     withholdAllClear:
-      "INDOMET's list holds only its 50 newest messages, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).",
+      "INDOMET's list holds only its recent messages, 50 at most, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).",
     // More than 10 warnings were in force in 2,230 of the 5,457 hours. Their texts are nearly equal, so the
     // place is the one fact that the count of the rest must not lose.
     nameAreasNotShown: true,
@@ -2766,6 +2775,10 @@ export class NationalCapService {
       // Before the cache write, so a later read does not judge again: it could come too late to prove
       // the fault (`documentTtl`). The clock is read here, after the document has arrived.
       record = correctMislabelledUtc(record, feed.utcStampedAs, entry.published, this.now());
+    }
+    if (feed.sentUtcStampedAs !== undefined) {
+      // Before the cache write too, for the same reason: the read is the proof.
+      record = correctMislabelledSent(record, feed.sentUtcStampedAs, this.now());
     }
 
     // A document with an unreadable status, or with no content (`statusWithoutContent`), is read again at the
