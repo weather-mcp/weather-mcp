@@ -172,7 +172,10 @@ describe('selectPireps row content', () => {
     [{ icgInt1: 'NEG', icgInt2: 'NEGclr' }, undefined, 'NEG'],
     [{ tbInt1: 'LGT', tbInt2: 'NEG', icgInt2: 'NEGclr' }, 'LGT', undefined],
     [{ tbInt1: 'LGT', tbInt2: 'LGT' }, 'LGT', undefined],
-    [{ tbInt1: '', tbInt2: 'SEV' }, 'SEV', undefined]
+    [{ tbInt1: '', tbInt2: 'SEV' }, 'SEV', undefined],
+    [{ tbInt1: 'LGT', tbInt2: '\u200b', icgInt1: '\u200b', icgInt2: '\u200b' }, 'LGT', undefined],
+    [{ tbInt1: 'LGT', tbType1: '\u200b', tbInt2: 'MOD\u200b', tbType2: '\u200b' }, 'LGT and MOD', undefined],
+    [{ icgInt1: 'LGT', icgInt2: '\u200bLGT' }, undefined, 'LGT']
   ])('names a second value that adds a hazard: %j', (fields, turbulence, icing) => {
     const [report] = selectPireps([row(fields)], LAT, LON, NOW).listed;
     expect(report.turbulence).toBe(turbulence);

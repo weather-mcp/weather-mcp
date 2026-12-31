@@ -793,7 +793,7 @@ export interface AuroraSectionInput {
   grid: Part<OvationGrid>;
   /** Sun altitude at the point now, degrees; omitted from the text when not finite. */
   sunAltitudeDeg: number | undefined;
-  /** The time of the call. Without it the age of the grid is not judged. */
+  /** The time at which the age of the grid is judged, after the last request. Without it the age is not judged. */
   nowMs?: number;
 }
 

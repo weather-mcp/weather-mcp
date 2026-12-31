@@ -78,8 +78,9 @@ export async function handleGetSpaceWeather(
   swpc: SpaceWeatherSource,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  nowMs: number = Date.now()
+  fixedNowMs?: number
 ): Promise<SpaceWeatherResult> {
+  const nowMs = fixedNowMs ?? Date.now();
   const resolved = await resolveLocationAsync((args ?? {}) as LocationInput, locationStore, geocodingService);
   const { latitude, longitude } = resolved;
 
@@ -90,6 +91,10 @@ export async function handleGetSpaceWeather(
     swpc.getScales(),
     swpc.getAlerts()
   ]);
+
+  // The age of the grid is judged after the last wait, because it can pass its limit while the requests run (G385).
+  // The other sections keep the time of the call, so that a wait takes nothing out of them.
+  const settledMs = fixedNowMs ?? Date.now();
 
   const grid = toPart(gridOutcome, 'aurora');
   const kpRows = toPart(kpOutcome, 'kp');
@@ -119,7 +124,7 @@ export async function handleGetSpaceWeather(
     formatGeomagneticSection(kpNow, scales, nowMs),
     formatWatchesSection(watches),
     formatOutlookSection(outlook, scales, restOfToday),
-    formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg, nowMs }),
+    formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg, nowMs: settledMs }),
     SPACE_WEATHER_SOURCE_LINE
   ].join('\n\n');
 

@@ -413,13 +413,34 @@ describe('get_aviation_weather — a station', () => {
     );
   });
 
+  it('judges the age of the METAR after the last wait', async () => {
+    const { fns, service } = fakeService({ ...QUIET_HAZARDS,
+      stationInfo: KJFK_INFO,
+      tafByStation: KJFK_TAF,
+      tafWorld: [],
+      metar: { ...metar('KJFK'), obsTime: NOW.getTime() / 1000 - 7199 }
+    });
+    let time = NOW.getTime();
+    fns.getPirepsInBoundingBox.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      time += 1000;
+      return [];
+    });
+    const { geocoder } = fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' });
+    const result = await handleGetAviationWeather({ station: 'KJFK' }, service, countingStore().store, geocoder, () => new Date(time));
+    expect(result.content[0].text).toContain('\n## Latest METAR — KJFK (2 hours ago)\n');
+  });
+
   it.each(['BKN', 'OVC', 'OVX'])('never says "no ceiling" for a %s layer without a height', async cover => {
     const { service } = fakeService({ ...QUIET_HAZARDS,
       stationInfo: KJFK_INFO,
       tafByStation: taf('KJFK', 40.6392, -73.7639, {
         fcsts: [
           group({ wdir: 250, wspd: 15, clouds: [{ cover, base: null }] }),
-          group({ wdir: 250, wspd: 15, clouds: [{ cover, base: null }, { cover: 'BKN', base: 3000 }] })
+          group({ wdir: 250, wspd: 15, clouds: [{ cover, base: null }, { cover: 'OVC', base: 3000 }] }),
+          group({ wdir: 250, wspd: 15, clouds: [{ cover: 'OVC', base: 3000 }, { cover, base: null }] }),
+          group({ wdir: 250, wspd: 15, clouds: [{ cover: 'SCT', base: null }, { cover: 'OVC', base: 3000 }] }),
+          group({ wdir: 250, wspd: 15, vertVis: 200, clouds: [{ cover, base: null }, { cover: 'OVC', base: 3000 }] })
         ]
       }),
       tafWorld: [],
@@ -427,7 +448,11 @@ describe('get_aviation_weather — a station', () => {
     });
     const bullets = decodedBullets((await render({ station: 'KJFK' }, service)).text);
     expect(bullets[0]).toMatch(/; ceiling height not stated$/);
-    expect(bullets[1]).toMatch(/; ceiling 3,000 ft \(BKN\)$/);
+    const orLower = /; ceiling 3,000 ft \(OVC\), or lower: another layer has no height stated$/;
+    expect(bullets[1]).toMatch(orLower);
+    expect(bullets[2]).toMatch(orLower);
+    expect(bullets[3]).toMatch(/; ceiling 3,000 ft \(OVC\)$/);
+    expect(bullets[4]).toMatch(/; vertical visibility 200 ft$/);
   });
 
   it('states a PROB group\'s number once: PROB40 (40% probability) (claude-MINOR-1)', async () => {
@@ -960,6 +985,14 @@ const KJFK_SIGMET_BLOCK = [
 ].join('\n');
 
 describe('get_aviation_weather — SIGMETs', () => {
+  it('puts no upper limit on tops that the raw text has above the level', async () => {
+    const rawSigmet = 'KZNY NEW YORK FIR EMBD TS TOP ABV FL490';
+    const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [sigmet({ base: null, top: 49000, rawSigmet })] }).service);
+    const lines = section(text, '## Hazards').split('\n');
+    expect(lines.filter(line => line.startsWith('**Altitude:**'))).toEqual(['**Altitude:** tops above 49,000 ft (FL490)']);
+    expect(lines).toContain(rawSigmet);
+  });
+
   it('lists a SIGMET whose area contains the station, with its raw text in a fence', async () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [FAR_SIGMET, sigmet({})] }).service);
     expect(part(text, '### SIGMETs')).toBe(KJFK_SIGMET_BLOCK);
@@ -1637,6 +1670,19 @@ describe('get_aviation_weather — PIREPs', () => {
         '```\nJFK UA /OV JFK360025/TM 1740/FL240/TP B738/TB MOD CHOP\n```',
         '- **2026-11-28 16:10Z** — 25 nm SW, 8,000 ft, C172; icing SEV RIME; **URGENT**',
         '```\nJFK UUA /OV JFK240025/TM 1610/FL080/TP C172/IC SEV RIME\n```'
+      ].join('\n\n')
+    );
+  });
+
+  it('names both values of a report, and keeps the raw report as sent', async () => {
+    const rawOb = 'JFK UA /OV JFK360025/TM 1740/FL240/TP B738/TB CONS LGT CHOP OCNL MOD CHOP/IC LGT - MOD RIME';
+    const both = pirep({ tbInt1: 'LGT', tbInt2: 'MOD', tbType2: 'CHOP', icgInt1: 'LGT', icgInt2: 'MOD', icgType2: 'RIME', rawOb });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ pirepWorld: [both] }).service);
+    expect(section(text, '## Pilot reports (PIREPs)')).toBe(
+      [
+        '## Pilot reports (PIREPs)',
+        '- **2026-11-28 17:40Z** — 23 nm NNW, 24,000 ft (FL240), B738; turbulence LGT CHOP and MOD CHOP; icing LGT and MOD RIME',
+        `\`\`\`\n${rawOb}\n\`\`\``
       ].join('\n\n')
     );
   });

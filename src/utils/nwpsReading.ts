@@ -213,8 +213,16 @@ export function flowCfs(kcfs: number): number {
 /** A flow above 0 that rounds to 0, with one decimal or as a bound, so that it never reads as none. Else `undefined`. */
 function smallFlowText(flow: number, units: string): string | undefined {
   if (flow <= 0 || displayValue(flow, 0) !== 0) return undefined;
+  const shown = printedFlow(flow);
+  return shown === undefined ? `under 0.1 ${units}` : `${shown.toFixed(1)} ${units}`;
+}
+
+/** The number that is printed for a flow: whole, or in tenths where that would be 0. `undefined` for "under 0.1". */
+function printedFlow(flow: number): number | undefined {
+  const whole = displayValue(flow, 0);
+  if (flow <= 0 || whole !== 0) return whole;
   const tenths = displayValue(flow, 1);
-  return tenths > 0 ? `${tenths.toFixed(1)} ${units}` : `under 0.1 ${units}`;
+  return tenths > 0 ? tenths : undefined;
 }
 
 /** The same flow as text. */
@@ -305,14 +313,42 @@ function highestMet(shown: number, thresholds: ReadonlyArray<readonly [FloodLeve
 }
 
 /**
- * A reading as a percentage of a flood level. `shown` is the reading as it is printed and compared. A reading under
- * the level never reads 100%: from 99.5% on it has one decimal, cut and not rounded.
+ * Tenths of a percent of the level, cut. Both numbers become whole millionths first: 32.37 / 32.5 * 1000 is
+ * 995.9999999999999 in floating point, and the cut would lose a tenth. A number too large or a level too small for
+ * that is divided as it is.
  */
-export function percentOfLevelText(reading: number, shown: number, level: number): string {
+function tenthsOfPercent(value: number, level: number): number {
+  const [part, whole] = [Math.round(value * 1e6), Math.round(level * 1e6)];
+  if (!Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0) return Math.floor((value / level) * 1000);
+  return Number((BigInt(part) * 1000n) / BigInt(whole));
+}
+
+/**
+ * A reading as a percentage of a flood level above 0. `shown` is the reading as it is printed. One that is under the
+ * level, as sent and as printed, never reads 100%: from 99.5% on it has one decimal, cut and not rounded. One that is
+ * at the level or over it, as sent or as printed, never reads less than 100%.
+ */
+function percentOfLevelText(reading: number, shown: number, level: number): string {
   const percent = (reading / level) * 100;
+  if (reading < level) {
+    if (shown >= level) return '100%';
+    if (tenthsOfPercent(reading, level) >= 995) return `${(Math.min(999, tenthsOfPercent(shown, level)) / 10).toFixed(1)}%`;
+  }
   const whole = percent.toFixed(0);
-  if (whole === '100' && shown < level) return `${(Math.floor((shown / level) * 1000) / 10).toFixed(1)}%`;
   return `${whole === '-0' ? '0' : whole}%`;
+}
+
+/** A stage as a percentage of a stage level above 0, both in feet. */
+export function stagePercentText(stageFt: number, level: number): string {
+  return percentOfLevelText(stageFt, displayValue(stageFt, 2), level);
+}
+
+/** A flow as a percentage of a flow level in cfs. A flow that prints as "under 0.1 cfs" is above 0, so it is never 0%. */
+export function flowPercentText(kcfs: number, level: number): string {
+  const flow = kcfs * 1000;
+  const shown = printedFlow(flow);
+  const text = percentOfLevelText(flow, shown ?? flow, level);
+  return shown === undefined && text === '0%' ? 'under 1%' : text;
 }
 
 /** One dated number of a series. */

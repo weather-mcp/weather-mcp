@@ -968,7 +968,8 @@ The summary does not reach it.
 - The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR (its age in the heading from 2 h
   on), and PIREPs within 100 nm and 3 h.
 - A decoded line never says less than the raw text beside it: tops "above" a level are not "up to" it, the second
-  hazard value of a PIREP is named, and a ceiling layer with no height is never "no ceiling".
+  hazard value of a PIREP is named, and a ceiling layer with no height is never "no ceiling", nor left out beside a
+  layer that has one.
 - Aviation units and Zulu times, whatever the unit settings.
 - **Hazards are contract**: a failed, empty, oversize, cycle-changing or untestable feed is never "none". METAR and
   PIREPs are garnish.

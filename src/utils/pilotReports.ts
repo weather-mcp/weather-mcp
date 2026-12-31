@@ -10,6 +10,7 @@
 import { calculateDistance, bearingDegrees } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
+import { singleLineText } from './upstreamText.js';
 import type { BoundingBox } from './geohash.js';
 import type { PilotReport } from '../types/aviationWeather.js';
 
@@ -64,17 +65,10 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** A single-line field with every whitespace run collapsed to one space (review claude-MINOR-3). */
-function nonEmpty(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const text = value.replace(/\s+/g, ' ').trim();
-  return text.length > 0 ? text : undefined;
-}
-
 function describeHazard(intensity: unknown, type: unknown): string | undefined {
-  const int = nonEmpty(intensity);
+  const int = singleLineText(intensity);
   if (int === undefined) return undefined;
-  const kind = nonEmpty(type);
+  const kind = singleLineText(type);
   return kind === undefined ? int : `${int} ${kind}`;
 }
 
@@ -138,7 +132,7 @@ export function selectPireps(
     }
 
     const flightLevel = parseFlightLevel(row.fltLvl);
-    const aircraft = nonEmpty(row.acType);
+    const aircraft = singleLineText(row.acType);
     const turbulence = describeBoth(row.tbInt1, row.tbType1, row.tbInt2, row.tbType2);
     const icing = describeBoth(row.icgInt1, row.icgType1, row.icgInt2, row.icgType2);
 
