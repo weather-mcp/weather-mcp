@@ -551,6 +551,7 @@ describe('get_alerts — Google Weather failure posture (D6)', () => {
 
     expect(text).toContain('No alert coverage for this location');
     expect(text).toContain('this is not an all-clear');
+    expect(text).toContain('https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.');
     expect(text).not.toContain('✅');
     expect(text).not.toContain('No active weather alerts found');
   });
@@ -575,6 +576,7 @@ describe('get_alerts — Google Weather failure posture (D6)', () => {
     expect(covered).toContain('✅');
     expect(covered).toContain('No active weather alerts found for this location via the Google Weather API');
     expect(covered).not.toContain('No alert coverage for this location');
+    expect(covered).not.toContain('severeweather.wmo.int');
     expect(covered).not.toContain('falls outside that aggregation');
   });
 

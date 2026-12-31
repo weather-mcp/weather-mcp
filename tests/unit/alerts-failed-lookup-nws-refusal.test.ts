@@ -73,6 +73,7 @@ function notCoveredText(point: Point, withLookupNote: boolean): string {
     'The National Weather Service answered that this point is outside its alert area. ' +
     'No other official alert source was checked for this answer.\n\n' +
     '⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.\n\n' +
+    'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\n' +
     '---\n' +
     '*Data source: NOAA National Weather Service*\n'
   );

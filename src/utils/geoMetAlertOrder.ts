@@ -90,12 +90,11 @@ function bySeverity(alerts: readonly GeoMetAlertFeature[], latitude: number, lon
 }
 
 /**
- * The alerts with a Red one first and an Orange one next, whatever their type, then the rest by type and colour. For a
- * line that names hazards and has a limit, so that a Red advisory is not left out behind many Yellow warnings.
+ * The alerts by colour and then type. For a line that names hazards and has a limit, so that a Red advisory, or one with
+ * no colour or an unknown one, is not left out behind many Yellow warnings.
  */
 export function geoMetByColourThenType(alerts: readonly GeoMetAlertFeature[]): GeoMetAlertFeature[] {
-  const rank = (alert: GeoMetAlertFeature): number => Math.min(colourRank(alert), UNKNOWN_COLOUR_RANK) * 100 + severityRank(alert);
-  return [...alerts].sort((a, b) => rank(a) - rank(b));
+  return [...alerts].sort((a, b) => colourRank(a) - colourRank(b) || severityRank(a) - severityRank(b));
 }
 
 /** What an answer shows of a list of alerts. Every alert is in one of the three. */

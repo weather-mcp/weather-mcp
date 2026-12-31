@@ -125,7 +125,7 @@ describe('the not-covered answer is no all-clear', () => {
       '# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n' +
         'Weather alerts are not yet available for Réunion.\n\n' +
         'The MeteoAlarm feed for France covers only mainland France and Corsica, so no warnings were checked here. **This is not an all-clear.** Official warnings: Météo-France, https://vigilance.meteofrance.fr/fr/la-reunion\n\n' +
-        COVERAGE
+        `${WMO}\n\n${COVERAGE}`
     );
   });
 });

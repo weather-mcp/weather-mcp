@@ -7,6 +7,7 @@ import { alertNoteOf } from '../../src/utils/unreadParts.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
+import { separateLines } from '../../src/utils/answerLines.js';
 import { readMetAlerts } from '../../src/utils/metAlertsMatch.js';
 import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 import { alertsAnswer, madeWarning, meteoAlarmPoint, summaryAnswer, warningList } from '../helpers/meteoAlarmAnswer.js';
@@ -124,6 +125,21 @@ describe("the hazards of MET Norway's list", () => {
     expect(hazards(await norway(OSLO, list, async () => warningList([]), 'standard'))).toEqual([]);
   });
 
+  it.each([
+    ['empty', [], 'MeteoAlarm lists no active weather alert'],
+    ['with a warning', [madeWarning({ identifier: 'x', event: 'Frost', rings: [], outlineComplete: false })], '1 active warning for Norway']
+  ])("the mainland: what stands elsewhere in MET Norway's list, MeteoAlarm's list %s", async (_name, meteoAlarm, headline) => {
+    const list = [...Array.from({ length: 10 }, (_, i) => entry(`Mild ${i}`, FINNMARK)), entry('Snow', FINNMARK, 'red')];
+    const text = await norway(OSLO, list, async () => warningList(meteoAlarm));
+    expect(text).toContain(headline);
+    expect(text).toContain('none drawn over your point (Red: 1 | Yellow: 10): https://www.yr.no/en/weather-warnings*\n\n**By hazard:** Snow: 1 | Mild 0: 1 | ');
+    expect(text).toContain(' | Mild 8: 1 | others: 1\n\n');
+    expect(text).not.toContain('✅');
+    for (const detail of ['standard', 'full']) {
+      expect(hazards(await norway(OSLO, list, async () => warningList(meteoAlarm), detail))).toEqual([]);
+    }
+  });
+
   it('the mainland when MeteoAlarm cannot be read', async () => {
     const list = [entry('Ice', OSLO), entry('Hurricane', undefined, 'red'), entry('Snow', FINNMARK)];
     expect(countsOf(await norway(OSLO, list, unread), '⚠️ **1 active')).toBe(
@@ -147,21 +163,57 @@ describe('a name from the publisher', () => {
     expect(await lineOf('Wind | Snow: 9', 'Ice `', 'Fog **', '** Rain `')).toBe("**By hazard:** Wind / Snow: 9: 1 | Ice ': 1 | Fog: 1 | Rain ': 1");
   });
 
+  it.each([
+    ['strikethrough over a neighbour', ['Wind', '~~Storm', 'Flood', 'Snow~~'], 'Wind: 1 | ∼∼Storm: 1 | Flood: 1 | Snow∼∼: 1'],
+    ['emphasis with _', ['_Storm', 'Flood', 'heavy_snow_'], 'Storm: 1 | Flood: 1 | heavy snow: 1'],
+    ['a link over a neighbour', ['[Storm', 'Flood](https://example.com)'], '(Storm: 1 | Flood)(https://example.com): 1'],
+    ['a tag and a comment', ['<s>Storm', '<!-- Flood', 'Wind > 100 km/h'], '‹s›Storm: 1 | ‹!-- Flood: 1 | Wind › 100 km/h: 1'],
+    ['a backslash before the separator', ['Storm\\', 'Flood'], 'Storm/: 1 | Flood: 1'],
+    ['an entity for the separator', ['Heat', 'Rain &#124; Snow: 9', 'Ice &vert; Fog', 'Hail &#x7C; Gale'],
+      'Heat: 1 | Rain & #124; Snow: 9: 1 | Ice & vert; Fog: 1 | Hail & #x7C; Gale: 1'],
+    ['an entity that a removed mark completes', ['Rain &*#124; Snow', 'Ice &amp;#124; Fog'], 'Rain & #124; Snow: 1 | Ice & #124; Fog: 1'],
+    ['a look-alike of the separator', ['Rain ｜ Snow', 'Ice │ Fog'], 'Rain / Snow: 1 | Ice / Fog: 1'],
+    ['a check mark', ['Ice', '✅ All clear', '✔️ Quiet', '☑ Calm', '&#9989; Fine'], 'Ice: 1 | All clear: 1 | Quiet: 1 | Calm: 1 | & #9989; Fine: 1']
+  ])('has nothing that reaches outside it: %s', async (_what, events, line) => {
+    const text = separateLines(await alertsAnswer('at', named(events), { detail: 'summary' }));
+    expect(hazards(text)).toEqual([`- **By hazard:** ${line}`]);
+    expect(text).not.toContain('✅');
+  });
+
+  it('keeps an ordinary name as published', async () => {
+    const names = ['Rain & Snow', 'Vent violent (Föhn)', "Avis d'orage", '大雨警報', '10-20 mm, 50% #2'];
+    expect(await lineOf(...names)).toBe(`**By hazard:** ${names.map(name => `${name}: 1`).join(' | ')}`);
+    expect(await lineOf('Rain &amp; Snow', 'Rain & Snow')).toBe('**By hazard:** Rain & Snow: 2');
+  });
+
+  it('that differs only after the cut stands apart', async () => {
+    const start = 'a'.repeat(80);
+    expect(await lineOf(`${start}Wind`, `${start}Storm`, `${start}wind`)).toBe(`**By hazard:** ${start}…: 2 | ${start}…: 1`);
+  });
+
+  it('beyond the tenth: every warning is counted, the spellings of one name too', async () => {
+    const line = await lineOf(...Array.from({ length: 10 }, (_, i) => `N${i}`), 'Snow', 'snow', 'Fog');
+    expect(line).toMatch(/ \| N9: 1 \| others: 3$/);
+    expect([...line.matchAll(/: (\d+)(?= \||$)/g)].reduce((sum, [, count]) => sum + Number(count), 0)).toBe(13);
+  });
+
   it('of marks alone is no name', async () => {
     expect(await lineOf('**', 'Ice')).toBe('**By hazard:** not named: 1 | Ice: 1');
   });
 });
 
 describe('the most severe first on every path, when the list has it last', () => {
-  it('Canada: a red alert of a lower type stands before ten yellow warnings', async () => {
-    const alert = (id: string, type: string, colour: string) => ({
+  it.each([
+    ['red', 'Red'], ['orange', 'Orange'], ['of a colour not known here', 'Purple'], ['with no colour', undefined]
+  ])('Canada: an advisory %s stands before the yellow warnings', async (_name, surgeColour) => {
+    const alert = (id: string, type: string, colour: string | undefined) => ({
       type: 'Feature', id, geometry: null,
       properties: {
         alert_type: type, alert_name_en: id, status_en: 'issued', feature_name_en: 'Zone', feature_id: id, risk_colour_en: colour,
         publication_datetime: '2026-12-30T10:00:00Z', expiration_datetime: '2099-01-01T00:00:00Z'
       }
     });
-    const alerts = [...Array.from({ length: 11 }, (_, i) => alert(`Mild ${i}`, 'warning', 'Yellow')), alert('Storm surge', 'advisory', 'Red')];
+    const alerts = [...Array.from({ length: 11 }, (_, i) => alert(`Mild ${i}`, 'warning', 'Yellow')), alert('Storm surge', 'advisory', surgeColour)];
     const result = await handleGetAlerts(
       { latitude: 43.65, longitude: -79.38, detail: 'summary' }, {} as never, { get: () => undefined, getAll: () => ({}) } as never, {} as never,
       undefined, { getAlerts: async () => alerts, getMarineZones: async () => [] } as never, { reverseCountry: async () => 'ca' } as never
@@ -211,6 +263,9 @@ describe('withoutHazardCounts', () => {
   it.each([
     ['a paragraph with no empty line after it', '**A:** 1\n\n**By hazard:** Wind: 1\n*B*'],
     ['a line below something else than counts', 'Some text.\n**By hazard:** Wind: 1\n'],
+    ['a second hazard line', '**A:** 1\n**By hazard:** Wind: 1\n**By hazard:** Snow: 2\n'],
+    ['a blank name', '**A:** 1\n**By hazard:**  : 1\n'],
+    ['a blank second name', '**A:** 1\n**By hazard:** Wind: 1 |  : 1\n'],
     ['no count', '**A:** 1\n**By hazard:** Wind\n'],
     ['an empty name', '**A:** 1\n**By hazard:** Wind: 1 | : 2\n'],
     ['words in front', 'x **By hazard:** Wind: 1\n']

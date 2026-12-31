@@ -6,9 +6,9 @@
  * It takes out only the two forms that the server prints: a paragraph with an empty line on both sides, and one line
  * directly below a line of counts. Every other line with those words is an error, so a test cannot hide a broken one.
  */
-const HAZARDS = /^(?:- )?\*\*By hazard:\*\* [^|]+: [1-9]\d*(?: \| [^|]+: [1-9]\d*)*$/;
+const HAZARDS = /^(?:- )?\*\*By hazard:\*\* [^|\s][^|]*: [1-9]\d*(?: \| [^|\s][^|]*: [1-9]\d*)*$/;
 /** `**By colour:** Yellow: 2`, `**Matched to your location:** Severe: 1` or, for Japan, `- **Warning:** 1`. */
-const COUNTS = /^(?:- )?\*\*.+:\*\* (?:.+: )?\d+$/;
+const COUNTS = /^(?:- )?\*\*(?!By hazard).+:\*\* (?:.+: )?\d+$/;
 
 export function withoutHazardCounts(text: string): string {
   const lines = text.split('\n');

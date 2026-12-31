@@ -208,7 +208,7 @@ import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { decodeDoubledAmpersand, fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
@@ -704,6 +704,7 @@ async function handleNoaaAlerts(
       refused += refusedMarine
         ? `${nwsOutOfBoundsMarineCheckedText()}\n\n`
         : `${nwsOutOfBoundsAlertsText()}\n\n`;
+      refused += WMO_POINTER;
       refused += `---\n`;
       refused += `*Data source: NOAA National Weather Service*\n`;
       if (refusedMarine) {
@@ -1600,7 +1601,8 @@ function metNorwayParts(
     onlyHere,
     hasBlocks: forPoint.length > 0,
     elsewhere: elsewhere.length > 0
-      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
+      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n` +
+        (detail === 'summary' ? metAlertsHazards(elsewhere) : '')
       : '',
     footer: `*Also read: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).${updated ? ` List of ${updated}.` : ''}*\n`,
     named: namedIds(named)
@@ -3996,22 +3998,42 @@ const metAlertsHazards = (entries: readonly MetAlertsEntry[]): string =>
 const HAZARD_NAMES_CAP = 10;
 const HAZARD_NAME_CHARS = 80;
 
+/** What a name must not have on the line of hazards, and what stands there instead: the same look, but no Markdown. */
+const HAZARD_NAME_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/[|｜¦│∣]/g, '/'], // Stands between two names.
+  [/\\/g, '/'],
+  [/`/g, "'"],
+  [/\*|[✅✔✓☑🗸🗹]\uFE0F?/gu, ''], // A check mark is the sign of an all-clear in these answers.
+  [/_/g, ' '],
+  [/~/g, '∼'],
+  [/\[/g, '('],
+  [/\]/g, ')'],
+  [/</g, '‹'],
+  [/>/g, '›']
+];
+
 /**
- * A publisher's name as the line of hazards prints it: at most `HAZARD_NAME_CHARS` characters, and nothing in it that
- * reaches the next name. `|` stands between two names there, and a backtick or `*` could pair with one in another name.
+ * A publisher's name as the line of hazards prints it, but for its length: nothing in it formats, strikes out or looks
+ * like something outside it. An ordinary name stays as published. An entity (`&#124;`) would show as its character, so
+ * it is parted last, when no removed mark can complete one; `&amp;` is only a `&` that was escaped twice.
  */
 function hazardName(name: string | undefined): string | undefined {
-  const plain = singleLineText(name?.replaceAll('|', '/').replaceAll('`', "'").replaceAll('*', ''));
-  const chars = [...(plain ?? '')];
-  return chars.length > HAZARD_NAME_CHARS ? `${chars.slice(0, HAZARD_NAME_CHARS).join('').trimEnd()}…` : plain;
+  const plain = HAZARD_NAME_MARKS.reduce((text, [mark, instead]) => text.replace(mark, instead), decodeDoubledAmpersand(name ?? ''));
+  return singleLineText(plain)?.replace(/&(?=#?\w+;)/g, '& ');
+}
+
+/** `name` with at most `HAZARD_NAME_CHARS` characters. */
+function cutHazardName(name: string): string {
+  const chars = [...name];
+  return chars.length > HAZARD_NAME_CHARS ? `${chars.slice(0, HAZARD_NAME_CHARS).join('').trimEnd()}…` : name;
 }
 
 /**
  * The hazards of `names` with their counts, for an answer at detail="summary". The caller gives the most severe first, so
  * that `others` never hides one of them behind milder ones. A name is printed once for all its spellings in upper and
- * lower case, as published but for `hazardName`. An entry with no name is counted as
- * `not named`, so that the counts add up. It says only what the warnings are called: every count, note and ✅ stands
- * beside it as before.
+ * lower case, as published but for `hazardName`; two long names that differ only after the cut stand twice. An entry with
+ * no name is counted as `not named`, so that the counts add up. It says only what the warnings are called: every count,
+ * note and ✅ stands beside it as before.
  */
 function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
   const byName = new Map<string, { name: string; count: number }>();
@@ -4029,7 +4051,7 @@ function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
     return '';
   }
   const rest = hazards.slice(HAZARD_NAMES_CAP).reduce((sum, { count }) => sum + count, 0);
-  const shown = hazards.slice(0, HAZARD_NAMES_CAP).map(({ name, count }) => `${name}: ${count}`);
+  const shown = hazards.slice(0, HAZARD_NAMES_CAP).map(({ name, count }) => `${cutHazardName(name)}: ${count}`);
   return `**By hazard:** ${[...shown, ...(rest > 0 ? [`others: ${rest}`] : [])].join(' | ')}\n`;
 }
 
@@ -4751,10 +4773,11 @@ function renderGoogleAlerts(
   marineShown = false
 ): string {
   let output = '';
-  if (alerts.length === 0 && !covered && marineShown) {
+  const notCovered = alerts.length === 0 && !covered;
+  if (notCovered && marineShown) {
     // Google's 404 beside a marine section: "no check could be made here" would contradict it (R1).
     output += `Google Weather does not cover this location. This is not an all-clear.\n\n`;
-  } else if (alerts.length === 0 && !covered) {
+  } else if (notCovered) {
     // Google answered "I do not cover this place" (HTTP 404). Nothing was
     // checked, so there is nothing to be reassured by: no ✅, and the text
     // says out loud that this is not an all-clear. The premise behind the
@@ -4923,14 +4946,16 @@ function renderGoogleAlerts(
     }
   }
 
+  output += notCovered ? WMO_POINTER : '';
   output += covered ? GOOGLE_COVERAGE_CAVEAT : GOOGLE_UNCOVERED_CAVEAT;
   output += GOOGLE_FOOTER;
   return output;
 }
 
 /**
- * True for every country, and a link only: the server never asks this site. It is a map of the WMO members that take part
- * and not a list of services, so its silence proves nothing either.
+ * In every answer that says that a place is not covered, after the link to a service of its own where one is known, and
+ * never where a source was read. True for every country, and a link only: the server never asks this site. It is a map
+ * of the WMO members that take part and not a list of services, so its silence proves nothing either.
  */
 const WMO_POINTER =
   'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. ' +
@@ -4976,8 +5001,8 @@ function notCoveredResult(
     output += reverseLookupFailed
       ? ` The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n`
       : `\n\n`;
-    output += WMO_POINTER;
   }
+  output += WMO_POINTER;
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;

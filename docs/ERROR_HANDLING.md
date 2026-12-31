@@ -394,6 +394,8 @@ show a not-covered answer instead:
 The National Weather Service answered that this point is outside its alert area. No other official alert source was checked for this answer.
 
 ⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.
+
+Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.
 ```
 
 No other source is tried, and the answer is reused for 5 minutes. The one
@@ -409,6 +411,8 @@ does not say that no other source was checked. It reads:
 
 ```
 The National Weather Service answered that this point is outside its alert area. This is not an all-clear.
+
+Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.
 ```
 
 and the marine warnings section follows the NOAA footer. Any other

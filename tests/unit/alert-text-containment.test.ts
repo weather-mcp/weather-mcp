@@ -165,9 +165,10 @@ function oneLine(value: string): string {
   return value.replace(CONTRACT_UNSAFE, ' ').replace(/\s+/g, ' ').trim();
 }
 
-/** The cleaned value as a line of hazards prints it: no separator and no mark that pairs, 80 characters at most. */
+/** The cleaned value as a line of hazards prints it: no separator, no Markdown mark, no check mark, 80 characters at most. */
 function hazard(value: string | null | undefined): string {
-  const name = oneLine(oneLine(value as string).replace(/\|/g, '/').replace(/`/g, "'").replace(/\*/g, ''));
+  const name = oneLine(oneLine(value as string).replace(/[|\\]/g, '/').replace(/`/g, "'").replace(/[*✅]/g, '')
+    .replace(/_/g, ' ').replace(/~/g, '∼').replace(/\[/g, '(').replace(/\]/g, ')').replace(/</g, '‹').replace(/>/g, '›'));
   return name.length > 80 ? `${name.slice(0, 80).trimEnd()}…` : name;
 }
 

@@ -33,25 +33,31 @@ const SYDNEY: Point = { latitude: -33.87, longitude: 151.21 };
 const COVERAGE =
   'Current alert coverage: the United States (NOAA National Weather Service), Canada (Environment and Climate Change Canada), the European MeteoAlarm member countries (matched at country level), and — via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), matched to your point by warning area.\n';
 
+const WMO =
+  'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\n';
 const REUNION_TEXT =
   '# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n' +
   'Weather alerts are not yet available for Réunion.\n\n' +
   'The MeteoAlarm feed for France covers only mainland France and Corsica, so no warnings were checked here. **This is not an all-clear.** Official warnings: Météo-France, https://vigilance.meteofrance.fr/fr/la-reunion\n\n' +
+  WMO +
   COVERAGE;
 const BONAIRE_TEXT =
   '# Weather Alerts\n\n**Location:** 12.1500, -68.2700\n\n' +
   'Weather alerts are not yet available for Bonaire.\n\n' +
   'The MeteoAlarm feed for the Netherlands covers only the European Netherlands, so no warnings were checked here. **This is not an all-clear.** Official warnings: KNMI, https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/caribisch-nederland\n\n' +
+  WMO +
   COVERAGE;
 const LONGYEARBYEN_TEXT =
   '# Weather Alerts\n\n**Location:** 78.2200, 15.6500\n\n' +
   'Weather alerts are not yet available for Svalbard.\n\n' +
   'The MeteoAlarm feed for Norway covers only mainland Norway and its coastal waters, so no warnings were checked here. **This is not an all-clear.** Official warnings: MET Norway, https://www.yr.no/en/weather-warnings\n\n' +
+  WMO +
   COVERAGE;
 const CLIPPERTON_TEXT =
   '# Weather Alerts\n\n**Location:** 10.3000, -109.2200\n\n' +
   'Weather alerts are not yet available for this part of France.\n\n' +
   'The MeteoAlarm feed for France covers only mainland France and Corsica, so no warnings were checked here. **This is not an all-clear.**\n\n' +
+  WMO +
   COVERAGE;
 
 const GOOGLE_HEADLINE = 'ℹ️ **No active alerts listed for this location via the Google Weather API.**';
@@ -180,6 +186,7 @@ describe('an overseas place with a Google key', () => {
     it('covered and empty: the headline and the note, no all-clear', async () => {
       const text = await ask('empty');
       expect(text.startsWith(`${head}${GOOGLE_HEADLINE}\n\n${note}\n\n*Coverage note:`)).toBe(true);
+      expect(text).not.toContain('severeweather.wmo.int');
     });
 
     it.each(['summary', 'standard', 'full'])('one alert at detail %s: the note follows the count line', async (detail) => {
@@ -190,7 +197,7 @@ describe('an overseas place with a Google key', () => {
 
     it('not covered by Google: the note follows its paragraph', async () => {
       const text = await ask('notcovered');
-      expect(text.startsWith(`${head}${GOOGLE_NOT_COVERED}\n\n${note}\n\n*Coverage note:`)).toBe(true);
+      expect(text.startsWith(`${head}${GOOGLE_NOT_COVERED}\n\n${note}\n\n${WMO}*Coverage note:`)).toBe(true);
     });
   });
 
@@ -291,7 +298,8 @@ describe('a saved or geocoded place gets the answer of its coordinates (D7)', ()
     expect(text).toContain(
       '\n\nThe MeteoAlarm feed for Norway covers only mainland Norway and its coastal waters, so no warnings were checked here. **This is not an all-clear.**\n\n'
     );
-    expect(text).not.toContain('Official warnings');
+    expect(text).not.toContain('Official warnings: ');
+    expect(text.split(WMO)).toHaveLength(2);
   });
 });
 
