@@ -6,6 +6,7 @@ routing and the failure rules of one tool in one place.
 - **Before you change a tool, read its section here**: `grep -n '^## ' docs/TOOL_CONTRACTS.md`, then read from that line
   to the next `## `.
 - Parameters, example output and the user's view are in [TOOLS.md](./TOOLS.md). Each section names the headings there.
+  TOOLS.md stays short: how the server chooses, waits, counts and refuses stands here.
 - How one module does it is in its row in [ARCHITECTURE.md](./ARCHITECTURE.md).
 - Request limits, the time budget and the cache are in [REQUESTS_AND_CACHING.md](./REQUESTS_AND_CACHING.md).
 - The general rules (garnish and contract, all-clears, privacy) are in [CLAUDE.md](../CLAUDE.md).
@@ -155,6 +156,93 @@ Norway. Not on `source: "noaa"`.
 - An unreadable area or issue time makes the file unusable.
 - Its absence is never dry weather. Not a warning service. Not with seasonal, `compare_models` or `ensemble_spread`.
 
+### Details of the get_forecast answer
+
+**Routing and fallback**
+
+- NOAA to Open-Meteo: NOAA does not cover the point (a 404 or another 4xx; the US routing box also holds Toronto and
+  Vancouver), or the point resolved and the forecast request then gave a 4xx or no readable period. A note says which.
+- Open-Meteo to MET Norway: on `auto` only, on a transient failure, or in the last 8 seconds of the call; also after a
+  NOAA rejection, with one note that names both steps. A 400 of Open-Meteo goes on as an error, so that a fault of this
+  server is not hidden.
+- MET Norway has about nine days. A longer request gets them with a line on the days that were served. It has no hourly
+  product here: an hourly request gets the daily view and a sentence that says so.
+- A stored NOAA list can be up to 2 hours, or one period, shorter than the one that NOAA sent.
+
+**Wind chances (`include_severe_weather`)**
+
+- NWS often sends no gust or tropical storm values. They are named as unknown, which is not a low risk.
+- When a chance of 20 % or less for gusts of 30+ mph would be the only line, the note that there is nothing to show
+  names it instead. Another wind unit stands beside the limit (`60+ mph, 97+ km/h`).
+
+**`include_discussion`**: each product is the text, `<office> does not publish a Hazardous Weather Outlook through the
+NWS API.` (not a statement that there are no hazards), or `The latest <product> could not be retrieved.` Over 32 KB it
+is cut at a line break, with a link to the full text. An office that cannot be found has one line.
+
+**Minutely**
+
+- The model is asked for by name. Without a name Open-Meteo would interpolate its hourly forecast to 15 minutes
+  everywhere, so that request is never sent. Points near a domain edge (Edmonton, Kraków) can be refused.
+- The chance of precipitation is hourly, so it is shown once for each hour that ends inside the two hours.
+- When the clocks change inside the two hours, the header and an hourly chance across the change name both zones.
+- For the radar path, plain coordinates in 54–71.5° N, 4–32° E bring a country lookup first, 4 s at most.
+
+**Seasonal**: 12 months at most, the rest dropped under a note. A month with one missing series names it as unavailable,
+never `+0`; with neither it reads `no anomaly data`. A forecast option at its default value is accepted; another value
+is refused by name.
+
+**`compare_models`**
+
+- `best_match` is a reference line and is in no statistic, because it is a blend of the same models.
+- An amount under 0.25 mm (0.01 in) is not measurable precipitation.
+- A model with no data is dropped by name. With fewer than two models left the answer is an error.
+- `summary`: one line per day, with the date when more than 7 days are listed. `full`: one more line per group of
+  values, for each model.
+
+**`ensemble_spread`**
+
+- Every range is p25 to p75. `full` adds the lowest and highest member. The control run is a reference line and is in no
+  statistic. The confidence label follows the spread of the daily high in whole degrees, as printed.
+- The members' data ends near day 14; later days are cut with a note. Gaps inside stay, with the reduced count. When
+  only some members give a weather code, the share says so.
+- With fewer than two members, or nothing left, the answer is an error.
+- `get_weather_summary` strips this flag and `compare_models`.
+
+**Lines of a day**
+
+- NOAA precipitation amount: for a running period NWS starts at the current hour, so the amount shrinks. A period of
+  0.12 mm or less has no line in inches. Many offices publish snow and ice for about three days only.
+- Clock change (Open-Meteo): all days of one forecast have one UTC offset. The line names the date and the days that are
+  up to one hour off.
+- A `null` value has no line; a high and low with one half missing shows the other half.
+- Frostbite and heat lines: considered on a day with a high of at least 79 °F or a low of at most 19 °F; a qualifying
+  NOAA night also covers the next morning. Just after midnight the lines stand beneath the daytime period of the date,
+  but all stay beneath the night when one of them is frostbite. Hourly: one block by day after the rows. A published
+  WBGT peak under 80 °F gives no line, also when the estimate would.
+- Hourly list: 24 rows (`summary`) or 48 (`standard`). In spring a list has one row less at the clock change; in autumn
+  it ends at 10:00 PM. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
+  falls as snow shows only when the model has it for the whole day and it differs from the freezing level. The limits on
+  hourly rows are of this project.
+
+**Outlooks and national forecasts**
+
+- CPC: raw coordinates carry no country, and the box holds Toronto and Windsor, where CPC has no outlook. There a
+  variable with no favoured category is left out. The same holds east of 180° in the Aleutians, where CPC gave no
+  category at any point checked. With no favoured category there is no issue date.
+- MET Malaysia: a low above the high, or a value outside 10 to 45 °C, reads `—`. Unknown wording is shown in Malay, cut
+  after 80 characters.
+- Environment Canada: when the nearest place has only an older forecast, the next nearest is used.
+
+**Life-threatening alert banner**
+
+- Only US alerts are used, because NOAA alone gives severity, urgency, certainty and response matched to a true point. A
+  warning for a whole country must never interrupt a forecast.
+- Four upstream fields are shown: event, office, end and recommended action. The test notice shows event, office and
+  status. The message's headline, description and instruction are never shown here.
+- Measured on the national feed on 2026-09-03: 136 of 159 Tornado Warnings passed the gate, and none of 500 Severe
+  Thunderstorm Warnings, 500 Special Weather Statements and 500 Flash Flood Warnings. The other 23 were cancellations
+  (`urgency: Past`), which are never shown. No flash flood message with `CATASTROPHIC` has been seen here yet.
+
 ## get_current_conditions
 
 In TOOLS.md: `### 2. get_current_conditions`, and the sections from `## US Drought Monitor line` to
@@ -287,6 +375,45 @@ table is in `src/utils/wis2Observations.ts`.
 - A known other country, the open sea, and the US, Canadian and Singapore boxes make no request. A point with no country
   code, in a country outside the table, costs one request and, except in a border strip, no lookup.
 - It shares one country lookup with the measured section above for each answer, a failed one included.
+
+### Details of the get_current_conditions answer
+
+- **NOAA to Open-Meteo**: a note says whether NOAA does not cover the point, or could not give its observations after
+  the point resolved. A rate limit, a 5xx or a network failure of NOAA is an error, not a fallback.
+- **Another US station**: when the nearest one has no usable report, the next is named with distance and elevation. Only
+  a report of the last 6 hours with a temperature is used.
+- **METAR**: `stale` from 90 minutes, not used after 6 hours. A fresh report within 100 km goes before an older one from
+  a nearer station. Absent groups are left out (gusts are in about 14 % of reports, present weather in about 8 %). `10+`
+  keeps its plus sign. A layer with a height and no cover reads `cover not given`.
+- **NOAA precipitation**: an amount that NWS marks as rejected or questionable is not shown. `trace` is under 0.127 mm.
+- **Fire weather index**: computed from the humidity as printed and the station's unrounded temperature and wind, so it
+  is the same in every unit. A missing input is named in one line.
+- **Thermal stress**
+  - Wind chill: North American index (NWS and Environment Canada, 2001), for 50 °F or less and 3 mph or more. The
+    frostbite times are adapted from Environment Canada for the most sensitive people. The WBGT bands follow the flag
+    categories. Both are project heuristics.
+  - A wind chill that the station publishes drives the band. Else it is computed, never taken from
+    `apparent_temperature`. Under 3 mph the air temperature is used and named so. Wind that was not reported is never
+    "calm": the line says that the time can be shorter.
+  - Night (`is_day`, or the Sun below the horizon at the observation) and overcast (`OVC`, `OVX`, or 94 % of cloud)
+    change the caveat of the heat line only, never its band.
+  - A missing input omits the line.
+- **Visibility words** follow the figure in the unit that is printed.
+- **US Drought Monitor line**: the unit is called by its kind (county, parish, borough, planning region, municipality,
+  census area, city, municipio, else area). Shares are rounded one by one. A point just across the border sends the
+  Census lookup and gets no line.
+- **Drought outlook**: the coordinates go to NOAA's map service at 2 dp, one request for each map, only after Census.gov
+  has named a US county.
+- **Mountain snowpack**: NRCS gets the site's id alone. No section when the site has no snow and no median of snow. A
+  median of 0, or none, is stated.
+- **Canadian station**: dew point and sea-level pressure are left out, because they have no quality mark of the kind
+  that the section needs.
+- **Europe and Greenland**: for the Netherlands and Norway the elevation comes from Open-Meteo's terrain model, and the
+  line says so. There the ten nearest stations with a temperature in the last three hours are looked at. Norway's list
+  has road stations. They have no wind line there, because MeteoGate does not say what time the wind covers. LVĢMC's
+  readings can be incomplete for some minutes while they are written.
+- **48 more countries**: names from Chile lose their accented letters (`Jard?n Bot?nic`). Raw coordinates cost at most
+  one country lookup, and none at open sea.
 
 ## get_alerts
 
@@ -506,9 +633,98 @@ verbatim and an English gloss where known.
 point whose country is not known gets no ✅ from Google and is told that the national services were not checked. Nor does
 the Dominican Republic.
 
+### Details of the get_alerts answer
+
+**Order and length.** The most critical first. European, Canadian and national lists show 10 (`standard`) or 25
+(`full`); a Canadian list with several types or colours can show twice as many. The rest is counted, with its colours
+and its highest severity when that is higher than most. The European list goes by colour, then severity, then the
+earliest end.
+
+**Text.** Description and instruction stand in a code block. In the `**By hazard:**` line, characters that format text
+are printed as similar ones (`|` and a backslash as `/`, `[ ]` as `( )`, `< >` as `‹ ›`, a backtick as `'`, `_` as a
+space), and `*` and check marks are left out.
+
+**United States**
+
+- A cancellation has ✖️ and ` — cancelled`. With `active_only: false` the count reads `N alerts found (K cancelled)`.
+  NWS sends 500 messages at most, the newest first.
+- A message marked Test, Exercise, System or Draft has its own heading in place of the severity, stands after the real
+  ones and is counted apart. A status that is missing or unknown, or a VTEC code that is not a whole test code
+  (hydrologic codes aside), counts as real.
+- Entries that cannot be read are counted, with "not an all-clear". When none can be read there is no ✅.
+- Wake Island: NWS answers the southern tip and the shore from the marine zone only, with no public zone for the land.
+- After a failed country lookup every NOAA answer says that routing fell back to coordinate checks. A place in the US
+  boxes is then not known to be in the US.
+
+**Canada**
+
+- A list that GeoMet gives only in part (five pages at most, or fewer than it counts) has no ✅. The same holds for a JMA
+  bulletin with an unreadable entry for the area.
+- Alert, Eureka and Sable Island never have a ✅: Environment Canada has no public forecast zone there.
+- **Marine zones**: matched up to 10 km outside the outline (this server's limit, because the outlines are coarse), and
+  the answer says so. The warnings have no times, so the zone page's last update is printed, in UTC. A box decides
+  whether to ask; only a zone match shows a warning. A point whose known country is not Canada never reads the zones.
+  With no known country the section follows the answer that the routing gave, with its own credit.
+
+**Google fallback**: matched by the provider's polygons. HTTP 404 is no coverage and not an all-clear. A rejected key, a
+spent quota, a timeout and a network error are errors. When the country is not known, or the point is in an overseas
+place that this server does not read, an empty list has no ✅.
+
+**MeteoAlarm**
+
+- What counts as a warning goes by level, response type, reference and times, never by the text. An entry with no
+  awareness level, or `responseType` `None`, counts as one.
+- 5 km margin: Haparanda lies 0.9 km and Chur 0.3 km outside the area of their own region, Kristiansand 0.2 km outside a
+  gale warning. A warning with a missing or damaged area, or a circle, counts for the point, with an `**Area note:**`.
+  In Latvia that is so for the Gulf of Riga.
+- The short list can lack warnings: on 2025-02-21 Norway's lacked three ice warnings, one of them for Oslo.
+- An entry with no identifier cannot be used, because cancellations refer to it. It is named.
+
+**Avalanches and landslides**
+
+- NVE gets dates, warning numbers and region numbers, SLF and the services of Austria and Italy only a request for a
+  whole file. None gets a coordinate.
+- SLF publishes daily in winter; from early summer to autumn only after heavy snow.
+- Austria and Italy: at an edge of two regions with the same highest level, the one that covers more metres is shown and
+  the other is named. When the neighbour's bulletin has ended and had a higher level, a ⚠️ line says so.
+
+**National CAP feeds**
+
+- 200 alerts at most are checked (Argentina 600). When none of them covers the point, the answer says so and has no ✅.
+  Mexico and Brazil are read through a window of 7 days before that cap.
+- An index that cannot be read is an error. So is one that fails the quiet check with no warning, no unread alert and no
+  cut; in a country with several feeds that feed counts as unread. Each unknown list element counts as one unread alert.
+- An `Actual` cancellation removes its alert at once; a test or exercise cancellation changes nothing. An update for the
+  same or an overlapping time replaces the old one. A message with the update mark that names no earlier one counts as
+  not loaded.
+- An expiry on a date that does not exist, or with no time zone, never ends a warning. A country-wide ✅ is then withheld
+  as long as it is listed.
+- Close to 180° longitude, a warning beyond that line is not seen as beside the point.
+- Philippines: warnings are listed for the whole country, so Davao also gets those for Luzon.
+- Thailand: a reference without the `-en` ending is also looked up with it, with the same sender and time.
+- **Argentina**: SMN lets one address read 180 warnings in 10 minutes. The first answer reads some of every kind, counts
+  the rest and asks for a second question in about 15 minutes; over about 360 warnings a third can be needed. No warning
+  is requested for 11 minutes after a refusal. SMN labels UTC times as Argentine time; where the document proves it, the
+  times are corrected and the answer and footer say so.
+- **Several languages**: a translation joins its warning only on a safe match. Qatar, Tanzania, Cameroon and Egypt never
+  join, because their times differ or are shared by several warnings; such an entry names its language. In Bahrain 8 of
+  178 joined pairs gave another wind speed or wave height in Arabic, sometimes a stronger one.
+- **Area lines that mislead**: the Turks and Caicos Islands name the whole territory, Nigeria "Some states in Nigeria",
+  Qatar and Bahrain the whole country, Egypt sometimes "Most parts of Egypt". Those of Madagascar, Tanzania, Cameroon
+  and the Dominican Republic can contradict the description. A Paraguayan one can be a map's name (`Mapa 1 - Naranja`).
+  Both texts are shown as issued.
+- Algeria: a warning whose French or Arabic text ends later than the English one counts as not loaded in between.
+- **Malaysia**: only `Termination of Thunderstorms Warning` with its known sentence counts as an end, for thunderstorms
+  or continuous rain and whole states or federal territories. A corrected copy that names no first message ends nothing.
+  There is no severity: the newest stands first, and warnings for the sea after those for the land.
+
+**Credits** are printed as the sources ask; the list is in [DATA_SOURCES.md](./DATA_SOURCES.md). BMKG's has the title,
+the link and the UTC access date. Google needs the exact footer and a `**Source:**` line for each alert. Argentina's
+ends with `times corrected as stated above` when they are.
+
 ## get_historical_weather
 
-In TOOLS.md: `### 4. get_historical_weather`, with one `## Measured …` heading per country. In COVERAGE.md: `##
+In TOOLS.md: `### 4. get_historical_weather`, with one table for the measured station sections. In COVERAGE.md: `##
 Historical weather`.
 
 - **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates.
@@ -543,8 +759,8 @@ Historical weather`.
   of each of them; in Belgium, where one request serves the whole country, there is no section. See the row of
   `stationHistorySection.ts`.
 
-Each country's hours, marks, station tries, request limits and first year stand under its `## Measured …` heading in
-TOOLS.md, under `### Measured values in …` in COVERAGE.md, and in three places in ARCHITECTURE.md: the row of the shared
+Each country's hours, marks, station tries, request limits and first year stand under `### Measured values in …` in
+COVERAGE.md, the short form in the table in TOOLS.md, and the detail in three places in ARCHITECTURE.md: the row of the shared
 runner `stationHistorySection.ts` (Sweden has `smhiSection.ts`, Switzerland `meteoSwissSection.ts`), and the rows of the
 country's service and parser (`smhi`, `meteoSwiss`, `dwdDaily`, `geosphereDaily`, `rmiDaily`, `chmiDaily`, `fmiDaily`,
 `dmiDaily`, `arsoDaily`, `ecccDaily`, `estonianDaily`, `jmaDaily`). Easy to break:
@@ -584,6 +800,41 @@ today or yesterday.
   for the rain readers alone.
 - 6 s wait in all. After it, at most the readings request of the gauge at hand still runs, which fills the cache for the
   next call.
+
+### Details of the get_historical_weather answer
+
+- **Which source**: NOAA when local midnight of `start_date` is at most 168 hours ago, so today and the six days before.
+  In the week in which the clocks go back, the oldest day comes from the archive from 11 PM. A 4xx or an unreadable
+  station list of NOAA gives the model with a note; a rate limit, a 5xx or a network failure is an error.
+- **`limit`**: a busy US station sends 90 to 130 rows a day, so 168 rows can be less than two days. In autumn 31 dates
+  can have 745 hours, and the answer says `744 (of 745 available)`.
+- **Hours**: in places with a part-hour offset the rows stand at the half or quarter hour. The archive stamps rain and
+  gust with the end of the hour, and counts the hour stamped 00:00 to the day that starts then.
+- **Time zone**: the archive names it, in one small request that is kept for a day. Near a border between two clocks and
+  in Xinjiang the server always asks. In Aysén (Chile) the archive still uses Santiago's clock: winter dates since 2025
+  are one hour off from April to September, in Cochrane every date since then. Node's own data must be `2026e` for
+  western Canada and Morocco, and `2026f` for Havana (`node -p process.versions.tz`).
+- **Degree days**: each unit has its own base, so the two totals are not conversions of each other. Measured on
+  2026-11-30: Chicago, January 2026, 1,340 against 1,329 of NWS; Phoenix, June and July 2026, 1,763 against 1,882.
+- **Snow on the ground** can jump near glaciers: at Zermatt from 1.08 m to 33.33 m on 2025-01-09.
+- **SPC storm reports**: 849 was the largest of 60 files checked. The place's known country must be the US. A row can
+  say `no rating in the rating field`, `speed not measured` or `size not reported`.
+- **US daily station record**
+  - A total over several days says `(accumulated, including days before this range)`, `(accumulated, may include days
+    before this range)` or `(accumulated over more than one day)`, by what the record shows.
+  - Totals name missing days (`over N of M days`), `not reported`, `pending (reported in a later total)` and an amount
+    from before or after the range.
+  - Days of the past week with nothing reported yet are left out, and the section says to which date the record runs.
+  - The station search waits 20 s at most, when the budget allows it.
+- **Measured station sections**: the high and low and the precipitation can come from two stations, one of them in Vaduz
+  for a Swiss place. No section for Helsingør, Konstanz or Vaduz, although a foreign station is in range. The degree-day
+  line above keeps the model's values. An amount too small for inches reads `<0.01 in`.
+  - DWD: stations changed their hours at different times, so the older hours (21:30 to 21:30) have a line of their own
+    with the date of the change.
+  - CHMI: about one high in four at Prague-Libuš since 2015 is estimated. Suspect or poor values read `no value`.
+  - ARSO: eight larger towns had values in July 1961.
+- **Measured rain (England)**: a value under 0 or over 60 mm in a quarter-hour (project limit) refuses the gauge; one
+  gauge sent 20,000,000 mm in December 2026.
 
 ## get_weather_summary
 
@@ -630,6 +881,11 @@ In TOOLS.md: `### 5. get_weather_summary`. The modules are `weatherSummaryHandle
 - A MeteoAlarm warning that only another try of the call had is named in one block after the choice (`withOtherReads`:
   five at most, never called active, directly above a ✅). Nothing is merged.
 
+- A forced `noaa` outside NOAA's coverage makes the current and forecast sections unavailable, and the rest still
+  renders.
+- Parameters of the single tools (`granularity`, `include_normals`, `include_solar`, `include_fire_weather`,
+  `active_only`, `radius`) are not passed on, so the forecast is always daily.
+
 ## check_service_status
 
 In TOOLS.md: `### 7. check_service_status`.
@@ -637,10 +893,13 @@ In TOOLS.md: `### 7. check_service_status`.
 - A reachability check for NOAA and Open-Meteo. Each probe reads its own HTTP status, so a rate limit, an error answer,
   an empty answer and no answer render apart. No answer on both points at the local network first.
 - It names the upstreams that it does not probe, and gives the cache metrics.
+- It checks NOAA and Open-Meteo only, with the HTTP status of each, and lists the upstreams that it does not check.
 
 ## search_location
 
 In TOOLS.md: `### 6. search_location`. Location search with Nominatim (OSM).
+
+- `limit` over 50 is cut to 50, and a fraction is cut (`2.5` is `2`); neither is refused.
 
 ## get_air_quality
 
@@ -667,6 +926,22 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
     5 μg/m³ (project limit), from a run at most 30 h old. No band, no advice.
   - One NWS map-service request at 2 dp, 5 s cap, 6 s wait. A known non-`us` country makes no request.
   - A 0 can also mean outside the grid, so it is never printed. Absence is never clean air.
+
+### Details of the get_air_quality answer
+
+- **Scale**: US AQI inside boxes around the US and its territories, EAQI elsewhere. Boxes that also hold Canadian land
+  bring a country lookup (4 dp, cached). In the summary there is no lookup, so Toronto by coordinates reads the US AQI
+  there.
+- **When a scale has no value**: the other one is shown as the primary index with a note. The forecast falls back for
+  the whole response and from European to US only; a US point with an empty US series has no forecast. A note says when
+  block and forecast are on different scales.
+- **Main pollutant**: ties are all named. No line when a sub-index is missing, or when none equals the index shown.
+- **Bands** go by the figures as shown: the rounded AQI, and the UV index with one decimal.
+- **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak
+  under 3 of an incomplete day is not shown. When hours of the forecast are missing, a line at the top says that a peak
+  can be too low.
+- **AQHI**: with no community in range there is no country lookup (Banff, about 107 km away).
+- **Singapore**: the positions in NEA's files are places for a map label, so the nearest is not always the right region.
 
 ## get_marine_conditions
 
@@ -707,6 +982,39 @@ forecast.
   hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation). The
   tide list is left out where the CO-OPS list renders.
 
+### Details of the get_marine_conditions answer
+
+- **NOAA path**: values are those of the grid interval that holds the time of the request. The name of the water comes
+  from a box, so a point just outside the Golden Gate reads `San Francisco Bay`.
+- **Sea state**: marker, heading, category, `Safety:` line and legend come from one table of nine steps, on both paths
+  (`tests/unit/marine-render-parity.test.ts`). They go by the height as shown. A height exactly on a limit takes the
+  higher step, while WMO gives it the lower one. `from distant systems` needs a swell period of 8 s (project limit).
+- **No sea cell**: the note makes no claim about the distance to a coast. For a named place it explains that the name
+  can resolve to a point inland.
+- **Rip currents**: the offices with the word on 2026-12-21 were Boston, Brownsville, Corpus Christi, Guam,
+  Jacksonville, Los Angeles, Melbourne (Florida), Miami, Mobile, San Diego, San Juan, Tallahassee and Tampa Bay.
+  Honolulu, Eureka, San Francisco Bay Area, Medford and Portland had none. Galveston, Key West, Tybee Island, Myrtle
+  Beach, Virginia Beach and Ocean City (Maryland) showed nothing, and some zones of an office with the word have none
+  (Santa Monica). An afternoon text can start with tomorrow.
+- **Observed section**: a failed lookup has one line for each part, also far from any station. A NOAA part waits 12 s.
+  Some stations refuse the datum (only MSL or NAVD), which is stated. Station lists and the buoy file are national, and
+  the station is picked locally. Names are put on one line. Observed values are never filled in from the model.
+- **Australian buoys**: the mean wave period is not shown, because the feed does not define it for each operator.
+  Positions can be accurate only to 1 to 2 km. The last 7 hours of all buoys are read in one request.
+- **Modelled tide**
+  - Checked on 2026-12-09 against CO-OPS at ten open-coast stations: of 534 official highs and lows, 394 fell inside the
+    hour window, 514 within 30 minutes of it and 529 within 60. The farthest was 102 minutes outside, at Honolulu. The
+    server does not shift the stamps, because the cause of the offset is not documented.
+  - In enclosed water the times were 1.5 to 4 hours wrong (Long Island Sound, Delaware Bay, Salish Sea). At Friday
+    Harbor, Cherry Point and Kings Point most matched no official one.
+  - The floor of 0.08 m drops false highs and lows (Baltimore had 19 against 7 official ones) and also real small ones
+    (Galveston listed 3 of 7). Mean sea level differed from the model's zero by −0.5 to +0.7 m.
+  - Equal hourly values make a longer window. Across a clock change each end has its own zone.
+  - A range under 0.20 m, with every hour known, is one line. It is usual in the Baltic and the Black Sea.
+  - No cell: the Great Lakes, the Caspian, inland, London, Hamburg, Shanghai, Philadelphia, Washington, Seattle, Tacoma,
+    Juneau.
+- **Modelled sea temperature**: 0.38 °C low on average against 54 buoys, up to 4.3 °C off in shallow bays.
+
 ## get_weather_imagery
 
 In TOOLS.md: `### 10. get_weather_imagery`.
@@ -715,6 +1023,23 @@ In TOOLS.md: `### 10. get_weather_imagery`.
 - `composite: true` returns an MCP image block: a finished radar map over a NASA GIBS base map, the latest GOES GeoColor
   scan (Americas, eastern Pacific), or the latest Himawari-9 clean infrared scan (East Asia, Australia, western
   Pacific). Elsewhere the satellite answer is a no-coverage note.
+
+### Details of the get_weather_imagery answer
+
+- **Satellite by longitude**: GOES-East (75.2°W), GOES-West (137.2°W) or Himawari-9 (140.7°E), whichever is nearest. The
+  limits are 106.2°W, 178.25°W and 32.75°E. A point on a limit goes to the first of the pair; 180 and -180 go to
+  Himawari-9.
+- **Radar map**: base map, outlines (GIBS `Reference_Features`), radar, marker. Beyond 85.05° latitude the marker is at
+  the edge and the text says that the place is not on the map.
+- **Satellite map**: zoom 5, outlines and marker, no base map, so what the satellite does not see is black. Himawari's
+  colours: warmer than about −20 °C grey, colder tops cyan and blue, then green, yellow and red, the coldest grey,
+  magenta and white.
+- **No outlines in view** is stated without a claim about the geography. On a satellite map it goes by what can be seen
+  in the finished picture.
+- **Scan time** is the one that GIBS reports (`layer-time-actual`). Several servers can disagree, so the same link can
+  later show another scan. A map of tiles from several scans names the earliest and the latest.
+- **Size**: radar maps 30 to 97 KB, GOES about 530 KB, Himawari 260 to 460 KB, as PNG. Finished satellite maps are kept
+  for 10 minutes. With `animated: true` only the newest observed frame is drawn.
 
 ## get_lightning_activity
 
@@ -741,9 +1066,22 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   - The import must resolve before any connection state is touched: an `await` between a synchronously set in-flight
     guard and the check that reads it lets every concurrent caller past (v1.25.0).
 
+### Details of the get_lightning_activity answer
+
+- **What is watched**: the geohash tiles that overlap the search circle, or a circle of just over 50 km when the radius
+  is smaller. Coverage starts again when the feed has accepted all tiles after a drop.
+- **LIVE FEED UNAVAILABLE** has three causes: the connection never succeeded, it dropped while strikes were collected,
+  or the feed refused a part of the area. The server reconnects by itself, 10 minutes apart at most after a refusal, so
+  the text does not advise to ask again at once.
+- **Rate**: under one watched minute, or after a gap with strikes before it, it is a lower limit over the whole window
+  (`at least …`).
+- **Strike list**: a line names the newest strike when it is not in the list.
+- **Polarity, peak current and type** print only when the feed sends them. In 10 minutes on 2026-12-17 none of 1,710
+  messages did. The split above 20 kA is this server's estimate.
+
 ## get_river_conditions
 
-In TOOLS.md: `### 12. get_river_conditions`, with one `## Measured …` heading per country. In COVERAGE.md: `## Rivers`.
+In TOOLS.md: `### 12. get_river_conditions`, with one table for the country sections. In COVERAGE.md: `## Rivers`.
 
 The `source` override never falls back to another authority. The country sections below stand on `auto` only, never on a
 forced source.
@@ -819,6 +1157,72 @@ Easy to break:
 - No retry, and a circuit breaker for Sweden, Czechia, Switzerland and Latvia each, and one for both French requests. A
   slow French or Swiss answer goes on after the wait and fills the cache for the next call.
 
+### Details of the get_river_conditions answer
+
+**NOAA NWPS**
+
+- A trend is `steady` when a flow changed by less than 5 % or 1 cfs (project limit). When the two newest readings are
+  over 24 hours apart, the change has no direction. A gauge whose series cannot be fetched has no trend.
+- Flood levels are NOAA's own, not rounded, one row for each that is published. The category comes from NOAA's status
+  and does not depend on them. A failed threshold lookup leaves the rows out. Forecast points are marked by the number
+  as shown.
+- The forecast series lists 80 future points at most. The rest is counted with its highest level.
+- A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never 0. A crest with no height shows
+  its flow alone.
+- When every gauge in the list is unreadable, the answer is an error. An empty NOAA list after a failed country lookup
+  says that coverage could not be confirmed. A category that is no text makes the status `⚪ Not known`. NOAA's empty row
+  (time `0001-01-01T00:00:00Z`) is left out.
+- No streamflow is read from USGS.
+
+**Environment Agency**
+
+- **Units**: `mASD` is above the gauge datum, `m` has no stated zero, `mAOD` is above Ordnance Datum (294 of 2,470
+  gauges), `---` or none is read as metres and says so.
+- **A reading is not used** when its time is no moment or over 70 minutes ahead, its value is over 1,000 m from zero,
+  exactly -32.768 or no number, its unit is another one, or an `mASD` stage is below minus half of a `datumOffset` over
+  1 m (project limit; Downham Lane, Penryn Trelawney Park and Ferring Outfall). One that is 5 to 70 minutes ahead is
+  shown with an unknown time and is not compared.
+- **Highest on record** is left out when it is not above the typical range, is below another recent high, is over 1.5
+  times the scale (project limit) or has no usable date. A later and higher recent high is named beside it.
+- **Tidal and coastal** gauges (47 and 24) are never compared with the typical range. The class comes with the range
+  request, so it is known for the nearest 5 only.
+- **Lakes** are counted with the rivers, by eight names: `Windermere`, `Bassenthwaite Lake`, `Derwentwater`,
+  `Ullswater`, `Coniston Water`, `Thirlmere Reservoir`, `Haweswater Reservoir`, `Reservoir`.
+- **No river gauge** is a station under `Groundwater Level`, `Tide`, `North Sea`, `Irish Sea` or a name ending in `
+  Coast`. They and the stations with no river name stand in their own section, 5 of each group (25 at `full`), and never
+  as a river level. The names prove little: Totnes is under `Tide` and stands on a river, and Teddington Lock Head is
+  marked tidal above the lock. `DIFF_` records are differences and never shown.
+- Over 10,000 stations in one answer: no gauge, no count, and no claim that there is none. A gauge with two positions is
+  ranked by the smaller distance. A station whose name or position cannot be right is left out with a note, or is an
+  error when nothing else is left.
+- The empty answers for no station, tidal stations only, stations with no river name, and none with a level all differ.
+  None is an all-clear.
+
+**ECCC**: a list that is partial names no station and gives no count. Rows that cannot be read are counted above the
+answer. The value flags (ice, estimated) are shown. After a failed country lookup the note about `source: "eccc"` also
+shows for Detroit and Seattle.
+
+**Flood model**
+
+- The cell with the highest 31-day mean of 3×3 is taken; when all are under 0.1 m³/s, the highest value from today on
+  decides. The trend needs 10 %.
+- `Another channel nearby rises sharply`: a cell not shown with 1 m³/s or more ahead and ten times its own mean (project
+  limits).
+- A dry mean with water ahead is named with its day. A damaged cell, series or date is stated, and that answer is not
+  stored. Another number of cells than asked for is an error.
+
+**Country sections**: one station for each water (Sweden and Latvia: the nearest stations), always within 25 km.
+
+- Germany: many rivers are not federal waterways. A withheld value cannot be worked out from the notice: one that says
+  "from 20.0 m³/s" stood on a value well above it. Sea gauges are left out.
+- France: 40 nearest stations are read, so a small river near Paris can be missing. In a flood a gauge is more often
+  marked doubtful, and no older value is put in its place.
+- Sweden: a flow that would print 0.00 reads `less than 0.01 m³/s`. A newest value in conflict with another for the same
+  time drops the station.
+- Switzerland: a river level is never shown, because at one station it was 4.8 m off FOEN's own page. A level under 190
+  m is not shown, nor a negative discharge. A lake is one by FOEN's name (`See`, `Lac`, `Lago`). `nur Hauptstation` is
+  the main station without a side channel.
+
 ## get_wildfire_info
 
 In TOOLS.md: `### 13. get_wildfire_info`. NIFC named incidents in the US, NASA FIRMS satellite heat detections
@@ -854,6 +1258,29 @@ elsewhere. The `source` override never falls back.
 - Fire Weather Index and EFFIS's own class for today and the next two local days (ECMWF forecast), one request per day
   at 2 dp, 5 s cap each.
 - A masked cell is stated as no value, with no cause given. Absence is never an all-clear.
+
+### Details of the get_wildfire_info answer
+
+- **Routing**: like `get_alerts`. After a failed country lookup a point in the US boxes goes to NIFC, and an empty
+  answer is not confirmed as covered. Alaska's islands west of 180° count as inside for `source: "nifc"` only.
+- **NIFC lists**: a cut list (ArcGIS transfer limit) is stated at every `detail` and has no ✅. A failed list of
+  incidents is a ⚠️ line, not an error, and is not cached. A failed list of outlines is an error. Planned burns are not
+  asked for.
+- **A fire in both lists** is shown once, with its outline and the lower containment. A mapped fire with no usable place
+  takes the point of its incident entry. The type is wildfire when either list says wildfire or complex, and the line
+  names both.
+- **Numbers**: miles come from the kilometres as shown. The containment bar shows full tenths. The size is decided at
+  one decimal, so 9.9 acres is under the limit of 10. The level goes by the distance at 0.1 km.
+- **Old fires** need all four: no containment figure, `Days Active` of 31 or more, the largest published size under
+  1,000 acres, and a usable date. An incident entry with a figure, a larger size or a newer date keeps the fire in the
+  assessment.
+- **Sentences of the assessment**: it names a level-setting fire that is not listed, a distance to a point of origin, an
+  unknown type, small reports that are not included, and an incomplete list in the "all contained" sentence. At the same
+  distance an outlined fire goes first.
+- **FIRMS**: both satellites are read and merged, so a fire seen on two passes counts each detection. A circle that no
+  regional file covers whole reads the worldwide file (about 7 MB for each satellite). A satellite is left out after a
+  day (keyless) or two UTC days (keyed), or when its worldwide file is empty. When freshness cannot be checked, it is
+  included.
 
 ## Saved-location tools
 
@@ -944,6 +1371,18 @@ elsewhere. The `source` override never falls back.
 - There is **no exemption for an unchanged field**: a write to an alias whose stored field is over its limit is refused
   until the same call shortens or clears it.
 
+### Details of the saved-location answers
+
+- `name`: empty counts as not sent. It keeps the present name, or takes the one from the lookup, and cannot be cleared.
+- An update of details is refused as a whole when a field beside it is unknown (`state`), a coordinate stands alone or
+  is quoted, or the query is not text.
+- The limit of 100 is for a new alias only. A stored field over its limit still works, but the next save to that alias
+  is refused until the call shortens or clears it.
+- A repair says `Replaced a saved entry that could not be read.`, or names the field that was not kept.
+- An entry with no usable coordinates is refused by every weather tool by its alias, also as `WEATHER_DEFAULT_LOCATION`,
+  and is never looked up as a place name. A date that cannot be read shows as `not known`.
+- `remove_saved_location` is idempotent. The three tools that never geocode reach no outside service.
+
 ## get_aviation_weather
 
 In TOOLS.md: `### 18. get_aviation_weather`. For an ICAO `station` or a location, never both. `full` and `all` presets.
@@ -956,6 +1395,37 @@ The summary does not reach it.
 - Aviation units and Zulu times, whatever the unit settings.
 - **Hazards are contract**: a failed, empty, oversize, cycle-changing or untestable feed is never "none". METAR and
   PIREPs are garnish.
+
+### Details of the get_aviation_weather answer
+
+- **SIGMET block**: hazard code with an English gloss, qualifier, FIR, office, series, altitude band, valid times, raw
+  text. An area across 180° is tested on both sides. One that starts later and cannot be tested is named with its start.
+- **G-AIRMET block**: hazard with gloss, product (SIERRA, TANGO, ZULU), severity, `amended`, altitude band, snapshot
+  time and `Due to:`. There is no raw text. Freezing-level contour lines are not areas and are never listed.
+- **An advisory that cannot be tested** is named, 10 at most and the rest counted, the nearest first, with the distance
+  of its nearest stated point. Nothing is left out because of the distance. Many have one position only (a volcano).
+- **The area test** for G-AIRMET coverage is wide on purpose: Juneau, San Juan, Toronto and Mexico City are inside it,
+  so their "none" is conditional.
+- **TAF**: the nearest airport is searched in boxes of 0.5°, 2° and 5°. 40 decoded groups at most, read from the fields
+  by name. A weather token that is not a word of the raw text is dropped. A group with no cloud list says nothing about
+  a ceiling.
+- **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
+  feed's maximum, a line says that older ones can be missing.
+- **Cache**: TAF and METAR 10 minutes, station details 24 hours, hazard feeds and PIREPs 5 minutes, the feeds whole for
+  all places.
+- **Exact sentences.** Only a complete check gives `No SIGMET contains this point.` or `No G-AIRMET contains this point
+  …`; with a SIGMET that starts later it is `No SIGMET that is valid now contains this point.` The others:
+  - An unreadable area or time: `No SIGMET with a usable area contains this point (<tested> of <current> current SIGMETs
+    tested).`, `No G-AIRMET with a usable area contains this point.`, and at the end `These could not be tested against
+    this point. This is not an all-clear for them.`
+  - A failed feed: `SIGMETs could not be retrieved (<reason>). This is not an all-clear.` A failed G-AIRMET hour has a
+    line of its own, with its snapshot time, or with the forecast hour only when the answered hours do not fix one
+    cycle, the cycle is 5 h 30 min old or more, or the feed is over 2,000 items.
+  - An empty feed: `… Treat this as unconfirmed, not as an all-clear.`
+  - Not current, when the next snapshot is over 3 hours away or the newest one is over 3 h 15 min old: `The G-AIRMET
+    feed is not current: its latest snapshot is valid <time>.` or `… no snapshot has a usable valid time.`
+  - Clearly outside the G-AIRMET area: `This point is outside that area, so this tool has no AIRMET information for it.
+    This is not an all-clear. This tool reads no AIRMET product for Alaska, Hawaii or any other region.`
 
 ## get_space_weather
 
@@ -977,6 +1447,20 @@ The summary does not reach it.
   −12°). Within 5° of the equator, a line under a number above 0 says that it is no sign of aurora. No visibility
   verdict; cloud cover is not included. UTC times.
 
+### Details of the get_space_weather answer
+
+- **Kp now** is the observed or estimated row whose 3 hours hold the present time, never a predicted one. A scale whose
+  entry is not of today (UTC) reads `not published`.
+- **Watches**: only the newest counts. **Warnings**: in effect to the end of the valid-to minute; an extension replaces
+  its warning, from its own start when that is later; a cancelled one is not in effect. A `CANCEL` headline removes a
+  message only by a readable serial.
+- **Unreadable messages** are named, and their kind then never reads `none in effect`.
+- **Last line of a full list** names the strongest entry left out, for each scale, by the measured peak or else the
+  threshold.
+- **Outlook**: a day with some of its eight periods has `at least`; a day with none before a known day reads `not an
+  all-clear`. A last single period is listed only at a storm level. From 21:00Z there is no line for the rest of today.
+- **Aurora**: within 5° of the equator the grid can give up to 8 %, and a line says that it is no sign of aurora.
+
 ## get_agricultural_weather
 
 In TOOLS.md: `### 20. get_agricultural_weather`. `full` and `all` presets (aliases `agriculture`,
@@ -993,6 +1477,22 @@ In TOOLS.md: `### 20. get_agricultural_weather`. `full` and `all` presets (alias
   failed season part is one fixed line, never `isError`.
 - A grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables.
 - It takes `units`, `temperature_unit` and `precipitation_unit` only. Another unit option is ignored.
+
+### Details of the get_agricultural_weather answer
+
+- **Checks** come before the location, so a refused value makes no request. `start_date` is checked against the UTC date
+  with one day of slack, for places that are already in tomorrow.
+- **Totals** come from unrounded values and can differ from the sum of the rows. °F-days are °C-days × 1.8.
+- **A soil mean** needs 24 different hours of the local day, else `—`.
+- **Water or ice**: every moisture value in all five layers is exactly 0. A section with no values at all says `Not
+  available`, never water.
+- **Season**: the archive from `start_date` to the day before the forecast. With a date of today or later there is no
+  archive request and no projected line. A failed archive is one fixed line and no `isError`.
+- **After midnight** a stored forecast covers 6 days and says so; the season then runs through the day that ended.
+- **Refused bodies**: a series of the wrong length, another unit than °C, mm or m³/m³, or not exactly 7 dates in a row.
+  Never cached.
+- Not in this tool: crop coefficients, a water balance, other crops, horizons or models, season totals of ET0 or rain,
+  measured soil networks.
 
 ## get_climate_trend
 
@@ -1011,3 +1511,33 @@ does not reach it.
   text.
 - The annual table is cached per 2 dp cell and last year, and sliced by `start_year` at read time. It is kept on disk
   (`ArchiveTableStore`) once every year is complete and the last year is closed.
+
+### Details of the get_climate_trend answer
+
+- **Method**: least squares over complete years. The 90 % range allows for persistence: lag-1 autocorrelation `r1` of
+  the residuals over pairs one year apart, floored at 0; effective years `n × (1 − r1) / (1 + r1)`; Student t at 0.95
+  with `n_eff − 2` degrees of freedom, not rounded. Under 10 effective years the range is withheld and there is no
+  verdict.
+- **Verdict** goes by the two bounds as shown, in the unit of the call, so imperial and metric can differ at a rounding
+  edge. `0.00` is no clear trend.
+- **Years**: 10 excluded ones are listed, then `and N more`. Fewer than 30 counted years is an answer, not an error.
+- **Request**: at 2 dp with `models=era5` and no unit parameter; °C and mm are checked in the answer. One request counts
+  as about 397 of 600 a minute, so about 12 new places an hour and 25 a day, shared with the other archive requests from
+  the same address. One attempt, never repeated.
+- **Cache**: one table for each place and last year, from 1950, cut by `start_year` when read.
+- Not in this tool: projections, seasons or months, other variables, station records, an end year.
+
+## Prompts and server instructions
+
+In TOOLS.md: `## Prompts and server instructions`. The module is `src/server/prompts.ts`.
+
+- `compare_places` compares like for like, with one forecast for each place, and names a place that failed. A blank
+  `dates` counts as absent.
+- A refusal is JSON-RPC `-32602` and names the argument, never its value: missing, blank or too long, a control or
+  formatting character, an unknown prompt, or one whose tool is disabled. A value that is not a string is refused by the
+  protocol layer (`-32603`).
+- Each value is put in the message JSON-quoted. A prompt request is logged with its name and argument names only.
+- The instructions are one ASCII paragraph. The sentence about `get_weather_summary` is there only while that tool is
+  enabled. Without `get_alerts` they, and the notes that name the tool, send the reader to an official website or the
+  national weather service.
+- Prompts and instructions are not part of `tools/list`.

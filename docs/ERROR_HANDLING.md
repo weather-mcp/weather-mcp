@@ -1670,8 +1670,8 @@ also withheld when:
 For a point clearly outside the contiguous US, the G-AIRMET part says the tool has no AIRMET
 information for it and that this is not an all-clear. For a point near that area's edge (Juneau, San Juan,
 Mexico City), a G-AIRMET "none" adds that if the point is outside the area, the tool has no AIRMET
-information for it and that is not an all-clear. See
-[TOOLS.md](./TOOLS.md#18-get_aviation_weather) for the full wording.
+information for it and that is not an all-clear. The user's view is in
+[TOOLS.md](./TOOLS.md#18-get_aviation_weather).
 
 **TAF (contract).** A failed TAF request renders `TAF could not be retrieved (<reason>).` It never
 falls through to a nearest-airport search after a failed request for the station's own TAF, and it never renders the
