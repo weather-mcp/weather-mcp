@@ -200,6 +200,56 @@ export function firstHourNotOver(hours: PlaceHours<{ time: string[] }>, ms: numb
   return time[time.length - 1]?.slice(0, 10) === hour.slice(0, 10) ? time.length : undefined;
 }
 
+/**
+ * The row to begin an hourly forecast at: `firstHourNotOver`, or the row before it where that one runs at `ms`. In a
+ * zone with a part hour the rows stand at a quarter or at half past, so at 4:06 the running hour is the row of 3:45
+ * and not that of 4:45. Where the rows stand on the full hour the two are the same.
+ */
+export function runningHourRow(hours: PlaceHours<{ time: string[] }>, ms: number, hour: string | undefined): number | undefined {
+  const index = firstHourNotOver(hours, ms, hour);
+  if (index === undefined || index === 0) return index;
+  const instants = hours.corrected?.instants ?? [];
+  const age = ms - instants[index - 1];
+  return !(instants[index] <= ms) && age >= 0 && age < HOUR_MS ? index - 1 : index;
+}
+
+/**
+ * Whether the source's `days` days, from now, end before the last clock hour of the place, so that one day more must be
+ * asked for. The source's labels move by the whole hours of the offset, cut toward zero: behind UTC with a part hour
+ * (Newfoundland, the Marquesas) its day ends at 10:30 PM. Ahead of UTC that happens only where the clock goes back
+ * inside the range (Adelaide). False for every zone of whole hours, and for a zone that cannot be read.
+ */
+export function endsBeforeLocalMidnight(zone: unknown, nowMs: number, days: number, zoneData: string | undefined): boolean {
+  if (typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return false;
+  const offsetAt = (ms: number): number => IANAZone.create(presentZone(zone, ms, zoneData)).offset(ms);
+  const end = DateTime.fromMillis(nowMs, { zone }).startOf('day').plus({ days }).toMillis() - 1;
+  const atEnd = offsetAt(end);
+  return atEnd % 60 !== 0 && atEnd < Math.trunc(offsetAt(nowMs) / 60) * 60;
+}
+
+/** The rows up to and with the date `last`, from every series at once; the same object when no row is later. */
+export function hoursThrough<T extends { time: string[] }>(hours: PlaceHours<T>, last: string): PlaceHours<T> {
+  const { block, sourceTime, corrected } = hours;
+  const after = block.time.findIndex(label => label.slice(0, 10) > last);
+  if (after === -1) return hours;
+  return {
+    block: Object.fromEntries(
+      Object.entries(block).map(([key, value]) => [key, Array.isArray(value) ? value.slice(0, after) : value])
+    ) as T,
+    sourceTime: sourceTime.slice(0, after),
+    ...(corrected && {
+      corrected: { ...corrected, instants: corrected.instants.slice(0, after), zoneNames: corrected.zoneNames.slice(0, after) }
+    })
+  };
+}
+
+/** How many hours of the date `last` come after the last row, where the rows stand on a part hour. Else 0. */
+export function hoursAfterLastRow(time: readonly string[], last: string | undefined): number {
+  const label = time[time.length - 1];
+  if (!isReadable(label, 'YYYY-MM-DDTHH:MM') || label.slice(0, 10) !== last || label.endsWith(':00')) return 0;
+  return 23 - Number(label.slice(11, 13));
+}
+
 /** A sunrise or sunset on the clock of the place. `dates` are the days of the answer. What cannot be read comes back as it is. */
 export function sunOnPlaceClock(
   time: string,

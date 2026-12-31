@@ -111,6 +111,16 @@ request, but a failure is one stated line. A validation error with minutely, sea
   decides. All are project limits. Every other code, and a day with no mean, keeps the published code. `compare_models`,
   `ensemble_spread`, past weather and the hourly list are not changed by this.
 - *Precipitation type* (snow, rain, freezing rain): per day, on the Open-Meteo path.
+- *Rain in the cold* (Open-Meteo): when the model gives rain or drizzle at -2 °C (28.4 °F) or colder, one line says to
+  expect snow or ice. Daily: the day's high is at or under the limit and the code is one for rain, or the rain part is
+  not zero. Hourly: one line above the rows with the number of shown hours. Also in current conditions. The limit is of
+  this project; no amount is changed. A code for freezing rain or drizzle gives no line, because its words say it. The
+  line never says that a place is safe, and its absence says nothing. Not in `compare_models`, `ensemble_spread` and
+  past weather, which can still read "Slight rain" there. The minutely view names no kind of precipitation.
+- *Sunrise, sunset and daylight*: from Open-Meteo on its daily list. NWS sends none, so the NOAA daily list has them
+  only with `include_astronomy`, computed here, once per date. They are counted from solar noon, so a sunset after
+  midnight belongs to the day before and has `(next day)`. A polar day or night has one line. On a day beside the polar
+  day the sun can rise and not set; that side reads `none` and the day has no length.
 - *Liquid precipitation amount*: per period on the NOAA daily path, from the NWS gridpoint, shared out by the overlap of
   the intervals, shown when the display value is not zero. Not hourly, not in the summary.
 - *NWS snow level*, on the same periods: lowest and highest while it is wet and still ahead, above sea level, with the
@@ -223,6 +233,11 @@ is refused by name.
   NOAA night also covers the next morning. Just after midnight the lines stand beneath the daytime period of the date,
   but all stay beneath the night when one of them is frostbite. Hourly: one block by day after the rows. A published
   WBGT peak under 80 °F gives no line, also when the estimate would.
+- Hourly list, zones with a part hour (Open-Meteo): it starts with the row that runs (3:45 at 4:06), but never with one
+  of the day before, so just after midnight it starts with the next. Where the source's days end before the last local
+  hour (Newfoundland, the Marquesas; Adelaide over the end of summer time) the request has one day more, which is not
+  shown. With 16 days the source has no more: the last hour is missing and a line says so. The hours for the heat and
+  cold lines are asked for in the same way. Zones of whole hours are asked for and printed as before.
 - Hourly list: 24 rows (`summary`) or 48 (`standard`). In spring a list has one row less at the clock change; in autumn
   it ends at 10:00 PM. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
   falls as snow shows only when the model has it for the whole day and it differs from the freezing level. The limits on

@@ -61,7 +61,7 @@ import { periodSpanMs } from '../utils/noaaForecastPeriod.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
-import { clockHourBegan, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
+import { clockHourBegan, endsBeforeLocalMidnight, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
 import { localHourOf } from '../utils/pastDays.js';
 import { clockZoneOfAnswer, zoneAtInstant } from '../utils/timezone.js';
 
@@ -269,7 +269,9 @@ export async function resolveForecastThermalStress(
 
     let hours: OpenMeteoForecastResponse;
     try {
-      hours = await openMeteoService.getThermalStressHours(latitude, longitude, days);
+      // As for the hourly list: in a zone with a part hour the last hour of the last day is in the source's next day.
+      const needsDayMore = days < 16 && endsBeforeLocalMidnight(forecast.timezone, Date.now(), days, process.versions.tz);
+      hours = await openMeteoService.getThermalStressHours(latitude, longitude, needsDayMore ? days + 1 : days);
     } catch (error) {
       if (!wasLogged(error)) {
         logger.warn('Forecast thermal-stress hours unavailable; lines omitted', {

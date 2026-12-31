@@ -107,8 +107,8 @@ describe('hourly rows', () => {
 
   it.each<[string, OneOffset, string, string, string]>([
     ['Delhi at 17:10', { zone: 'Asia/Kolkata', offsetSeconds: 19800, from: '2027-01-10', days: 1 }, '2027-01-10T11:40:00Z',
-      'Jan 10, 2027, 5:30 PM | 12', 'Jan 10, 2027, 11:30 PM | 18'],
-    ["St John's at 14:10", NEWFOUNDLAND, '2027-01-10T17:40:00Z', 'Jan 10, 2027, 2:30 PM | 18', 'Jan 10, 2027, 10:30 PM | 2'],
+      'Jan 10, 2027, 4:30 PM | 11', 'Jan 10, 2027, 11:30 PM | 18'],
+    ["St John's at 14:10", NEWFOUNDLAND, '2027-01-10T17:40:00Z', 'Jan 10, 2027, 1:30 PM | 17', 'Jan 10, 2027, 10:30 PM | 2'],
     // The first row of the source is 11:30 PM of the day before.
     ["St John's at 00:10", NEWFOUNDLAND, '2027-01-10T03:40:00Z', 'Jan 10, 2027, 12:30 AM | 4', 'Jan 10, 2027, 10:30 PM | 2']
   ])('%s', async (_name, answer, now, first, last) => {
@@ -117,18 +117,19 @@ describe('hourly rows', () => {
     expect([list[0], list.at(-1)]).toEqual([first, last]);
   });
 
-  it("St John's at 23:10, one day: nothing is left, and the day does not begin again", async () => {
+  it("St John's at 23:10, one day: the hour that runs is left, and the day does not begin again", async () => {
     at('2027-01-11T02:40:00Z');
     const answer = body(NEWFOUNDLAND);
     answer.hourly.pressure_msl = answer.hourly.time.map(() => 1010);
     answer.hourly.snow_depth = answer.hourly.time.map(() => 1);
     answer.hourly_units = { snow_depth: 'm' };
     const text = await forecast(fake(answer), { days: 1 });
-    expect(rows(text)).toEqual([]);
-    expect(text).toContain('*The forecast model has no values that this list shows for this place and range.*');
-    expect(text).not.toMatch(/Sea-Level Pressure|Snow and freezing level/);
-    // With a second day the row of 11:30 PM is there.
-    expect(rows(await forecast(fake(body({ ...NEWFOUNDLAND, days: 2 })), { days: 2 }))[0]).toBe('Jan 10, 2027, 11:30 PM | 3');
+    expect(rows(text)).toEqual(['Jan 10, 2027, 10:30 PM | 2']);
+    // The source's day ends there: the row of 11:30 PM is in its next day.
+    expect(text).toContain('*The forecast model has no values that this list shows for the last hour, so it is left out.*');
+    expect(text).not.toContain('Sea-Level Pressure');
+    expect(rows(await forecast(fake(body({ ...NEWFOUNDLAND, days: 2 })), { days: 2 })).slice(0, 2))
+      .toEqual(['Jan 10, 2027, 10:30 PM | 2', 'Jan 10, 2027, 11:30 PM | 3']);
   });
 
   it.each<[string, OneOffset, string, number, string]>([

@@ -14,6 +14,11 @@
  * fall as snow, so what the parts have over the day's total comes off the
  * showers. A part that rounds to zero is omitted,
  * and the gate reads the rounded snow part, never the raw sum.
+ *
+ * The module also holds the one rule for rain at a temperature that does not fit it (`isRainInTheCold`). On a high
+ * mountain Open-Meteo moves the temperature to the height of the place, and not the kind of precipitation: on
+ * Kilimanjaro (5,828 m) 453 hours of 30 days had a code for rain at -10 to -2 °C, and none a code for freezing rain
+ * (31 December 2026). The amounts are never changed or converted.
  */
 
 import type { UnitPreferences } from '../config/units.js';
@@ -25,6 +30,15 @@ export const FREEZING_DRIZZLE_CODES: ReadonlySet<number> = new Set([56, 57]);
 
 /** WMO codes for freezing rain. */
 export const FREEZING_RAIN_CODES: ReadonlySet<number> = new Set([66, 67]);
+
+/** WMO codes that a reader sees as drizzle, rain or rain showers. Not the freezing ones: their words say it already. */
+const RAIN_CODES: ReadonlySet<number> = new Set([51, 53, 55, 61, 63, 65, 80, 81, 82]);
+
+/**
+ * At or below this temperature rain gets a line (project limit). Two degrees under the freezing point, because a
+ * model value near 0 °C can stand for a thaw. Freezing rain falls in such cold too, so the line says "snow or ice".
+ */
+const COLD_RAIN_MAX_C = -2;
 
 /** The daily series this line reads; every sample may be a JSON null. */
 export interface PrecipTypeDaily {
@@ -71,6 +85,74 @@ function isNonZero(rounded: string): boolean {
   return Number(rounded) > 0;
 }
 
+/** Whether a temperature, in the caller's unit, is at or below the limit. 28.4 °F is -2 °C, but for the last digit. */
+function isTooColdForRain(temperature: number | null | undefined, prefs: UnitPreferences): boolean {
+  if (temperature == null || !Number.isFinite(temperature)) return false;
+  const celsius = prefs.temperature === 'C' ? temperature : ((temperature - 32) * 5) / 9;
+  return celsius <= COLD_RAIN_MAX_C + 1e-6;
+}
+
+/** The limit as the caller reads it. */
+function limitText(prefs: UnitPreferences): string {
+  return `${prefs.temperature === 'C' ? '-2°C' : '28°F'} or colder (a limit set by this server)`;
+}
+
+/** Whether a weather code names rain or drizzle at a temperature, in the caller's unit, that does not fit it. */
+export function isRainInTheCold(
+  code: number | null | undefined,
+  temperature: number | null | undefined,
+  prefs: UnitPreferences
+): boolean {
+  return code != null && RAIN_CODES.has(code) && isTooColdForRain(temperature, prefs);
+}
+
+/** The line for one moment (a label line, so that it stays in the list of the answer), for current conditions, or `''`. */
+export function coldRainNowLine(
+  code: number | null | undefined,
+  temperature: number | null | undefined,
+  prefs: UnitPreferences
+): string {
+  if (!isRainInTheCold(code, temperature, prefs)) return '';
+  return `**Rain Below Freezing:** The model gives rain at ${limitText(prefs)}: expect snow or ice.\n`;
+}
+
+/** The paragraph above an hourly list that shows `count` such hours, or `''`. */
+export function coldRainHoursNote(count: number, prefs: UnitPreferences): string {
+  if (count === 0) return '';
+  const hours = count === 1 ? 'one of these hours' : `${count} of these hours`;
+  return `*The model gives rain at ${limitText(prefs)} in ${hours}: expect snow or ice then.*\n\n`;
+}
+
+/** The line of a day that has rain by its code or its amount while its high is at or below the limit, or `''`. */
+export function coldRainDayLine(
+  daily: PrecipTypeDaily & { temperature_2m_max?: (number | null)[] },
+  index: number,
+  prefs: UnitPreferences
+): string {
+  const code = finiteSampleAt(daily.weather_code, index);
+  if (code !== undefined && (FREEZING_DRIZZLE_CODES.has(code) || FREEZING_RAIN_CODES.has(code))) return '';
+  if (!isTooColdForRain(finiteSampleAt(daily.temperature_2m_max, index), prefs)) return '';
+  const hasRain = (code !== undefined && RAIN_CODES.has(code)) || isNonZero(rainPartText(daily, index, prefs) ?? '0');
+  return hasRain ? `**Rain Below Freezing:** The model gives rain, but the whole day is at ${limitText(prefs)}: expect snow or ice.\n` : '';
+}
+
+/** The rain part of a day (rain plus the showers that fell as rain), rounded for display. */
+function rainPartText(daily: PrecipTypeDaily, index: number, prefs: UnitPreferences): string | undefined {
+  const rain = finiteSampleAt(daily.rain_sum, index);
+  const showers = finiteSampleAt(daily.showers_sum, index);
+  if (rain === undefined && showers === undefined) return undefined;
+  return (
+    (rain ?? 0) +
+    liquidShowers(
+      showers ?? 0,
+      rain ?? 0,
+      finiteSampleAt(daily.snowfall_sum, index) ?? 0,
+      finiteSampleAt(daily.precipitation_sum, index),
+      prefs.precipitation === 'mm' ? 'mm' : 'inch'
+    )
+  ).toFixed(2);
+}
+
 /**
  * The whole `**Precipitation Type:**` line with its trailing newline, or
  * `null` when the day renders no such line.
@@ -97,20 +179,7 @@ export function precipitationTypeLine(
   // Gate on the rendered snow part, not the raw sum.
   if (!snowShown && suffix === undefined) return null;
 
-  const rain = finiteSampleAt(daily.rain_sum, index);
-  const showers = finiteSampleAt(daily.showers_sum, index);
-  const rainTotal =
-    rain === undefined && showers === undefined
-      ? undefined
-      : (rain ?? 0) +
-        liquidShowers(
-          showers ?? 0,
-          rain ?? 0,
-          snow ?? 0,
-          finiteSampleAt(daily.precipitation_sum, index),
-          prefs.precipitation === 'mm' ? 'mm' : 'inch'
-        );
-  const rainText = rainTotal !== undefined ? rainTotal.toFixed(2) : undefined;
+  const rainText = rainPartText(daily, index, prefs);
 
   const parts: string[] = [];
   if (snowShown) {

@@ -51,7 +51,8 @@ describe('the repeated hour starts with the pass that is running', () => {
     vi.setSystemTime(at);
     const answer: OneOffset = { zone, offsetSeconds, from: date, days: 2 };
     const text = plain(await forecast(hourlyBody(answer)));
-    expect(/^\*\*Temperature:\*\* (\d+)/m.exec(text)?.[1]).toBe(String(hour));
+    // The forecast begins with the row that runs: in the first half hour that is the last one of the first pass.
+    expect(/^\*\*Temperature:\*\* (\d+)/m.exec(text)?.[1]).toBe(String(new Date(at).getUTCHours()));
     // The reading is of the first pass, and then of now: neither brings the first pass back.
     for (const reading of ['2027-04-03T16:00Z', new Date(at).toISOString()]) {
       const label = zone === 'America/St_Johns' && reading.startsWith('2027-04') ? '2027-11-07T04:00Z' : reading;
