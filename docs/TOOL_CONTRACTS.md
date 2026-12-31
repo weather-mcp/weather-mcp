@@ -392,7 +392,7 @@ table is in `src/utils/wis2Observations.ts`.
   a report of the last 6 hours with a temperature is used.
 - **METAR**: `stale` from 90 minutes, not used after 6 hours. The usual
   requests give reports of about the last hour only (measured 2026-12-31). When they give no station, one more request
-  (two at the date line), with `hours=6`, the box of the widest circle and no retry, looks for a station that reports less
+  (two at the date line), with `hours=6`, the box of 250 km and no retry, looks for a station that reports less
   often; the newest report of each counts. The answer says that no station within 250 km has reported in the last 6 hours
   only when that list was read whole. When it failed, had an unreadable row or had 400 rows, the most the source sends,
   it says `has a recent report`. A fresh report within 100 km goes before an older one from

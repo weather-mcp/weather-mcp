@@ -66,7 +66,7 @@ describe('the search holds the whole circle', () => {
     const near = station('NEAR', 2.02, 0, 20);
     const text = await ask(0, 0, service([corner, far, near]));
     expect(shown(text)).toBe('NEAR (NEAR)');
-    expect(text).toContain('Nearest station is');
+    expect(text).toContain('Nearest station with a recent report is');
   });
 });
 
@@ -250,9 +250,20 @@ describe('no station in the usual search: the reports of the last 6 hours', () =
     expect(shown(text)).toBe('SLOW (SLOW)');
     expect(text).toContain('**Observation is 2.8 hours ago** — no station nearby has reported more recently.');
     expect(hoursAsked(fake)).toEqual([undefined, undefined, undefined, 6]);
-    const [first, last] = [2, 3].map(i => fake.getMetarsInBoundingBox.mock.calls[i]);
-    expect(last[0]).toEqual(first[0]);
-    expect(last[1]).toBe(false);
+    expect(fake.getMetarsInBoundingBox.mock.calls[3][1]).toBe(false);
+    const { minLat, maxLat } = fake.getMetarsInBoundingBox.mock.calls[3][0];
+    expect((maxLat - minLat) * 111.195).toBeCloseTo(500, 0);
+  });
+
+  it.each([-89.9, -75, 0, 52, 79, 88])('at %d° its box holds the whole circle of 250 km, over the date line and the pole too', async latitude => {
+    for (let bearing = 0; bearing < 360; bearing += 30) {
+      for (const [km, found] of [[249, true], [251, false]] as const) {
+        const [lat, lon] = destination(latitude, 179, bearing, km);
+        const slow = service([station('SLOW', lat, lon, 170)]);
+        const fake = { getMetarsInBoundingBox: async (box: BoundingBox, _retry?: boolean, hours?: number) => hours === 6 ? slow.getMetarsInBoundingBox(box) : [] };
+        expect(shown(await ask(latitude, 179, fake)) === 'SLOW (SLOW)').toBe(found);
+      }
+    }
   });
 
   it('is not asked for when a station answers, near or far', async () => {

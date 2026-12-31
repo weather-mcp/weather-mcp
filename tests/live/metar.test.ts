@@ -339,7 +339,7 @@ describe('METAR current conditions (mocked, deterministic)', () => {
     expect(text).toContain('ago)');
 
     // No far/stale caveats: distance is 0 km and the fixture was restamped to 5 minutes old.
-    expect(text).not.toContain('Nearest station is');
+    expect(text).not.toContain('Nearest station');
     expect(text).not.toContain('Observation is');
 
     // Measurements decoded from the fixture.

@@ -56,6 +56,7 @@ import {
 } from '../utils/unitFormat.js';
 import { isInUS } from '../utils/geography.js';
 import {
+  FAR_MAX_KM,
   FRESH_MAX_AGE_MINUTES,
   SEARCH_TIERS,
   isSearchDone,
@@ -2305,8 +2306,8 @@ function joinFieldNames(names: string[]): string {
  * the answer, and the text claims nothing about other stations. With no report at hand it is an error, never "no
  * station". Once there is a report at hand, a wider request has no retry. The clock is read after each wait.
  *
- * These requests give reports of about the last hour only. When they give no station, one more for the widest tier asks
- * for the last 6 hours, so that an airport that reports every 3 hours is found. It is not tried again, and when it fails
+ * These requests give reports of about the last hour only. When they give no station, one more asks
+ * for the last 6 hours within `FAR_MAX_KM`, because no station farther away counts, so that an airport that reports every 3 hours is found. It is not tried again, and when it fails
  * or its list may be cut, the search is not complete.
  */
 async function findMetarStation(
@@ -2354,9 +2355,9 @@ async function findMetarStation(
     throw new ServiceUnavailableError('AviationWeather', 'AviationWeather API returned station reports that could not be read');
   }
   if (!pick) {
-    const widest = SEARCH_TIERS[SEARCH_TIERS.length - 1];
+    const reach = FAR_MAX_KM / KM_PER_ARC_DEGREE;
     try {
-      for (const box of sphericalCapBoxes(latitude, longitude, widest)) {
+      for (const box of sphericalCapBoxes(latitude, longitude, reach)) {
         const rows = await aviationWeatherService.getMetarsInBoundingBox(box, false, STALE_MAX_AGE_MINUTES / 60);
         if (rows.length >= METAR_MAX_ROWS) complete = false;
         keep(rows);
@@ -2366,7 +2367,7 @@ async function findMetarStation(
       logger.info('METAR reports of the last 6 hours not available', { ...describeErrorForLogging(error) });
     }
     now = new Date();
-    pick = pickNearestStation([...seen.values()], latitude, longitude, now, widest);
+    pick = pickNearestStation([...seen.values()], latitude, longitude, now, reach);
   }
   return { pick, complete, now };
 }
@@ -2441,7 +2442,7 @@ async function formatMetarCurrentConditions(
     if (complete) {
       const nearest = pick.nearerOlder
         ? `Nearest station with a report of the last ${pick.stale ? '6 hours' : `${FRESH_MAX_AGE_MINUTES} minutes`}`
-        : 'Nearest station';
+        : 'Nearest station with a recent report';
       output += `\n⚠️ **${nearest} is ${distance} away** — ${differ}.\n`;
     } else {
       output += `\n⚠️ **This station is ${distance} away** — the search for a nearer one was not complete, and ${differ}.\n`;

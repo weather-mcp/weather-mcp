@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`get_current_conditions` with `source: "metar"` finds airports that report only every few hours.** The usual search gives reports of about the last hour, so such an airport was never found. When that search finds no station, the server now asks once for the last 6 hours and shows the newest report with its age.
+- **`get_current_conditions` with `source: "metar"` finds airports that report only every few hours.** The usual search gives reports of about the last hour, so such an airport was never found. When that search finds no station, the server now asks once for the last 6 hours and shows the newest report with its age. For a far station the warning now reads `Nearest station with a recent report is 91 mi away`, because a nearer one that reports less often can exist.
 - **`get_alerts` no longer lets a US warning look finished before it starts.** NWS gives each message an end of its own, often before the hazard begins. When the hazard ends later, the line now reads `Expires: … (the end of this message, not of the hazard: see Ends)`. All times stay. This also holds for `get_weather_summary`.
 - **`get_historical_weather` says when a storm report day is not over.** `No storm reports within 25 miles.` stood under a day that ran for 14 more hours. It now reads `No storm reports within 25 miles so far; this report day ends at 12:00 UTC on 2027-01-01.` A running day that has reports says so too.
 - **`get_current_conditions` with `source: "metar"` no longer says that there is no station when an airport is only silent.** The heading now says that there is no recent report nearby.
