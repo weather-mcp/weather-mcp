@@ -16,7 +16,11 @@ When a change moves a limit or a rule, change it here in the same commit.
 
 - **Section**: text that a tool adds by itself, with no parameter.
 - **Garnish section**: a section that is left out without a message when it fails. It has no retry, its absence asserts
-  nothing, and `get_weather_summary` does not show it. The text below names every exception.
+  nothing, and `get_weather_summary` does not show it. A section for one country shows only when the place is resolved
+  to that country, never on its box alone, and a place known to be in another country makes no request. This holds also
+  where the text does not repeat it. Two kinds have no positive test, because they claim no country: the US sections (a
+  point with no country code passes on the box alone, unless the text says otherwise) and the Australian wave buoy (its
+  box alone). The text below names every other exception.
 - **Contract**: a failure is said, never hidden, and never reads as "none".
 - **Country `xx`**: shown only when the country is resolved to `xx` (a positive test). A place known to be in another
   country makes no request. "Looked up after …" says when a point with no country code is looked up.
@@ -421,7 +425,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 | Rule | Countries | Why |
 |------|-----------|-----|
 | Never a ✅ (`withholdAllClear`): a fully read, empty list prints the reason and says it is not an all-clear | PH, CM, EG, DZ, DO | PH: only flood advisories and cyclone warnings were seen in its list. CM ends some warnings hours before their own text does. EG sends few warnings through the feed. DZ: its list could not be compared with the service's own map. DO: its index holds only the 50 newest messages, almost all about floods and rain |
-| The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, DO | |
+| The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, DO, DZ | |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |
 | The description is printed at `standard` too | TC, BW, BZ, MG, NG, CR, EC, PA, PY, LY, QA, BH, TZ, CM, EG, DO | Their area line can be vague or wrong |
@@ -449,8 +453,9 @@ verbatim and an English gloss where known.
   text. An empty list is an error. Google is never asked.
 - An end at midnight counts to the end of that day.
 - A bulletin that is over, a termination, the cyclone status and each doubt have a line at every `detail`.
-- Between two periods of one bulletin the next start is printed. When a period is over and the text gives a later end,
-  that end is named instead. A later "until" in the text keeps a warning and is named.
+- Between two periods of one bulletin the next start is printed. When a period is over by its own time but the text
+  gives a later end that is still ahead, that period is named in place of the next start. A later "until" in the text
+  keeps a warning and is named.
 - A bulletin counts as ended only in the one recorded form: heading, English text and any Malay text or instruction are
   the plain termination sentence of one kind for the same states, from closed lists.
 - A bulletin with no text or no readable issue time is a doubt.
@@ -491,7 +496,10 @@ Historical weather`.
 - No coordinate sent: station numbers (or codes) and dates only. No retry.
 - In every country but Sweden, a station must also be within 200 m of the elevation in the main answer. With no
   elevation there is no section.
-- A failed file drops its product, and a failed low only its column, where products come in separate files.
+- A failed file: in Sweden and Switzerland it ends its product (in Sweden a failed low only its column). In the
+  countries of the shared runner it uses up that station's try, and where one request serves several stations, the try
+  of each of them; in Belgium, where one request serves the whole country, there is no section. See the row of
+  `stationHistorySection.ts`.
 
 Each country's hours, marks, station tries, request limits and first year stand under its `## Measured …` heading in
 TOOLS.md, under `### Measured values in …` in COVERAGE.md, and in three places in ARCHITECTURE.md: the row of the shared
@@ -763,8 +771,8 @@ Easy to break:
   missing.
 - What is sent: Germany and France get the 2 dp point; the others get no coordinate, station numbers at most.
   Switzerland's request names at most 12 stations, the same at every `detail`, only after the country is known.
-- France and Czechia look the country up before the request for values; Sweden, Switzerland and Latvia only after a
-  station is in reach. The Czech lookup is shared with the German section.
+- France and Czechia look the country up before the request for values; Germany, Sweden, Switzerland and Latvia only
+  after a gauge or station is in reach. The Czech lookup is shared with the German section.
 - No retry, and a circuit breaker for Sweden, Czechia, Switzerland and Latvia each, and one for both French requests. A
   slow French or Swiss answer goes on after the wait and fills the cache for the next call.
 

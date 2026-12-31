@@ -50,7 +50,7 @@ src/
 5. **Error Hierarchy:** Custom error classes for different failure scenarios
 6. **Three-layer split for computed features:** service fetches → pure zero-I/O util computes → handler renders. The pure module owns constants; the service imports them from the util, never the reverse (e.g. `COMPARISON_MODELS`, `ENSEMBLE_MODEL`)
 7. **Route by country, not by bounding box, for jurisdictional data** (alerts, wildfire): `NominatimService.reverseCountry` resolves the country once; saved/geocoded locations carry `country_code` through `ResolvedLocation` and skip the lookup (alerts also route to the national CAP feeds ahead of Google). US station sources (normals, the records station, observed days) read the resolved country too; raw coordinates pass on the box alone
-8. **A rendered coverage claim needs both signals — country *and* geography.** OSM resolves every US territory to `us` at country zoom, so a country set alone cannot tell Puerto Rico (gauged) from Guam (not), and `isInUS` alone cannot tell the US from Toronto. `get_river_conditions` requires both. Promoting a routing heuristic to a claim the user reads also inherits every edge it was previously allowed to get wrong, so widen the boxes to the jurisdiction's real extent when you do it (`src/utils/geography.ts`, GOTCHAS G53). A failed country lookup supplies no country, so a box alone backs no coverage claim: the US authority still answers, and its empty answer is disclosed as unconfirmed (`get_wildfire_info` NIFC, `get_river_conditions` NWPS)
+8. **A rendered coverage claim needs both signals — country *and* geography.** OSM resolves every US territory to `us` at country zoom, so a country set alone cannot tell Puerto Rico (gauged) from Guam (not), and `isInUS` alone cannot tell the US from Toronto. `get_river_conditions` requires both. Promoting a routing heuristic to a claim the user reads also inherits every edge it was previously allowed to get wrong, so widen the boxes to the jurisdiction's real extent when you do it (`src/utils/geography.ts`, GOTCHAS G53). A failed country lookup supplies no country, so a box alone backs no coverage claim: the US authority still answers, and its empty answer is disclosed as unconfirmed (`get_wildfire_info` NIFC, `get_river_conditions` NWPS). A national section shows only on a positive country test; a box is a request filter, never a claim (exceptions, which claim no country: US sections for raw coordinates, and the Australian wave buoy)
 9. **The HTTP entry's stage stack is ordered, and the order is the security model.** `src/server/httpApp.ts` builds: `GET /healthz` (constant body) → host-header validation → `mcpAuthMetadataRouter` (unauthenticated) → on the MCP route, every method: access log → missing-token classifier → `requireBearerAuth` → `POST` only: `express.json` with a 256 KB limit (`readJsonBody`) → a refusal (400) of more than 10 `tools/call` messages in one body → a fresh `Server` and stateless transport per request, given the parsed body or `null`, never `undefined` (the SDK would then read the request itself, past both limits) → any other method 405 → a final error handler, so express never prints `err.stack`. A new middleware goes into that order, or its plan says why
 10. **Prompts are pure text templates.** `src/server/prompts.ts` builds the three MCP prompts and the `instructions` string with no I/O; the factory lists a prompt only when every tool it directs is enabled. A prompt never calls a tool or an upstream, so it runs outside the tool budget, and its wording never says a tool checks, monitors or guarantees alerts (a test locks that)
 
@@ -118,7 +118,7 @@ throw new InvalidLocationError('NOAA', 'Coordinates outside US coverage');
 
 **Security:** All errors are sanitized via `formatErrorForUser()` before returning to users. **Any other site that puts a caught error's text into a tool result reads it through `errorTextForCaller(error)`, never `error.message`**: a remote caller (the HTTP entry) then gets a path-free `remoteMessage` where the error carries one, and one fixed sentence in place of a runtime or library error's text. A local caller gets the message unchanged. An error whose message names a host path gives it a `remoteMessage`. The `get_weather_summary` section line reads an `ApiError`'s `userMessage` (pre-written, no host detail) and passes every other error through `errorTextForCaller`.
 
-A refusal that quotes a value the caller sent on this call throws `CallerInputError` with the value through `quoteCallerValue` (`src/utils/validation.ts`).
+A refusal that quotes a value the caller sent on this call throws `CallerInputError` with the value through `quoteCallerValue` (`src/utils/validation.ts`). `formatErrorForUser` then leaves its text alone (no network-code replacement).
 
 `ApiServiceName` is a **closed union**. Newer, peripheral services (FIRMS, Google Pollen, Google Weather, ACIS, NIFC, GeoMet, MeteoAlarm, JMA) deliberately stay outside it and throw plain `Error`s with fixed, pre-written messages; [Garnish vs contract](#garnish-vs-contract) says when that is right.
 
@@ -226,6 +226,7 @@ npm run test:live                         # tests/live/ only, by hand (once per 
 npm run test:coverage                     # With the per-file coverage floors
 npx vitest run tests/unit/cache.test.ts   # One file
 npx vitest run --project unit             # Unit tests only
+npx vitest run --project live tests/live/usdm.test.ts   # One live file; refuses to start without a path
 ```
 
 - **Framework:** Vitest. Follow the existing patterns in `tests/unit/`: arrange, act, assert; nulls, empty values and boundaries.
@@ -245,7 +246,7 @@ npx vitest run --project unit             # Unit tests only
 
 ## Configuration
 
-Every variable, with its default and limits, is in `docs/CONFIGURATION.md`, and those of the HTTP entry (`WEATHER_HTTP_*`, `WEATHER_OAUTH_*`; the stdio entry ignores them) in `docs/REMOTE_HOSTING.md`. A changed or new variable is changed there and in `.env.example`.
+Every variable is in `.env.example`; those a user normally sets are in `docs/CONFIGURATION.md` with their defaults and limits, and those of the HTTP entry (`WEATHER_HTTP_*`, `WEATHER_OAUTH_*`; the stdio entry ignores them) in `docs/REMOTE_HOSTING.md`. A changed or new variable is changed in each of them that has it.
 
 | Variables | Read in |
 |-----------|---------|
@@ -256,6 +257,9 @@ Every variable, with its default and limits, is in `docs/CONFIGURATION.md`, and 
 | `NCEI_API_TOKEN`, `FIRMS_MAP_KEY`, `GOOGLE_POLLEN_API_KEY`, `GOOGLE_WEATHER_API_KEY` | `src/config/api.ts` |
 | `LOG_LEVEL`, `LOG_PII` (`isPiiLoggingEnabled`, the one read site) | `src/utils/logger.ts` |
 | `WEATHER_HTTP_*`, `WEATHER_OAUTH_*` | `src/config/http.ts` |
+| `WEATHER_LIGHTNING_PREWARM` | `src/index.ts`, `src/http.ts` |
+| `BLITZORTUNG_MQTT_URL` (never logged raw) | `src/services/blitzortung.ts` |
+| `ANALYTICS_*` | `src/analytics/config.ts` |
 | `DOTENV_CONFIG_PATH` | `src/config/envFile.ts` |
 
 An unrecognized cache, API, log-level or unit value warns on stderr and falls back to the default; `LOG_PII` and `ANALYTICS_ENABLED` are on only for exactly `true`; the HTTP entry refuses to start without a valid configuration. All four keys are optional, and every tool works without them. The two Google keys need a Google Cloud billing account and are separate keys.
@@ -267,10 +271,10 @@ An unrecognized cache, API, log-level or unit value warns on stderr and falls ba
 TTLs live in `CacheConfig.ttl.*` (`src/config/cache.ts`), with their reasons as comments, never as a number or `Infinity` at the call. Reuse an entry when the volatility matches. The entries
 with a condition, the archive disk layer and the shutdown order are in `docs/REQUESTS_AND_CACHING.md`. What must always hold:
 
-- **A failure is never written**, and neither is a damaged or cut list. A not-covered answer is cached as a typed null.
+- **A failure is never written.** A damaged or cut list is not written either, or is held only for minutes with its fault kept in the entry, so that no answer from it hides the fault or gives a ✅ (ECCC alerts, SLF, MET Malaysia, ECCC's river station list). Other station lists that are short are refused, or held for minutes and not hours, so that a whole one is seen soon. A not-covered answer is cached as a typed null.
 - Cache the *table*, not the per-date slice, for anything derived from a bulk pull (normals).
 - **A metadata entry never holds a reading** (G7). Age, staleness, choice and "in force" are worked out on each call.
-- Alerts are kept 5 minutes (`alerts`), longer only where the source's terms ask for it (MET Norway's list, SLF's bulletin).
+- Alert **lists** are kept 5 minutes (`alerts`), longer only where the source's terms ask for it (MET Norway's list, SLF's bulletin); a warning document that its list identifies by date or link is kept 24 hours (`capDocument`).
 - `CACHE_ENABLED=false` reaches every service cache, except the few sources whose terms or rate limit forbid a quick repeat
   (MET Norway, SLF, FOEN, MET Malaysia; the row in `docs/CONFIGURATION.md` lists them).
 - **Archive disk layer** (`~/.weather-mcp/archive-cache/`): a disk entry is read only when it validates; an unreadable one is

@@ -111,8 +111,10 @@ behind a proxy that does not answer the `CONNECT`.
   `src/` (its allowlist is empty), and pins each rewired write to its own entry. It does not see a literal passed
   through a `pull(cacheKey, ttlMs, …)` wrapper.
 - Cache the *table*, not the per-date slice, for anything derived from a bulk pull (normals).
-- **A failure is never written.** Neither is a list that is damaged or not whole; a short or damaged station list is
-  refused, or held for minutes and not hours, so that a corrected one is seen soon.
+- **A failure is never written.** A damaged or cut list is not written either, or is held only for minutes with its
+  fault kept in the entry, so that no answer from it hides the fault or gives a ✅ (ECCC alerts, SLF, MET Malaysia,
+  ECCC's river station list). Other station lists that are short are refused, or held for minutes and not hours, so that
+  a whole one is seen soon.
 - **Metadata entries never hold a reading** (G7). Age, staleness, choice, elevation and period are worked out on each
   call, never stored.
 - **A source whose terms or rate limit forbid a repeat is held with `CACHE_ENABLED=false` too**: the MET Norway
