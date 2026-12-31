@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`get_current_conditions` in Slovenia keeps its measured section while ARSO rewrites its station list.** For about four of every ten minutes ARSO's list holds only a part of its stations. A server that had just started then often showed no `## Measured nearby` section, or a station farther away than the nearest one. The server now has a copy of the list (104 stations) and uses it for the stations that are missing. The readings still come from ARSO at the time of the question. A complete list is used alone, as before.
+- **`get_historical_weather` for today uses the right clock near a border between two time zones.** Before UTC reaches the date of the place, the hours were on the clock that this server finds for the point. Near some borders that is the neighbour's clock: in Tornio (Finland) one hour off, and in Xinjiang (China) two hours off from the answers for every other day. For such places the server now asks the archive for its time zone first. That is one more small request, kept for a day. If it fails, the hours stay on the former clock. In all cases the `Timezone` line names the clock. Elsewhere the answers and the number of requests are unchanged.
 
 ## [1.150.0] - 2026-12-30
 

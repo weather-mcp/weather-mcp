@@ -1317,7 +1317,8 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
   names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
   An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
   the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
-  it. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
+  it. Near a border between two clocks, and in Xinjiang (China), the server always asks. It waits 5 seconds at
+  most, and when the question fails, its own zone stays. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
 - **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
   Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
   shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
