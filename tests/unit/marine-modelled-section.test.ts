@@ -19,7 +19,7 @@ import {
   type ModelledWaterSource,
 } from '../../src/handlers/modelledWaterSection.js';
 import type { ObservedWaterData, TideOutcome } from '../../src/handlers/observedWaterSection.js';
-import { MODELLED_SECTION_HEADING } from '../../src/utils/modelledTide.js';
+import { MODELLED_SECTION_HEADING, MODELLED_TEMPERATURE_HEADING, MODELLED_TIDE_HEADING } from '../../src/utils/modelledTide.js';
 import {
   OBSERVED_SECTION_HEADING,
   tidePredictionsInWindow,
@@ -158,12 +158,15 @@ function count(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
-/** The section block, from its heading to the end. Throws unless exactly one well-formed section. */
-function sectionOf(text: string): string {
-  const n = count(text, MODELLED_SECTION_HEADING);
-  if (n !== 1) throw new Error(`expected one modelled section, found ${n} in:\n${text}`);
-  const section = text.slice(text.indexOf(MODELLED_SECTION_HEADING));
-  const lines = section.split('\n');
+/**
+ * The section block, from its heading to the end. Throws unless the report has exactly the expected heading. Whole lines
+ * are compared, because one of the three headings is the start of another.
+ */
+function sectionOf(text: string, heading = MODELLED_SECTION_HEADING): string {
+  const report = text.split('\n');
+  expect(report.filter((line) => line.startsWith('## 🌊 Modelled'))).toEqual([heading]);
+  const lines = report.slice(report.indexOf(heading));
+  const section = lines.join('\n');
   if (lines[1] !== INTRO || lines[2] !== '') {
     throw new Error(`section does not open with the heading, the intro and a blank line:\n${section}`);
   }
@@ -305,13 +308,13 @@ describe('handler wiring (GD7)', () => {
 
 describe('parts (GD5 composition)', () => {
   it('SST only: no hourly series renders the SST line and no tide part', async () => {
-    const section = sectionOf(await appendWith(seaLevelBody({ sst: 25.7, heights: 'none' }), undefined));
+    const section = sectionOf(await appendWith(seaLevelBody({ sst: 25.7, heights: 'none' }), undefined), MODELLED_TEMPERATURE_HEADING);
     expect(sstLines(section)).toEqual(['**Sea surface temperature (modelled):** 78.3°F (25.7°C)']);
     expect(section.split('\n')).not.toContain(TIDE_HEADING);
   });
 
   it('tide only: a null SST renders the tide part and no SST line', async () => {
-    const section = sectionOf(await appendWith(seaLevelBody({ sst: null }), undefined));
+    const section = sectionOf(await appendWith(seaLevelBody({ sst: null }), undefined), MODELLED_TIDE_HEADING);
     expect(sstLines(section)).toEqual([]);
     expect(section.split('\n')).toContain(TIDE_HEADING);
     expect(tideListLines(section).length).toBeGreaterThan(0);
@@ -361,7 +364,10 @@ describe('suppression against the official list (GD6)', () => {
 
   for (const c of cases) {
     it(`${c.name}: tide list ${c.listed ? 'renders' : 'omitted'}, SST renders`, async () => {
-      const section = sectionOf(await appendWith(seaLevelBody({ sst: 25.7 }), c.observed));
+      const section = sectionOf(
+        await appendWith(seaLevelBody({ sst: 25.7 }), c.observed),
+        c.listed ? MODELLED_SECTION_HEADING : MODELLED_TEMPERATURE_HEADING
+      );
       expect(sstLines(section)).toHaveLength(1);
       if (c.listed) {
         expect(section.split('\n')).toContain(TIDE_HEADING);
@@ -379,7 +385,8 @@ describe('suppression against the official list (GD6)', () => {
     const predictions = [prediction(observedNow)];
     expect(tidePredictionsInWindow(predictions, observedNow)).toHaveLength(1);
     const section = sectionOf(
-      await appendWith(seaLevelBody({ sst: 25.7 }), observedWith({ kind: 'shown', near: NEAR, predictions }, observedNow))
+      await appendWith(seaLevelBody({ sst: 25.7 }), observedWith({ kind: 'shown', near: NEAR, predictions }, observedNow)),
+      MODELLED_TEMPERATURE_HEADING
     );
     expect(section.split('\n')).not.toContain(TIDE_HEADING);
   });
@@ -475,7 +482,7 @@ describe('failure posture (GD8)', () => {
 
   it('a trimmed series logs one securityEvent warn and renders the SST part only', async () => {
     const text = await appendWith(seaLevelBody({ sst: 25.7, samples: 121 }), undefined);
-    const section = sectionOf(text);
+    const section = sectionOf(text, MODELLED_TEMPERATURE_HEADING);
     expect(sstLines(section)).toHaveLength(1);
     expect(section.split('\n')).not.toContain(TIDE_HEADING);
     expect(warnSpy).toHaveBeenCalledTimes(1);

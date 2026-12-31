@@ -1,5 +1,5 @@
 /**
- * The air-quality `**Observation Time:**` line prints Open-Meteo's naive
+ * The air-quality `**Modelled Values For:**` line prints Open-Meteo's naive
  * wall-clock `current.time`. It must not move with the process zone (a DST
  * gap hour in the server's zone used to shift it). Driven through both
  * handleGetAirQuality and handleGetWeatherSummary (G19, G45). Expectations
@@ -39,8 +39,8 @@ function openMeteoFake() {
 }
 
 function observationLine(text: string): string {
-  const line = text.split('\n').find(l => l.startsWith('**Observation Time:**'));
-  if (!line) throw new Error('no Observation Time line');
+  const line = text.split('\n').find(l => l.startsWith('**Modelled Values For:**'));
+  if (!line) throw new Error('no Modelled Values For line');
   return line;
 }
 
@@ -67,13 +67,13 @@ async function viaSummary(): Promise<string> {
 }
 
 process.env.TZ = 'UTC';
-const REFERENCE = `**Observation Time:** ${new Date(CURRENT_TIME).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+const REFERENCE = `**Modelled Values For:** ${new Date(CURRENT_TIME).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
 if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
 
 describe.each([
   ['handleGetAirQuality', direct],
   ['handleGetWeatherSummary (include air_quality)', viaSummary],
-])('Observation Time via %s', (_name, run) => {
+])('Modelled Values For via %s', (_name, run) => {
   it.each(ZONES)('equals the TZ=UTC reference in %s', async zone => {
     process.env.TZ = zone;
     if (zone === 'America/New_York') {

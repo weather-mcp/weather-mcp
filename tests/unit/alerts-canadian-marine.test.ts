@@ -91,7 +91,7 @@ const GEORGIA_SECTION =
   '### Strait of Georgia\n\n' +
   '- **Gale warning** — Strait of Georgia - north of Nanaimo\n' +
   '- **Gale warning** — Strait of Georgia - south of Nanaimo\n\n' +
-  '*Environment Canada marine page for this zone updated 2026-12-17 23:12 UTC.*\n\n';
+  '*Environment Canada marine page for this zone updated 2026-12-17 11:12 PM UTC.*\n\n';
 
 const NOAA_SERVED_EMPTY_LINES =
   '✅ **No active weather alerts for this location.**\n\n' +
@@ -153,7 +153,7 @@ function syntheticZone(
 function synthSection(name: string, withAttribution: boolean): string {
   return (
     `${MARINE_HEAD}\n\n### ${name}\n\n- **Gale warning** — ${name} - all\n\n` +
-    '*Environment Canada marine page for this zone updated 2026-12-17 10:00 UTC.*' +
+    '*Environment Canada marine page for this zone updated 2026-12-17 10:00 AM UTC.*' +
     (withAttribution ? `\n\n${MARINE_ATTR}` : '')
   );
 }
@@ -301,7 +301,7 @@ describe('GeoMet arm: the marine section and the scoped ✅', () => {
         ALL_CLEAR_LINE +
         SCOPE_LINE +
         `${MARINE_HEAD}\n\n### Lake Ontario\n\n${NEAR_OUTLINE}\n\n` +
-        "No marine warning is in effect for Lake Ontario on Environment Canada's marine page (updated 2026-12-17 23:30 UTC).\n\n" +
+        "No marine warning is in effect for Lake Ontario on Environment Canada's marine page (updated 2026-12-17 11:30 PM UTC).\n\n" +
         GEOMET_FOOTER
     );
   });
@@ -320,7 +320,7 @@ describe('GeoMet arm: the marine section and the scoped ✅', () => {
         `${MARINE_HEAD}\n\n### Test Strait\n\n` +
         '- **Storm warning** — Test Strait - all (status: Issued)\n' +
         '- **Freezing spray warning** — Test Strait - all (status not published)\n\n' +
-        '*Environment Canada marine page for this zone updated 2026-12-17 10:00 UTC.*\n\n' +
+        '*Environment Canada marine page for this zone updated 2026-12-17 10:00 AM UTC.*\n\n' +
         GEOMET_FOOTER
     );
     expect(text).not.toContain('Gale warning');
@@ -330,7 +330,7 @@ describe('GeoMet arm: the marine section and the scoped ✅', () => {
     const zone = syntheticZone('Test Strait', GEORGIA, [{ name: 'Gale warning', status: 'ended' }]);
     const { text } = await call({ point: GEORGIA, geoMet: geoMetFake([zone]), country: 'ca' });
     expect(text).toContain(
-      "No marine warning is in effect for Test Strait on Environment Canada's marine page (updated 2026-12-17 10:00 UTC)."
+      "No marine warning is in effect for Test Strait on Environment Canada's marine page (updated 2026-12-17 10:00 AM UTC)."
     );
     expect(text).not.toContain('Gale warning');
   });
@@ -487,9 +487,9 @@ describe('GeoMet arm through the real GeoMetService', () => {
 const BEAUFORT_SECTION =
   `\n${MARINE_HEAD}\n\n` +
   '### Tuktoyaktuk\n\n' +
-  "No marine warning is in effect for Tuktoyaktuk on Environment Canada's marine page (updated 2026-12-17 12:50 UTC).\n\n" +
+  "No marine warning is in effect for Tuktoyaktuk on Environment Canada's marine page (updated 2026-12-17 12:50 PM UTC).\n\n" +
   '### Mackenzie\n\n' +
-  "No marine warning is in effect for Mackenzie on Environment Canada's marine page (updated 2026-12-17 12:50 UTC).\n\n" +
+  "No marine warning is in effect for Mackenzie on Environment Canada's marine page (updated 2026-12-17 12:50 PM UTC).\n\n" +
   `${MARINE_ATTR}\n`;
 
 describe('70.50, -135.00 (Beaufort Sea, in the Alaska box): the NOAA arm with NWS out of bounds', () => {

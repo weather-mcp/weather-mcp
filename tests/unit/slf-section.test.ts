@@ -29,7 +29,7 @@ function answer(body: SlfBody, { latitude, longitude }: { latitude: number; long
   if (!found) throw new Error('not known');
   return found;
 }
-const parts = (value: SlfAnswer, detail: Detail = 'standard', nowMs = MOMENTS.december) => slfParts({ ok: true, value }, detail, nowMs);
+const parts = (value: SlfAnswer, detail: Detail = 'standard', nowMs = MOMENTS.december) => slfParts({ ok: true, value }, detail, nowMs, '24h');
 const changed = (properties: Record<string, unknown>, id = DAVOS_ID): SlfBody => {
   const body = recordedSlf();
   Object.assign(rowOf(body, id).properties, properties);
@@ -209,7 +209,7 @@ describe('every other state', () => {
     ['no error at all', undefined, 'not available']
   ])('a failure of %s is a stated line', (_name, error, reason) => {
     for (const detail of DETAILS) {
-      expect(slfParts({ ok: false, error }, detail, 0)).toEqual({
+      expect(slfParts({ ok: false, error }, detail, 0, '24h')).toEqual({
         topLine: '',
         section: `${HEAD}⚠️ **SLF's avalanche bulletin could not be read (${reason}), so a warning may be in force. This is not an all-clear.** Look here: ${LINK}\n\n`,
         footer: '', allClear: 'unread', unreadText: "SLF's avalanche bulletin"

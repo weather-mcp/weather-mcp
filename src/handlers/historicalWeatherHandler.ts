@@ -109,6 +109,10 @@ import {
   type DegreeDayInput,
 } from '../utils/degreeDays.js';
 
+/** What the rows of NOAA's reports leave out, so that a row without rain is not read as a dry hour. */
+const NOAA_NOT_SHOWN_NOTE =
+  '*These reports are shown without precipitation amounts and wind gusts; that does not mean there were none.*';
+
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
   '*NOAA does not cover this location; showing Open-Meteo model data instead.*';
@@ -934,6 +938,8 @@ export async function handleGetHistoricalWeather(
           ? ` or raise \`limit\` (at most ${FormatConstants.maxNoaaObservations} for recent US dates).*\n\n`
           : `.*\n\n`;
       }
+
+      output += `${NOAA_NOT_SHOWN_NOTE}\n\n`;
 
       for (const obs of usable) {
         const props = obs.properties;

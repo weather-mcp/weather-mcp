@@ -238,6 +238,42 @@ describe('the short list stands in', () => {
     expect(state.list?.listUpdated).toBe(UPDATED);
   });
 
+  it('with the 267 warnings of a storm day, 40 a second after a list of 4 s: every one', async () => {
+    const names = Array.from({ length: 267 }, (_, i) => `d${i}`);
+    const replies: Replies = { ...made(names), [FEED]: HANGS, [LIST]: after(4_000, shortList(names, UPDATED, SWISS)) };
+    for (const name of names) {
+      replies[FOLDER + name] = after(150, capDocument(name));
+    }
+    const state = start(swiss(replies));
+    await pass(40_000);
+    expect(state.at).toBe(30_750);
+    expect(state.list).toHaveLength(267);
+    expect(state.list).not.toHaveProperty('unreadableCount');
+  });
+
+  it('when the time ends first: the mildest are left out, the rest keep their order, and the next call goes on', async () => {
+    const severities = ['Minor', 'Odd', 'Severe', 'Extreme'];
+    const names = Array.from({ length: 40 }, (_, i) => `d${i}`);
+    const list = names.map((name, i) => ({ name, severity: severities[i % 4] }));
+    const replies: Replies = { ...made(names), [FEED]: HANGS, [LIST]: shortList(list, UPDATED, SWISS) };
+    for (const name of names) {
+      replies[FOLDER + name] = after(3_500, capDocument(name));
+    }
+    const x = swiss(replies);
+    const state = start(x);
+    await pass(40_000);
+    // Five rounds of six end within 19 s; the sixth round is cut. Ten of each severity.
+    const read = (severity: string): string[] => list.filter(entry => entry.severity === severity).map(({ name }) => `Wind ${name}`);
+    expect(state.list?.map(({ event }) => event)).toEqual([...read('Extreme'), ...read('Severe'), ...read('Odd')]);
+    expect(state.list?.unreadableCount).toBe(10);
+
+    x.requests.length = 0;
+    const next = start(x);
+    await pass(40_000);
+    expect(next.list).toHaveLength(40);
+    expect(x.paths().filter(path => path.startsWith(FOLDER))).toHaveLength(10);
+  });
+
   it('with an empty, whole list: an empty answer that is marked', async () => {
     const state = start(swiss({ ...made([]), [FEED]: HANGS }));
     await pass(30_000);

@@ -10,6 +10,7 @@
 import { calculateDistance, bearingDegrees } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
+import { singleLineText } from './upstreamText.js';
 import type { BoundingBox } from './geohash.js';
 import type { PilotReport } from '../types/aviationWeather.js';
 
@@ -64,18 +65,22 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** A single-line field with every whitespace run collapsed to one space (review claude-MINOR-3). */
-function nonEmpty(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const text = value.replace(/\s+/g, ' ').trim();
-  return text.length > 0 ? text : undefined;
+function describeHazard(intensity: unknown, type: unknown): string | undefined {
+  const int = singleLineText(intensity);
+  if (int === undefined) return undefined;
+  const kind = singleLineText(type);
+  return kind === undefined ? int : `${int} ${kind}`;
 }
 
-function describeHazard(intensity: unknown, type: unknown): string | undefined {
-  const int = nonEmpty(intensity);
-  if (int === undefined) return undefined;
-  const kind = nonEmpty(type);
-  return kind === undefined ? int : `${int} ${kind}`;
+/**
+ * The report's hazard from its two values: `LGT CHOP and MOD CHOP`. A second value that repeats the first or is a
+ * negative (`NEG` at other heights, `NEGclr`) adds no hazard and is left to the raw report.
+ */
+function describeBoth(int1: unknown, type1: unknown, int2: unknown, type2: unknown): string | undefined {
+  const first = describeHazard(int1, type1);
+  const second = describeHazard(int2, type2);
+  if (second === undefined || second === first || second.startsWith('NEG')) return first;
+  return first === undefined ? second : `${first} and ${second}`;
 }
 
 function parseFlightLevel(value: unknown): number | undefined {
@@ -127,9 +132,9 @@ export function selectPireps(
     }
 
     const flightLevel = parseFlightLevel(row.fltLvl);
-    const aircraft = nonEmpty(row.acType);
-    const turbulence = describeHazard(row.tbInt1, row.tbType1);
-    const icing = describeHazard(row.icgInt1, row.icgType1);
+    const aircraft = singleLineText(row.acType);
+    const turbulence = describeBoth(row.tbInt1, row.tbType1, row.tbInt2, row.tbType2);
+    const icing = describeBoth(row.icgInt1, row.icgType1, row.icgInt2, row.icgType2);
 
     kept.push({
       obsMs,

@@ -34,6 +34,8 @@ async function ask(features: unknown[], args: { limit?: number; time_format?: st
   return text;
 }
 
+/** The line above the rows of every such answer: what they leave out. */
+const NOT_SHOWN = '*These reports are shown without precipitation amounts and wind gusts; that does not mean there were none.*\n\n';
 /** What stands between the time zone line and the first row. */
 const block = (text: string): string => text.slice(text.indexOf('**Timezone:**'), text.indexOf('\n## ') + 1);
 const headings = (text: string): string[] => text.split('\n').filter(l => l.startsWith('## ')).map(l => l.slice(3));
@@ -56,12 +58,13 @@ describe('a NOAA answer that fills the row limit', () => {
       '**Timezone:** America/Phoenix\n\n' +
       '**Rows cover:** Dec 21, 2026, 1:01 PM to Dec 22, 2026, 4:51 PM\n\n' +
       '*The limit of 168 observations was reached. The newest are shown, so earlier ones in the range may be missing. ' +
-      'To see them, ask for fewer days at a time or raise `limit` (at most 500 for recent US dates).*\n\n'
+      'To see them, ask for fewer days at a time or raise `limit` (at most 500 for recent US dates).*\n\n' +
+      NOT_SHOWN
     );
   });
 
   it('one row fewer: the header is as it was', async () => {
-    expect(block(await ask(rows(167)))).toBe('**Timezone:** America/Phoenix\n\n');
+    expect(block(await ask(rows(167)))).toBe('**Timezone:** America/Phoenix\n\n' + NOT_SHOWN);
   });
 
   const RAISE = 'To see them, ask for fewer days at a time or raise `limit` (at most 500 for recent US dates).*';
@@ -108,7 +111,8 @@ describe('a NOAA answer that fills the row limit', () => {
       '*1 observation in NOAA\'s answer could not be read and is not shown.*\n\n' +
       '**Rows cover:** Dec 21, 2026, 1:11 PM to Dec 22, 2026, 4:51 PM\n\n' +
       '*The limit of 168 observations was reached. The newest are shown, so earlier ones in the range may be missing. ' +
-      'To see them, ask for fewer days at a time or raise `limit` (at most 500 for recent US dates).*\n\n'
+      'To see them, ask for fewer days at a time or raise `limit` (at most 500 for recent US dates).*\n\n' +
+      NOT_SHOWN
     );
   });
 

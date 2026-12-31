@@ -504,8 +504,19 @@ export class MeteoAlarmRequestError extends Error {
  */
 const METEOALARM_MAX_RESPONSE_BYTES = 68 * 1024 * 1024;
 
-/** Most documents read for one short list; the largest named 91 on 2026-12-24. The rest are counted. */
-const MAX_LIST_DOCUMENTS = 200;
+/**
+ * Most documents read for one short list; the rest are counted. The largest list seen named 267 (Switzerland, a
+ * storm day, 2026-12-31), and with the old limit of 200 a call left 67 of them out. This is almost four times that.
+ * About 40 documents came in a second that day, so on a longer list the clock ends a refresh before this number
+ * does, and the next call goes on from the documents that are kept.
+ */
+export const MAX_LIST_DOCUMENTS = 1_000;
+/**
+ * Places for documents, of all countries together: 28 lists as long as that Swiss one. A Swiss warning with its
+ * outlines takes about 8 KB, so a full cache is about 60 MB. It does not grow with `MAX_LIST_DOCUMENTS`: when
+ * places run out, a document is asked for again and nothing is lost from an answer.
+ */
+const MAX_KEPT_DOCUMENTS = 7_600;
 /** Documents requested at a time. */
 const DOCUMENT_CONCURRENCY = 6;
 /** Longest time for one document, in ms. */
@@ -571,11 +582,9 @@ export class MeteoAlarmService {
     this.baseURL = baseURL;
     this.timeout = timeout;
     this.cache = new Cache(CacheConfig.maxSize);
-    // A place for each document of a full list of every country. The cache carries the progress of a list that
-    // needs more than one call, and with fewer places the other countries would push it out (G311).
-    this.documentCache = new Cache(
-      Math.max(CacheConfig.maxSize, Object.keys(COUNTRY_FEEDS).length * MAX_LIST_DOCUMENTS)
-    );
+    // The cache carries the progress of a list that needs more than one call. A user's small `CACHE_MAX_SIZE`
+    // must not end that, nor the lists of the other countries (G311).
+    this.documentCache = new Cache(Math.max(CacheConfig.maxSize, MAX_KEPT_DOCUMENTS));
 
     this.client = axios.create({
       baseURL,
@@ -842,8 +851,10 @@ export class MeteoAlarmService {
   /**
    * Read the short list and its documents: at most `MAX_LIST_DOCUMENTS`, `DOCUMENT_CONCURRENCY` at a time,
    * each asked once, none started after `DOCUMENT_START_LIMIT_MS`. A document already in the cache costs no
-   * request, so no limit of time holds it back. The records keep the order of the list, whichever document
-   * answers first, and go through the rules of the JSON feed (`collapseAgreeingCopies`, then `readView`).
+   * request, so no limit of time holds it back. The extreme ones are read first, then the others, the most
+   * severe first, in turn with those of unknown severity (`readOrder`), so that a limit or the clock leaves out mild ones. The records keep the order of
+   * `documents`, whichever document is asked or answers first, and go through the rules of the JSON feed
+   * (`collapseAgreeingCopies`, then `readView`).
    *
    * A document must be the one the list names: its identifier is compared, exactly, with the `cap:identifier`
    * of the entries (`unprovenEntries`), fresh or from the cache. Another warning than the named one is still
@@ -870,13 +881,17 @@ export class MeteoAlarmService {
     logger.info('MeteoAlarm list fetch', { country: countryCode, slug: feed.slug });
     const index = await this.fetchIndex(countryCode, feed, signal);
 
-    const wanted = index.documents.slice(0, MAX_LIST_DOCUMENTS);
+    const readOrder = index.readOrder.slice(0, MAX_LIST_DOCUMENTS);
+    const chosen = new Set(readOrder);
+    const wanted = index.documents.filter(document => chosen.has(document));
     const kept = wanted.map(({ url }) => this.cachedDocument(url));
     const results: DocumentResult[] = wanted.map((document, position) => {
       const record = kept[position];
       return record !== undefined && unprovenEntries(record, document) === 0 ? record : 'unsettled';
     });
-    const missing = [...wanted.keys()].filter(position => results[position] === 'unsettled');
+    const missing = readOrder
+      .map(document => wanted.indexOf(document))
+      .filter(position => results[position] === 'unsettled');
     let next = 0;
     const readNext = async (): Promise<void> => {
       // The clock is read before each start: a timer cannot fire while a document is being parsed (G293).

@@ -928,6 +928,31 @@ describe('altitude text', () => {
     expect(formatSigmetAltitude({ base: null, top: 39000 })).toBe('up to 39,000 ft (FL390)');
   });
 
+  it('SIGMET whose text has the tops above the level: no upper limit is claimed', () => {
+    const fsia = 'FSSS SEYCHELLES FIR EMBD TS OBS WI S0500 E05000 TOP ABV FL490 STNR NC=';
+    expect(formatSigmetAltitude({ base: null, top: 49000, rawSigmet: fsia })).toBe('tops above 49,000 ft (FL490)');
+    expect(formatSigmetAltitude({ base: null, top: 45000, rawSigmet: 'MOV FROM 26015KT. TOPS ABV\nFL450.' })).toBe('tops above 45,000 ft (FL450)');
+    expect(formatSigmetAltitude({ base: 25000, top: 49000, rawSigmet: fsia })).toBe('25,000 ft (FL250) to above 49,000 ft (FL490)');
+  });
+
+  it.each([
+    ['the level second', 'TOPS ABV FL450. TOPS ABV FL490.'],
+    ['the level first', 'TOPS ABV FL490. TOPS ABV FL450.'],
+    ['a line break after FL', 'TOP ABV FL\n  490']
+  ])('SIGMET, %s: the tops are above the level', (_label, rawSigmet) => {
+    expect(formatSigmetAltitude({ base: null, top: 49000, rawSigmet })).toBe('tops above 49,000 ft (FL490)');
+  });
+
+  it.each([
+    ['two other levels above', 'TOPS ABV FL450. TOPS ABV FL470.'],
+    ['TOP FL490', 'TOP FL490 MOV W 05KT'],
+    ['another level above', 'TOP ABV FL450'],
+    ['a base above', 'SEV TURB ABV FL490'],
+    ['no text', null]
+  ])('SIGMET, %s: the band is unchanged', (_label, rawSigmet) => {
+    expect(formatSigmetAltitude({ base: null, top: 49000, rawSigmet })).toBe('up to 49,000 ft (FL490)');
+  });
+
   it('SIGMET, both null: no altitude line', () => {
     expect(formatSigmetAltitude({ base: null, top: null })).toBeUndefined();
     expect(formatSigmetAltitude({})).toBeUndefined();

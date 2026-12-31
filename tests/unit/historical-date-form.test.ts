@@ -96,7 +96,7 @@ describe('the air-quality observation time', () => {
       })
     };
     const text = textOf(await handleGetAirQuality({ ...LONDON }, service as never, {} as never, {} as never));
-    expect(linesWith(text, '**Observation Time:**')).toEqual([`**Observation Time:** ${expected}`]);
+    expect(linesWith(text, '**Modelled Values For:**')).toEqual([`**Modelled Values For:** ${expected}`]);
   });
 });
 
@@ -123,7 +123,7 @@ describe('the air-quality time inside a weather summary', () => {
     const text = textOf(await handleGetWeatherSummary(
       { ...LONDON, include: ['air_quality'], ...args }, {} as never, service as never, {} as never, {} as never, {} as never
     ));
-    expect(linesWith(text, '**Observation Time:**')).toEqual([`**Observation Time:** ${expected}`]);
+    expect(linesWith(text, '**Modelled Values For:**')).toEqual([`**Modelled Values For:** ${expected}`]);
   });
 });
 

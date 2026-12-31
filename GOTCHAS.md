@@ -13989,6 +13989,95 @@ the conversion. Midnight must read `00:00`, never `24:00`.
 
 **Status:** active. Not lintable.
 
+## G461 — A date with no year belongs to the year nearest to its message, not to the next one
+
+**Trigger:** reading a month and day with no year from an upstream message (`Dec 31`), and giving it a year.
+
+**Rule:** take the year that puts the month nearest to the message's own time. "An earlier month than the issue is next year" is
+right for a December message that lists January, and wrong for a message of 1 January that still lists 31 December, or one of 1
+February that lists 31 January: the finished day comes back a year ahead.
+
+**Verify:** `tests/unit/swpc-alerts.test.ts`, a watch issued 2027-01-01 00:10Z and one of 2027-02-01.
+
+**Evidence:** NOAA SWPC watch days (`src/utils/swpcAlerts.ts`), 2026-12-31. The trigger message is made up. Related to [G280].
+
+**Status:** active. Not lintable.
+
+## G462 — A low visibility does not tell its cause
+
+**Trigger:** putting a weather word beside a number (visibility, humidity, cloud height).
+
+**Rule:** name fog, mist or haze only when the report's own weather does, or names nothing. Snow, rain, smoke and dust hide the
+view too.
+
+**Why:** the word came from the number alone, so `Light Snow` stood above `0.8 miles (fog)`. In 6 hours of METARs, 22 of 134 with
+a visibility under 3 miles named another cause and no fitting fog, mist or haze.
+
+**Verify:** `tests/unit/visibility-word.test.ts`.
+
+**Evidence:** KDUB and PACD, 2026-12-31 (`visibilityWord` in `src/handlers/currentConditionsHandler.ts`).
+
+**Status:** active. Not lintable.
+
+## G463 — Text made for a calendar date needs a place on a list of day and night periods
+
+**Trigger:** attaching a line for a date to the NOAA daily forecast, which has day and night periods.
+
+**Rule:** the last night reaches into a date that has no period of its own. Give its lines a place under that night, for the hours
+that belong to it, and test with `days: 1`.
+
+**Verify:** `tests/unit/forecast-last-night-frostbite.test.ts`.
+
+**Evidence:** the frostbite line of the coming night was missing (`src/handlers/forecastHandler.ts`), 2026-12-31.
+
+**Status:** active. Not lintable.
+
+## G464 — A decoded line can say less than the raw text beside it
+
+**Trigger:** printing the decoded fields of a SIGMET, a pilot report or a TAF.
+
+**Rule:** compare the decoded line with the raw text over a whole live file before you trust it. A decoder can drop a word
+(`TOP ABV FL490` gives the same `top` as `TOP FL490`), put a second value in a numbered field (`tbInt2`), or leave a height empty.
+A dropped word must not turn into a limit, and a missing height must not turn into "none".
+
+**Verify:** `tests/unit/aviation-hazards.test.ts`, `pilot-reports.test.ts`, `aviation-weather-handler.test.ts`.
+
+**Evidence:** 8 of 151 SIGMETs and 3 of 387 pilot reports, 2026-12-31.
+
+**Status:** active. Not lintable.
+
+## G465 — The last date of one file says nothing about another file's copy
+
+**Trigger:** using what one file, station or product shows to skip the request for another one.
+
+**Rule:** a file's last date describes that copy only. Each file has its own cache age, so one copy can still show last year's cutoff
+while its neighbour already has the answer. Look at what was read already before you skip anything.
+
+**Why:** a shortcut for MeteoSwiss in January ([G280]) read one history and skipped the other stations. After the yearly rewrite, a
+copy of the first station from before it hid the valid days of the second one for up to 24 hours, with nothing said.
+
+**Verify:** load only the nearest station before a made-up rewrite, move the clock on by an hour, and ask for the missing year.
+
+**Evidence:** outside review of year-change (B1, B2), 2026-12-31. The shortcut was taken out before any release.
+
+**Status:** active. Not lintable. Related: [G280], [G306].
+
+## G466 — A limit on a list needs its order of reading checked too
+
+**Trigger:** reading at most N documents of a list, or stopping by the clock.
+
+**Rule:** decide what a limit leaves out. Read the most severe first. What has an unknown severity must not come
+last, where it is the first to be cut, nor in front of all others: many slow ones then block a severe one. Read them in turn. Measure what is left out by running the reader on a saved list, not by cutting the raw file.
+
+**Why:** on 2026-12-31 the short MeteoAlarm list of Switzerland named 267 warnings and the limit was 200. Cutting the raw file gave 24
+Severe among the 67 left out; the reader sorts first, and had left out 67 Moderate.
+
+**Verify:** a list longer than the limit, with the extreme and the unknown ones at its end: both are read.
+
+**Evidence:** `readOrder` in `src/utils/meteoAlarmIndex.ts`, plan `storm-day-list`.
+
+**Status:** active. Not lintable. Related: [G311].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

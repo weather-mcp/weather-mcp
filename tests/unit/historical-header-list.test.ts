@@ -253,9 +253,11 @@ describe('the header of recent US observations is a list', () => {
     '',
   ];
 
+  const NOT_SHOWN = ['*These reports are shown without precipitation amounts and wind gusts; that does not mean there were none.*', ''];
+
   it('all rows shown', async () => {
     const text = await ask(DENVER, { noaa: { getHistoricalObservations: vi.fn().mockResolvedValue({ features }) } });
-    expect(headerLines(text)).toEqual(LIST);
+    expect(headerLines(text)).toEqual([...LIST, ...NOT_SHOWN]);
   });
 
   it('a full answer: the period of its rows stays a paragraph below the list', async () => {
@@ -265,7 +267,7 @@ describe('the header of recent US observations is a list', () => {
     expect(lines[7]).toMatch(/^\*\*Rows cover:\*\* Apr 3, 2026, 4:53 PM.* to Apr 3, 2026, 5:53 PM/);
     expect(lines[8]).toBe('');
     expect(lines[9]).toMatch(/^\*The limit of 2 observations was reached\./);
-    expect(lines.slice(10)).toEqual(['']);
+    expect(lines.slice(10)).toEqual(['', ...NOT_SHOWN]);
   });
 
   it('the archive answer after a NOAA 404: title, note, list', async () => {

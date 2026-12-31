@@ -211,6 +211,11 @@ export interface TafGroup {
   ceilingFt?: number;
   /** What set `ceilingFt`: the layer's cover, or `VV` for a vertical visibility. Present exactly when `ceilingFt` is. */
   ceilingCover?: 'BKN' | 'OVC' | 'OVX' | 'VV';
+  /**
+   * A BKN/OVC/OVX layer has no height, and no vertical visibility stands for it: the ceiling can be lower than
+   * `ceilingFt`, or its height is not known at all when that is absent.
+   */
+  hasLayerWithoutHeight?: true;
   /** True when the group carries a `clouds` array; false means the clouds were not stated. */
   cloudsStated: boolean;
   weather?: string;
@@ -282,6 +287,13 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
     if (ceiling !== undefined) {
       decoded.ceilingFt = ceiling.ft;
       decoded.ceilingCover = ceiling.cover;
+    }
+    if (
+      !isFiniteNumber(group.vertVis) &&
+      Array.isArray(group.clouds) &&
+      group.clouds.some(layer => isCeilingCover(layer?.cover) && !isFiniteNumber(layer.base))
+    ) {
+      decoded.hasLayerWithoutHeight = true;
     }
     if (typeof group.wxString === 'string') {
       // The AWC decoder can invent a token (the "GRID" of an NZSP remark read as "GR"); keep only

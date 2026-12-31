@@ -27,6 +27,8 @@ import {
   type SlfRated,
   type SlfValidity
 } from '../utils/slfBulletin.js';
+import type { TimeFormat } from '../config/units.js';
+import { clockText } from '../utils/timezone.js';
 import { withList, type AvalancheParts } from './avalancheSection.js';
 
 const HEADING = '## Avalanche danger (SLF)\n\n';
@@ -51,11 +53,11 @@ const SWISS_TIME = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23'
 });
 
-/** "2026-12-27 17:00", in Switzerland. */
-function swissTime(ms: number): string {
+/** "2026-12-27 17:00" or "2026-12-27 5:00 PM", in Switzerland. */
+function swissTime(ms: number, timeFormat: TimeFormat): string {
   const parts = SWISS_TIME.formatToParts(ms);
   const part = (type: string): string => parts.find(one => one.type === type)?.value ?? '';
-  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}`;
+  return `${part('year')}-${part('month')}-${part('day')} ${clockText(`${part('hour')}:${part('minute')}`, timeFormat)}`;
 }
 
 /** "3 Considerable (3-)". */
@@ -112,7 +114,7 @@ function closingText({ problems }: SlfRated, detail: string): string {
   );
 }
 
-function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
+function ratedSection(answer: SlfRated, detail: string, nowMs: number, timeFormat: TimeFormat): string {
   const { region, levels, words, mayBeHigher, startMs, endMs, publishedMs, problems } = answer;
   let output = `**Region:** ${region}. The level is for the whole region, not for your exact point or for one slope.\n\n`;
   output += levels.map(level => `**Danger level: ${levelText(level)}**, ${PERIOD_TEXT[level.period]}\n`).join('');
@@ -123,21 +125,21 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
   if (answer.isBesideDoubt) {
     output += '*Your point is on the edge of another warning region, and a level of that region could not be read, so the danger may be higher.*\n';
   }
-  output += `**Valid:** ${swissTime(startMs)} to ${swissTime(endMs)} Swiss time\n`;
+  output += `**Valid:** ${swissTime(startMs, timeFormat)} to ${swissTime(endMs, timeFormat)} Swiss time\n`;
   output += clockLine([answer], nowMs);
   if (detail !== 'summary') {
     output = withList(output, 'Avalanche problems', 'Problem', { items: problems.items.map(problemLine), leftOut: problems.leftOut });
     output += descriptions(problems.items);
-    output += publishedMs === undefined ? '' : `**Published:** ${swissTime(publishedMs)} Swiss time\n`;
+    output += publishedMs === undefined ? '' : `**Published:** ${swissTime(publishedMs, timeFormat)} Swiss time\n`;
   }
   return `${output.trimEnd()}\n\n${closingText(answer, detail)}`;
 }
 
-function topLine(answer: SlfRated, nowMs: number): string {
+function topLine(answer: SlfRated, nowMs: number, timeFormat: TimeFormat): string {
   const levels = answer.levels.map(level => `${levelText(level)} ${PERIOD_TEXT[level.period]}`).join(', ');
   const note = clockLine([answer], nowMs) === '' ? '' : ' (see the note below)';
   const higher = answer.mayBeHigher || answer.isBesideDoubt ? ' (another level could not be read, so the danger may be higher)' : '';
-  return `**Avalanche danger (SLF), ${answer.region}:** ${levels}${higher}, valid until ${swissTime(answer.endMs)} Swiss time${note}. Details below.\n\n`;
+  return `**Avalanche danger (SLF), ${answer.region}:** ${levels}${higher}, valid until ${swissTime(answer.endMs, timeFormat)} Swiss time${note}. Details below.\n\n`;
 }
 
 /** Never from the text of the error. */
@@ -172,11 +174,12 @@ function otherSection(answer: Exclude<SlfAnswer, SlfRated>, nowMs: number): stri
   }
 }
 
-/** The parts of the answer for the settled read: its value, or its error. `nowMs` is the clock after the last wait. */
+/** The parts of the answer for the settled read: its value, or its error. `nowMs` is the clock after the last wait, `timeFormat` the form of the times. */
 export function slfParts(
   outcome: { ok: true; value: SlfAnswer } | { ok: false; error: unknown },
   detail: 'summary' | 'standard' | 'full',
-  nowMs: number
+  nowMs: number,
+  timeFormat: TimeFormat
 ): AvalancheParts {
   if (!outcome.ok) {
     return {
@@ -192,8 +195,8 @@ export function slfParts(
   const answer = outcome.value;
   return answer.state === 'rated'
     ? {
-        topLine: topLine(answer, nowMs),
-        section: HEADING + ratedSection(answer, detail, nowMs),
+        topLine: topLine(answer, nowMs, timeFormat),
+        section: HEADING + ratedSection(answer, detail, nowMs, timeFormat),
         footer: FOOTER,
         allClear: 'rated',
         unreadText: UNREAD_TEXT

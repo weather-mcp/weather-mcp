@@ -363,7 +363,7 @@ describe('get_alerts', () => {
     const pending = ask({ meteoAlarm: { getWarnings: () => later(4_000, async () => warningList([])) }, read: tyrol() });
     await vi.advanceTimersByTimeAsync(4_000);
     const text = await pending;
-    expect(text).toContain('valid until 2026-12-28 17:00 local time (see the note below). Details below.');
+    expect(text).toContain('valid until 2026-12-28 5:00 PM local time (see the note below). Details below.');
     expect(text).toContain('**Danger level: ');
   });
 
@@ -399,11 +399,11 @@ describe('the edge of Salzburg and Tyrol, with a higher level that is not in for
     });
   };
   const EDGE_TEXTS = [
-    ['over', 'had 4 High until 2026-12-27 17:00, no longer valid. Details below.', 'ended on 2026-12-27 17:00 local time'],
-    ['not begun', 'has 4 High from 2026-12-27 20:00. Details below.', 'is valid from 2026-12-27 20:00 local time']
+    ['over', 'had 4 High until 2026-12-27 5:00 PM, no longer valid. Details below.', 'ended on 2026-12-27 5:00 PM local time'],
+    ['not begun', 'has 4 High from 2026-12-27 8:00 PM. Details below.', 'is valid from 2026-12-27 8:00 PM local time']
   ] as const;
   const check = (text: string, top: string, line: string): void => {
-    expect(text).toContain(`:** 2 Moderate, valid until 2026-12-28 17:00 local time; Chiemgau Alps South, at the edge too, ${top}`);
+    expect(text).toContain(`:** 2 Moderate, valid until 2026-12-28 5:00 PM local time; Chiemgau Alps South, at the edge too, ${top}`);
     expect(text).toContain('**Danger level: 2 Moderate**');
     expect(text).toContain(`Chiemgau Alps South (Salzburg), whose bulletin has 4 High. By this computer's clock that bulletin ${line}`);
     expect(text).not.toContain('✅');
@@ -542,7 +542,7 @@ describe('get_alerts in Italy, over the states of both files of AINEVA', () => {
         point: TONALE, country: 'it', detail: 'summary',
         read: service => (service === 'IT-25' ? states['both files'](service) : reading({ ok: false })(service))
       });
-      expect(text).toContain('1 Low (another level could not be read, so the danger may be higher), valid until 2026-12-29 00:00');
+      expect(text).toContain('1 Low (another level could not be read, so the danger may be higher), valid until 2026-12-29 12:00 AM');
       expect(text).toContain('from then 1 Low (another level could not be read, so the danger may be higher)');
     });
   });

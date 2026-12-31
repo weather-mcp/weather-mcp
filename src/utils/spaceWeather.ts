@@ -793,7 +793,14 @@ export interface AuroraSectionInput {
   grid: Part<OvationGrid>;
   /** Sun altitude at the point now, degrees; omitted from the text when not finite. */
   sunAltitudeDeg: number | undefined;
+  /** The time at which the age of the grid is judged, after the last request. Without it the age is not judged. */
+  nowMs?: number;
 }
+
+/** Past this age of its forecast time the grid is called old; a project limit. NOAA renews the file every few minutes. */
+export const OVATION_OLD_AFTER_MS = 3 * 60 * 60 * 1000;
+
+const OLD_GRID_LINE = "*NOAA's file is old: the time it is valid for is more than 3 hours ago, so this chance may not hold now.*";
 
 /**
  * The low-latitude limit of the aurora sentence, in degrees; a project limit.
@@ -826,6 +833,7 @@ export function formatAuroraSection(input: AuroraSectionInput): string {
     lines.push(
       `**${cell.probability}%** probability of aurora overhead per NOAA's OVATION model, valid for ${valid} (nearest 1° grid cell, ${cellLatText(cell.cellLat)}, ${cellLonText(cell.cellLon)}).`
     );
+    if (input.nowMs !== undefined && input.nowMs - grid.forecastTimeMs > OVATION_OLD_AFTER_MS) lines.push(OLD_GRID_LINE);
     if (cell.probability > 0 && Math.abs(input.latitude) <= NO_OVERHEAD_AURORA_LATITUDE_DEG) lines.push(LOW_LATITUDE_LINE);
   }
   if (typeof input.sunAltitudeDeg === 'number' && Number.isFinite(input.sunAltitudeDeg)) {

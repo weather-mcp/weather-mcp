@@ -11,6 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The tool reference is short enough to read.** `docs/TOOLS.md` went from 600 KB to about 130 KB. For each tool it now has the parameters with limits and defaults, an example, what each part of the answer means, where it covers, and what the answer does not say. The sections for single countries are tables. How the server waits, chooses, counts and refuses is in `docs/TOOL_CONTRACTS.md`, `docs/ERROR_HANDLING.md` and `docs/COVERAGE.md`. All headings that other pages link to are kept. No output changed.
 
+## [1.152.3] - 2026-12-31
+
+### Fixed
+
+- **`get_alerts` reads all warnings of a storm day in Europe.** When a country's full MeteoAlarm feed is too slow, the server reads the short list and the document of each warning, and it stopped at 200. On 31 December the Swiss list named 267, so 67 were left out and only counted as `could not be read`. The limit is now 1,000. The most severe warnings are read first. Those of unknown severity are no longer read last. This also holds for the Netherlands.
+- **`get_space_weather` no longer shows a storm watch for a day that is a year ahead.** NOAA's watch messages list their days with no year. A message issued just after midnight UTC on 1 January that still listed 31 December was read as 31 December of the new year, so the finished day stayed in the answer as a watch in effect. The same happened with the last day of any month in a message issued on the first of the next. Such a day now counts as past.
+- **`get_forecast` no longer leaves out the frostbite line for the last night.** On the US daily forecast a line for the hours after midnight stood under the next day. When that day was not in the list, for example with `days: 1`, the line was missing. It now stands under the night, for the hours that belong to it.
+- **US current conditions name no fog when the report gives another cause.** The word beside the visibility came from the number alone, so light snow at 0.8 miles read `(fog)` and heavy rain at 2 miles read `(haze/mist)`. When the report names snow, rain, smoke, dust or another cause, and no fog, mist or haze that fits, the line now has the number only.
+- **A hidden sky is in words.** `**Cloud Cover:** VV at 1411ft` now reads `Sky hidden, vertical visibility 1411ft`.
+- **`compare_models` names every model that expects other weather.** It named two at most, so a third one with a thunderstorm was left out. This is the conditions line of `detail: "standard"` and `"full"`; `"summary"` stays one short line for each day.
+- **`compare_models` and `ensemble_spread` count a day without a comparison.** With such a day in the range, also at its end, `Good across all 2 days` now reads `Good on the 2 of 3 days that could be compared`.
+- **`get_aviation_weather` no longer puts an upper limit on a hazard that goes higher.** For a SIGMET with `TOP ABV FL490` the altitude read `up to 49,000 ft (FL490)`. It now reads `tops above 49,000 ft (FL490)`. The raw SIGMET below it was always right.
+- **`get_aviation_weather` names the second turbulence or icing value of a pilot report.** A report of `CONS LGT CHOP OCNL MOD CHOP` read `turbulence LGT CHOP`. It now reads `turbulence LGT CHOP and MOD CHOP`.
+- **`get_aviation_weather` no longer says `no ceiling` for a broken, overcast or obscured layer that has no height.** The line now says `ceiling height not stated`. Beside a layer with a height it says `ceiling 3,000 ft (OVC), or lower: another layer has no height stated`.
+- **`get_river_conditions`: a US gauge just under its action level no longer reads `100% of action stage`** beside `NO FLOODING`. It now reads, for example, `99.6%`. A gauge that prints at its action level reads `100%` or more, also when it is a little under it before rounding, and a flow of `under 0.1 cfs` no longer reads `0%`.
+- **`get_space_weather` says when NOAA's aurora file is old.** When the time it is valid for is more than 3 hours ago, a line beside the chance says that it may not hold now. The number stays.
+- **`get_aviation_weather` shows the age of a METAR from 2 hours on**, as in `## Latest METAR — EGPI (5.7 hours ago)`. An airfield that is closed sends no new ones.
+- **`get_historical_weather` says what the recent US reports leave out.** The rows from NOAA never had precipitation amounts or wind gusts, and nothing said so. One line above them now does, and says that it does not mean there were none.
+- **More times in `get_alerts` follow the 12-hour or 24-hour clock.** Some times that this server formats itself were always on the 24-hour clock: those of Google's alerts, the update time of Environment Canada's marine zones, and the times of the avalanche bulletins of Switzerland, Austria and Italy. With the 12-hour setting, which is the default, `valid until 2026-12-28 17:00 Swiss time` now reads `valid until 2026-12-28 5:00 PM Swiss time`. In `get_weather_summary` they also follow `time_format` and `units` of the call. The 24-hour text is unchanged, and so is every time that is shown as its source published it.
+- **The modelled sea section of `get_marine_conditions` has a heading that fits.** `## 🌊 Modelled Tide and Sea Temperature` also stood above a temperature alone, for example beside official US tide predictions. It now reads `## 🌊 Modelled Sea Temperature` there, and `## 🌊 Modelled Tide` where only the tide follows.
+- **Model values are no longer called an observation.** `get_air_quality` and the Open-Meteo report of `get_marine_conditions` put `Observation Time` above values that a model computed. The label is now `Modelled Values For`. The air quality answer, also in `get_weather_summary`, now says where these values come from: the Copernicus Atmosphere Monitoring Service (CAMS), through Open-Meteo. Measured values, such as those of a station or a buoy, keep their labels.
+
 ## [1.152.2] - 2026-12-31
 
 ### Fixed
@@ -5865,7 +5887,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...HEAD
+[1.152.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...v1.152.3
 [1.152.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...v1.152.2
 [1.152.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...v1.152.1
 [1.152.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...v1.152.0

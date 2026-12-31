@@ -9,7 +9,7 @@ person needs before any change. The detail is in `docs/`: `TOOL_CONTRACTS.md` (p
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It works worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.152.2 (Production Ready)
+- **Version:** 1.152.3 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -144,7 +144,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - **Automatic enhancement over parameter proliferation.** If new context needs no new upstream input, gate it on conditions rather than adding a parameter.
 - **Existing output must stay byte-identical when a new flag/key is absent.** Add new service parameters **optional and trailing**, so `undefined` ⇒ the old path *by construction*. New request variables get a new cache key; no-flag request URLs must not change.
 - **Verify byte-identity by diffing built-dist output against the branch base** (md5 of the rendered text for a US point, a non-US point, imperial and metric), and treat the existing fixture tests for that path as the lock — they should pass **unedited**. Live feeds drift, so run before/after spawns back-to-back.
-- **A clock time that the server formats follows the 12-hour or 24-hour setting; a time printed as published does not.** US alert times and the end in the alert banner take `timeFormat`. `get_alerts` has no unit parameters, so it uses the server's setting; `get_weather_summary` passes the clock of its call as a trailing argument, never through `args`.
+- **A clock time that the server formats follows the 12-hour or 24-hour setting; a time printed as published does not.** US alert times and the end in the alert banner take `timeFormat`. So do Google's alert times, ECCC's marine zone update time and the Swiss, Austrian and Italian avalanche times (`clockText`, which has no default form). `get_alerts` has no unit parameters, so it uses the server's setting; `get_weather_summary` passes the clock of its call as a trailing argument, never through `args`.
 - **One render path per release.** A new computed feature ships on one path (NOAA or Open-Meteo or METAR) and the others get an honest "not available on this source" note.
 - **The `source` parameter never cross-falls-back between authorities that answer *different questions*** (gauge vs model, station vs model, incident vs hotspot). An out-of-coverage forced source gets a coverage disclosure, not a fabricated all-clear.
 
@@ -360,15 +360,15 @@ Input validated on every user-facing function; the right error class; security e
 
 ## Project Status
 
-- **Version:** 1.152.2 — Production Ready ✅
-- **Test Coverage:** 43,600 tests, 100% pass rate
+- **Version:** 1.152.3 — Production Ready ✅
+- **Test Coverage:** 43,745 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.152.3:** Every warning of a storm day in Europe is read, and clearer forecast, river, aviation and aurora lines
 - **New in v1.152.2:** Rain amounts that differ and light rain are named in the forecast comparison
 - **New in v1.152.1:** US alert times follow the 24-hour clock
-- **New in v1.152.0:** Hazards named beside the counts of warnings, and a sky word for the whole day
 
 ## Useful References
 
@@ -382,7 +382,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-31 (v1.152.2)
+**Last Updated:** 2026-12-31 (v1.152.3)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

@@ -51,7 +51,7 @@ import { formatRipCurrentBlock, selectRipCurrentRisk } from '../../src/utils/sur
 /** After the MFL (08:11Z) and the TBW (08:55Z) text, before both expire (22:00Z). */
 const NOW = Date.parse('2026-12-21T09:05:00Z');
 const OBSERVED_HEADING = '## 🌊 Observed Water Levels, Tides and Buoys';
-const MODELLED_HEADING = '## 🌊 Modelled Tide and Sea Temperature';
+const MODELLED_HEADING = '## 🌊 Modelled Sea Temperature';
 
 interface Point {
   latitude: number;
@@ -451,7 +451,7 @@ describe('dispatch', () => {
 
       const result = await client.callTool({ name: 'get_marine_conditions', arguments: { ...MIAMI.at } });
       const content = result.content as Array<{ type: string; text: string }>;
-      expect(content[0].text).toContain(`\n\n${blockOf(MIAMI, 'America/New_York')}\n\n**Observation Time:**`);
+      expect(content[0].text).toContain(`\n\n${blockOf(MIAMI, 'America/New_York')}\n\n**Modelled Values For:**`);
       expect(result).not.toHaveProperty('isError');
       expect(points).toHaveBeenCalledTimes(1);
       expect(text).toHaveBeenCalledTimes(1);

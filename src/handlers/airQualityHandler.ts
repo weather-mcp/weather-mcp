@@ -455,6 +455,13 @@ export async function handleGetAirQuality(
 }
 
 /**
+ * The source of every value of Open-Meteo's answer. The sections of ECCC, NEA, NOAA and Google name their own, and ECCC's
+ * and NEA's are measured, so the line speaks only for the values that name none. Open-Meteo asks its users to credit CAMS.
+ */
+const CAMS_SOURCE_LINE =
+  '*Values with no other source named are modelled by the Copernicus Atmosphere Monitoring Service (CAMS) and come from Open-Meteo. They are not measurements.*';
+
+/**
  * Format air quality data as markdown
  */
 function formatAirQuality(
@@ -487,7 +494,8 @@ function formatAirQuality(
 
   const current = data.current;
   // The tool has no unit parameters, so the server's own clock format applies; the summary has them and passes its own.
-  output += `**Observation Time:** ${formatWallClockDateTime(current.time, timeFormat)}\n\n`;
+  output += `**Modelled Values For:** ${formatWallClockDateTime(current.time, timeFormat)}\n`;
+  output += `${CAMS_SOURCE_LINE}\n\n`;
 
   // The scale actually shown: the point's own scale when it has a value,
   // else the other scale when that one does. With neither, no block renders.

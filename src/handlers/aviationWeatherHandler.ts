@@ -47,6 +47,7 @@ import {
   type TafPick
 } from '../utils/tafForecast.js';
 import { formatZulu, formatZuluRange } from '../utils/zuluTime.js';
+import { formatObservationAge } from '../utils/timezone.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
 import {
   MAX_HAZARD_ITEMS,
@@ -387,7 +388,11 @@ function ceilingText(group: TafGroup): string | undefined {
       (note): note is string => note !== undefined
     );
     const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
-    return `ceiling ${formatFeet(group.ceilingFt)}${suffix}`;
+    const orLower = group.hasLayerWithoutHeight ? ', or lower: another layer has no height stated' : '';
+    return `ceiling ${formatFeet(group.ceilingFt)}${suffix}${orLower}`;
+  }
+  if (group.hasLayerWithoutHeight) {
+    return 'ceiling height not stated';
   }
   return group.cloudsStated ? 'no ceiling' : undefined;
 }
@@ -520,14 +525,24 @@ export async function fetchStationMetar(
   }
 }
 
+/** From this age on the heading says how old the METAR is; an airfield that is closed sends none. A project limit. */
+const METAR_AGE_FROM_MINUTES = 120;
+
+/** ` (5.7 hours ago)` for a report from `METAR_AGE_FROM_MINUTES` on; '' for a younger one or an unreadable time. */
+function oldMetarSuffix(metar: MetarObservation, now: Date): string {
+  if (!isFiniteNumber(metar.obsTime)) return '';
+  const minutes = Math.floor((now.getTime() - metar.obsTime * 1000) / 60_000);
+  return minutes >= METAR_AGE_FROM_MINUTES ? ` (${formatObservationAge(minutes)})` : '';
+}
+
 /** The `## Latest METAR` section. */
-export function renderMetarSection(outcome: MetarOutcome): string {
+export function renderMetarSection(outcome: MetarOutcome, now: Date): string {
   const heading = `## Latest METAR — ${outcome.icao}`;
   switch (outcome.kind) {
     case 'found': {
       const raw = typeof outcome.metar.rawOb === 'string' && outcome.metar.rawOb.length > 0 ? outcome.metar.rawOb : undefined;
       return raw !== undefined
-        ? [heading, '', fenceRawText(raw)].join('\n')
+        ? [`${heading}${oldMetarSuffix(outcome.metar, now)}`, '', fenceRawText(raw)].join('\n')
         : [heading, '', `No current METAR for ${outcome.icao}.`].join('\n');
     }
     case 'none':
@@ -1149,14 +1164,15 @@ export async function handleGetAviationWeather(
   logFeedFailure('SIGMET', sigmets);
   gairmets.forEach(pull => logFeedFailure('G-AIRMET', pull));
 
+  // The clock is read again after the last wait: an advisory can start or end while the requests run (G385).
+  const settledAt = now();
   const sections = [
     renderAviationHeader(reference),
-    // The clock is read again after the last wait: an advisory can start or end while the requests run (G385).
-    renderHazardsSection(sigmets, gairmets, reference, now(), at),
+    renderHazardsSection(sigmets, gairmets, reference, settledAt, at),
     renderTafSection(tafOutcome, reference)
   ];
   if (metarOutcome !== undefined) {
-    sections.push(renderMetarSection(metarOutcome));
+    sections.push(renderMetarSection(metarOutcome, settledAt));
   }
   sections.push(renderPirepSection(pirepOutcome, reference, at), renderAviationFooter());
 

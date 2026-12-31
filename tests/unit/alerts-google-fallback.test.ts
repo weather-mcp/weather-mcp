@@ -325,8 +325,8 @@ describe('get_alerts — Google Weather renderer (D5)', () => {
     const text = await render([alertFixture()]);
 
     // 02:00Z at +10:00 is 12:00 local; 08:00Z is 18:00 local.
-    expect(text).toContain('**Effective:** 2026-08-18 12:00 (+10:00)');
-    expect(text).toContain('**Expires:** 2026-08-18 18:00 (+10:00)');
+    expect(text).toContain('**Effective:** 2026-08-18 12:00 PM (+10:00)');
+    expect(text).toContain('**Expires:** 2026-08-18 6:00 PM (+10:00)');
   });
 
   it('falls back to the published instant when timezoneOffset is absent', async () => {
@@ -439,21 +439,21 @@ describe('get_alerts — Google Weather renderer (D5)', () => {
     // "36000s" is +10:00, so 02:00Z renders as 12:00 local.
     const text = await render([alertFixture()]);
 
-    expect(text).toContain('**Effective:** 2026-08-18 12:00 (+10:00)');
-    expect(text).toContain('**Expires:** 2026-08-18 18:00 (+10:00)');
+    expect(text).toContain('**Effective:** 2026-08-18 12:00 PM (+10:00)');
+    expect(text).toContain('**Expires:** 2026-08-18 6:00 PM (+10:00)');
   });
 
   it('parses a negative seconds offset', async () => {
     // -18000s is -05:00, so 02:00Z renders as 21:00 the previous day.
     const text = await render([alertFixture({ timezoneOffset: '-18000s' })]);
 
-    expect(text).toContain('**Effective:** 2026-08-17 21:00 (-05:00)');
+    expect(text).toContain('**Effective:** 2026-08-17 9:00 PM (-05:00)');
   });
 
   it('still accepts a ±HH:MM offset defensively', async () => {
     const text = await render([alertFixture({ timezoneOffset: '+05:30' })]);
 
-    expect(text).toContain('**Effective:** 2026-08-18 07:30 (+05:30)');
+    expect(text).toContain('**Effective:** 2026-08-18 7:30 AM (+05:30)');
   });
 
   it('renders object-shaped safety recommendations, including subtext', async () => {

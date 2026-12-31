@@ -415,6 +415,66 @@ describe('a flow-first series that cannot be compared says so', () => {
   });
 });
 
+describe('a reading just under the action level', () => {
+  const line = async (observed: GaugeStatus, action: { stage?: number; flow?: number } = { stage: 9, flow: 9000 }, flowUnits = 'cfs') => {
+    const flood = { flowUnits, categories: { action } };
+    return /% of|\*\*Current .*/.exec(section(await gaugeBlock(made(observed, undefined, flood)), 'Flood Stages'))?.[0];
+  };
+
+  it.each([
+    [8.97, '**Current stage is 99.6% of action stage**'],
+    [8.99, '**Current stage is 99.8% of action stage**'],
+    [8.95, '**Current stage is 99% of action stage**'],
+    [8.999, '**Current stage is 100% of action stage**'],
+    [9, '**Current stage is 100% of action stage**'],
+    // Prints as 9.00 ft and counts as ACTION, so it stays 100%.
+    [8.996, '**Current stage is 100% of action stage**'],
+    [9.03, '**Current stage is 100% of action stage**'],
+    [-0.02, '**Current stage is 0% of action stage**']
+  ])('stage %s ft', async (stage, expected) => {
+    expect(await line(status(stage, 'ft', -999, 'kcfs'))).toBe(expected);
+  });
+
+  it('a flow', async () => {
+    expect(await line(status(8.97, 'kcfs', 4, 'ft'))).toBe('**Current flow is 99.6% of action flow**');
+  });
+
+  // Exact tenths, which a floating-point quotient puts just under.
+  it.each([
+    [32.37, 32.5, '99.6%'],
+    [32.36, 32.5, '99.5%'],
+    [32.33, 32.5, '99%'],
+    [44.91, 45, '99.8%'],
+    [9.95, 10, '99.5%'],
+    [9.94, 10, '99%'],
+    [999.99, 1000, '99.9%']
+  ])('%s of %s', async (reading, level, percent) => {
+    expect(await line(status(reading, 'ft', -999, 'kcfs'), { stage: level })).toBe(`**Current stage is ${percent} of action stage**`);
+    expect(await line(status(reading, 'kcfs', 4, 'ft'), { flow: level }, 'kcfs')).toBe(`**Current flow is ${percent} of action flow**`);
+  });
+
+  // The reading prints in tenths under 0.5 cfs, and as "under 0.1 cfs" below that.
+  it.each([
+    [0.4, 0.4, '100%'],
+    [0.3988, 0.4, '100%'],
+    [0.4021, 0.4, '101%'],
+    // Over the level as sent, though it prints as 0.4 cfs.
+    [0.442, 0.43, '103%'],
+    [0.4, 0.401, '99.7%'],
+    [0.2, 0.4, '50%'],
+    [0.04, 0.04, '100%'],
+    [0.0399, 0.04, '99.7%'],
+    [0.04, 0.4, '10%'],
+    [0.04, 9000, 'under 1%'],
+    [0.4, 9000, '0%'],
+    [0, 9000, '0%']
+  ])('a small flow: %s cfs of %s', async (flow, level, percent) => {
+    const expected = `**Current flow is ${percent} of action flow**`;
+    expect(await line(status(flow, 'cfs', 4, 'ft'), { flow: level })).toBe(expected);
+    if (level < 1) expect(await line(status(flow / 1000, 'kcfs', 4, 'ft'), { flow: level })).toBe(expected);
+  });
+});
+
 describe('the units of the flood levels', () => {
   const table = async (flood: Partial<Flood>) => section(await gaugeBlock(made(status(6.75, 'kcfs', 9.1, 'ft'), undefined, flood)), 'Flood Stages');
 

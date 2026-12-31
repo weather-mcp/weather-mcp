@@ -1310,7 +1310,7 @@ describe('the real services over a stubbed transport', () => {
     describe("Cortina in the evening, beside AINEVA's two bulletins", () => {
       const TODAY = '**Danger level: 3 Considerable**, above the tree line';
       const TOMORROW = '**Danger level: 3 Considerable**, above 2,200 m';
-      const NEXT = '**Next bulletin, valid from 2026-12-03 00:00 to 2026-12-04 00:00 local time:** 3 Considerable above 2,200 m';
+      const NEXT = '**Next bulletin, valid from 2026-12-03 12:00 AM to 2026-12-04 12:00 AM local time:** 3 Considerable above 2,200 m';
       const UNREAD = 'The avalanche bulletin of the AINEVA avalanche service Veneto could not be read';
       const TODAY_UNREAD = 'The bulletin for today could not be read (not available)';
       const ITALY = { slug: 'italy', code: 'IT' };
@@ -1590,9 +1590,9 @@ describe('the real services over a stubbed transport', () => {
       });
 
       it('a list over its limit, with all the documents of the limit read: not asked again', async () => {
-        await shown(Array.from({ length: 201 }, (_, nth) => `d${nth}`), {}, () => undefined);
+        await shown(Array.from({ length: 1_001 }, (_, nth) => `d${nth}`), {}, () => undefined);
         expect(lists()).toBe(1);
-        expect(count(url => /feeds-netherlands\/d/.test(url))).toBe(200);
+        expect(count(url => /feeds-netherlands\/d/.test(url))).toBe(1_000);
       });
 
       it.each([{ name: 'refused (403)', reply: { status: 403, data: '' } }, { name: 'empty', reply: { data: '' } }])(

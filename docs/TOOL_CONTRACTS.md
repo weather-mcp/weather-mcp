@@ -101,7 +101,8 @@ request, but a failure is one stated line. A validation error with minutely, sea
   hourly request. NOAA: the gridpoint that the forecast already reads, with the published wind chill where present, and
   NWS's published WBGT where usable (°C, peak interval 24 h at most), else the estimate. Not in the summary. Today's
   line is for the worst hour still ahead that passes a band; with none, the day's line stays and says that its hour has
-  passed.
+  passed. NOAA daily: the hours after midnight of a last night with no day below it give their frostbite line, and no
+  heat line, under that night.
 - *NWS HeatRisk*: levels 1–4 at local noon, in NWS's words, on the NOAA path, contiguous US, whatever the temperature.
   Positive assertion only.
 - *Sky word of a day* (Open-Meteo daily list): codes 0 to 3 come from the day's mean cloud cover (20, 50, 80 %), never
@@ -193,6 +194,8 @@ is refused by name.
 
 **`compare_models`**
 
+- The conditions line of `standard` and `full` names every model that differs. Days that could not be compared are
+  counted in the first line (`Good on the 2 of 3 days that could be compared`), in `ensemble_spread` too.
 - `best_match` is a reference line and is in no statistic, because it is a blend of the same models.
 - An amount under 0.25 mm (0.01 in) is not measurable precipitation.
 - A model with no data is dropped by name. With fewer than two models left the answer is an error.
@@ -279,6 +282,8 @@ has `Sea-Level Pressure`.
 - *Gust.* A gust that NWS leaves out of a decoded report (`null`, flag `Z`) is read from that report's raw text when the
   text's wind speed and direction agree with NWS's. The wind line says so, nothing is computed from it, and a line
   without a gust says nothing about gusts.
+- *Visibility word.* `fog`, `dense fog` and `haze/mist` come from the number, but never beside a report that names
+  another cause (`presentWeather`, not the weather in the vicinity) and none that fits. No weather named: the number alone.
 - *Clouds.* When NWS sends an empty list of layers, `Cloud Cover` is read from the raw text of that same report and says
   so. All or nothing: every group in a known form, heights rising, amounts not falling, all copies equal. `SKC` and a
   height of 000 are refused; remarks are never read. No other line uses these clouds, so the sun wording of the heat
@@ -399,7 +404,7 @@ table is in `src/utils/wis2Observations.ts`.
   - Night (`is_day`, or the Sun below the horizon at the observation) and overcast (`OVC`, `OVX`, or 94 % of cloud)
     change the caveat of the heat line only, never its band.
   - A missing input omits the line.
-- **Visibility words** follow the figure in the unit that is printed.
+- **Visibility words** follow the figure in the unit that is printed, but see *Visibility word* above.
 - **US Drought Monitor line**: the unit is called by its kind (county, parish, borough, planning region, municipality,
   census area, city, municipio, else area). Shares are rounded one by one. A point just across the border sends the
   Census lookup and gets no line. A map row whose `none` and D0 shares do not add up to 100 % (0.5 tolerance) is
@@ -428,6 +433,11 @@ says otherwise. Everything here that `get_alerts` shows, the summary shows too.
 **US (NWS) times**: Updated, Effective, Expires, Onset and Ends are formatted by the server in the zone of the place and
 follow its 12-hour or 24-hour setting; the tool has no clock parameter, and the summary passes the clock of its call. No
 decision reads the formatted text. NWS's own prose stays as published.
+
+**Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the
+alert; with no usable offset the time stays as published), the update time of an ECCC marine zone (UTC), and the validity
+and publication of the avalanche bulletins of SLF, Austria and Italy. The clock is a required argument on the way, so a
+caller cannot forget it. All other times print as published (`formatPublishedTime`), in both settings.
 
 **On every CAP source** (the national feeds and MeteoAlarm)
 
@@ -490,6 +500,10 @@ asks that site.
 - *Any other country* reads its short list only when its JSON feed ends in a timeout or an oversize. The list is asked
   20 s after the feed and waited for at most 20 s, with the same note and never a ✅ (`listUpdated`). The full feed
   always wins when it arrives. Any other error stands. The list's requests stop with the last answer that waits for it.
+- *Every short list*: at most 1,000 documents. The extreme ones are read first, then the others, the most severe first, in
+  turn with those of unknown or missing severity, so that neither kind can block the other and the limit or the clock
+  leaves out mild ones. Each one left out is counted as unread. The order of the answer does not depend on the order of
+  reading.
 - *Sweden, Switzerland, the United Kingdom, Estonia and Latvia*: warnings drawn over the point or within 5 km
   (`nearKm`), and those with no whole outline, come first, then all others, each group with the full display limit. Here
   and in Norway, those over the point, those that may apply and those beside it each have that limit too. This never
@@ -735,7 +749,8 @@ ends with `times corrected as stated above` when they are.
 In TOOLS.md: `### 4. get_historical_weather`, with one table for the measured station sections. In COVERAGE.md: `##
 Historical weather`.
 
-- **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates.
+- **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates. The NOAA rows have no precipitation
+  amounts and no gusts, and one line above them says so and that it does not mean there were none.
 - **SPC preliminary storm reports**: automatic for US points and ranges up to 7 report days, from 2011-10-01, within 25
   mi.
   - A failed or not-published day has its own line. Never an implied all-clear.
@@ -937,6 +952,8 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
   - One NWS map-service request at 2 dp, 5 s cap, 6 s wait. A known non-`us` country makes no request.
   - A 0 can also mean outside the grid, so it is never printed. Absence is never clean air.
   - A date with fewer than 6 hours left in the data is listed only when its peak reaches 5 μg/m³.
+- **Model values are never called an observation**: Open-Meteo's values stand under `Modelled Values For`, with one line
+  that names CAMS and Open-Meteo. It speaks only for values with no other source named, because AQHI and PSI are measured.
 
 ### Details of the get_air_quality answer
 
@@ -1176,6 +1193,8 @@ Easy to break:
 
 - A trend is `steady` when a flow changed by less than 5 % or 1 cfs (project limit). When the two newest readings are
   over 24 hours apart, the change has no direction. A gauge whose series cannot be fetched has no trend.
+- A reading under a flood level, as sent and as printed, never reads `100%` of it: from 99.5 % on it has one decimal,
+  cut and not rounded. One at the level or over it, or printed so, never reads less. `under 0.1 cfs` reads `under 1%`.
 - Flood levels are NOAA's own, not rounded, one row for each that is published. The category comes from NOAA's status
   and does not depend on them. A failed threshold lookup leaves the rows out. Forecast points are marked by the number
   as shown.
@@ -1406,8 +1425,11 @@ The summary does not reach it.
 
 - SIGMETs and G-AIRMETs whose area contains the point. A SIGMET that is issued and starts later is listed apart, never
   as valid now. G-AIRMETs cover the contiguous US only.
-- The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR, and PIREPs within 100 nm and 3
-  h.
+- The TAF (own or nearest, raw and decoded by field name), the TAF airport's raw METAR (its age in the heading from 2 h
+  on), and PIREPs within 100 nm and 3 h.
+- A decoded line never says less than the raw text beside it: tops "above" a level are not "up to" it, the second
+  hazard value of a PIREP is named, and a ceiling layer with no height is never "no ceiling", nor left out beside a
+  layer that has one.
 - Aviation units and Zulu times, whatever the unit settings.
 - **Hazards are contract**: a failed, empty, oversize, cycle-changing or untestable feed is never "none". METAR and
   PIREPs are garnish.
@@ -1460,7 +1482,8 @@ The summary does not reach it.
   `at least Kp …` with the count. A day with none, before a later row, is stated. The single period that ends every file
   shows only at storm level.
 - *Aurora*: the OVATION probability of aurora overhead at the nearest 1° cell, with a local darkness line (Sun below
-  −12°). Within 5° of the equator, a line under a number above 0 says that it is no sign of aurora. No visibility
+  −12°). Within 5° of the equator, a line under a number above 0 says that it is no sign of aurora. A grid valid for
+  more than 3 hours ago keeps its number, with a line that it is old; one with an unreadable time is refused. No visibility
   verdict; cloud cover is not included. UTC times.
 
 ### Details of the get_space_weather answer

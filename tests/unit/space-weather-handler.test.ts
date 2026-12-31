@@ -191,6 +191,37 @@ describe('get_space_weather — all four inputs answer', () => {
     );
   });
 
+  it('a grid valid for more than 3 hours ago is called old beside the chance; at 3 hours it is not', async () => {
+    const OLD = "*NOAA's file is old: the time it is valid for is more than 3 hours ago, so this chance may not hold now.*";
+    const at3h = GRID.forecastTimeMs + 3 * 60 * 60 * 1000;
+    const { swpc } = source();
+    expect((await run(FAIRBANKS, swpc, at3h)).text).not.toContain('is old');
+    const lines = section((await run(FAIRBANKS, swpc, at3h + 1)).text, 'Aurora').split('\n');
+    expect(lines[2]).toMatch(/^\*\*0%\*\* probability of aurora overhead .* valid for 2026-11-30 21:52Z /);
+    expect(lines[3]).toBe(OLD);
+  });
+
+  it('judges the age of the grid after the last wait, and the other sections at the time of the call', async () => {
+    const start = GRID.forecastTimeMs + 3 * 60 * 60 * 1000 - 1;
+    let time = start;
+    vi.spyOn(Date, 'now').mockImplementation(() => time);
+    const { fns, swpc } = source();
+    fns.getKpRows.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      time += 2;
+      return KP;
+    });
+    const ask = async (nowMs?: number): Promise<string> =>
+      (await handleGetSpaceWeather(FAIRBANKS, swpc, store(), geocoder().service, nowMs)).content[0].text;
+    const before = await ask(start);
+    time = start; // The first call moved the clock past the limit.
+    const slow = await ask();
+    expect(before).not.toContain('is old');
+    expect(section(slow, 'Aurora')).toContain("\n*NOAA's file is old: ");
+    const rest = (text: string): string => text.slice(0, text.indexOf('## Aurora'));
+    expect(rest(slow)).toBe(rest(before));
+  });
+
   it('a cell the grid does not hold renders its own line, not 0 %', async () => {
     const { swpc } = source();
     const { text } = await run({ latitude: 10, longitude: 10 }, swpc);

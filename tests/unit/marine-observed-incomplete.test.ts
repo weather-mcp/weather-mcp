@@ -39,7 +39,6 @@ import {
   parseWaterTempStationIndex,
   type WaterTempStationIndex,
 } from '../../src/utils/coopsWaterTemp.js';
-import { MODELLED_SECTION_HEADING } from '../../src/utils/modelledTide.js';
 import { parseLatestObs } from '../../src/utils/buoyObs.js';
 import { logger } from '../../src/utils/logger.js';
 import { CoopsService } from '../../src/services/coops.js';
@@ -440,18 +439,20 @@ describe('the modelled tide list below a tide part failed by a dropped row (G229
       NOW_FIX
     );
     const report = await appendModelledSection('# Marine Conditions Report\n', pending, observed, TZ_EAST);
-    const at = report.indexOf(MODELLED_SECTION_HEADING);
+    const at = report.search(/^## 🌊 Modelled /m);
     if (at === -1) throw new Error(`no modelled section in:\n${report}`);
     return report.slice(at);
   }
 
   it('the tide index dropped a row: the modelled tide list renders', async () => {
     const modelled = await modelledBelow({ ...bostonRoutes(), tidepredictions: withBadRow(TIDE_BODY) });
+    expect(modelled.split('\n')[0]).toBe('## 🌊 Modelled Tide and Sea Temperature');
     expect(count(modelled, MODELLED_TIDE_HEADING)).toBe(1);
   });
 
   it('the same index complete: the official list renders, so the modelled list is suppressed', async () => {
     const modelled = await modelledBelow(bostonRoutes());
+    expect(modelled.split('\n')[0]).toBe('## 🌊 Modelled Sea Temperature');
     expect(count(modelled, MODELLED_TIDE_HEADING)).toBe(0);
     expect(count(modelled, '**Sea surface temperature (modelled):**')).toBe(1);
   });

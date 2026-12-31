@@ -100,6 +100,23 @@ describe('order and repeats', () => {
     expect(names(index)).toEqual(['c', 'e', 'a', 'd', 'b']);
   });
 
+  it('reads the extreme ones first, then a known and an unknown or missing severity in turn', () => {
+    const index = read(
+      feed(
+        entry('a', 'Minor') + entry('b', 'Odd') + entry('c', 'Severe') + entry('d', 'Extreme') + entry('e', '') +
+          entry('f', 'Unknown') + entry('g', 'Minor') + entry('g-area-2', 'Odd', `${FOLDER}g`)
+      )
+    );
+    const lastPart = ({ url }: { url: string }): string => url.slice(FOLDER.length);
+    expect(index.documents.map(lastPart)).toEqual(['d', 'c', 'a', 'g', 'b', 'e', 'f']);
+    expect(index.readOrder.map(lastPart)).toEqual(['d', 'c', 'g', 'a', 'b', 'e', 'f']);
+  });
+
+  it('asks for a severe warning before twelve of unknown severity can take every request', () => {
+    const unknown = Array.from({ length: 12 }, (_, i) => entry(`u${i}`, 'Unknown')).join('');
+    expect(read(feed(unknown + entry('severe', 'Severe'))).readOrder[0].url).toBe(`${FOLDER}severe`);
+  });
+
   it('counts the most severe entry of a document', () => {
     const second = entry('b-area-2', 'Extreme', `${FOLDER}b`);
     expect(names(read(feed(entry('a', 'Severe') + entry('b', 'Minor') + second)))).toEqual(['b', 'a']);
@@ -157,7 +174,7 @@ describe('a link with a fragment', () => {
 
 describe('an empty list', () => {
   it('is read when the envelope is whole', () => {
-    expect(read(feed(''))).toEqual({ documents: [], unreadable: 0, updated: '2026-12-24T10:10:40.140450Z' });
+    expect(read(feed(''))).toEqual({ documents: [], readOrder: [], unreadable: 0, updated: '2026-12-24T10:10:40.140450Z' });
   });
 
   it.each([
@@ -208,12 +225,12 @@ describe('limits', () => {
     expect(refusal(many(8_001))).toBe('shape');
   });
 
-  it('refuses a body over 12 MiB', () => {
+  it('refuses a body over 20 MiB', () => {
     const body = feed(entry('a'));
     const padded = (bytes: number): string => body + ' '.repeat(bytes - Buffer.byteLength(body));
-    expect(names(read(padded(12 * 1024 * 1024)))).toEqual(['a']);
-    expect(refusal(padded(12 * 1024 * 1024 + 1))).toBe('shape');
-  }, 30_000); // Reads 12 MiB: about 2 s, and over the default 5 s on a busy machine.
+    expect(names(read(padded(20 * 1024 * 1024)))).toEqual(['a']);
+    expect(refusal(padded(20 * 1024 * 1024 + 1))).toBe('shape');
+  }, 30_000); // Reads 20 MiB: about 3 s, and over the default 5 s on a busy machine.
 });
 
 describe('an entry that names no usable document', () => {

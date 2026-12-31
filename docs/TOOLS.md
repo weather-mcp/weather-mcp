@@ -213,7 +213,7 @@ For US places the answer also has the record high and low of the date with their
 
 #### Model comparison
 
-**`compare_models: true`** answers "how sure is this forecast?". It compares GFS, ECMWF IFS, ICON, GEM and UKMO, and gives for each day the temperature spread with an agreement word, how many models have measurable precipitation, the wind range, and the most common condition with the models that differ.
+**`compare_models: true`** answers "how sure is this forecast?". It compares GFS, ECMWF IFS, ICON, GEM and UKMO, and gives for each day the temperature spread with an agreement word, how many models have measurable precipitation, the wind range, and at `standard` and `full` the most common condition with every model that differs.
 
 - **Agreement across models is only a sign of certainty.** A tight spread can still be wrong.
 - `Good`, `Moderate` or `Low` rests on the daily high and on precipitation. When at most half of the models give an amount, the word is for temperature only, and the day says so. When all models are wet but the highest amount is at least three times the lowest and 5 mm (0.2 in) more, the word is never `Good`.
@@ -275,8 +275,8 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 - **Age.** Read it. `⚠️ This observation is dated later than this computer's clock` means that the age is unknown and the report may be old. So does a time that is not readable.
 - **Values from the raw text.** NWS sometimes sends no decoded values, often in Hawaii and Puerto Rico. The server then reads the raw text of the report, and the line says so. NWS may not have checked those values.
 - **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. Rain or snow after the time in `Hour to …` is not in that amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
-- **Clouds.** Many automatic stations do not see clouds above 12,000 ft, so `Clear` can mean `Clear below 12500ft`. No cloud line does not mean a clear sky.
-- **Visibility words** (`clear`, `haze/mist`, `fog`, `dense fog`) follow the figure as shown.
+- **Clouds.** Many automatic stations do not see clouds above 12,000 ft, so `Clear` can mean `Clear below 12500ft`. `Sky hidden, vertical visibility 1411ft` means that the sky cannot be seen. No cloud line does not mean a clear sky.
+- **Visibility words** (`clear`, `haze/mist`, `fog`, `dense fog`) follow the figure as shown. When the report names another cause, such as snow, rain, smoke or dust, and no fog, mist or haze that fits, there is only the number.
 
 **From Open-Meteo:** precipitation names its period, normally `Last 15 minutes`, and is split into rain, showers and snowfall. There is no visibility, snow depth or cloud layer.
 
@@ -319,7 +319,7 @@ Official weather warnings in force for a place, from the authority of its countr
 | `active_only` | boolean | `true` | US: `false` also lists ended alerts. Every other source gives current warnings only, and a note says so |
 | `detail` | `summary`, `standard`, `full` | `standard` | `summary`: counts, or headline and times. `standard`: up to 10 warnings with instructions. `full`: up to 25, with the complete description and web links. The US list has no such limit: every alert is shown at every level. A Canadian list with several types or colours can show up to twice as many. In the groups for your point, each kind of warning has the limit for itself |
 
-There are no unit parameters. US times follow the server's 12-hour or 24-hour setting (`WEATHER_TIME_FORMAT`, `WEATHER_UNITS`), in the zone of the place. All other times are shown as published.
+There are no unit parameters. These times follow the server's 12-hour or 24-hour setting (`WEATHER_TIME_FORMAT`, `WEATHER_UNITS`): US alerts (zone of the place), Google's alerts (offset of the alert), Canada's marine zones (UTC), and the avalanche bulletins of Switzerland, Austria and Italy. All other times are shown as published.
 
 **Examples:**
 ```
@@ -407,7 +407,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 - **Country level.** Outside the six countries below, a warning in the list may not affect your point.
 - **Warnings for your point** (mainland Norway, Sweden, Switzerland, the United Kingdom, Estonia, Latvia). The first group has the warnings drawn over your point, those within 5 km of it, and those with no usable area; `**Area note:**` says which. Then come the others. **None for your point is not an all-clear.** Coastal warnings are drawn only along the shore, so one farther away than 5 km can matter too. The ✅ needs that the whole country has none.
 - Entries that the publisher marks green or as over are counted in one line and not listed.
-- **The short list.** The Netherlands always, and other countries when their full list is too slow or too large, are read from MeteoAlarm's short list. It covers today and normally tomorrow, without warnings that start later or have no end. Such an answer says so and **never has a ✅**.
+- **The short list.** The Netherlands always, and other countries when their full list is too slow or too large, are read from MeteoAlarm's short list. It covers today and normally tomorrow, without warnings that start later or have no end. At most 1,000 warnings are read, the most severe and those of unknown severity first; the rest is counted as not read. Such an answer says so and **never has a ✅**.
 - Some Swiss warnings hold for certain heights only; the answer says that there are such, not which.
 - Every answer has MeteoAlarm's link and its notice about delays.
 
@@ -425,7 +425,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the state) and the Italian Alps (South Tyrol, Trentino, and AINEVA for Piedmont, Aosta Valley, Lombardy, Veneto and Friuli Venezia Giulia):
 
-> **Avalanche danger (Tyrol), Gurgler Group:** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-28 17:00 local time. Details below.
+> **Avalanche danger (Tyrol), Gurgler Group:** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-28 5:00 PM local time. Details below.
 >
 > ## Avalanche danger (Avalanche Warning Service Tyrol)
 >
@@ -535,7 +535,7 @@ The start date decides for the whole range: a US range that starts earlier comes
 
 - **Precipitation, snowfall and gusts of an hour are for the hour that ends at the time shown** (archive). In daily rows they cover 23:00 on the evening before to 23:00 on the date.
 - **Archive rows:** an hour without a precipitation line was dry **or has no value**. `**Precipitation not known:**` counts the hours without one.
-- **Recent US dates (NOAA reports) never show a precipitation amount**, only temperature, conditions, wind, humidity and sea-level pressure. **That does not mean that it was dry.** Read the official station record below for the daily amount.
+- **Recent US dates (NOAA reports) show no precipitation amounts and no wind gusts. That does not mean that there were none**, and a line above the rows says so. Read the official station record below for the daily amount.
 - **Today.** Rows end at the present hour. A daily answer has no row for a day that is not over. For the rest of the day use `get_forecast`.
 - **Clock changes.** Times follow the clock of the place on that day, and a `**Timezone:**` line names the zone where needed. An hour that comes twice has the zone's short name. In daily answers a note names the days whose values are up to one hour off. **Some answers are one hour off without a note.** In Aysén (Chile), when you ask from April to September: winter dates since 2025, and in Cochrane nearly every date. And where the server runs on a Node with old time zone data: winter dates from before November 2026 in Vancouver, Edmonton, Yellowknife and Winnipeg, most dates from before 20 September 2026 in Morocco, and winter dates from before October 2024 in Paraguay.
 
@@ -681,7 +681,7 @@ Air quality index, pollutants, UV index and pollen for any place, from the CAMS 
 "Get air quality forecast for Paris for the next 5 days"
 ```
 
-**The answer** has the index with its category, health advice also for sensitive groups, the pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃) and the UV index with advice.
+**The answer** has the index with its category, health advice also for sensitive groups, the pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃) and the UV index with advice. `**Modelled Values For:**` gives the time of the values. **They are from the CAMS models, not measured**, except where a section names another source.
 
 - **Which index.** The US AQI for the US and its territories, the European EAQI elsewhere, Canada included. The other one stands on a second line. When the index of the place has no value, the other one takes its place, and a note says so. In `get_weather_summary`, plain coordinates in southern Canada get the US AQI.
 - **`**Main pollutant:**`** is the one that sets the index. The line is left out when a part of the index is missing, which says nothing about the air.
@@ -806,7 +806,7 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 
 #### Modelled tide and sea temperature
 
-`## 🌊 Modelled Tide and Sea Temperature` works worldwide where the model has a sea cell (not on the Great Lakes, inland or at river ports such as London and Hamburg):
+`## 🌊 Modelled Tide and Sea Temperature` (or `## 🌊 Modelled Tide`, `## 🌊 Modelled Sea Temperature`, when there is only one part) works worldwide where the model has a sea cell (not on the Great Lakes, inland or at river ports such as London and Hamburg):
 
 ```
 - High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)
@@ -947,7 +947,7 @@ Each gauge has its distance, stage and flow, the trend (`↗ rising (+0.5 ft / 6
 - **Old readings.** A reading over 6 hours old has an `**Age:**` line and does not show the river now. Its category reads `(at the time of the reading; the state now is not known)`. The 6 hours are this server's limit.
 - **A category for a time that has passed, is not known or is still ahead** says so. None of these has a ✅.
 - **`Not shown below`** names gauges further away in the radius with a category of ACTION or higher. **`Not shown: 2 gauges … cannot read`** counts rows that the server could not use. That is not an all-clear.
-- A stage is compared with stages and a flow with flows. When a value or its unit cannot be read, or cannot be compared, a line says so.
+- A stage is compared with stages and a flow with flows. Just under the action level the share has a decimal (`99.6% of action stage`); `100%` means that the reading is at the level or prints so. When a value or its unit cannot be read, or cannot be compared, a line says so.
 - `✅ Active` is the state of the gauge, not of the river. `❌ Out of Service` can still show an old reading.
 
 #### Great Britain (Environment Agency)
@@ -1197,10 +1197,10 @@ A full answer is in [`examples/aviation-briefing.md`](../examples/aviation-brief
 
 **The answer, in this order:**
 
-1. **`## Hazards at this point`**: `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET that starts later is under `**Issued and not valid yet:**`.
-2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
-3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw.
-4. **`## Pilot reports (PIREPs)`**: within 100 nm (185 km) in the last 3 hours, newest first, up to 10. **None reported says nothing about conditions.**
+1. **`## Hazards at this point`**: `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET that starts later is under `**Issued and not valid yet:**`. `tops above 49,000 ft (FL490)` means that there is no upper limit.
+2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. `ceiling height not stated` is a ceiling with no height in the text; `ceiling 3,000 ft (OVC), or lower` means that another layer has none. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
+3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw. From 2 hours of age on the heading gives it (`5.7 hours ago`): a closed airfield sends no new ones.
+4. **`## Pilot reports (PIREPs)`**: within 100 nm (185 km) in the last 3 hours, newest first, up to 10. Two values for turbulence or icing are both named; a second one that is negative is only in the raw text. **None reported says nothing about conditions.**
 
 **Units and times are always those of aviation**: knots, statute miles, feet and flight levels, nautical miles, UTC. The unit settings do not change them.
 
@@ -1242,6 +1242,7 @@ A full answer is in [`examples/space-weather.md`](../examples/space-weather.md).
 
 - **Whether you will see the aurora.** The chance is for aurora **overhead**, now, in a grid cell of 1°. Aurora low on the horizon can be seen from farther away. Clouds are not included: see `get_current_conditions`.
 - Near the equator the model can give a few percent. A line then says that aurora is not expected there.
+- When NOAA's aurora file is valid for a time more than 3 hours ago, a line says that it is old and that **the chance may not hold now**.
 - **`Could not be retrieved` and `no current period` are not an all-clear**, and a missing value reads `not published`, never 0. A message under `**Could not be read**` may be a warning in effect.
 - When some of NOAA's four files fail, the other parts still show. When all fail, you get an error.
 - There is no solar wind, X-ray series or 27-day outlook. `get_weather_summary` has no space weather.
@@ -1339,7 +1340,7 @@ The change per decade in annual temperature and precipitation at a place, from 1
 - **NWS HeatRisk**, for example `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, …`. It rates heat against the local climate, so a level can appear on a 70 °F day. Levels 1 to 4 are Minor, Moderate, Major and Extreme.
 - **The sun.** The estimated WBGT assumes full sun, and the line says so when the worst hour is at night or overcast. On the NOAA path, NWS's own WBGT forecast, which counts sun and cloud, is used where there is one.
 - **Today.** The line is for the worst hour still to come. If none of those passes a band, the day's line stays with `*That hour has passed.*` A line says when an hour to come has no data and a worse one is possible.
-- **Where.** Daily and hourly forecasts from NOAA and Open-Meteo. In an hourly forecast the lines stand in one block after the rows. Not with the MET Norway fallback, nor in the other views or `get_weather_summary`.
+- **Where.** Daily and hourly forecasts from NOAA and Open-Meteo. In an hourly forecast the lines stand in one block after the rows. In the US daily forecast the frostbite line for the hours after midnight of the last night stands under that night. Not with the MET Norway fallback, nor in the other views or `get_weather_summary`.
 - **No line is not an all-clear.** The data behind it can fail without a message.
 
 ## Conditions word of a day
@@ -1754,7 +1755,7 @@ The default is **imperial**. Set another default for the server with environment
 "Wind in knots for the marina"                → wind_speed_unit: "kn"
 ```
 
-- **`get_alerts` takes no unit parameters.** Its US times follow the server's clock. Times shown as published keep their own clock and offset.
+- **`get_alerts` takes no unit parameters.** The times that this server formats ([which ones](#3-get_alerts)) follow the server's clock; in `get_weather_summary` they follow `time_format` and `units` of the call. Times shown as published keep their own clock and offset.
 - **`get_river_conditions` takes no unit parameters.** Its levels (not the US stages) follow the server's `WEATHER_DISTANCE_UNIT` or `WEATHER_UNITS`, and with miles a flow in m³/s also has ft³/s.
 - **These keep their own units:** `get_aviation_weather`, the wave output of `get_marine_conditions`, US river stages (feet), and the mixing heights and transport wind of the fire weather section.
 - **The text of NWS under a daily period** keeps its own wind unit. A line above the periods says so when it differs from yours.
