@@ -34,6 +34,7 @@ import { buildSingaporeForecastSection, type SingaporeForecastDeps } from './sin
 import { resolveNordicNowcast, type NordicNowcastDeps } from './nordicNowcast.js';
 import {
   holdsFrostbiteLine,
+  noaaDisplayedDates,
   renderThermalStressByDay,
   resolveForecastThermalStress,
   resolveNoaaForecastThermalStress,
@@ -1554,6 +1555,7 @@ async function formatNOAAForecast(
     : new Map<string, string>();
   /** The index of the period that prints the lines of a local date. */
   const thermalPeriodOf = new Map<string, number>();
+  const shownDates = noaaDisplayedDates(periods, timezone);
 
   const amounts = periodAmounts(gridpointRead);
 
@@ -1777,6 +1779,15 @@ async function formatNOAAForecast(
           output += `${text}\n`;
         }
       }
+    }
+
+    // The hours after midnight of a night whose next day is not listed: their frostbite line stands under the night.
+    const morningAfter = thermalLines.size > 0 && granularity === 'daily' && period.endTime
+      ? DateTime.fromISO(period.endTime, { zone: timezone }).minus({ milliseconds: 1 }).toISODate()
+      : null;
+    if (morningAfter && !shownDates.includes(morningAfter)) {
+      const text = thermalLines.get(morningAfter);
+      output += text ? `${text}\n` : '';
     }
 
     // Astronomy block: once per calendar date, after the date's first period
@@ -3020,7 +3031,9 @@ function overallAgreementLine(
 
   let summary: string;
   if (good === assessable.length) {
-    summary = `Good across all ${assessable.length} ${plural(assessable.length, 'day', 'days')}`;
+    summary = assessable.length === days.length
+      ? `Good across all ${assessable.length} ${plural(assessable.length, 'day', 'days')}`
+      : `Good on the ${assessable.length} of ${days.length} days that could be compared`;
   } else {
     // Leading run of good days — the practically useful shape of the answer
     // ("trust the next three days, watch the weekend").
@@ -3366,7 +3379,9 @@ function ensembleOverallLine(
 
   let summary: string;
   if (high === assessable.length) {
-    summary = `High across all ${assessable.length} ${plural(assessable.length, 'day', 'days')}`;
+    summary = assessable.length === days.length
+      ? `High across all ${assessable.length} ${plural(assessable.length, 'day', 'days')}`
+      : `High on the ${assessable.length} of ${days.length} days that could be compared`;
   } else {
     // Leading run of high-confidence days — the practically useful shape of
     // the answer ("trust the next three days, watch the weekend").

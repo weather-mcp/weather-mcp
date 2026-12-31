@@ -741,6 +741,32 @@ function hasPropertiesObject(observation: ObservationResponse): boolean {
   return properties !== null && typeof properties === 'object' && !Array.isArray(properties);
 }
 
+/** Weather that hides the view and is no fog, mist or haze: any precipitation, smoke, dust, sand, ash or spray. */
+const OTHER_OBSCURING_WEATHER = /DZ|RA|SN|SG|IC|PL|GR|GS|UP|FU|VA|DU|SA|PY|PO|SQ|SS|DS/;
+
+/**
+ * The word beside a visibility, or `''`. Low visibility alone does not tell the cause, so fog, mist or haze is not
+ * named when the weather of the same report gives another cause and not that one. With no weather in the report the
+ * number alone decides.
+ */
+function visibilityWord(miles: number, presentWeather: unknown): string {
+  const { denseFog, fog, hazeMist, clear } = DisplayThresholds.visibility;
+  if (miles >= clear) return 'clear';
+  if (!(miles < hazeMist)) return '';
+  const codes = (Array.isArray(presentWeather) ? (presentWeather as unknown[]) : [])
+    .map(entry => (entry as { rawString?: unknown } | null)?.rawString)
+    // `VC` is weather near the station, not at it
+    .filter((code): code is string => typeof code === 'string' && !code.includes('VC'));
+  const isFog = codes.some(code => /FG|BR/.test(code));
+  const isHaze = codes.some(code => code.includes('HZ'));
+  const isOther = codes.some(code => OTHER_OBSCURING_WEATHER.test(code));
+  if (miles < fog) {
+    if (!isFog && (isHaze || isOther)) return '';
+    return miles < denseFog ? 'dense fog' : 'fog';
+  }
+  return isOther && !isFog && !isHaze ? '' : 'haze/mist';
+}
+
 /** Half of 0.01 in, the smallest amount a US station can report. NWS sometimes sends a trace as 0.1 mm. */
 const TRACE_BELOW_MM = 0.127;
 
@@ -1471,17 +1497,8 @@ async function formatNOAACurrentConditions(
       : shownVisibility;
     output += `**Visibility:** ${formatVisibilityQV(props.visibility, prefs)}`;
 
-    // Add descriptive text for visibility
-    if (visibilityMiles < DisplayThresholds.visibility.denseFog) {
-      output += ` (dense fog)`;
-    } else if (visibilityMiles < DisplayThresholds.visibility.fog) {
-      output += ` (fog)`;
-    } else if (visibilityMiles < DisplayThresholds.visibility.hazeMist) {
-      output += ` (haze/mist)`;
-    } else if (visibilityMiles >= DisplayThresholds.visibility.clear) {
-      output += ` (clear)`;
-    }
-    output += `\n`;
+    const word = visibilityWord(visibilityMiles, props.presentWeather);
+    output += word ? ` (${word})\n` : `\n`;
   }
 
   // Cloud cover details. NWS often drops the layers of a report whose text has them. Those are used on this
@@ -1499,7 +1516,8 @@ async function formatNOAACurrentConditions(
       'BKN': 'Broken clouds',
       'OVC': 'Overcast',
       'CLR': 'Clear',
-      'SKC': 'Sky clear'
+      'SKC': 'Sky clear',
+      'VV': 'Sky hidden'
     };
 
     const clouds = cloudLayers
@@ -1510,6 +1528,8 @@ async function formatNOAACurrentConditions(
           const heightFt = layer.base.unitCode.includes('m')
             ? layer.base.value * 3.28084
             : layer.base.value;
+          // The height beside VV is how far up one can see.
+          if (layer.amount === 'VV') return `${desc}, vertical visibility ${formatHeightFromFt(heightFt, prefs)}`;
           // The height beside CLR is how far up the sensor looks, not a layer.
           return `${desc} ${layer.amount === 'CLR' ? 'below' : 'at'} ${formatHeightFromFt(heightFt, prefs)}`;
         }
