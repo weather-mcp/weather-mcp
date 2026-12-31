@@ -292,11 +292,11 @@ describe('AINEVA in the evening', () => {
     'IT-32-BZ': readOf('IT-32-BZ', one('IT-32-BZ-18-02', 'low', PROVINCE)), 'IT-32-TN': readOf('IT-32-TN', one('IT-32-TN-16', 'moderate', PROVINCE))
   };
 
-  it('names a region beside it that has a higher level after midnight too', () => {
+  it.each([['24h', '2026-12-29 17:00'], ['12h', '2026-12-29 5:00 PM']] as const)('names a region beside it that has a higher level after midnight too, %s', (form, end) => {
     const veneto34 = withNext('IT-34', one('IT-34-BL-01', 'considerable', ITALIAN_DAY.today), one('IT-34-BL-01', 'low', ITALIAN_DAY.next));
-    const { topLine, section } = evening(answerInItaly(corner, { 'IT-34': veneto34, ...provinces }));
-    expect(topLine).toContain('; from then 1 Low (Fassa Valley, at the edge too, has 2 Moderate until 2026-12-29 17:00). Details below.');
-    expect(section).toContain('1 Low. Its texts are not shown here. This place is also at the edge of Fassa Valley (Trentino), which has 2 Moderate until 2026-12-29 17:00.\n');
+    const { topLine, section } = regionalAvalancheParts(answerInItaly(corner, { 'IT-34': veneto34, ...provinces }), 'summary', ITALY_EVENING, form, 'km');
+    expect(topLine).toContain(`; from then 1 Low (Fassa Valley, at the edge too, has 2 Moderate until ${end}). Details below.`);
+    expect(section).toContain(`1 Low. Its texts are not shown here. This place is also at the edge of Fassa Valley (Trentino), which has 2 Moderate until ${end}.\n`);
   });
 
   it("names the service whose bulletin for today could not be read when it is another one's level", () => {

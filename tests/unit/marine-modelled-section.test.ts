@@ -158,12 +158,15 @@ function count(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
-/** The section block, from its heading to the end. Throws unless exactly one well-formed section. */
+/**
+ * The section block, from its heading to the end. Throws unless the report has exactly the expected heading. Whole lines
+ * are compared, because one of the three headings is the start of another.
+ */
 function sectionOf(text: string, heading = MODELLED_SECTION_HEADING): string {
-  const n = count(text, heading);
-  if (n !== 1) throw new Error(`expected one modelled section, found ${n} in:\n${text}`);
-  const section = text.slice(text.indexOf(heading));
-  const lines = section.split('\n');
+  const report = text.split('\n');
+  expect(report.filter((line) => line.startsWith('## 🌊 Modelled'))).toEqual([heading]);
+  const lines = report.slice(report.indexOf(heading));
+  const section = lines.join('\n');
   if (lines[1] !== INTRO || lines[2] !== '') {
     throw new Error(`section does not open with the heading, the intro and a blank line:\n${section}`);
   }
