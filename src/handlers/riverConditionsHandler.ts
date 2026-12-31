@@ -261,7 +261,9 @@ export function computeStageTrend(
  * Steady trends omit the near-zero magnitude. Readings more than a day apart get the change without a direction.
  */
 export function formatStageTrend(trend: StageTrend): string {
-  const signed = `${trend.delta >= 0 ? '+' : ''}${trend.delta.toFixed(1)}`;
+  // The sign is that of the printed number: a fall of 0.04 ft is no `-0.0`.
+  const shown = displayValue(trend.delta, 1);
+  const signed = `${shown < 0 ? '-' : '+'}${Math.abs(shown).toFixed(1)}`;
   const farApart = farApartChange(`${signed} ft`, trend.windowHours);
   if (farApart !== undefined) return farApart;
   if (trend.direction === 'steady') {

@@ -47,6 +47,8 @@ describe('readings more than a day apart', () => {
   it('24 hours is a trend as before, 25 is not, for stage and flow', () => {
     expect(formatStageTrend({ direction: 'rising', delta: 1, windowHours: 24 })).toBe('↗ rising (+1.0 ft / 24h)');
     expect(formatStageTrend({ direction: 'steady', delta: 0, windowHours: 25 })).toBe('(+0.0 ft since the reading before it, 25 hours earlier)');
+    expect(formatStageTrend({ direction: 'steady', delta: -0.04, windowHours: 25 })).toBe('(+0.0 ft since the reading before it, 25 hours earlier)');
+    expect(formatStageTrend({ direction: 'falling', delta: -0.06, windowHours: 25 })).toBe('(-0.1 ft since the reading before it, 25 hours earlier)');
     const flow = (hours: number) => flowTrend([{ time: 0, value: 3 }, { time: hours * 3600_000, value: 5 }], 6);
     expect(flow(24)).toBe('↗ rising (+2000 cfs / 24h)');
     expect(flow(25)).toBe('(+2000 cfs since the reading before it, 25 hours earlier)');

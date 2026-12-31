@@ -61,6 +61,7 @@ import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
 import { hoursOnPlaceClock, missingRows } from '../utils/answerClock.js';
+import { localHourOf } from '../utils/pastDays.js';
 import { clockZoneOfAnswer } from '../utils/timezone.js';
 
 const FROSTBITE_MARK = '🥶 **Frostbite risk';
@@ -72,10 +73,34 @@ export function holdsFrostbiteLine(text: string): boolean {
 
 const PASSED_HOUR_NOTE = '*That hour has passed.*';
 
-/** The hour that runs at `nowMs`, written as the hours of a series are. `null` when the zone cannot be read. */
+/**
+ * The hour that runs at `nowMs`, written as the hours of a series are. `null` when the zone cannot be read: Luxon would
+ * take this computer's zone for a missing one (G297), and then no hour is called passed. With the present rules of the
+ * zone, as `hoursOnPlaceClock` reads the hours.
+ */
 function runningHour(nowMs: number, zone: string | undefined): string | null {
-  const now = DateTime.fromMillis(nowMs, { zone });
-  return now.isValid ? now.toFormat("yyyy-MM-dd'T'HH:00") : null;
+  const hour = localHourOf(nowMs, zone);
+  return hour === undefined ? null : `${hour}:00`;
+}
+
+/**
+ * Whether an hour of `date` that is still to come has no input for one side, so that a worse hour cannot be ruled out.
+ * `published` has NWS's own values for that side, and one of those is enough.
+ */
+function hasUnknownHourAhead(
+  side: 'heat' | 'cold', series: ThermalHourSeries, date: string, running: string | null, published?: readonly (number | null)[]
+): boolean {
+  if (running === null) return false;
+  const isKnown = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+  return series.time.some((time, i) => {
+    if (typeof time !== 'string' || time.slice(0, 10) !== date || isPassed(time, running) || isKnown(published?.[i])) return false;
+    const temperature = series.temperatureF[i];
+    if (!isKnown(temperature)) return true;
+    // The two limits of `pickDailyThermalPeaks`: beyond them an hour has no line, whatever the other value is.
+    return side === 'heat'
+      ? temperature >= DisplayThresholds.temperature.showHeatIndex && !isKnown(series.relativeHumidity[i])
+      : temperature <= 50 && !isKnown(series.windMph[i]);
+  });
 }
 
 /** Whether an hour is one of today's that ended before the hour that runs now. */
@@ -89,13 +114,15 @@ function begunDates(dates: readonly string[], running: string | null): string[] 
 }
 
 /**
- * The line for one side (heat or cold) of a day. `whole` is the line of the day's worst hour, and `ahead` makes the
+ * The line for one side (heat or cold) of a day, and whether an hour ahead is unknown. `whole` is the line of the day's worst hour, and `ahead` makes the
  * line of the worst hour that is still to come. An hour that has passed gives way to one ahead, and is marked when
- * no hour ahead passes a band.
+ * no hour ahead passes a band. `isUnknown` tells whether an hour ahead has no input.
  */
-function preferAhead(whole: string | null, time: string | undefined, running: string | null, ahead: () => string | null): string | null {
-  if (whole === null || time === undefined || !isPassed(time, running)) return whole;
-  return ahead() ?? `${whole} ${PASSED_HOUR_NOTE}`;
+function preferAhead(
+  whole: string | null, time: string | undefined, running: string | null, ahead: () => string | null, isUnknown: () => boolean
+): { text: string | null; isUnknown: boolean } {
+  if (whole === null || time === undefined || !isPassed(time, running)) return { text: whole, isUnknown: false };
+  return { text: ahead() ?? `${whole} ${PASSED_HOUR_NOTE}`, isUnknown: isUnknown() };
 }
 
 const FULL_SUN_CAVEAT =
@@ -287,16 +314,18 @@ export async function resolveForecastThermalStress(
       if (!peak) continue;
       const ahead = aheadPeaks.get(date);
       // Cold before heat: the current-conditions order.
-      const rendered = [
+      const sides = [
         preferAhead(peak.cold ? coldLine(peak.cold, prefs) : null, peak.cold?.time, running, () =>
-          ahead?.cold ? coldLine(ahead.cold, prefs) : null),
+          ahead?.cold ? coldLine(ahead.cold, prefs) : null, () => hasUnknownHourAhead('cold', placeHours.block, date, running)),
         preferAhead(peak.heat ? heatLine(peak.heat, prefs) : null, peak.heat?.time, running, () =>
-          ahead?.heat ? heatLine(ahead.heat, prefs) : null)
-      ]
+          ahead?.heat ? heatLine(ahead.heat, prefs) : null, () => hasUnknownHourAhead('heat', placeHours.block, date, running))
+      ];
+      const rendered = sides
+        .map(({ text }) => text)
         .filter((line): line is string => line !== null)
         .map((line) => `${line}\n`)
         .join('');
-      if (rendered) lines.set(date, missing.on(date) ? `${rendered}${WORST_HOUR_CAVEAT}\n` : rendered);
+      if (rendered) lines.set(date, missing.on(date) || sides.some(({ isUnknown }) => isUnknown) ? `${rendered}${WORST_HOUR_CAVEAT}\n` : rendered);
     }
     return lines;
   } catch (error) {
@@ -453,6 +482,7 @@ export async function resolveNoaaForecastThermalStress(
     // Frostbite and heat: gate dates only; no gated hours means no sampling (codex-R2).
     const cold = new Map<string, string>();
     const heat = new Map<string, string>();
+    const unknownDates = new Set<string>();
     const { instantsMs, time } = hoursOf(gateDates, timeZone);
     if (instantsMs.length > 0) {
       // An all-zero windSpeed series is the "not forecast" fill (G163, A4), not a calm week.
@@ -519,9 +549,12 @@ export async function resolveNoaaForecastThermalStress(
         const day = whole.get(date);
         if (!day) continue;
         const rest = left.get(date);
-        const coldText = preferAhead(day.cold, day.coldTime, running, () => rest?.cold ?? null);
+        const { text: coldText, isUnknown: isColdUnknown } = preferAhead(day.cold, day.coldTime, running, () => rest?.cold ?? null, () =>
+          hasUnknownHourAhead('cold', series, date, running, windChillF));
         if (coldText !== null) cold.set(date, coldText);
-        const heatText = preferAhead(day.heat, day.heatTime, running, () => rest?.heat ?? null);
+        const { text: heatText, isUnknown: isHeatUnknown } = preferAhead(day.heat, day.heatTime, running, () => rest?.heat ?? null, () =>
+          hasUnknownHourAhead('heat', series, date, running, wbgtF));
+        if (isColdUnknown || isHeatUnknown) unknownDates.add(date);
         if (heatText === null) continue;
         heat.set(date, heatText);
         if (heatText === rest?.heat ? rest.isHeatPublished : day.isHeatPublished) nwsSourced = true;
@@ -533,7 +566,7 @@ export async function resolveNoaaForecastThermalStress(
     const keys = [...new Set([...gateDates, ...heatRisk.keys()])].sort();
     for (const date of keys) {
       // Cold, then HeatRisk, then heat.
-      const rendered = [cold.get(date), heatRisk.get(date), heat.get(date)]
+      const rendered = [cold.get(date), heatRisk.get(date), heat.get(date), unknownDates.has(date) ? WORST_HOUR_CAVEAT : undefined]
         .filter((line): line is string => line !== undefined)
         .map((line) => `${line}\n`)
         .join('');

@@ -17,9 +17,9 @@ describe('the swell words of the sea state line', () => {
     expect(words(0.1, 0.4, 7.96)).toBe('Conditions dominated by swell from distant systems.');
   });
 
-  it('are as before for long swell, no period, wind waves and a mixed sea', () => {
+  it('name distant systems for long swell only, and never without a period', () => {
     expect(words(0, 0.8, 8.6)).toBe('Conditions dominated by swell from distant systems.');
-    expect(words(0, 0.8)).toBe('Conditions dominated by swell from distant systems.');
+    expect(words(0, 0.8)).toBe('Conditions dominated by swell.');
     expect(words(0.8, 0.1, 3)).toBe('Conditions dominated by local wind waves.');
     expect(words(0.8, 0.8, 3)).toBe('Mixed wind and swell conditions.');
   });

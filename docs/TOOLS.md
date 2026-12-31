@@ -1258,6 +1258,7 @@ The server automatically chooses the best data source based on your date range.
 `start_date` and `end_date` are calendar days at the location, for recent US dates too. A day counts from local midnight, also where UTC has not reached that date yet (9 AM in Tokyo, 11 AM in Sydney in summer).
 A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
 This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset and does not end after the UTC date.
+Near a border between two clocks, and in Xinjiang, the server asks the archive for its time zone before it refuses a date that begins within four hours. When the date has begun on that clock, it is answered. When the question fails, the date is refused.
 An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now. One that has begun neither there nor in UTC is refused in the same way: `End date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-23 (Pacific/Honolulu).`
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
@@ -3858,7 +3859,7 @@ There is no parameter.
   ratings.
 - **Today.** When the worst hour of today is over, the line is for the worst hour still to come. If
   no hour to come passes a band, the line of the whole day stays and ends with
-  `*That hour has passed.*`
+  `*That hour has passed.*` When an hour still to come has no data, a line says that a worse hour is possible.
 - **NWS HeatRisk (NOAA path).** NWS rates each day's heat 0–4 against the local climate. A date
   whose rating at local noon is 1–4 gets one line in NWS's own words, for example
   `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.`

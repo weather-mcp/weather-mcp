@@ -443,8 +443,8 @@ export function getSafetyAssessment(
     if (windWaveHeight > swellHeight * 1.5) {
       context = ' Conditions dominated by local wind waves.';
     } else if (swellHeight > windWaveHeight * 1.5) {
-      // A short period is young swell from near by, or no swell at all, as on a lake or a river.
-      const isDistant = swellPeriod === undefined || displayValue(swellPeriod, 1) >= DISTANT_SWELL_MIN_PERIOD_S;
+      // A short period is young swell from near by, or no swell at all, as on a lake or a river. An unknown one proves nothing.
+      const isDistant = swellPeriod !== undefined && displayValue(swellPeriod, 1) >= DISTANT_SWELL_MIN_PERIOD_S;
       context = ` Conditions dominated by swell${isDistant ? ' from distant systems' : ''}.`;
     } else {
       context = ' Mixed wind and swell conditions.';
