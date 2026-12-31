@@ -236,316 +236,77 @@ For US places the answer also has the record high and low of the date with their
 `get_weather_summary` passes on `days`, `source`, `detail` and the units only. For every other option call `get_forecast`.
 
 ### 2. get_current_conditions
-Get current weather conditions for a location (global).
 
-**Parameters:**
-- `latitude` (required*): Latitude coordinate (-90 to 90)
-- `longitude` (required*): Longitude coordinate (-180 to 180)
-- `location_name` (optional): Name of a saved location — use instead of coordinates
-- `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context. On every source, a point in a US county (or county-equivalent) also gets one US Drought Monitor line for that unit (see [US Drought Monitor line](#us-drought-monitor-line)) and, where one of NOAA's two drought outlook maps has a drought word at the point, one line with [what NOAA expects of the drought](#drought-outlook)
-- `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**. For a point in the US — a place resolved to another country by name (a saved location or a `city_name`) uses the Open-Meteo normals — the first source that answers is used: NCEI's own service when an `NCEI_API_TOKEN` is configured, which serves NCEI's 1981-2010 normals (a token NCEI rejects falls through to the next source, with a note saying so); then, with no key, NCEI's 1991-2020 station normals from RCC ACIS, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low; then 1991-2020 normals computed from the Open-Meteo archive. Outside the US the Open-Meteo normals are the only source. An ACIS answer reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. An NCEI answer reads `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`, followed by the same station line (the elevation only when NCEI gives it in metres). A station that publishes no precipitation normal for the date (or only a trace) shows no `Normal Precipitation` line. The precipitation normal is for one day. The station search does not cross the antimeridian. When ACIS has no qualifying station, or fails, the Open-Meteo normals render with no note about it. An Open-Meteo answer costs one 1991-2020 archive pull per location, reused for every date there. The Open-Meteo normals count days in the standard time of the place. The table is kept on disk after its first fetch, so later sessions reuse it too (`WEATHER_ARCHIVE_DISK_CACHE`). For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS); when the place was resolved by name, the record station is in the place's own country. The records line ends `records since <year>`, or, for a station whose data ended before last year, its first and last years (`records 1840–2003` for Toronto). A `**Records station:**` line below it names the station and its distance, for example `**Records station:** CHICAGO MIDWAY AP — 9.2 mi away`
-- `source` (optional): `"auto"` (default), `"noaa"`, `"openmeteo"`, or `"metar"` — see Description. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
-- `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
+Current weather for any place: NOAA station reports in the US, Open-Meteo model values elsewhere, or airport reports (METAR) worldwide on request.
 
-*Coordinates not required when `location_name` or `city_name` is provided.
+**Parameters** (besides [location and units](#common-parameters)):
 
-**Description:**
-Automatically selects the best data source: NOAA for US locations (real station
-observations, richer detail) or Open-Meteo for international locations. Open-Meteo
-values are **model-interpolated, not station observations**, and the output footer
-says so. Use `source` to force a provider — `"openmeteo"` works anywhere including
-the US (useful for comparison), while `"noaa"` outside the US will error.
+| Parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `source` | `auto`, `noaa`, `openmeteo`, `metar` | `auto` | See below |
+| `include_fire_weather` | boolean | `false` | Fire weather indices, and drought lines for US counties |
+| `include_normals` | boolean | `false` | Climate normals, and US daily records, as in [get_forecast](#climate-normals). All sources |
 
-On `"auto"`, a NOAA 404 or other 4xx falls back to Open-Meteo, with a note above
-the data. When NOAA does not cover the point (for example Toronto, inside the US
-routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
-When the point resolved at NOAA but its station list then fails or cannot be read, it says
-`NOAA could not provide its current observations for this location; showing Open-Meteo model data instead.`
-A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
-With `source: "noaa"` there is no fallback: a list that cannot be read is an error
-that names the other sources.
+**Sources.**
 
-For some places NWS gives a station list with no station in it (as in much of south
-and west Alaska in December 2026). The server then asks for the stations of the NWS
-forecast office of that place and shows the nearest one within 25 km (15.5 mi), with
-its name, distance and height above sea level:
-`NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point, elevation 138ft.`
-Only a report from the last 6 hours with a temperature is used. When the nearest
-station has none, a farther one within 25 km can answer, and a note names both. When
-no station qualifies, or the office's list cannot be read, `"auto"` answers from
-Open-Meteo with the note above, and `source: "noaa"` is an error that says which.
+| `source` | What you get |
+|---|---|
+| `auto` | NOAA in the US, else Open-Meteo. When NOAA does not cover the point or its station list cannot be read, Open-Meteo answers with a note. Any other NOAA failure is an error |
+| `noaa` | US station reports only. An error elsewhere |
+| `openmeteo` | Anywhere. **Model values for your point, not a measurement**; the footer says so |
+| `metar` | Anywhere. **A real measurement, but at an airport** that can be tens of kilometres away. Never chosen by itself |
 
-**`source="metar"` — real station observations worldwide.** A METAR is the
-routine observation an airport issues, usually near :53 past the hour, with
-off-cycle `SPECI` reports when conditions change sharply. It is a genuine
-instrument reading rather than a model estimate. Outside the US it is the only
-source whose main report is an observation. (In Singapore, a separate
-[section of NEA readings](#singapore-readings-section) also follows the default
-report. In Canada, a separate
-[station reading](#canadian-station-readings-section) does, where one is near.)
-Sourced from NOAA's Aviation
-Weather Center (keyless), it works globally — including inside the US, where
-it is a useful second opinion carrying flight category and the raw METAR text.
-
-The tradeoff is deliberate and visible, which is why `"metar"` is never
-selected automatically: Open-Meteo estimates conditions *at your exact
-coordinates*, while a METAR measures them *at an airport* that may be tens of
-kilometers away. Neither strictly wins, so the choice stays yours. Each station
-report gives the station name, distance and 16-point bearing from the requested
-point, observation time and age. It includes the station elevation when
-available.
-
-Caveats are surfaced, not buried:
-- **Far station** — the nearest reporting station is 100–250 km away. When a
-  nearer one has only an older report, the line says
-  `Nearest station with a report of the last 90 minutes`.
-- **Stale observation** — nothing nearby has reported in the last 90 minutes
-  (accepted up to 6 hours; beyond that the station is not used). A fresh report
-  from a station within 100 km is taken in place of an older one from a nearer
-  station.
-- **Search not complete** — a wider request failed, or a report could not be
-  read. The station at hand is shown, and the line says that the search was not
-  complete. With no station at hand it is an error, never "no station".
-- **SPECI** — the report was issued off the hourly cycle.
-- **No station** — nothing within 250 km yields a friendly message, not an
-  error, and never a silent fallback to model data.
-
-Sparse reports are normal: wind gusts appear in ~14% of observations and
-present-weather in ~8%, so absent fields are omitted rather than rendered
-blank. A missing pressure, cloud height or station elevation is left out too.
-A visibility of `"10+"` keeps its qualifier (`+10 mi`) because "at
-least 10" is a floor, not a measurement of exactly 10.
-
-Limits on this source: `include_normals` and `include_fire_weather` work (see
-the Returns list below), and the thermal-stress lines render from the station's
-own temperature, dew point and sustained wind. TAF
-(aerodrome forecasts), SIGMETs, G-AIRMETs and pilot reports are in
-[`get_aviation_weather`](#18-get_aviation_weather), which also shows the raw METAR of
-the TAF airport.
-METAR is available only from `get_current_conditions`: `get_weather_summary`
-refuses `source: "metar"` with a validation error.
-
-**Mountain snowpack (automatic, on every source).** Near an automated USDA NRCS
-SNOTEL site in the western US or Alaska, the answer ends with a
-`## Mountain Snowpack (SNOTEL)` section: the site's latest snow water
-equivalent, its percent of median, snow depth and the median peak. There is no
-parameter, and the section is the **site's** measurement, not the point's. See
-[Mountain snowpack section](#mountain-snowpack-section).
-
-**Measured readings in Singapore (automatic, on the Open-Meteo and METAR
-sources).** In Singapore the answer ends with a `## Measured in Singapore (NEA)`
-section: heat stress (WBGT) with NEA's own level, rain, temperature and humidity,
-each from the nearest station within 10 km that has a value, with its distance and
-age. There is no parameter, and the main report does not change. See
-[Singapore readings section](#singapore-readings-section).
-
-**Measured station reading in Canada (automatic, on the Open-Meteo and METAR
-sources).** Near one of Environment and Climate Change Canada's own stations, the
-answer ends with a `## Measured nearby (Environment Canada)` section: the
-temperature, humidity, wind and last hour's precipitation from one station within
-25 km, with its distance, elevation and age. There is no parameter, and the main
-report does not change. See
-[Canadian station readings section](#canadian-station-readings-section).
-
-**Measured station reading in Finland, Denmark, Greenland, the Faroe Islands,
-Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
-Netherlands, Norway and South Tyrol (automatic, on the Open-Meteo source only).** Near a station of the national weather service (in South Tyrol, of the province), the answer ends with a `## Measured nearby (…)` section:
-the temperature, humidity, wind and precipitation from one station within 25 km and
-within 200 m of your point's elevation, with its distance, elevation and age. There
-is no parameter, and the main report does not change. See
-[Measured station readings in Europe and Greenland](#measured-station-readings-in-europe-and-greenland).
-
-**Example:**
+**Examples:**
 ```
-What are the current weather conditions in New York? (latitude: 40.7128, longitude: -74.0060)
-What's the weather right now in Tokyo?
+"What are the current weather conditions in New York?"
+"What's the weather right now in Tokyo?"
+"What is the airport at Nairobi actually reporting?"   (source: "metar")
 ```
 
-**Returns (US, via NOAA):**
-- The observation's time and age. When no nearby station gives a readable time, the report shows the reading, says that its time is not readable, and warns that it may be old
-- When the report shown is dated more than five minutes later than the clock of the computer that runs the server, the time line says so in place of an age, for example `(20 minutes ahead of this computer's clock)`. Below it stands: `⚠️ **This observation is dated later than this computer's clock**, so its age is unknown. The report's time or the clock is wrong. The observation may be old.` The values and a heat or frostbite line are still shown. Up to five minutes ahead reads `just now`
-- When the nearest station's observation has no readable temperature, dew point, wind speed or barometric pressure, the report shows the next station within 25 km (15.5 mi) that has readings, and a note names both stations and the distance. When no such station is found, the server reads the raw METAR text that NWS sends with the station's own recent reports, and takes temperature, dew point, humidity, wind and pressure from the newest one that it can read in full, if an older recent report agrees with it. The answer then says: `*NWS gives no decoded values for this station report. The temperature, dew point, humidity, wind and pressure below are read from the raw text of the same report; NWS may not have checked them.*` This happens often in Hawaii and Puerto Rico, and with `source="noaa"` in Guam and the US Virgin Islands. When the text cannot be used either, a note says the observation has none of the four values and points to `source="metar"` for an airport report. An observation with even one of the four values has no note
-- When the nearest station's report is over 6 hours old, has no readable time, or cannot be read, the report shows another station at any distance. A note names that station and gives its distance from the requested point. The distance is left out when NWS gives the station no usable position
-- Current temperature, humidity, wind, pressure. From a US station the pressure is the altimeter setting of the report and is marked `(altimeter setting)`. It can differ a little from the sea-level pressure that `get_historical_weather` shows for the same station, mostly on high ground. From Open-Meteo it is the sea-level pressure and is marked `(sea level)`
-- Wind gust, on the wind line, when it is at least 1.2 times the wind. NWS often leaves the gust out of its decoded values although the raw METAR text of the same report has it. When that text can be read in full and states the same wind speed and direction, the gust comes from the text, and the line says so: `**Wind:** 21 mph from 320°, gusting to 34 mph (gust read from the raw text of the same report)`. No other line uses that gust. A wind line without a gust does not mean that there was none
-- Heat index or wind chill (when applicable)
-- 24-hour temperature range
-- Recent precipitation: the last 1, 3 and 6 hours, each when the NWS report has a value. A report sent between two hourly ones counts its amount only from the last hourly report, so that line reads `Since the last hourly report (an hour at most)`. The amounts of that hourly report, at most 90 minutes old and at most an hour before the report shown, then follow; else the first line stands alone. Only the minute of a report tells the two kinds apart, so an extra report sent in minutes 50 to 59 still reads `Last Hour`. An amount that NWS marks as rejected or questionable is not shown. `trace` means that the station recorded less than it can measure (under 0.127 mm, half of 0.01 in), or too little to show in your unit. A period with no value in the report has no line, and no line does not prove that it was dry. When the newest report names rain or snow and gives no amounts, they come from the same station's last hourly report, at most 90 minutes old. Each line from the last hourly report names the time at which its period ended (`Hour to Dec 24, 2026, 9:54 PM EST`), and rain or snow after that time is not counted
-- Cloud cover and visibility (the visibility descriptor — `clear`, `haze/mist`, `fog`, `dense fog` — is keyed on the figure **as displayed**, **in the unit the report prints**, so it follows the km figure under metric preferences rather than a hidden miles value)
-- The cloud cover line has the height of each layer above the ground. NWS often sends a report without its cloud layers although the raw METAR text of the same report names them. When that text can be read in full and every cloud group in it is certain, the line comes from the text and says so: `**Cloud Cover:** Overcast at 8005ft (read from the raw text of the same report)`. One damaged, contradictory or unknown group, and the line stays out. `Clear` means the same as in NWS's own layers: many automatic stations do not see clouds above 12,000 ft. When NWS gives that height, the line has it: `Clear below 12500ft`. No other line uses these clouds: the heat stress estimate still takes the sky as unknown, so it can say "assuming full sun" beside an overcast sky, and the `Conditions` line is not made up from them. No cloud line does not mean a clear sky
-- Snow depth on ground (when available)
-- Climate normals comparison (when `include_normals=true`), plus the US record high/low for today's date with attribution "Records: NOAA Regional Climate Centers (ACIS)"
-- Fire weather indices (when `include_fire_weather=true`) — Haines Index, Grassland Fire Danger, Red Flag Threat, mixing height, transport winds, as published by NOAA
-  (the category beside each figure — Red Flag Threat, and on the international
-  path vapour-pressure deficit and topsoil moisture — is keyed on the value **as
-  displayed**, so the number and its label can never disagree). When NWS gives none of the three
-  indices, one line says so, and that this says nothing about the fire risk; the server makes no rating
-  of its own from the season or the region. Then come the
-  [US Drought Monitor line](#us-drought-monitor-line) for the county (or county-equivalent) and the
-  [drought outlook](#drought-outlook) at the point. Both still appear when the NOAA indices could not be
-  retrieved
-- Thermal-stress context in extreme conditions (automatic, see below)
-- The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site (automatic)
-- A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
-- All timestamps in local timezone, with the zone abbreviation (e.g. `12:50 AM CST`)
+**What every answer has**: time in the local zone, temperature with feels-like, dew point, humidity, wind, pressure, clouds and precipitation, where the source gives them. A missing value is left out. NOAA adds the 24-hour range, visibility, cloud layers and snow depth; Open-Meteo today's high and low.
 
-**Returns (international, via Open-Meteo):**
-- Current temperature and feels-like (when it diverges meaningfully from actual)
-- Today's high/low range
-- Dewpoint, humidity, wind with gusts, pressure, cloud cover percentage
-- Recent precipitation (broken out into rain/showers/snowfall when present). The first line names the period that the model's answer states, normally `Last 15 minutes`; when it states none, the line reads `Amount (period not stated)`
-- Climate normals comparison (when `include_normals=true`)
-- Fire weather (when `include_fire_weather=true`) — a **Fosberg Fire Weather
-  Index computed by this server** from the current temperature, humidity, and
-  sustained wind, with its category, plus a dryness-context block (vapour-pressure
-  deficit, topsoil moisture) when the model reports those values. Where the
-  model's grid cell is water or ice (both top soil layers read exactly 0), the
-  topsoil line says so instead of giving a value. If the model's current
-  temperature, humidity or sustained wind is missing or unusable, the section says
-  the index is unavailable and still shows any dryness lines and the derivation
-  note; with no dryness value either, it is the one line
-  `Fire weather inputs unavailable for this location.` Then comes the
-  [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
-  county or county-equivalent (for example a US point queried with `source="openmeteo"`), and the
-  [drought outlook](#drought-outlook) there
-- Thermal-stress context in extreme conditions (automatic, see below)
-- The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site
-  (automatic; for example a US mountain point queried with `source="openmeteo"`)
-- The [Singapore readings section](#singapore-readings-section) in Singapore
-  (automatic)
-- The [Canadian station readings section](#canadian-station-readings-section) near
-  an Environment and Climate Change Canada station in Canada (automatic)
-- The [station reports in 48 more countries](#station-reports-in-48-more-countries) are not included either.
-- The [measured station reading](#measured-station-readings-in-europe-and-greenland)
-  near a national station in Finland, Denmark, Greenland, the Faroe Islands,
-  Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
-  Netherlands and Norway, or near one of South Tyrol in Italy (automatic)
-- **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
-- All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
+- **Pressure** says which one it is: `(altimeter setting)` or `(sea level)`. The two differ a little, mostly on high ground.
+- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none.
+- **More lines and sections** come by themselves: [Thermal stress](#thermal-stress), the parts of `get_current_conditions` in the [contents](#contents), and the [alert banner](#life-threatening-alert-banner), which goes by the place and not by the source.
 
-Visibility, snow depth, and cloud layer detail are not available on the
-international path. Neither are NOAA's published fire-danger indices (Haines,
-grassland, red-flag): those are agency products computed on NOAA's gridpoint
-API, and no equivalent exists globally. The Fosberg index shown instead is
-**derived by this server from model data, not an official fire-danger rating** —
-the output says so and defers to national fire authorities, and its category
-bands are a project heuristic rather than an agency scale. It renders anywhere
-the model path runs and returns a usable current temperature, humidity and
-sustained wind, including US locations queried with `source="openmeteo"`.
+**From NOAA:**
 
-**Thermal stress (automatic, on every source: NOAA, Open-Meteo and METAR):**
+- **Which station.** The report names it. When the nearest station has no usable values or its report is over 6 hours old, another one answers, and a note gives both names and the distance. Some places, as in Alaska, have no NWS station list; then the nearest station within 25 km (15.5 mi) is named with its distance and height.
+- **Age.** Read it. `⚠️ This observation is dated later than this computer's clock` means that the age is unknown and the report may be old. So does a time that is not readable.
+- **Values from the raw text.** NWS sometimes sends no decoded values, often in Hawaii and Puerto Rico. The server then reads the raw text of the report, and the line says so. NWS may not have checked those values.
+- **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
+- **Clouds.** Many automatic stations do not see clouds above 12,000 ft, so `Clear` can mean `Clear below 12500ft`. No cloud line does not mean a clear sky.
+- **Visibility words** (`clear`, `haze/mist`, `fog`, `dense fog`) follow the figure as shown.
 
-Two safety lines render directly after the temperature/feels-like block, with
-no parameter to enable them and nothing shown in moderate weather. They are
-mutually exclusive by construction.
+**From Open-Meteo:** precipitation names its period, normally `Last 15 minutes`, and is split into rain, showers and snowfall. There is no visibility, snow depth or cloud layer.
 
-- 🥶 **Frostbite risk** — gate: effective wind chill at or below **−18 °F**.
-  Bands a wind chill into a time-to-onset for *exposed* skin: High (10–30 min)
-  at −18 °F, Very High (5–10 min) at −40 °F, Severe (2–5 min) at −54 °F,
-  Extreme (under 2 min) at −67 °F.
-- 🥵 **Heat stress** — gate: air temperature at or above **80 °F** *and* rounded
-  WBGT at or above **80 °F**. Bands an estimated wet-bulb globe temperature
-  into exertion risk: Elevated (80–84), High (85–87), Very High (88–89),
-  Extreme (90+).
+**From METAR:** the station with its code, distance, bearing and elevation, the age, temperature, wind, visibility, sky, present weather, pressure, flight category (VFR, MVFR, IFR, LIFR) and the raw text.
 
-**Provenance.** The wind chill is the **North American Wind Chill Index**, the
-joint NWS/Environment Canada 2001 model (Osczevski & Bluestein), valid for
-temperatures at or below 50 °F and winds at or above 3 mph. The frostbite time
-bands are **adapted from Environment Canada's wind chill program** (published in
-°C; the °F banding here is a project heuristic adaptation) and describe the most
-cold-susceptible fraction of the population — the conservative direction is
-intentional for a safety line. The WBGT is the **Australian Bureau of
-Meteorology's simplified estimate** from temperature and humidity alone, whose
-own published assumption is *moderately high radiation with light wind* — a
-full-sun outdoor estimate that can overestimate in shade, overcast, or strong
-wind. The exertion bands follow the widely used flag-condition categories and
-are likewise a project heuristic, since acclimatization genuinely shifts them.
-Both numbers are **computed by this server**, not observed or agency-published,
-and the heat line carries that caveat inline. In Singapore, the
-[NEA section](#singapore-readings-section) below the report can also show a WBGT
-that NEA measured; it is a separate reading and does not change this line.
+- `10+` is a floor: "at least 10".
+- A line says when the station is far (100–250 km), when the report is old (over 90 minutes; 6 hours at most), when it is a `SPECI` (sent off the hourly cycle), and when the search was not complete.
+- With no station within 250 km the answer says so. Model data never takes its place.
+- `get_weather_summary` does not accept `metar`. For TAF, SIGMETs and pilot reports use [get_aviation_weather](#18-get_aviation_weather).
 
-**Night and overcast.** When the source reports that the full-sun assumption did
-not hold at observation time, the heat line's caveat says so and says the actual
-heat stress is likely lower than estimated. Night is Open-Meteo's `is_day` flag,
-or on the NOAA path the sun below the horizon at the observation's timestamp.
-On the METAR path it is the sun below the horizon at the **station's** position at
-the observation's time. A NOAA or METAR report dated more than five minutes later than
-the computer's clock never gets the night caveat, and neither does a NOAA report with no
-readable time. Both can still get the overcast one. Overcast is a NOAA `OVC` cloud layer, Open-Meteo cloud cover
-at 94 % or more (8 oktas), or on the METAR path an `OVC` layer or an obscured sky (a
-`VV` group, which the feed reports as `OVX`); an empty METAR cloud list leaves the
-caveat unchanged. When it is both, the caveat names night. When the source does not
-report the signal, the caveat is unchanged. The band itself is never adjusted:
-the level, the WBGT figure and the action clause are the same either way.
+**Fire weather** (`include_fire_weather`):
 
-**Which value drives the band.** On the US path a station-published wind chill
-drives both the band and the display, so the risk statement always matches the
-`Feels Like (Wind Chill)` number above it; absent one, the index is computed
-from temperature and sustained wind. On the international path it is always
-computed and **never taken from `apparent_temperature`**, which is a Steadman
-model making a different claim — so that line echoes its own basis. Below the
-3 mph validity floor the air temperature itself becomes the effective value
-(calm −50 °F air freezes skin regardless of wind), and is named as an air
-temperature rather than as a wind chill. Wind that was *never reported* is
-kept distinct from measured calm air: claiming "calm" from a missing
-measurement would assert something nobody observed, and the air-temperature
-band understates the risk if it is in fact windy — so that case says wind is
-unknown and that the time could be shorter. Bands are computed on the rounded
-displayed value, so the number shown and the band naming it never disagree.
-Values display in the caller's preferred unit while the computation is always
-on fixed °F, so the band is identical in metric and imperial. On the METAR path the wind chill is always computed from the station's temperature
-and sustained wind, and the line echoes its own value; the calm and wind-not-reported
-bases apply as on the model path.
+- **US, from NOAA**: Haines Index, Grassland Fire Danger, Red Flag Threat, mixing height and transport winds, as published (always in feet and mph). When NWS gives no index, a line says so, and that **this says nothing about the fire risk**.
+- **Elsewhere, and with `metar`**: a Fosberg Fire Weather Index that this server computes from temperature, humidity and wind. **It is not an official fire danger rating**, and its categories are a project heuristic. Ask the national fire authority. Open-Meteo answers add how dry the air and the topsoil are.
+- A missing input is named; no index is invented.
+- US counties also get the [US Drought Monitor line](#us-drought-monitor-line) and the [drought outlook](#drought-outlook), on every source.
 
-Missing inputs simply omit the line — there is no "unavailable" note, since
-absence of a bonus line needs no announcement.
+#### Thermal stress
 
-**Returns (worldwide, via `source="metar"`):**
-- Station name, ICAO identifier, distance and bearing from the requested
-  point, and elevation when available
-- Observation time in the station's local zone, with its age. When the report is dated more than five
-  minutes later than the clock of the computer that runs the server, the line says so in place of an age,
-  for example `(20 minutes ahead of this computer's clock)`, and below it stands: `⚠️ **This observation
-  is dated later than this computer's clock**, so its age is unknown. The report's time or the clock is
-  wrong. The observation may be old.` The station, the values and a heat or frostbite line stay. Up to
-  five minutes ahead reads `just now`
-- Temperature with dew point and computed relative humidity
-- Thermal-stress context in extreme conditions (automatic, see above)
-- Wind direction (or "Variable") and speed, with gusts when reported
-- Visibility, preserving a `"10+"` qualifier
-- Sky condition layers with heights where reported. A layer with a height and no cover reads `Cloud at 700ft (cover not given)`
-- Present weather, decoded (e.g. `BCFG` → "Patches fog")
-- Pressure, when available: `(altimeter setting)`, `(sea level)`, or both as `1015 hPa (altimeter setting; sea level 1016 hPa)`
-- Flight category (VFR / MVFR / IFR / LIFR)
-- The raw METAR text, as the observation of record
-- Climate normals and US records (when `include_normals=true`)
-- Fire weather (when `include_fire_weather=true`) — a **Fosberg Fire Weather
-  Index computed by this server** from the station's reported temperature, dew
-  point and sustained wind, with its category. It uses the humidity the report
-  prints, but the station's unrounded temperature and wind, so the index is the
-  same in every unit system. A recomputation from the rounded temperature and
-  wind lines can therefore differ by 1. It is not an official
-  fire-danger rating, and there is no dryness context (a METAR does not carry
-  it). A report that omits one of the three inputs gets one line naming what is
-  missing instead of an index. At a US point, the section also points to
-  `source="noaa"` for NOAA's published Haines, grassland and red-flag indices.
-  The [US Drought Monitor line](#us-drought-monitor-line) follows when the point
-  is in a US county or county-equivalent, and then the [drought outlook](#drought-outlook). Both also
-  appear when no station is found: the no-station answer then carries a `## Fire Weather` section
-  holding only these lines
-- The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site,
-  also on the no-station answer
-- The [Singapore readings section](#singapore-readings-section) in Singapore
-- The [Canadian station readings section](#canadian-station-readings-section) near
-  an Environment and Climate Change Canada station in Canada, also on the no-station
-  answer
-- A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
+Two safety lines follow the temperature in extreme conditions, on every source. Moderate weather shows nothing.
 
-Any field the station did not report is omitted. The alert banner, by contrast, **is** available here:
-it is gated on the location rather than on the source, so a US airport queried
-with `source="metar"` gets it like any other US request.
+| Line | Shown when | Bands |
+|---|---|---|
+| 🥶 **Frostbite risk** | Wind chill at or below −18 °F | Time to frostbite of *exposed* skin: High (10–30 min) from −18 °F, Very High (5–10 min) from −40 °F, Severe (2–5 min) from −54 °F, Extreme (under 2 min) from −67 °F |
+| 🥵 **Heat stress** | Air temperature and WBGT both 80 °F or more | Risk of exertion by estimated wet-bulb globe temperature: Elevated (80–84), High (85–87), Very High (88–89), Extreme (90+) |
+
+- **Both are estimates of this server, and the bands are project heuristics**, not agency ratings. The frostbite times follow Environment Canada's wind chill programme, for the people who are most sensitive to cold.
+- **Heat assumes full sun and light wind** (the simplified formula of the Australian Bureau of Meteorology). In shade, under cloud or in strong wind the real value is lower. The line says so when it is night or overcast; the band does not change.
+- **Wind chill** is the station's own where it publishes one, else the North American index. In calm air (under 3 mph) the air temperature is used. When the wind is not reported, the line says that the time could be shorter.
+- No line is no statement: an input can be missing.
 
 ### 3. get_alerts
 Get active weather alerts, watches, warnings, and advisories. Coverage is routed by country: the United States (NOAA), Canada (Environment and Climate Change Canada via MSC GeoMet), 38 European MeteoAlarm member countries (each country's official national warnings), Japan (the Japan Meteorological Agency, matched to the requested point by JMA warning area), Malaysia (MET Malaysia's national list, not compared with the point), and — via their official national CAP feeds — India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Thailand (TMD), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (Libyan National Meteorological Center), Qatar (Qatar Civil Aviation Authority), Bahrain (Bahrain Meteorological Directorate), Tanzania (Tanzania Meteorological Authority), Cameroon (Cameroon National Meteorology Department), Egypt (Egyptian Meteorological Authority), the Dominican Republic (INDOMET) and Algeria (Office National de la Météorologie). A point in Great Britain also gets the Environment Agency's flood warnings and alerts for England. Elsewhere, an optional `GOOGLE_WEATHER_API_KEY` adds official alerts for ~45+ more territories via the Google Weather API; without that key those regions receive a clean "not yet covered" message.
@@ -3759,95 +3520,36 @@ For a point in Singapore, daily, hourly and minutely forecasts also show the two
 
 ## US Drought Monitor line
 
-With `include_fire_weather=true`, a point in a US county gets one line at the end
-of the fire-weather section (above the [drought outlook](#drought-outlook), where there is one), from the weekly [US Drought Monitor](https://droughtmonitor.unl.edu/)
-(NDMC–UNL, USDA, NOAA). The line is a fact about the place, so it is the same on
-every source: NOAA, Open-Meteo and METAR. For example:
+With `include_fire_weather: true`, a point in a US county gets a line from the weekly [US Drought Monitor](https://droughtmonitor.unl.edu/), the same on every source:
 
 ```
 🏜️ **Drought (US Drought Monitor, map of 2026-11-24):** Cook County, IL — 44% of the county in D1 Moderate Drought, 98% at least abnormally dry (D0). Drought area (D1–D4) up from 0% four weeks earlier.
 ```
 
-- **County level, not a reading at the point.** Each percentage is a share of the
-  county's (or county-equivalent's) area. The county is named as USDM names it (a
-  Connecticut planning region, a Puerto Rico municipio), and the line calls it by its
-  kind: county, parish, borough, planning region, municipality, census area, city or
-  municipio, and "area" for any other name.
-- **Each drought category.** The line names every category (D1 to D4) that covers at
-  least 1% of the unit on its own, worst first, each with its own share, for example
-  "22% of the county in D2 Severe Drought, 78% in D1 Moderate Drought". Then comes the
-  share at D0 or worse ("at least abnormally dry"). Each share is rounded on its own,
-  so together they can be a little over or under the total. When drought covers at least 1%
-  of the unit but no single category does, the line gives the total D1–D4 share
-  instead. With no drought, it gives the D0 share ("abnormally dry (D0), none in
-  drought"), or says there is no drought or abnormal dryness in the unit ("in the
-  county", "in the planning region", and so on). A map row whose "none" and D0 shares
-  do not add up to 100% is refused, and the line is left out.
-- **The four-week change.** The D1–D4 share is compared with the map exactly four
-  weeks earlier: "up from N%" or "down from N%", or "unchanged". The
-  comparison is left out when that map is not in the answer, or when both shares
-  are 0%.
-- **Weekly maps.** USDM publishes one map a week, and the line names its date. A
-  newest map more than 14 days old is not shown.
-- **US only.** The point's coordinates (4 decimal places) go to the Census.gov
-  geographies lookup to find its county, and the US Drought Monitor receives only
-  the county code. A point outside boxes drawn around the US and its territories
-  makes no request. Neither does a saved location or `city_name` whose known
-  country is not the US or one of its territories. The boxes are wider than the
-  border, so a point just across it (Toronto) sends the Census lookup and gets no
-  county. Where Census returns no county, or USDM publishes no statistic for the
-  county (the US Virgin Islands), there is no line.
-- **Silent omit on failure.** The line is garnish: when either lookup fails, the
-  answer is refused or the map is stale, the line is left out with no message and
-  no retry. It is also left out when its sources need more than 12 seconds.
-  Its absence does not mean there is no drought. `get_weather_summary`
-  never asks for fire weather, so it never shows the line.
+- **It is about the county** (or parish, borough, municipio and so on), not about your point. Each percentage is a share of its area.
+- Each category from D1 to D4 that covers at least 1 % is named, the worst first, then the share at D0 or worse.
+- A map more than 14 days old is not shown.
+- **No line does not mean that there is no drought.** The US Virgin Islands have none.
 
 ### Drought outlook
 
-Below that line, and after an empty line, a point in a US county can get one more line: what NOAA's
-[Climate Prediction Center](https://www.cpc.ncep.noaa.gov/products/Drought/) (CPC) expects of the
-drought there. It is the same on every source. Kailua-Kona, Hawaii, on 27 December 2026:
+Below that line, a point in the 50 states or Puerto Rico can get what NOAA's [Climate Prediction Center](https://www.cpc.ncep.noaa.gov/products/Drought/) expects of the drought:
 
 ```
 **Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** Forecast for December 2026: marked "No drought" on the monthly map (issued 2026-11-30). Forecast through 2027-03-31: drought worsens (issued 2026-12-17).
 ```
 
-- **At the point, not the county.** The line above it is about the whole county. So the two can differ:
-  the point can lie in an area with drought while most of the county has none, or the other way round.
-- **Two maps, each with its own dates.** The first part is CPC's monthly map, for one calendar month. The
-  second is the seasonal map, for about three months, through the date in the line. CPC issues each about
-  once a month, on different days, so they can disagree. The line gives both and does not choose.
-- **The words are those of CPC's map legend:** drought unchanged, improves, removed, develops or worsens.
-  CPC gives no probability here, so the line gives none.
-- **Each part is a forecast,** also for a month that is nearly over. "Forecast for December 2026: drought
-  removed" is what CPC expected on the issue date. It does not say that the drought has ended: for the
-  present state, read the county line above.
-- **"Improves" and "removed" are not the same.** "Drought improves" means that some drought remains.
-  "Drought removed" means that CPC expects the drought to end.
-- **`marked "No drought" on the monthly map`** (or `on the seasonal map`) stands beside a drought word on
-  the other map. When neither map has a drought word at the point, there is no line.
-- **`Monthly outlook: not available here.`** or `Seasonal outlook: not available here.` means that the map
-  has a gap at the point, could not be read, had not answered after 5 seconds, or is too old. It does not
-  mean that there is no drought.
-- **Age limits.** A map is used until the last day of its validity (UTC), and the seasonal map for at most
-  42 days after its issue.
-- **Where.** The 50 states and Puerto Rico. The maps have gaps at some places on the coast, Miami and San
-  Juan among them. The US Virgin Islands and Guam have no line.
-- **What is sent.** Only after Census.gov has named a US county, the coordinates, rounded to 2 decimal
-  places, go to NOAA's map service (`mapservices.weather.noaa.gov`), one request for each map. An answer is
-  kept for 6 hours.
-- **Silent omit.** The line is left out with no message when the county or both maps cannot be read or are
-  too slow (6 seconds in all, 5 for the maps). There is no retry. **No line says nothing about drought.** `get_weather_summary`
-  never shows it.
+- **It is for the point**, and the line above is for the county, so the two can differ.
+- There are two maps, monthly and seasonal, with their own dates. They can disagree. The words are those of CPC's legend, which gives no probability.
+- **It is a forecast, not the present state.** "Drought removed" is what CPC expected on the issue date. "Drought improves" means that some drought remains.
+- `not available here` means that the map has a gap there (Miami and San Juan, for example), failed, or is too old. It does not mean that there is no drought.
+- **No line says nothing about drought.** It is left out when neither map has a drought word at the point, or when the maps cannot be read.
+
+Neither line is in `get_weather_summary`.
 
 ## Mountain snowpack section
 
-Near an automated mountain snow site of the USDA NRCS
-[SNOTEL](https://www.nrcs.usda.gov/wps/portal/wcc/home/) network,
-`get_current_conditions` ends with a snowpack section. It needs no parameter,
-and it is the same on every source: NOAA, the NOAA → Open-Meteo fallback,
-Open-Meteo and METAR, including the METAR no-station answer. For example:
+Within 25 km of an active USDA [SNOTEL](https://www.nrcs.usda.gov/wps/portal/wcc/home/) site in the western US or Alaska, the answer ends with:
 
 ```
 ## Mountain Snowpack (SNOTEL)
@@ -3857,54 +3559,14 @@ Open-Meteo and METAR, including the METAR no-station answer. For example:
 Median peak 17.4 in around Apr 26. Median date the snow is gone: around Jun 3.
 
 *Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*
-
-*Source: USDA NRCS SNOTEL*
 ```
 
-- **The site, not the point.** The figures are measured at the SNOTEL site,
-  which the line names with its elevation and its distance and direction from
-  the requested point. They are never interpolated to the point, and the section
-  says so on every answer.
-- **When it appears.** The point is inside a box drawn around the SNOTEL network
-  (the western US and Alaska), an active SNOTEL site is within 25 km, and the
-  site's latest day with a snow water equivalent shows snow or a median above
-  zero. The nearest site is used; outside the box no request is made. A point
-  with no site within 25 km (Denver, for example) gets no section, and neither
-  does a site with no snow and no median of snow (a summer day).
-- **Snow water equivalent and percent of median.** The latest published value in
-  the last 8 days, with that day's date as the site publishes it, and the
-  percentage of the site's published median for that day, rounded once. When the
-  median is 0 the line says `above a median of 0`; when the site publishes no
-  median it says `no median is published for this site`. There are no category
-  words.
-- **Snow depth** follows when the site reports it, with its own date when that
-  differs. The **median peak** sentence (the site's median seasonal maximum and its
-  usual date) appears when the site publishes one.
-- **Median date the snow is gone** is the median date on which the snow water at the
-  site reaches its end, so in about half of the years it is later. It holds for the site, not for your point, and says nothing
-  about this year. A site that publishes no such date has no sentence.
-- **Units.** Snow water equivalent and the median peak follow the precipitation
-  unit (inches to 1 decimal, or whole millimetres). Snow depth is in whole inches
-  or whole centimetres on the same setting. Elevation and distance follow the
-  distance unit (feet and miles, or metres and kilometres).
-- **What is sent.** The server downloads NRCS's whole active-site list, picks the
-  nearest site locally, and then asks NRCS for that site's data by its id alone.
-  No coordinate is sent.
-- **Silent omit on failure.** The section is garnish: when the site list or the
-  site's data cannot be fetched or read, the section is left out with no message
-  and no retry. It is also left out when its source needs more than 20 seconds.
-  Its absence does not mean there is no snow. When the observation
-  itself fails, the error answer carries no section.
-- **Not in `get_weather_summary`.** The summary's current-conditions section does
-  not include it.
+- The median date the snow is gone is for the site, not for this year or your point: in about half of the years it is later.
+- **No section does not mean that there is no snow.** Not in `get_weather_summary`.
 
 ## Singapore readings section
 
-In Singapore, `get_current_conditions` ends with measurements from the
-instruments of the National Environment Agency (NEA), published on
-[data.gov.sg](https://data.gov.sg/). The section needs no parameter and no key.
-It follows the default Open-Meteo report and the `source="metar"` report. For
-example:
+In Singapore, the Open-Meteo and METAR answers end with measurements of the National Environment Agency (NEA):
 
 ```
 ## Measured in Singapore (NEA)
@@ -3913,66 +3575,17 @@ example:
 - **Rain:** 0.00 in (0.0 mm). 5-minute total at S234, 0.3 mi (0.5 km) away, stamped 6:55 AM (10 minutes ago)
 - **Temperature:** 79.5°F (26.4°C). At Scotts Road, 1.7 mi (2.8 km) away, 6:58 AM (7 minutes ago)
 - **Humidity:** 100%. At Scotts Road, 1.7 mi (2.8 km) away, 6:58 AM (7 minutes ago)
-
-*Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially when the sun is down, low or behind cloud.*
-
-*Contains information from the National Environment Agency's WBGT, rainfall, air temperature and relative humidity readings, accessed on 2026-12-13 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*
 ```
 
-- **Four readings.** Heat stress as wet-bulb globe temperature (WBGT, a
-  15-minute average), rain (a 5-minute total), air temperature and relative
-  humidity. Wind is not included.
-- **One station per line.** Each line uses the nearest station that has a value
-  for that reading, within a fixed 10 km of the point. The four lines can
-  therefore name different stations. Each gives the station's distance, its time
-  and its age. Some stations have only an id for a name, such as `S234`. Nothing
-  is interpolated to the point.
-- **Rain is what one gauge caught in 5 minutes.** `0.0 mm` does not mean that it
-  is dry at your point, or that it was dry earlier.
-- **Heat-stress level.** The word after `NEA level:` is NEA's own (`Low`,
-  `Moderate` or `High`). The server adds no level of its own. If NEA gives any
-  other word, the line shows the value with no level. The section gives no heat
-  advice.
-- **Two WBGT values can appear.** The 🥵 line in the main report is this server's
-  estimate, and the section does not change it. The estimate assumes full sun;
-  NEA's value is measured. They can differ a lot when the sun is down, low or
-  behind cloud. On one answer for Changi before sunrise, the estimate was 32°C
-  and NEA's reading was 26.1°C.
-- **Age.** A reading more than 60 minutes old is not shown. The server keeps each
-  downloaded file for 5 minutes, and works out the age again on every call.
-- **Units.** Temperature and WBGT follow the temperature unit, with the other
-  unit in brackets. Distance does the same. Rain follows the precipitation unit;
-  inches carry the millimetres beside them. Times are Singapore time, in the
-  12-hour or 24-hour format you use.
-- **What is sent.** The server downloads up to four national files, which are the
-  same for every point, and picks the stations locally. No coordinate goes to
-  data.gov.sg. A point outside a box drawn around Singapore makes no request. The
-  box also holds parts of Johor and the Riau Islands, so the section appears only
-  when the place's country is Singapore. A place saved or found by name normally
-  carries its country, and a place known to be in another country makes no
-  request. For raw coordinates, the server looks the country up with
-  Nominatim, and only when a station in range has a reading to show.
-- **When it is absent.** One missing line means that its file failed, or that no
-  station in range had a current value. The section is left out with no message
-  when no line is left, when the country lookup fails, or when the section is not
-  ready within 6 seconds. There is no retry. A missing line or section says
-  nothing about the heat or the rain. When the main report itself fails, the
-  error answer carries no section. See
-  [Error handling](ERROR_HANDLING.md).
-- **Not in `get_weather_summary`.** The summary's current-conditions section does
-  not include it.
-- **Licence.** The data is published under the
-  [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).
-  The last line of the section is the licence notice. It names only the readings
-  shown and gives the date they were accessed.
+- Each line is the nearest station with a value, within 10 km and at most 60 minutes old. The stations can differ.
+- **`0.0 mm` is one gauge in 5 minutes.** It does not mean that it is dry at your point, or that it was dry earlier.
+- The heat level is NEA's own word (`Low`, `Moderate`, `High`). The section gives no heat advice.
+- **Two WBGT values can appear.** The 🥵 line above is an estimate with full sun; NEA's value is measured. They can differ a lot when the sun is low or behind cloud.
+- **A missing line or section says nothing about the heat or the rain.** Not in `get_weather_summary`.
 
 ## Canadian station readings section
 
-For a point in Canada near one of Environment and Climate Change Canada's (ECCC)
-own weather stations, `get_current_conditions` ends with that station's latest
-hourly report. The section needs no parameter and no key. It follows the default
-Open-Meteo report and the `source="metar"` report, including the METAR
-no-station answer. For example:
+Near one of Environment Canada's own stations, the Open-Meteo and METAR answers in Canada end with its latest hourly report:
 
 ```
 ## Measured nearby (Environment Canada)
@@ -3983,82 +3596,32 @@ no-station answer. For example:
 - **Humidity:** 72%
 - **Wind:** 3 mph from the W (10-minute average), gusting to 9 mph
 - **Precipitation, last hour:** 0.00 in (0.0 mm)
-
-*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*
-
-*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*
 ```
 
-- **One station for every line.** The section uses the nearest station within a
-  fixed 25 km whose newest hourly report has a usable temperature. All the lines
-  come from that one report. Nothing is interpolated to the point, and the main
-  report does not change.
-- **Which stations.** Only ECCC's own stations are used, not those of the
-  provinces or other networks. Some of them are at airports. The section can
-  therefore repeat a station that `source="metar"` already shows: at Banff, both
-  describe the same site at the same hour.
-- **Quality.** A value is shown only when ECCC marks it as having passed its
-  quality check. A humidity, wind or precipitation value that is missing or did
-  not pass drops its own line. Some city stations have no wind sensor, for example
-  `TORONTO CITY`.
-- **Age.** Stations report once an hour, and some reports arrive up to 20 minutes
-  after the hour. An age of up to about 80 minutes is therefore normal. A report
-  more than 90 minutes old is not shown. The server keeps each answer for 10
-  minutes, and works out the age again on every call.
-- **Elevation.** The station line gives the station's height, because temperature
-  changes with elevation. In the mountains a near station can be much higher or
-  lower than your point.
-- **Wind** is a 10-minute average. The gust is the peak of those same 10 minutes,
-  and it is shown only when it is above the average. An average that rounds to 0
-  reads `calm`.
-- **Precipitation** is one station's total for the hour, and it counts melted snow.
-  `0.0 mm` does not mean that no rain or snow falls at your point.
-- **What is not shown.** Dew point and sea-level pressure are left out, because
-  they carry no quality mark of the kind this section needs. The pressure that does
-  carry one is measured at the station's height, so it cannot be compared with the
-  pressure in the main report. Snow depth is left out too. Some stations do measure
-  it, so its absence here does not mean that there is no snow.
-- **Units.** Temperature, distance and elevation follow your units, with the other
-  unit in brackets. Wind follows the wind-speed unit. Precipitation follows the
-  precipitation unit; inches carry the millimetres beside them. The time is local
-  to your point, in the 12-hour or 24-hour format you use. Some zones show an
-  offset and not an abbreviation: St. John's reads `GMT-3:30`.
-- **What is sent.** The server rounds the coordinates to 2 decimal places and asks
-  ECCC for the stations in a box around that point. A point outside a larger box
-  drawn around Canada makes no request, and neither does a place whose known
-  country is not Canada. The larger box also holds much of the northern US, so the
-  section appears only when the place's country is Canada. A place saved or found
-  by name normally carries its country. For raw coordinates, the server looks the
-  country up with Nominatim, and only when a station in range has a reading to
-  show. A US border town gets no section, even with a Canadian station close by.
-- **When it is absent.** The section is left out with no message when no station in
-  range has a usable report, when the request or the country lookup fails, or when
-  the section is not ready within 6 seconds. There is no retry. Its absence says
-  nothing about the weather. When the main report itself fails, the error answer
-  carries no section. See [Error handling](ERROR_HANDLING.md).
-- **Not in `get_weather_summary`.** The summary's current-conditions section does
-  not include it.
-- **Licence.** The last line of the section is the licence notice. The data is
-  published under ECCC's
-  [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/).
+- One station within 25 km, with a report at most 90 minutes old. Only values that passed ECCC's quality check are shown.
+- **Look at the elevation.** In the mountains a near station can be much higher or lower than your point.
+- `0.0 mm` does not mean that no rain or snow falls at your point. Snow depth is not shown, which says nothing about snow on the ground.
+- **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 
 ## Measured station readings in Europe and Greenland
 
-In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland,
-Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway (Svalbard
-included) and South Tyrol in Italy, `get_current_conditions` ends with the latest reading of one station of the national
-weather service, in South Tyrol of the province: the Finnish Meteorological Institute (FMI), the Danish Meteorological
-Institute (DMI, also for Greenland and the Faroe Islands), GeoSphere Austria, SMHI
-(Sweden), MeteoSwiss, the Deutscher Wetterdienst (DWD), the Slovenian Environment
-Agency (ARSO), the Czech Hydrometeorological Institute (CHMI), the Latvian
-Environment, Geology and Meteorology Centre (LVĢMC), the Royal Meteorological Institute
-of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI), the Norwegian
-Meteorological Institute (MET Norway) or the Autonomous Province of Bolzano – South Tyrol. The values of KNMI and MET
-Norway come through EUMETNET's
-MeteoGate, a hub of the European weather services. The section needs no parameter and no key. It follows the
-default Open-Meteo report only. With `source="metar"` or `source="noaa"` there is no
-section and no request. For example, for Heiligenblut in Austria with
-`units="metric"`:
+The default Open-Meteo answer ends with the latest reading of one station of the national weather service in these places (not with `source: "metar"` or `"noaa"`):
+
+| Place | Service | Notes |
+|---|---|---|
+| Finland | FMI | |
+| Denmark, Greenland, Faroe Islands | DMI | Raw values |
+| Austria | GeoSphere Austria | Raw values. Sometimes slow: ask again after half a minute |
+| Sweden | SMHI | No gust |
+| Switzerland | MeteoSwiss | Raw values |
+| Germany | DWD | No gust. Quality check not finished |
+| Slovenia | ARSO | Some stations give no wind or rain |
+| Czechia | CHMI | Quality check not finished. Some stations belong to partners |
+| Latvia | LVĢMC | Wind is a 1-hour average. No gust. Basic check only |
+| Belgium | RMI | Not validated |
+| Netherlands | KNMI | No wind, no precipitation. No stated quality check |
+| Norway with Svalbard | MET Norway | No wind. Some stations stand beside a road. No stated quality check |
+| South Tyrol (Italy) | The province | Temperature and humidity only. Raw values. Nearby places in Trentino, Belluno and Lombardy can get it too; the rest of Italy has no section |
 
 ```
 ## Measured nearby (GeoSphere Austria)
@@ -4070,137 +3633,21 @@ section and no request. For example, for Heiligenblut in Austria with
 - **Wind:** 3 km/h from the ENE (10-minute average), gusting to 11 km/h
 - **Precipitation, 10 minutes to 05:30:** 0.0 mm
 
-*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*
-
-*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*
+*One station's automatic reading, separate from the main report above. The values are raw and not checked. …*
 ```
 
-- **One station for every line.** The section uses the nearest station within a
-  fixed 25 km that has a usable temperature and passes the rule for elevation. A
-  value that this station does not give has no line. It is never taken from a second
-  station, and nothing is interpolated to your point.
-- **Elevation.** A station counts only when its height is within 200 m of your
-  point's elevation, as Open-Meteo gives it for the main report. The limit is this
-  project's own. In the example, a nearer station stands on a summit at 3,109 m and
-  is not used, because the village lies at about 1,300 m. On a high summit there is
-  often no section at all. MeteoGate gives no height for a station. For the Netherlands
-  and Norway the server therefore takes the height of the ground there from Open-Meteo's
-  terrain model, and the line says so, for example `ground elevation about 304 m (997 ft),
-  from a terrain model`. In steep country it can be wrong by many metres.
-- **Which stations count.** In Sweden and Switzerland, only stations that SMHI or
-  MeteoSwiss owns. SMHI's lists give an elevation of 0 for a station whose elevation is
-  not known. Such a station is not used. In Germany, only stations on DWD's list that
-  still report, and only the nearest two that pass the rules for distance and elevation:
-  the second one is used when the first gives no usable reading, or a temperature that does not
-  fit, see below. The same holds in
-  Slovenia and Czechia. Some of the Czech stations belong to partners of CHMI, and the
-  section says so. In the Netherlands and Norway, only the ten nearest stations that
-  gave a temperature in the last three hours, and of them the nearest two that pass the rule for
-  elevation. Norway's list also has stations of road authorities and others, so in a town
-  the reading can come from the side of a road. In Italy, only the stations of South Tyrol count. A
-  place in Trentino, Belluno or Lombardy within 25 km of one can get its reading, for example Trento from
-  Salorno; the heading names the province. The rest of Italy has no section.
-- **A temperature that does not fit.** A station whose temperature is more than 25 °C
-  away from the temperature in the main report is not used, because that is most
-  likely a broken sensor. The next station that passes every rule takes its place. In
-  Germany, Slovenia, Czechia, the Netherlands and Norway the server reads two stations at
-  most, so there is no section when neither fits. The limit is this project's own. It is wide on purpose: in a
-  winter valley the true temperature can be far below the model's.
-- **Age.** Most stations report every 10 minutes, a few only once an hour. A reading
-  more than 60 minutes old is not shown. SMHI publishes the reading of each full hour
-  about 40 minutes later, DWD writes its files every half hour, and CHMI and LVĢMC
-  publish once an hour, so in Sweden, Germany, Czechia and Latvia the limit is 90
-  minutes. It is 90 minutes in Norway too, where about a third of the stations report once an hour. The newest report of a
-  station decides: when it has no usable temperature, an older one does not take its
-  place. Belgium, the Netherlands and Norway are the exception: there the newest usable
-  temperature within the limit counts. The server keeps each answer for 10 minutes, and works out the age again on
-  every call.
-- **Wind** is a 10-minute average, and an average that rounds to 0 reads `calm`. The
-  gust is shown only when it is above the average. In Sweden, Germany and Latvia no
-  gust is shown. In Latvia the average is of an hour, and the line says `(1-hour
-  average)`. Some Slovenian stations (17 of 102 in December 2026, Bovec, Celje and
-  Portorož among them) give wind and precipitation for half an hour only. They have
-  neither line, but their temperature and humidity are shown. In the Netherlands and
-  Norway there is no wind line, because MeteoGate does not say what time its wind values
-  cover. South Tyrol has none either, for the same reason. Some Belgian stations measure no wind or humidity and have no such line.
-- **Precipitation** has its period in the label, with the time at which the period
-  ended. In Austria, Switzerland, Germany, Slovenia, Czechia, Belgium and Norway it is 10 minutes, and
-  that time is the time of the reading. The Netherlands and South Tyrol have no
-  precipitation line. A Norwegian one appears only when the station gives an amount for the time of the
-  reading; a station that reports every minute often does not. In the other six places it is a full hour, for example
-  `Precipitation, hour to 06:00`, and that time can be earlier than the time of the
-  temperature. An hour that ended more than 60
-  minutes ago (90 in Sweden and Latvia) is not shown. A missing line does not mean that it was dry, and
-  `0.0 mm` does not mean that no rain or snow falls at your point. When the amount is
-  0, the note below the lines says so. DWD also says whether its sensor detected
-  precipitation. When it did and the amount prints as 0, the line says that instead, for example
-  `0.0 mm, but the station detected precipitation too light to measure`, or
-  `0.0 mm, but the station measured a trace of precipitation, less than 0.05 mm`.
-- **Raw values.** DMI, GeoSphere Austria, MeteoSwiss and South Tyrol say that these values are not
-  checked, and the section says so too. From SMHI only values with its mark for checked
-  and approved are used. DWD has not finished its quality check of these values, and the
-  section says that. CHMI's check is not complete either, and LVĢMC's values had only a
-  basic check; the section says both. RMI has not validated its values yet, and MeteoGate
-  states no quality check for the Dutch and Norwegian ones; the section says that too. Czech values that CHMI marks as suspect, poor or
-  estimated are not used. A value outside a plausible range is left out. When
-  a station's newest temperature is outside it, the station is not used, except in
-  Belgium, the Netherlands and Norway, where an older one within the age limit can stand in.
-- **What is not shown.** Pressure, dew point, visibility and snow depth. That says
-  nothing about snow on the ground.
-- **Units.** As in the Canadian section: your own unit first, with the other one in
-  brackets for temperature, distance and elevation. Times are local to the place.
-- **What is sent.** FMI and DMI get a box of about 26 km around the coordinates,
-  rounded to 2 decimal places. GeoSphere Austria, SMHI, MeteoSwiss and LVĢMC get no
-  coordinate: the server asks for all stations of the country at once. The requests are
-  made only for points inside boxes drawn around these places, and never for a place
-  whose known country is another one. For raw coordinates, the server looks the country
-  up with Nominatim, and only when a station has a reading to show. DWD, ARSO and CHMI
-  get no coordinate either, but their readings come in files for one station, so they get
-  the number of one or two stations near the place. RMI gets no coordinate and no
-  station number: the server asks for all Belgian stations at once, and in the same way for all those of South Tyrol. MeteoGate gets no
-  coordinate of yours either: the server asks for the station list of the country, then for one or two
-  stations by number. Open-Meteo gets the places of up to ten of those stations, for their
-  heights. Where two boxes
-  overlap, it looks the country up first and then asks only the service of that country.
-  Malmö, inside the boxes around Denmark and Sweden, Munich, inside those around
-  Austria and Germany, Prague, inside those around Germany and Czechia, and Riga, inside
-  those around Sweden and Latvia, are examples. So are Brussels and Maastricht, inside those around
-  Belgium and the Netherlands, Aachen, inside those and the one around Germany, and
-  Helsinki and Stockholm, inside the one around Norway, and Bolzano, inside those around Austria and South Tyrol.
-- **When it is absent.** The section is left out with no message when no station
-  passes the rules above, when the main report has no elevation, when a request or
-  the country lookup fails, or when the section is not ready 6 seconds after the main
-  report. There is no retry. GeoSphere Austria is slow at times: an answer that comes
-  later, up to 30 seconds after its request, is kept for the next call, so ask again
-  after half a minute. LVĢMC's readings are at times incomplete
-  or missing for some minutes while they are written. A missing section says nothing about the weather. When the main
-  report itself fails, the error answer carries no section. See
-  [Error handling](ERROR_HANDLING.md).
-- **Not in `get_weather_summary`.** The summary's current-conditions section does
-  not include it.
-- **Licence.** The last line of the section is the credit. ARSO publishes under
-  [its own terms](https://meteo.arso.gov.si/met/sl/about/), which ask for the words `Vir: Agencija
-  Republike Slovenije za okolje`. RMI asks to be named as the [official source of the raw
-  data](https://opendata.meteo.be/). LVĢMC's data and South Tyrol's are under
-  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), and that of the other
-  nine services under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), for KNMI and MET
-  Norway through EUMETNET MeteoGate.
+- **Which station.** The nearest one within 25 km, within 200 m of the elevation in the main report and within 25 °C of its temperature. These limits are this project's own. On a high summit there is often none.
+- **Age.** At most 60 minutes; 90 in Sweden, Germany, Czechia, Latvia and Norway.
+- **Elevation** in the Netherlands and Norway comes from a terrain model, and the line says so. In steep country it can be wrong by many metres.
+- **Precipitation** names its period: 10 minutes, or an hour in Finland, Denmark, Greenland, the Faroe Islands, Sweden and Latvia. **A missing line, or `0.0 mm`, does not mean that it is dry at your point.** In Germany a line can say that the station detected precipitation too light to measure.
+- Pressure, dew point, visibility and snow depth are not shown. That says nothing about snow on the ground.
+- **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 
 ## Station reports in 48 more countries
 
-In the countries below, `get_current_conditions` ends with the latest report of one station of
-the national weather service. The reports come through the WMO Information System (WIS2), in
-which the weather services of the world share their data. The section needs no parameter and no
-key. It follows the default Open-Meteo report only. With `source="metar"` or `source="noaa"`
-there is no section and no request.
+In these countries the default Open-Meteo answer ends with the latest report of one station of the national weather service, received through the WMO Information System (WIS2):
 
-Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia,
-the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras,
-India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia,
-New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South
-Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia.
-
-For example, for a place near Upington in South Africa with `units="metric"`:
+Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia, the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras, India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia, New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia.
 
 ```
 ## Measured nearby (South African Weather Service)
@@ -4210,42 +3657,14 @@ For example, for a place near Upington in South Africa with `units="metric"`:
 - **Temperature:** 27.0°C (80.6°F)
 - **Dew point:** 13.5°C (56.3°F)
 - **Wind:** 8 km/h from the SSW (10-minute average)
-
-*One station's report, separate from the main report above. The time is the one that the report states, in local time; the station can have measured some minutes earlier. This server did not check the values, and a nearer station can be missing here. It can differ from conditions at your point.*
-
-*Source: South African Weather Service, through the WMO Information System (WIS2). This server chose the station and converted the units.*
 ```
 
-- **Which station.** The nearest one within 25 km whose elevation is within 200 m of that in the main
-  report, and whose temperature is within 25 °C of it. A larger difference is most likely a broken sensor. These
-  limits are this project's own. A station counts only when the weather service of the country in which the
-  place lies published its report.
-- **Age.** At most 120 minutes; the line shows the age. Many services send one report an hour, which arrives
-  20 to 60 minutes later. When this was measured (30 December 2026), Bangladesh, Belarus, Bulgaria, China,
-  India, Pakistan, the Philippines, Russia and Venezuela sent one every three hours, so there the section
-  is missing for part of the time.
-- **Humidity or dew point.** Humidity when the report gives it, else the dew point. Nothing is computed.
-- **Wind** only when the report says that it is an average of 10 minutes. Reports from Colombia, Ethiopia, Ghana,
-  Nigeria and Peru, for example, often do not. Gusts are not shown.
-- **Precipitation is not shown.** The reports give it for periods from 1 to 24 hours. A missing line does not
-  mean that it was dry.
-- **Names.** Station names are as published. The field holds 20 characters, so a long name is cut. Names from Chile
-  lose their letters with an accent on the way; a `?` marks the place (`Jard?n Bot?nic`). A station with no
-  usable name appears with its number. The name of the service is that in the WIS2 catalogue.
-- **What is sent.** One request to `wis2-grep.weather.gc.ca`, a server of Environment and Climate Change Canada (ECCC). It
-  holds a box of about 26 km around the coordinates, rounded to 2 decimal places. A place whose known country is
-  not in the list sends nothing. For raw coordinates the request is made first, and the country is looked up
-  with Nominatim only when a station has a report to show. So raw coordinates in a country that is not in the list cost at
-  most this one request, as a rule, and coordinates at open sea none. In a narrow strip along a border the country
-  lookup can come on top. Near the places of the section above, the country is looked up first.
-- **When it is absent.** The section is left out with no message when no station passes the rules above, when the
-  request or the country lookup fails, or when it is not ready 6 seconds after the main report. There is
-  no retry, and answers are kept for 10 minutes. A missing section says nothing about the weather.
-- **Checks.** Each report is compared with the check sum in its message, and its time and place with those of
-  the message. A report that does not fit is not used. The measured values themselves are not checked.
-- **Not in `get_weather_summary`.**
-- **Licence.** Only data that WMO's data policy calls "core" are read. Everybody may use them free of charge
-  and with no conditions.
+- The limits for distance, elevation and temperature are those of the section above. The report is at most 120 minutes old. Some countries, India and China among them, send one every three hours, so the section is missing for part of the time.
+- Humidity when the report has it, else the dew point. Wind only as a 10-minute average, with no gust.
+- **Precipitation is never shown.** That does not mean that it was dry.
+- This server does not check the values, and a nearer station can be missing.
+- Station names are cut at 20 characters, and lost letters show as `?`.
+- **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 
 ## Life-threatening alert banner
 
