@@ -1232,7 +1232,7 @@ Alerts from all sources are sorted most-critical-first; European, Canadian, and 
 - Alert type and severity (Extreme → Severe → Moderate → Minor, where the source provides severity)
 - Urgency, certainty, and response type (US, Europe, and the national CAP feeds)
 - Event description and instructions, verbatim
-- Effective/issued and expiration times (international times shown as published by the source; Argentina's corrected ones are the exception, see above)
+- Effective/issued and expiration times (international times shown as published by the source; Argentina's corrected ones are the exception, see above). The times of US alerts are in the zone of the place and follow the server's 12-hour or 24-hour clock (`WEATHER_TIME_FORMAT`, or `WEATHER_UNITS=metric` for 24 hours); this tool has no `time_format` of its own. Times inside the text that the National Weather Service wrote stay as published
 - Affected geographic areas, and a note on a warning that is drawn beside the point and not over it (the national feeds matched by polygon, and the European countries matched to the point)
 - Recommended actions and safety information
 - Source attribution and, in the European countries whose warnings are matched by country only or for an alert without usable geometry in India/Indonesia/Mexico/Brazil/Argentina/Thailand/Colombia/Saudi Arabia/New Zealand, the country-level coverage note (and always in the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria); in Japan, a disclosure when the point falls in no warning area, when that area has no issuing office, when no bulletin was found for its office, when the resolved area is absent from the office's own bulletin, or when a caveat above the result already casts doubt on the feed (a stale feed, a feed timestamp that could not be read, feed entries that could not be identified, or a warning entry for the area that could not be read) and the area carries nothing — none of those five renders as an all-clear
@@ -4901,7 +4901,9 @@ Call `get_alerts` for the full official text (3 active alerts for this point).
 
 The time after "in effect until" is the later of the two that NWS gives: when the
 message ends or is renewed (`expires`), and when the danger ends (`ends`). With only
-one readable, that one is shown, and with none the words are left out.
+one readable, that one is shown, and with none the words are left out. The time follows
+the clock of the call (`time_format`, `units`) or else that of the server: with 24 hours
+it reads `September 3, 2026 at 20:30 EDT`.
 
 When the forecast or the observation fails, the banner stands above the error with
 the place that was used. A request with coordinates has no place line there, as on
@@ -5101,9 +5103,9 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 | `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall |
 | `pressure_unit` | `inHg`, `hPa` | Barometric pressure |
 | `distance_unit` | `mi`, `km` | Visibility, elevation |
-| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset) |
+| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset, the end time in the life-threatening alert banner, US alert times in `get_weather_summary`) |
 
-Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. Warning times shown as published keep their original clock and offset.
+Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. `get_alerts` takes no unit parameters, so its US alert times follow the server's clock. Warning times shown as published keep their original clock and offset.
 
 **Environment defaults:** `WEATHER_UNITS` (`imperial`\|`metric`), plus `WEATHER_TEMPERATURE_UNIT`, `WEATHER_WIND_SPEED_UNIT`, `WEATHER_PRECIPITATION_UNIT`, `WEATHER_PRESSURE_UNIT`, `WEATHER_DISTANCE_UNIT`, `WEATHER_TIME_FORMAT`.
 

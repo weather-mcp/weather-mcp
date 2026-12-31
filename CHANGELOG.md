@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_current_conditions` says `Clear below 12500ft`, not `Clear at 12500ft`.** The height is how far up the station's sensor looks.
 - **`get_marine_conditions` no longer speaks of distant swell where there is none.** A flat river with waves of 0.0 m read `Conditions dominated by swell from distant systems.` That text now needs a swell period of 8 seconds or more. With a shorter one it reads `Conditions dominated by swell.`, and with both heights at 0.0 it is left out.
 - **`get_air_quality` gives the elevation in your unit.** It was in metres also on a server set to miles. The summary follows the units of the call.
+- **US alert times follow the 24-hour clock.** With `WEATHER_TIME_FORMAT=24h` or metric units, the times of US alerts in `get_alerts` still read `Dec 31, 2026, 9:00 PM CST`. They now read `Dec 31, 2026, 21:00 CST`. The same goes for the end time in the life-threatening alert banner of `get_forecast`, `get_current_conditions` and `get_weather_summary`, and for the alerts in that summary, which also follow `time_format` and `units` of the call. The 12-hour text is unchanged, and so are times inside the text that the National Weather Service wrote.
 
 ## [1.150.0] - 2026-12-30
 

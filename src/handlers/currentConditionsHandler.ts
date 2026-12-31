@@ -323,7 +323,8 @@ export async function handleGetCurrentConditions(
     ? resolveCriticalAlertBanner(
         noaaService,
         resolved,
-        guessTimezoneFromCoords(latitude, longitude)
+        guessTimezoneFromCoords(latitude, longitude),
+        prefs.timeFormat
       )
     : undefined;
 

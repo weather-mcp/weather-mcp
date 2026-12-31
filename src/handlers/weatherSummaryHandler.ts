@@ -607,7 +607,7 @@ export async function handleGetWeatherSummary(
     ? guessTimezoneFromCoords(resolved.latitude, resolved.longitude)
     : undefined;
   const firstBanner = criticalAlertBanner
-    ? await resolveCriticalAlertBanner(noaaService, bannerPlace, bannerTimezone)
+    ? await resolveCriticalAlertBanner(noaaService, bannerPlace, bannerTimezone, timeFormat)
     : '';
 
   // The alerts section's NOAA client: a stand-in that passes every call on and
@@ -718,7 +718,9 @@ export async function handleGetWeatherSummary(
                 meteoAlarmService, geoMetService, nominatim, googleWeatherService,
                 alertsNationalCap, jmaService, alertsKnownCountry,
                 environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService, slfService,
-                regionalAvalancheService, malaysiaWarningsService
+                regionalAvalancheService, malaysiaWarningsService,
+                // The clock that this call asked for, the same at every try.
+                timeFormat
               );
               return { result, note: alertNoteOf(result), lookupFailed };
             } catch (error) {
@@ -780,7 +782,7 @@ export async function handleGetWeatherSummary(
   const banner =
     sectionAlerts === undefined
       ? firstBanner
-      : await secondLookBanner(firstBanner, sectionAlerts, bannerPlace, bannerTimezone);
+      : await secondLookBanner(firstBanner, sectionAlerts, bannerPlace, bannerTimezone, timeFormat);
 
   return {
     content: [

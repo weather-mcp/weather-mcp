@@ -28,6 +28,7 @@
  * service, and holds no display logic of its own.
  */
 
+import { defaultUnitPreferences, type TimeFormat } from '../config/units.js';
 import { NOAAService } from '../services/noaa.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { logger } from '../utils/logger.js';
@@ -123,12 +124,14 @@ function httpStatusOf(error: unknown): number | undefined {
  * @param noaaService The NOAA client; its `getAlerts` is the only method called
  * @param resolved The already-resolved location, carrying `country_code` when known
  * @param timezone IANA zone the banner's expiry is rendered in
+ * @param timeFormat The clock of the call (12-hour or 24-hour); the server's own when the caller names none
  * @returns The formatted banner, the test notice, or `''`
  */
 export async function resolveCriticalAlertBanner(
   noaaService: Pick<NOAAService, 'getAlerts'>,
   resolved: ResolvedLocation,
-  timezone?: string
+  timezone?: string,
+  timeFormat: TimeFormat = defaultUnitPreferences.timeFormat
 ): Promise<string> {
   const { latitude, longitude } = resolved;
 
@@ -173,7 +176,7 @@ export async function resolveCriticalAlertBanner(
     const real = candidates.filter((candidate) => nwsTestStatus(candidate) === undefined);
     const critical = selectCriticalAlert(real);
     if (critical) {
-      return formatCriticalAlertBanner(critical, real.length, timezone);
+      return formatCriticalAlertBanner(critical, real.length, timezone, timeFormat);
     }
 
     const test = selectCriticalAlert(
@@ -219,17 +222,19 @@ export async function resolveCriticalAlertBanner(
  * @param alerts The list, as `getAlerts` returned it
  * @param resolved The same place as in the first look
  * @param timezone IANA zone the banner's expiry is rendered in
+ * @param timeFormat As in the first look
  */
 export async function secondLookBanner(
   first: string,
   alerts: Awaited<ReturnType<NOAAService['getAlerts']>>,
   resolved: ResolvedLocation,
-  timezone?: string
+  timezone?: string,
+  timeFormat: TimeFormat = defaultUnitPreferences.timeFormat
 ): Promise<string> {
   if (isCriticalAlertBanner(first)) {
     return first;
   }
-  const second = await resolveCriticalAlertBanner({ getAlerts: async () => alerts }, resolved, timezone);
+  const second = await resolveCriticalAlertBanner({ getAlerts: async () => alerts }, resolved, timezone, timeFormat);
   return second === '' ? first : second;
 }
 

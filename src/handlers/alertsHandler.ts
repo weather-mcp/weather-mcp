@@ -98,6 +98,7 @@
  * reaches (`src/utils/ecccForecastZones.ts`), 38 % of the land.
  */
 
+import { defaultUnitPreferences, type TimeFormat } from '../config/units.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
 import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -327,14 +328,14 @@ function isGiven(value: unknown): boolean {
  * A time of an NWS alert, read from unvalidated JSON. A missing time and one that cannot be read each have
  * their own words, and the damaged value itself is never printed: as a date, `null` would be 1 January 1970.
  */
-function nwsTime(value: unknown, timezone: string): string {
+function nwsTime(value: unknown, timezone: string, timeFormat: TimeFormat): string {
   if (!isGiven(value)) {
     return 'not given';
   }
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
     return 'could not be read';
   }
-  return formatInTimezoneWithZone(value, timezone);
+  return formatInTimezoneWithZone(value, timezone, 'medium', timeFormat);
 }
 
 export async function handleGetAlerts(
@@ -398,7 +399,11 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction. Read only in
   // Malaysia, where it is the whole answer, and threaded through
   // `get_weather_summary` (G19).
-  malaysiaWarningsService?: MalaysiaWarningsReader
+  malaysiaWarningsService?: MalaysiaWarningsReader,
+  // The 12-hour or 24-hour form of the times that this server formats, which are the NWS ones; every other
+  // source's times print as published. `get_weather_summary` passes the clock of its call. Not a tool
+  // input here: `get_alerts` has no unit parameters, so the server's own setting applies.
+  timeFormat: TimeFormat = defaultUnitPreferences.timeFormat
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -460,7 +465,7 @@ export async function handleGetAlerts(
   //    bounding boxes so US coastal waters keep their NOAA marine alerts.
   // No coordinate box on a territory code, unlike the banner: NOAA is the authority on what NOAA serves (nwsJurisdiction.ts).
   if (countryCode !== null && isNwsCountryCode(countryCode)) {
-    return handleNoaaAlerts(resolved, noaaService, active_only, detail);
+    return handleNoaaAlerts(resolved, noaaService, active_only, detail, timeFormat);
   }
 
   if (countryCode === 'ca' && geoMetService) {
@@ -507,6 +512,7 @@ export async function handleGetAlerts(
         noaaService,
         active_only,
         detail,
+        timeFormat,
         reverseLookupFailed,
         googleWeatherService,
         marine
@@ -590,6 +596,7 @@ export async function handleGetAlerts(
  * Every time it prints (`**Updated:**`, `**Effective:**`, `**Expires:**`,
  * `**Onset:**`, `**Ends:**`) ends in the zone abbreviation for that instant
  * (`formatInTimezoneWithZone`), so a DST straddle labels each end on its own.
+ * `timeFormat` changes the form of the clock in them and nothing else: no decision reads the text.
  * Everything else is unchanged; tests/unit/alerts-detail.test.ts, which asserts
  * no time, still passes unedited.
  *
@@ -634,6 +641,7 @@ async function handleNoaaAlerts(
   noaaService: NOAAService,
   active_only: boolean,
   detail: Detail,
+  timeFormat: TimeFormat,
   reverseLookupFailed?: boolean,
   googleWeatherService?: GoogleWeatherService,
   marine?: PendingMarine
@@ -736,7 +744,7 @@ async function handleNoaaAlerts(
     output += `**Status:** ${active_only ? 'Active alerts only' : 'All alerts'}\n`;
   }
   if (isGiven(alertsData.updated)) {
-    output += `**Updated:** ${nwsTime(alertsData.updated, timezone)}\n`;
+    output += `**Updated:** ${nwsTime(alertsData.updated, timezone, timeFormat)}\n`;
   }
   output += `\n`;
   if (reverseLookupFailed === true) {
@@ -862,15 +870,15 @@ async function handleNoaaAlerts(
 
       output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;
       output += `**Area:** ${singleLineText(props.areaDesc) ?? ''}\n`;
-      output += `**Effective:** ${nwsTime(props.effective, timezone)}\n`;
-      output += `**Expires:** ${nwsTime(props.expires, timezone)}\n`;
+      output += `**Effective:** ${nwsTime(props.effective, timezone, timeFormat)}\n`;
+      output += `**Expires:** ${nwsTime(props.expires, timezone, timeFormat)}\n`;
 
       if (isGiven(props.onset) && props.onset !== props.effective) {
-        output += `**Onset:** ${nwsTime(props.onset, timezone)}\n`;
+        output += `**Onset:** ${nwsTime(props.onset, timezone, timeFormat)}\n`;
       }
 
       if (isGiven(props.ends)) {
-        output += `**Ends:** ${nwsTime(props.ends, timezone)}\n`;
+        output += `**Ends:** ${nwsTime(props.ends, timezone, timeFormat)}\n`;
       }
 
       // Full NWS description text is verbose; include it only at detail=full.
