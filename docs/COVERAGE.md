@@ -427,7 +427,7 @@ Many buoys go silent for days: on 2026-12-12 only 21 of about 78 had reported in
 
 ### Modeled rivers
 
-Outside the US, Great Britain and Canada, the main river answer is **modeled** discharge, not observed, and has no official flood-stage thresholds — levels are shown relative to recent history and the forecast ensemble. A bed that was dry for 31 days and has water in the model's forecast is named, but a flash flood in a small valley can be missing from the model. The ~5km model grid means the reported channel may be a few km from the requested point; the output says so when it is.
+Outside the US, Great Britain and Canada, the main river answer is **modeled** discharge (near the US, a NOAA gauge in range is shown instead), not observed, and has no official flood-stage thresholds — levels are shown relative to recent history and the forecast ensemble. A bed that was dry for 31 days and has water in the model's forecast is named, but a flash flood in a small valley can be missing from the model. The ~5km model grid means the reported channel may be a few km from the requested point; the output says so when it is.
 
 ### Canada: station readings
 

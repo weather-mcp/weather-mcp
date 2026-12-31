@@ -5,9 +5,11 @@
  * `get_river_conditions`: `auto` selects it for a point whose country resolves
  * to `ca`, and `source: "eccc"` forces it anywhere. There is no cross-fallback.
  *
- * **Contract, not garnish.** This is river-safety output. A failed station or
- * reading call **propagates** with a fixed message. It never degrades to an
- * empty list, because an empty list reads as "no flooding here". A reading call
+ * **Contract, not garnish.** This is river-safety output. A failed station
+ * call **propagates** with a fixed message, and so do the reading calls when no
+ * station gives a reading. It never degrades to an empty list, because an empty
+ * list reads as "no flooding here". One failed reading beside a good one is
+ * handed on as `ECCC_UNREAD`, so the handler names that station. A reading call
  * that answers 200 with zero rows is different: that gauge has no current
  * reading, and the answer is a cached `null`.
  *
@@ -45,9 +47,14 @@ import {
   ECCC_STATION_PROPERTIES,
   parseEcccLatestReading,
   parseEcccStations,
+  ECCC_UNREAD,
   type EcccReading,
+  type EcccReadingResult,
   type EcccStationList
 } from '../utils/ecccGauges.js';
+
+/** The text of a 429, after which no further reading is asked for. */
+const RATE_LIMITED = 'ECCC hydrometric rate limit exceeded';
 
 /** Base URL for both collections this service reads. */
 const ECCC_BASE_URL = 'https://api.weather.gc.ca';
@@ -102,7 +109,7 @@ export class EcccHydrometricService {
       tooLarge: 'ECCC hydrometric response too large',
       status: (s) => {
         if (s === 429) {
-          return 'ECCC hydrometric rate limit exceeded';
+          return RATE_LIMITED;
         }
         if (s >= 500) {
           return `ECCC hydrometric server error (status ${s})`;
@@ -263,17 +270,37 @@ export class EcccHydrometricService {
 
   /**
    * The latest reading per station, fanned out `ECCC_READING_FAN_OUT` at a time
-   * in the order given. A rejection from any call rejects the whole request
-   * (contract); a station with no reading maps to `null`.
+   * in the order given. A station with no reading maps to `null`, one whose call
+   * failed to `ECCC_UNREAD`. When a call failed and no station has a reading, the
+   * first failure rejects the request (contract).
+   *
+   * After a chunk with no answer at all, or a 429, no more is asked: the stations
+   * that are left are `ECCC_UNREAD` too.
    */
-  async getLatestReadings(stationNumbers: readonly string[]): Promise<Map<string, EcccReading | null>> {
+  async getLatestReadings(stationNumbers: readonly string[]): Promise<Map<string, EcccReadingResult>> {
     const unique = [...new Set(stationNumbers)];
-    const readings = new Map<string, EcccReading | null>();
+    const readings = new Map<string, EcccReadingResult>(unique.map((number) => [number, ECCC_UNREAD]));
+    const failures: unknown[] = [];
 
     for (let i = 0; i < unique.length; i += ECCC_READING_FAN_OUT) {
       const chunk = unique.slice(i, i + ECCC_READING_FAN_OUT);
-      const results = await Promise.all(chunk.map((number) => this.getLatestReading(number)));
-      chunk.forEach((number, index) => readings.set(number, results[index]));
+      const results = await Promise.allSettled(chunk.map((number) => this.getLatestReading(number)));
+      const failed: unknown[] = [];
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          readings.set(chunk[index], result.value);
+        } else {
+          failed.push(result.reason);
+        }
+      });
+      failures.push(...failed);
+      if (failed.length === chunk.length || failed.some((error) => error instanceof Error && error.message === RATE_LIMITED)) {
+        break;
+      }
+    }
+    const hasReading = [...readings.values()].some((reading) => reading !== null && reading !== ECCC_UNREAD);
+    if (failures.length > 0 && !hasReading) {
+      throw failures[0];
     }
     return readings;
   }

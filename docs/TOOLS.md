@@ -922,7 +922,7 @@ River levels, flow and flood status: observed gauges in the US, Great Britain an
 
 | `source` | What answers | Where |
 |---|---|---|
-| `auto` | ECCC in Canada, the Environment Agency in Great Britain, NOAA in the US, the flood model elsewhere. Near the US (northern Mexico, the northern Bahamas) NOAA is asked too. When it has no gauge there, the answer says that this is no coverage and not an all-clear: ask again with `source: "openmeteo"` | Everywhere |
+| `auto` | ECCC in Canada, the Environment Agency in Great Britain, NOAA in the US, the flood model elsewhere. Near the US (northern Mexico, the northern Bahamas) a NOAA gauge in range comes first. With none, the flood model answers and a note says so | Everywhere |
 | `noaa` | NOAA NWPS gauges | US mainland and Puerto Rico. **The other US territories have no gauges** |
 | `ea` | Environment Agency gauges | England, and some gauges beyond it |
 | `eccc` | ECCC real-time stations | Canada, and a few stations near its border |
@@ -968,7 +968,7 @@ Observed level and discharge of the nearest river, lake and coastal stations, pu
 
 - A level is `above the station datum`, **not a water depth**. A value that is not published reads `not reported`, never 0.
 - A reading over 3 hours old is marked `stale`. In winter many stations have none.
-- A partial station list is named, with `this is not an all-clear`.
+- A partial station list is named, with `this is not an all-clear`. So is a station whose reading `could not be read`; the others are still shown.
 
 When the country of a point near Canada or Great Britain cannot be found, a note says that no gauge of that country was read, and which `source` to ask for.
 

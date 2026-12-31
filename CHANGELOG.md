@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The tool reference is short enough to read.** `docs/TOOLS.md` went from 600 KB to about 130 KB. For each tool it now has the parameters with limits and defaults, an example, what each part of the answer means, where it covers, and what the answer does not say. The sections for single countries are tables. How the server waits, chooses, counts and refuses is in `docs/TOOL_CONTRACTS.md`, `docs/ERROR_HANDLING.md` and `docs/COVERAGE.md`. All headings that other pages link to are kept. No output changed.
+- **`get_river_conditions` gives the flood model near the US where NOAA has no gauge.** With `source: "auto"`, a place in northern Mexico or the northern Bahamas with no NOAA gauge in range got no river data, only the advice to ask again with `source: "openmeteo"`. It now gets the modelled discharge at once, with a line that NOAA has no gauge there and that this is not an all-clear. A NOAA gauge in range is still shown. When the country cannot be found, the answer is as before.
+
+### Fixed
+
+- **`get_river_conditions` in Canada no longer fails when one station cannot be read.** One failed reading made the whole answer an error, so the good stations nearby were lost. They are now shown, and the station that could not be read keeps its place in the list and says so, with a line above that this is not an all-clear. When no station has a reading and one could not be read, the answer is still an error.
+- **`get_river_conditions` marks a very small forecast flow that is at its flood level.** In NOAA's forecast series a flow under 0.5 cfs was compared as 0, so `0.4 cfs` at an action level of 0.4 cfs had no mark. It is now compared by the number that is printed.
 
 ## [1.152.3] - 2026-12-31
 

@@ -96,9 +96,13 @@ import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import {
   ECCC_DEFAULT_RADIUS_KM,
   ECCC_MAX_RADIUS_KM,
+  ECCC_READING_UNUSABLE_MESSAGE,
+  ECCC_UNREAD,
+  hasUsableReadingTime,
   isStaleReading,
   readingAgeMinutes,
-  selectNearestStations
+  selectNearestStations,
+  type EcccReadingResult
 } from '../utils/ecccGauges.js';
 import type { PegelonlineService } from '../services/pegelonline.js';
 import { buildGermanGaugeSection } from './germanGaugeSection.js';
@@ -295,7 +299,9 @@ type RenderOutcome = { text: string; failed: boolean };
  *
  * `auto` sends US coordinates to NOAA's NWPS gauge network (unchanged), Great
  * Britain to the Environment Agency's real gauge network, and everywhere else
- * to the Open-Meteo Flood API. An explicit `source` forces the branch. There is
+ * to the Open-Meteo Flood API. The US boxes hold land of other countries (northern
+ * Mexico, the northern Bahamas): where the country is known to be another one and NOAA has no
+ * gauge in the radius, the flood model answers there too. An explicit `source` forces the branch. There is
  * deliberately no cross-fallback: an observed river stage in feet against
  * official flood categories, an observed level in metres against a published
  * typical range, and a modeled discharge in m³/s against its own history are
@@ -476,7 +482,15 @@ export async function handleGetRiverConditions(
     // the empty branch then skips the lookup and renders what joining that
     // failed pull rendered.
     const noaaCountryCode = canadaArmCountryCode ?? resolved.country_code;
-    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService, canadaArmFailedAfterQueue, canadaArmUnanswered));
+    const noaaAnswer = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService, canadaArmFailedAfterQueue, canadaArmUnanswered);
+    if (requestedSource === 'auto' && noaaAnswer.noGaugeAbroad && openMeteoService) {
+      const modelAnswer = await fetchOpenMeteoRiverConditions(
+        openMeteoService, latitude, longitude, args, detail, [noaaAnswer.noGaugeAbroad]
+      );
+      output = modelAnswer(new Date());
+    } else {
+      ({ text: output, failed } = noaaAnswer);
+    }
   } else if (route === 'ea') {
     output = await formatEARiverConditions(eaService, latitude, longitude, args, detail);
   } else if (route === 'eccc') {
@@ -533,7 +547,10 @@ export async function handleGetRiverConditions(
         );
       }
     }
-    const modelAnswer = await fetchOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead, canadaArmUnanswered);
+    const modelAnswer = await fetchOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, [
+      ...(gaugesNotRead ? [EA_GAUGES_NOT_READ_NOTE] : []),
+      ...(canadaArmUnanswered ? [ECCC_NOT_ASKED_MODEL_NOTE] : [])
+    ]);
     let sections = '';
     const section = await germanGauges;
     if (section) {
@@ -673,6 +690,27 @@ function formatUnusableGauges(count: number, withoutPlace: number, radius: numbe
   return `⚪ **Not shown: ${which}. That is not an all-clear.**\n\n`;
 }
 
+/**
+ * Country codes for which an empty NOAA answer stays as it is on `auto`: the United States with its territories, and
+ * Canada, which has gauges of its own (a lookup that was too slow for the Canada arm can still give `ca` here).
+ */
+const NOAA_ANSWER_STAYS = new Set([...NWPS_COVERED_COUNTRIES, 'vi', 'gu', 'as', 'mp', 'um', 'ca']);
+
+/** The NOAA answer, and what the flood model says in its place at a point abroad. */
+interface NoaaOutcome extends RenderOutcome {
+  /**
+   * Set only when NOAA answered with no gauge in the radius, not even one that cannot be read, and the point is known
+   * to be in another country: the note for the model's answer. A failed lookup or a failed request never sets it.
+   */
+  noGaugeAbroad?: string;
+}
+
+/** Under the model caveat, near the US. The model has no gauge and no flood level, so "no gauge" may not read as calm. */
+function noGaugeAbroadNote(radius: number): string {
+  return `*Note: NOAA gauges rivers in the United States and Puerto Rico only, and has no gauge within ${radius} km of this point. ` +
+    'That is not an all-clear: rivers here may be in flood. This answer comes from the flood model.*';
+}
+
 /** How many US gauges `detail="full"` shows. */
 const NWPS_FULL_GAUGES = 25;
 
@@ -693,7 +731,7 @@ async function formatNOAARiverConditions(
   nominatimService?: NominatimService,
   skipEmptyListLookup?: boolean,
   canadianGaugesNotAsked?: boolean
-): Promise<RenderOutcome> {
+): Promise<NoaaOutcome> {
   // Validate radius parameter
   let radius = (args as RiverConditionsArgs)?.radius ?? 50; // default 50 km
   if (typeof radius !== 'number' || isNaN(radius) || !isFinite(radius)) {
@@ -710,6 +748,7 @@ async function formatNOAARiverConditions(
   output += `**Search Radius:** ${radius} km (${(radius * 0.621371).toFixed(1)} miles)\n\n`;
 
   let failed = false;
+  let noGaugeAbroad: string | undefined;
   try {
     // Calculate bounding box for the search radius
     // 1 degree of latitude ≈ 111 km, 1 degree of longitude varies by latitude
@@ -784,6 +823,10 @@ async function formatNOAARiverConditions(
       const lookupFailed = inUsBoxes
         && countryCode === null
         && (skipEmptyListLookup === true || lookup.lookupFailed);
+
+      if (countryCode !== null && !NOAA_ANSWER_STAYS.has(countryCode) && unusable.length === 0) {
+        noGaugeAbroad = noGaugeAbroadNote(radius);
+      }
 
       if (outsideCoverage) {
         // A successful-but-empty NWPS response outside its coverage. "No gauges" here means
@@ -929,7 +972,7 @@ async function formatNOAARiverConditions(
   output += `*Data source: NOAA National Water Prediction Service (NWPS)*\n`;
   output += `*River conditions are updated hourly. Always consult official sources for critical decisions.*\n`;
 
-  return { text: output, failed };
+  return { text: output, failed, noGaugeAbroad };
 }
 
 /** Header line naming the authority behind the Great Britain path. */
@@ -1772,7 +1815,9 @@ const ECCC_UNBANDED_SENTENCE =
  *
  * **Contract, not garnish.** Both service calls propagate on failure, and a
  * missing service throws, so a failed fetch is never rendered as "no station"
- * (G4). The dispatch catch sets `isError: true`.
+ * (G4). The dispatch catch sets `isError: true`. A reading that cannot be read
+ * beside one that can is no failure of the call: its station keeps its block,
+ * which says so, and a line above the blocks counts them.
  *
  * **The empty text is decided by the data, never by a box (G53).** Zero
  * stations in radius from a complete list is one sentence, true both inside
@@ -1859,13 +1904,27 @@ async function formatECCCRiverConditions(
     return output;
   }
 
-  // Nearest first, fanned out in the service; any rejection propagates.
+  // Nearest first, fanned out in the service. It rejects when a call failed and no station has a reading.
   const readings = await ecccService.getLatestReadings(stationsToShow.map(station => station.stationNumber));
   const now = new Date();
+  // A reading that this server cannot place in time is not read either. One missing from the map is not "no reading".
+  const results = stationsToShow.map((station): EcccReadingResult => {
+    const reading = readings.get(station.stationNumber);
+    if (reading === undefined) return ECCC_UNREAD;
+    return reading === null || reading === ECCC_UNREAD || hasUsableReadingTime(reading.observedAt, now) ? reading : ECCC_UNREAD;
+  });
+  const unread = results.filter(result => result === ECCC_UNREAD).length;
+  if (unread > 0 && results.every(result => result === null || result === ECCC_UNREAD)) {
+    throw new Error(ECCC_READING_UNUSABLE_MESSAGE);
+  }
 
   output += `📊 **Found ${inRadiusCount} ECCC hydrometric station${inRadiusCount > 1 ? 's' : ''}**\n\n`;
+  if (unread > 0) {
+    output += `⚠️ *The latest reading of ${unread} of the ${stationsToShow.length} stations below could not be read. `;
+    output += `The water there may be high — this is not an all-clear.*\n\n`;
+  }
 
-  for (const station of stationsToShow) {
+  for (const [index, station] of stationsToShow.entries()) {
     // Upstream text never renders as Markdown structure (R6, S9).
     const stationNumber = singleLineText(station.stationNumber) ?? 'unnumbered';
     const name = singleLineText(station.name);
@@ -1874,7 +1933,11 @@ async function formatECCCRiverConditions(
     output += `### ${title}${province ? ` — ${province}` : ''}\n`;
     output += `- **Distance:** ${station.distanceKm.toFixed(1)} km (${(station.distanceKm * 0.621371).toFixed(1)} mi)\n`;
 
-    const reading = readings.get(station.stationNumber) ?? null;
+    const reading = results[index];
+    if (reading === ECCC_UNREAD) {
+      output += `- **Level and discharge:** could not be read, so not known. That is not an all-clear.\n\n`;
+      continue;
+    }
     if (!reading) {
       // Listed and counted, never a value (a null reading is common in winter).
       output += `- **Level:** not currently reported by this station\n`;
@@ -1947,8 +2010,7 @@ async function fetchOpenMeteoRiverConditions(
   longitude: number,
   args: unknown,
   detail: DetailLevel,
-  gaugesNotRead = false,
-  canadianGaugesNotAsked = false
+  notes: readonly string[] = []
 ): Promise<(now: Date) => string> {
   if (!openMeteoService) {
     throw new Error('Open-Meteo service is required for river conditions outside the US');
@@ -1971,7 +2033,7 @@ async function fetchOpenMeteoRiverConditions(
   );
   const checked = readRiverGrid(cells, grid.length);
   return now => formatOpenMeteoRiverConditions(
-    checked, now, { latitude, longitude }, detail === 'full', prefs, gaugesNotRead, canadianGaugesNotAsked
+    checked, now, { latitude, longitude }, detail === 'full', prefs, notes
   );
 }
 
@@ -1985,18 +2047,14 @@ function formatOpenMeteoRiverConditions(
   { latitude, longitude }: ProbePoint,
   isFull: boolean,
   prefs: UnitPreferences,
-  gaugesNotRead: boolean,
-  canadianGaugesNotAsked: boolean
+  notes: readonly string[]
 ): string {
   let output = `# River Conditions Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `${OPENMETEO_SOURCE_LINE}\n\n`;
   output += `${OPENMETEO_MODEL_CAVEAT}\n\n`;
-  if (gaugesNotRead) {
-    output += `${EA_GAUGES_NOT_READ_NOTE}\n\n`;
-  }
-  if (canadianGaugesNotAsked) {
-    output += `${ECCC_NOT_ASKED_MODEL_NOTE}\n\n`;
+  for (const note of notes) {
+    output += `${note}\n\n`;
   }
 
   if (!isWhole) {

@@ -205,7 +205,7 @@ function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): bool
   return (first === 'flow' ? flowKcfs ?? stageFt : stageFt) === undefined;
 }
 
-/** A flow in whole cfs: the one number that every line prints and every flood mark compares. */
+/** A flow in whole cfs, as every line prints it but one under half a cfs (`flowCfsText`). */
 export function flowCfs(kcfs: number): number {
   return displayValue(kcfs * 1000, 0);
 }
@@ -223,6 +223,12 @@ function printedFlow(flow: number): number | undefined {
   if (flow <= 0 || whole !== 0) return whole;
   const tenths = displayValue(flow, 1);
   return tenths > 0 ? tenths : undefined;
+}
+
+/** The number that a flood mark compares: the printed one, or the flow as sent where only "under 0.1" is printed. */
+function comparedFlow(kcfs: number): number {
+  const flow = kcfs * 1000;
+  return printedFlow(flow) ?? flow;
 }
 
 /** The same flow as text. */
@@ -296,7 +302,7 @@ export function deriveFloodLevel(reading: NwpsReading, flood: Flood | undefined)
   if (first === 'flow' && flowKcfs !== undefined) {
     const thresholds = LEVELS_WORST_FIRST.map(level => [level, flowThresholdCfs(flood, level)] as const);
     if (thresholds.some(([, threshold]) => threshold !== undefined)) {
-      return { comparedAs: 'flow', level: highestMet(flowCfs(flowKcfs), thresholds) };
+      return { comparedAs: 'flow', level: highestMet(comparedFlow(flowKcfs), thresholds) };
     }
   }
 
