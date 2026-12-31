@@ -369,6 +369,17 @@ weather condition that no model gives is named as not given, and a low or a wind
 from fewer models than the high has its own count. A condition that only the
 `best_match` blend gives stands on its own line, never as that of the models.
 
+When all models predict precipitation but the amounts are far apart, the word is
+never `Good`, and the line gives the reason: `Moderate — precipitation amounts
+differ widely`. Far apart means that the highest amount is at least three times
+the lowest and at least 5 mm (0.2 in) more. This is a project heuristic.
+
+An amount under 0.25 mm (0.01 in) does not count as measurable precipitation, but
+a model can still give drizzle as its weather condition. When at least a tenth of
+the models do, the `**Precipitation:**` line gives their number: `1 shows rain or
+snow of less than 0.25 mm, not counted here`. `ensemble_spread` does the same with
+its members.
+
 The agreement band (`tight` / `moderate` / `divergent`) is keyed on the spread
 **as displayed** — the whole degree the line prints — so the number and its
 label can never disagree.

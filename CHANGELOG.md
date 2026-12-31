@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`compare_models` no longer says `Agreement: Good` when the rain amounts are far apart.** The word looked at the temperature and at whether it rains, not at how much, so a day with 1.30 to 21.20 mm read `Good`. When all models predict precipitation, and the highest amount is at least three times the lowest and at least 5 mm (0.2 in) more, the day now reads `Moderate — precipitation amounts differ widely`. The first line counts such a day as moderate.
+- **`ensemble_spread` and `compare_models` explain light rain.** An answer could say `0 of 50 members (0%) produce measurable precipitation` and `42% rain` on the same day, because an amount under 0.25 mm (0.01 in) does not count as measurable. The precipitation line now adds how many members or models that is, for example `21 show rain or snow of less than 0.25 mm, not counted here`, when it is at least a tenth of them.
+
 ## [1.152.1] - 2026-12-30
 
 ### Fixed

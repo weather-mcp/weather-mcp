@@ -8,8 +8,7 @@
  * See `docs/ensemble-spread-plan.md` D4 (this module's spec), D5 (renderer
  * needs), D6 (control-run exclusion), and the Edge cases table.
  *
- * This module MAY import pure→pure from `./modelComparison.js` (three
- * symbols only: `classifyTempSpread`, `weatherCodeBucket`, `precipThreshold`)
+ * This module MAY import pure→pure from `./modelComparison.js`
  * plus `finiteOrNull` from `./finiteSample.js` and `displayValue` from
  * `./displayBanding.js` (both zero-import leaves),
  * but never a service, and it never logs — the 64-member defensive ceiling
@@ -17,7 +16,9 @@
  * responsible for the `securityEvent` warn (assumption A6).
  */
 
-import { classifyTempSpread, weatherCodeBucket, precipThreshold, enoughToCompare } from './modelComparison.js';
+import {
+  classifyTempSpread, weatherCodeBucket, precipThreshold, enoughToCompare, countLightPrecipitation
+} from './modelComparison.js';
 import { displayValue } from './displayBanding.js';
 import { finiteOrNull } from './finiteSample.js';
 
@@ -95,12 +96,18 @@ export function ensembleMembers(daily: RawEnsembleDaily): { members: number[]; t
   return { members: found.slice(0, MAX_MEMBER_SERIES), truncated: found.length > MAX_MEMBER_SERIES };
 }
 
+/** One member's finite value of one variable on one day, else null. */
+function memberValue(daily: RawEnsembleDaily, variable: MemberVariable, member: number, index: number): number | null {
+  const series = daily[memberKey(variable, member)];
+  const value = Array.isArray(series) ? series[index] : undefined;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 /** The finite values of one variable on one day, over the members that gave one. */
 function valuesAtDay(daily: RawEnsembleDaily, variable: MemberVariable, members: number[], index: number): number[] {
   return members.flatMap(member => {
-    const series = daily[memberKey(variable, member)];
-    const value = Array.isArray(series) ? series[index] : undefined;
-    return typeof value === 'number' && Number.isFinite(value) ? [value] : [];
+    const value = memberValue(daily, variable, member, index);
+    return value === null ? [] : [value];
   });
 }
 
@@ -357,6 +364,8 @@ export interface EnsembleDay {
   totalMembers: number;
   temperature: TemperatureSpread;
   precipitation: PrecipitationSpread;
+  /** Members with precipitation in their weather code and an amount under the threshold. */
+  lightCount: number;
   wind: WindSpread;
   conditions: ConditionsSpread;
   /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
@@ -407,6 +416,13 @@ function buildDay(
     totalMembers: members.length,
     temperature: { high: highStats, low: lowStats, band },
     precipitation,
+    lightCount: countLightPrecipitation(
+      members.map(member => ({
+        code: memberValue(daily, 'weather_code', member, index),
+        amount: memberValue(daily, 'precipitation_sum', member, index)
+      })),
+      precipUnit
+    ),
     wind,
     conditions,
     confidence,

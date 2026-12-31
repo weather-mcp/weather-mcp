@@ -1,6 +1,6 @@
 /**
- * Multi-model forecast comparison — pure functions, no I/O. Its one import is the zero-import leaf
- * `finiteSample.ts` (the result-side finiteness guard).
+ * Multi-model forecast comparison — pure functions, no I/O. Its imports are the zero-import leaves
+ * `finiteSample.ts` (the result-side finiteness guard) and `displayBanding.ts`.
  * Mirrors the `fireWeather.ts`/`firmsHotspots.ts` precedent: fetching the
  * multi-model Open-Meteo response is the service's job (T2), rendering the
  * agreement narrative is the handler's job (T3); every judgement call about
@@ -21,6 +21,7 @@
  * including it would double-count and artificially tighten every spread.
  */
 
+import { displayValue } from './displayBanding.js';
 import { finiteOrNull } from './finiteSample.js';
 
 /**
@@ -54,7 +55,7 @@ const REQUESTED_VARIABLES = [
 /**
  * Local mirror of `OpenMeteoModelComparisonDaily` (`src/types/openmeteo.ts`,
  * D-types). Deliberately re-declared rather than imported — this module imports
- * only the zero-import leaf `finiteSample.ts` — but structurally identical, so the service's real
+ * only zero-import leaves — but structurally identical, so the service's real
  * response object is assignable here without a cast.
  */
 export interface RawModelComparisonDaily {
@@ -198,6 +199,38 @@ export function weatherCodeBucket(code: number): WeatherCodeBucket {
   return 'other';
 }
 
+/** True for a weather code that names rain, drizzle, snow or a thunderstorm. */
+function isPrecipitationCode(code: number): boolean {
+  const bucket = weatherCodeBucket(code);
+  return bucket === 'rain' || bucket === 'snow' || bucket === 'thunderstorm';
+}
+
+/**
+ * How many models or members have precipitation in their weather code and an amount under
+ * `precipThreshold`: the Conditions line counts them as rain, the Precipitation line does not. One
+ * without a code or without an amount is not counted.
+ */
+export function countLightPrecipitation(
+  pairs: readonly { code: number | null; amount: number | null }[],
+  precipUnit: 'inch' | 'mm'
+): number {
+  const threshold = precipThreshold(precipUnit);
+  return pairs.filter(({ code, amount }) =>
+    code !== null && amount !== null && isPrecipitationCode(code) && amount < threshold).length;
+}
+
+/**
+ * True when the wettest amount is at least three times the driest and at least 5 mm (0.2 in) more.
+ * **Project heuristic**: the ratio alone would flag 0.3 against 0.9 mm, the difference alone 40 against
+ * 46 mm. Read from the two decimals that are printed.
+ */
+export function amountsDifferWidely(amounts: readonly number[], precipUnit: 'inch' | 'mm'): boolean {
+  if (amounts.length < 2) return false;
+  const min = displayValue(Math.min(...amounts), 2);
+  const max = displayValue(Math.max(...amounts), 2);
+  return max >= displayValue(min * 3, 2) && displayValue(max - min, 2) >= (precipUnit === 'mm' ? 5 : 0.2);
+}
+
 export type AgreementLabel = 'Good' | 'Moderate' | 'Low';
 
 /**
@@ -213,14 +246,20 @@ export function enoughToCompare(count: number, of: number): boolean {
  * `Low` when the temperature band is divergent OR precipitation is split at
  * least 2-vs-2 among participating models; `Good` when temperature is tight
  * AND precipitation is unanimous (all wet or all dry, including "no wet
- * models"); `Moderate` otherwise. `Low` is checked first, so a
+ * models") AND the amounts do not differ widely (`amountsDifferWidely`);
+ * `Moderate` otherwise. `Low` is checked first, so a
  * divergent-but-unanimous-precip day still reads `Low`.
  */
-function computeAgreement(band: TempSpreadBand, wetCount: number, wetParticipantCount: number): AgreementLabel {
+function computeAgreement(
+  band: TempSpreadBand,
+  wetCount: number,
+  wetParticipantCount: number,
+  amountsDiffer: boolean
+): AgreementLabel {
   const precipSplit = wetCount >= 2 && wetParticipantCount - wetCount >= 2;
   if (band === 'divergent' || precipSplit) return 'Low';
   const precipUnanimous = wetCount === 0 || wetCount === wetParticipantCount;
-  if (band === 'tight' && precipUnanimous) return 'Good';
+  if (band === 'tight' && precipUnanimous && !amountsDiffer) return 'Good';
   return 'Moderate';
 }
 
@@ -264,6 +303,10 @@ export interface PrecipitationComparison {
   /** Models with a non-null `precipitation_sum` for this day. */
   wetParticipantCount: number;
   sum: StatSummary;
+  /** Models with precipitation in their weather code and an amount under the threshold. */
+  lightCount: number;
+  /** All compared models are wet and their amounts are far apart (`amountsDifferWidely`): never `Good`. */
+  amountsDiffer: boolean;
   /** Undefined when no participating model published a probability value that day (e.g. UKMO, every day). */
   probability?: StatSummary;
   perModelSum: ModelValue[];
@@ -442,10 +485,21 @@ function buildDay(
   const threshold = precipThreshold(precipUnit);
   const wetCount = precipValues.filter(v => v.value >= threshold).length;
 
+  const compared = precipValues.filter(v => highValues.some(high => high.model === v.model));
+  const precipitationCompared = enoughToCompare(compared.length, participantCount);
+  const comparedWet = compared.filter(v => v.value >= threshold).length;
+  const amountsDiffer = precipitationCompared && comparedWet === compared.length &&
+    amountsDifferWidely(compared.map(v => v.value), precipUnit);
+
   const precipitation: PrecipitationComparison = {
     wetCount,
     wetParticipantCount: precipValues.length,
     sum: computeStatSummary(precipValues.map(v => v.value)),
+    lightCount: countLightPrecipitation(
+      models.map(model => ({ code: bag.code[model][index] ?? null, amount: bag.precip[model][index] ?? null })),
+      precipUnit
+    ),
+    amountsDiffer,
     probability: probValues.length > 0 ? computeStatSummary(probValues.map(v => v.value)) : undefined,
     perModelSum: precipValues,
     perModelProbability: probValues
@@ -457,11 +511,9 @@ function buildDay(
   };
 
   const conditions = buildConditionsConsensus(codeValues, models);
-  const compared = precipValues.filter(v => highValues.some(high => high.model === v.model));
-  const precipitationCompared = enoughToCompare(compared.length, participantCount);
   const agreement = precipitationCompared
-    ? computeAgreement(band, compared.filter(v => v.value >= threshold).length, compared.length)
-    : computeAgreement(band, 0, 0);
+    ? computeAgreement(band, comparedWet, compared.length, amountsDiffer)
+    : computeAgreement(band, 0, 0, false);
 
   const bestMatchHighVal = bag.bestMatchHigh[index];
   const bestMatch: BestMatchDay | null =

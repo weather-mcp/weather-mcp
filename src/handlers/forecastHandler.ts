@@ -104,7 +104,8 @@ import { isInUS } from '../utils/geography.js';
 import {
   COMPARISON_MODELS,
   buildModelComparison,
-  weatherCodeBucket,
+  precipThreshold,
+  weatherCodeBucket
 } from '../utils/modelComparison.js';
 import type {
   ModelComparisonResult,
@@ -2964,6 +2965,19 @@ function shortBasis(compared: boolean, reason: string): string {
   return compared ? '' : ` on temperature only, precipitation not known (${reason})`;
 }
 
+/** Said beside the agreement word of a day on which all models are wet with amounts far apart. */
+const AMOUNTS_DIFFER = 'precipitation amounts differ widely';
+
+/**
+ * The end of a precipitation line when at least a tenth of the models or members have rain or snow in their
+ * weather code but too little to count: without it the line contradicts the Conditions line below it.
+ */
+function lightPrecipitationText(lightCount: number, of: number, prefs: UnitPreferences): string {
+  if (lightCount === 0 || lightCount * 10 < of) return '';
+  return `; ${lightCount} ${plural(lightCount, 'shows', 'show')} rain or snow of less than ` +
+    `${precipThreshold(prefs.precipitation)} ${precipitationLabel(prefs)}, not counted here`;
+}
+
 /** Words for a day with no weather code from any model or member. */
 const NO_CONDITIONS = 'conditions not given';
 
@@ -3077,7 +3091,9 @@ function summaryDayLine(
     : blend !== null ? describeCode(blend) : BUCKET_LABELS[day.conditions.bucket];
   const highs = rangeText(day.temperature.high.min, day.temperature.high.max, tempU);
   const models = shortCount(day.participantCount, day.totalModels, 'model');
-  const basis = shortBasis(day.precipitationCompared, modelsWithAmount(day));
+  const basis = day.precipitation.amountsDiffer
+    ? `, ${AMOUNTS_DIFFER}`
+    : shortBasis(day.precipitationCompared, modelsWithAmount(day));
   return `- **${label}:** ${conditions}, high ${highs}${models} — ${day.agreement} agreement${basis}\n`;
 }
 
@@ -3122,6 +3138,10 @@ function standardDayBlock(
   } else if (day.temperature.outlierUnnamed) {
     agreementLine += ` — models broadly split`;
   }
+  if (day.precipitation.amountsDiffer) {
+    const named = day.temperature.outlierModel !== undefined || day.temperature.outlierUnnamed;
+    agreementLine += `${named ? ';' : ' —'} ${AMOUNTS_DIFFER}`;
+  }
   if (!day.precipitationCompared) {
     agreementLine += ` (temperature only; agreement on precipitation is not known, because ${modelsWithAmount(day)})`;
   }
@@ -3154,6 +3174,7 @@ function standardDayBlock(
         .slice(0, precip.wetCount);
       precipLine += ` (${precipRangeText(Math.min(...wetValues), Math.max(...wetValues), precipU)})`;
     }
+    precipLine += lightPrecipitationText(precip.lightCount, precip.wetParticipantCount, prefs);
     if (includeProbability && precip.probability && precip.probability.count > 0) {
       precipLine += `; probability ${r0(precip.probability.min)}–${r0(precip.probability.max)}%`;
       precipLine += ` (${precip.probability.count} ${plural(precip.probability.count, 'model', 'models')})`;
@@ -3479,6 +3500,7 @@ function ensembleDayBlock(
       // from nothing" (the inherited compare_models gotcha).
       precipLine += `; ${precipRangeText(precip.amounts.min, precip.amounts.max, precipU)} among those`;
     }
+    precipLine += lightPrecipitationText(day.lightCount, precip.participantCount, prefs);
     output += `${precipLine}\n`;
   }
 

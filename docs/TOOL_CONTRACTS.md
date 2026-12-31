@@ -61,6 +61,10 @@ km, else normals computed from Open-Meteo.
 **`compare_models` and `ensemble_spread`**: five-model agreement, or ECMWF ENS member spread, instead of one forecast.
 They exclude each other and are daily only.
 
+- `Good` agreement is never given when all models are wet and their amounts are far apart (three times and 5 mm or 0.2 in).
+- Models or members with rain or snow in their weather code and an amount under the threshold are named on the
+  precipitation line from a tenth of the set, so that it does not contradict the conditions line.
+
 **`granularity: "minutely"`**
 
 - 2 h of 15-minute precipitation from HRRR or ICON-D2, by name. The response decides the coverage; elsewhere the answer
