@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.152.2] - 2026-12-31
+
 ### Fixed
 
 - **`compare_models` no longer says `Agreement: Good` when the rain amounts are far apart.** The word looked at the temperature and at whether it rains, not at how much, so a day with 1.30 to 21.20 mm read `Good`. When all models predict precipitation, and the highest amount is at least three times the lowest and at least 5 mm (0.2 in) more, the day now reads `Moderate — precipitation amounts differ widely`. The first line counts such a day as moderate.
@@ -5859,7 +5861,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...HEAD
+[1.152.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...v1.152.2
 [1.152.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...v1.152.1
 [1.152.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.151.0...v1.152.0
 [1.151.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.1...v1.151.0
