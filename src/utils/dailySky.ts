@@ -25,13 +25,15 @@ const SKY_CODE_FROM_PERCENT = [20, 50, 80] as const;
 /** The least sunshine, as a part of the daylight, of codes 0, 1 and 2; and the shortest daylight (s) it is read in. */
 const SKY_CODE_NEEDS_SUNSHINE = [0.6, 0.4, 0.2] as const;
 const SHORTEST_DAYLIGHT_S = 5.5 * 3600;
+/** Takes in what the division of two decimal numbers rounds off, so that a share of exactly 20 % is not under it. */
+const ROUNDING = 1e-9;
 
 /** The brightest code that the sunshine of a day allows; 0 where it says nothing. */
 function brightestCode(sunshine: number | undefined, daylight: number | undefined): number {
   if (sunshine === undefined || daylight === undefined || sunshine < 0 || daylight < SHORTEST_DAYLIGHT_S) {
     return 0;
   }
-  return SKY_CODE_NEEDS_SUNSHINE.filter(share => sunshine / daylight < share).length;
+  return SKY_CODE_NEEDS_SUNSHINE.filter(share => sunshine / daylight < share - ROUNDING).length;
 }
 
 /**

@@ -29,6 +29,19 @@ describe('dailySkyCode', () => {
     expect(dailySkyCode(45, 10, { sunshine: 0, daylight: 10 * H })).toBe(45);
   });
 
+  it('reads an exact limit as reached, whatever the division rounds to', () => {
+    const at = (sunshine: number, daylight: number): number => dailySkyCode(3, 0, { sunshine, daylight });
+    expect([at(3960.2, 19_801), at(3960.19, 19_801), at(3960.21, 19_801)]).toEqual([2, 3, 2]);
+    expect([at(7920.06, 19_800.15), at(7920.05, 19_800.15), at(7920.07, 19_800.15)]).toEqual([1, 2, 1]);
+    // Every daylight from 5.5 to 10 h in steps of 0.05 s: the limit itself, and 0.01 s less.
+    for (let daylight = 19_800; daylight <= 36_000; daylight += 7.05) {
+      const day = Math.round(daylight * 20) / 20;
+      const limits = [0.6, 0.4, 0.2].map(share => Math.round(day * share * 100) / 100);
+      expect([day, ...limits.map(sunshine => at(sunshine, day))]).toEqual([day, 0, 1, 2]);
+      expect([day, ...limits.map(sunshine => at(sunshine - 0.01, day))]).toEqual([day, 1, 2, 3]);
+    }
+  });
+
   it('is by the mean alone in under 5.5 hours of daylight, where a clear sky has little sunshine too, and with no value', () => {
     expect(dailySkyCode(3, 10, { sunshine: 0, daylight: 5.5 * H })).toBe(3);
     expect(dailySkyCode(3, 10, { sunshine: 0, daylight: 5.5 * H - 1 })).toBe(0);
