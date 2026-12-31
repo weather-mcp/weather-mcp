@@ -661,6 +661,70 @@ In TOOLS.md: `### 13. get_wildfire_info`. NIFC named incidents in the US, NASA F
 ## Saved-location tools
 
 `save_location`, `list_saved_locations`, `get_saved_location` and `remove_saved_location`. In TOOLS.md: headings 14 to 17 and `## Using Saved Locations with Weather Tools`.
+The modules are `locationStore.ts`, `savedLocationsHandler.ts`, `savedLocationShape.ts` and `locationResolver.ts`.
+
+**The file** is `~/.weather-mcp/locations.json`, one object with an entry for each alias:
+
+```json
+{
+  "cabin": {
+    "name": "Lake Tahoe, CA",
+    "latitude": 39.0968,
+    "longitude": -120.0324,
+    "timezone": "America/Los_Angeles",
+    "country_code": "US",
+    "admin1": "California",
+    "activities": ["boating", "fishing", "hiking"],
+    "saved_at": "2025-01-15T11:00:00.000Z",
+    "updated_at": "2025-01-15T11:00:00.000Z"
+  }
+}
+```
+
+**Saving**
+
+- Aliases are lowercased and trimmed, 50 characters at most.
+- Coordinates and every metadata field are type-checked before any write, on every branch, in the handler and again in `LocationStore.set()`.
+- Geocoding uses the shared `GeocodingService` (Census.gov → Nominatim → Open-Meteo), the same lookup as `city_name`. The Nominatim leg is limited to 1 request a second. For a
+  bare name, one optional Open-Meteo request finds other towns of that name, which the answer names and nothing stores.
+- If the alias exists and no location details are given, only the given fields change: `description`, `alternateNames` and `notes` stay when omitted and are cleared by an explicit `""` or `[]`. A new
+  location needs `location_query` or latitude and longitude. `name` cannot be cleared; empty means omitted.
+- `activities` (optional): strings, lowercased and trimmed, 50 characters each and 20 at most, empties dropped.
+
+**Reading and writing the file**
+
+- *No cache.* `load()` reads and parses the file on **every** operation and returns a fresh object. A save in one client is visible to the others with no restart. The store once cached on first
+  read; an instance then wrote its stale copy plus its change, and deleted what another instance had saved meanwhile.
+- *Atomic replace.* A write goes to a temp file in the same directory, is `fsync`ed, then renamed over the target, so a reader sees the old file or the new one. The buffer is written to completion before any `fsync` or
+  `rename`, so a short write is never published as a success.
+- *Permissions.* A fresh file is `0600` and a fresh directory `0700`. An existing file's bits are carried across the rename and never migrated. An existing directory is never touched.
+- *Symlinks.* A symlinked `locations.json` stays a symlink and its target is replaced. The link chain is walked, never `realpathSync`, which cannot tell an absent path from a dangling link.
+- *Refuse on unreadable.* `ENOENT`, and only `ENOENT`, means an empty store. Any other read failure, a parse failure, or a top level that is not a plain object throws `LocationStoreUnreadableError` from every read and every write,
+  `clear()` included. **The store never overwrites a file it could not parse.** A failed save leaves the previous file intact and no temp residue.
+- *Regular files only.* The file is read through `readRegularFileSync` (`src/utils/regularFile.ts`). It follows a symlink but refuses anything that is not a regular file (a named pipe would block every tool) and a file over
+  16 MiB. The analytics salt uses it too (64 KiB). New code that reads a file in `~/.weather-mcp/` uses it.
+- *The last writer wins across processes.* There is no lockfile. The read, change and write are one synchronous run, so the window is microseconds between two people with two clients. The loser loses one update and the file stays valid.
+- *Keep the store synchronous* (G20). That argument rests on it. Do not make these methods `async`, and do not put an `await` between a caller's read and its `set`. `savedLocationsHandler.ts` reads its merge base again *after* the
+  geocoder await for exactly this reason.
+- *Own keys only.* `load()` returns a null-prototype object on both of its return paths, and `get`, `has`, `set` and `remove` look an alias up by own key, so any lowercase alias round-trips, `__proto__` and `constructor`
+  included. The two layers are redundant on purpose. Do not rebuild the object with spread: `{ ...parsed }` restores `Object.prototype`, and then `locations['__proto__'] = record` hits the setter and the entry is never written.
+
+**Damaged entries** (the file is edited by hand)
+
+- An entry that is not an object (`null`, `0`, `""`, `false`, a string or an array) is present and broken on read, and absent on write. `isSavedLocationEntry` (`src/utils/savedLocationShape.ts`) is the one definition; no site writes
+  its own `typeof` test. Presence is the own key, never truthiness.
+- On a read it is refused by name and never treated as absent. The resolver throws `SavedLocationCoordinateError`, so `WEATHER_DEFAULT_LOCATION` is never geocoded instead. `get_saved_location` names it. The alternate-name scan
+  and the lightning pre-warm skip it.
+- On a write, `save_location` with location details replaces it, and a metadata-only save over it is refused.
+- A malformed field of an entry is named by the renderers and the entry is never dropped. The resolver refuses only a bad coordinate.
+- A malformed stored field is not carried forward. A save reads stored optional fields through `readStoredMetadata`; a field of the wrong type is left out of the written record and named in the response, unless
+  the call supplies it.
+
+**Size limits** are write-only constants in `savedLocationShape.ts` (`SAVED_LOCATION_TEXT_LIMITS`, `SAVED_LOCATION_LIST_LIMITS`, `MAX_SAVED_LOCATIONS`).
+
+- The handler enforces them (its message names the parameter), and `LocationStore.set()` again before the file is read. The describer applies none of them, so an oversize entry still lists, shows and resolves.
+- The limit of 100 locations binds **creation only**. An update, a replace and a remove work at any count.
+- There is **no exemption for an unchanged field**: a write to an alias whose stored field is over its limit is refused until the same call shortens or clears it.
 
 ## get_aviation_weather
 

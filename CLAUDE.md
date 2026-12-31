@@ -454,7 +454,7 @@ add or change a cache entry**. What must always hold:
 
 - **A failure is never written**, and neither is a damaged or cut list. A not-covered answer is cached as a typed null.
 - **A metadata entry never holds a reading** (G7). Age, staleness, choice and "in force" are worked out on each call.
-- Alerts are kept 5 minutes at most, never past an end that would change the answer where the module says so.
+- Alerts are kept 5 minutes (`alerts`), longer only where the source's terms ask for it (MET Norway's list, SLF's bulletin).
 - `CACHE_ENABLED=false` reaches every service cache, except the few sources whose terms or rate limit forbid a quick repeat
   (MET Norway, SLF, FOEN, MET Malaysia; the row in `docs/CONFIGURATION.md` lists them).
 - **Archive disk layer** (`~/.weather-mcp/archive-cache/`): a disk entry is read only when it validates; an unreadable one is
@@ -482,158 +482,36 @@ Body: a short description, then `**Changes:**` / `**Benefits:**` bullets when th
 change warrants it, and `Addresses <issue/plan reference>.` when there is one.
 **No `Co-Authored-By` or generated-with trailers.**
 
-## Saved Locations Feature
+## Saved Locations
 
-### Overview
+Users save places under an alias ("home", "cabin") in `~/.weather-mcp/locations.json`. `LocationStore` holds the file,
+`savedLocationsHandler` the four tools, and `resolveLocationAsync` (`src/utils/locationResolver.ts`) turns `location_name`, `city_name` or
+coordinates into a point for every location-based tool. **The rules of the store and the size limits are in the section `## Saved-location tools`
+of `docs/TOOL_CONTRACTS.md`; read it before you touch the store, the handler or the resolver.** What must always hold:
 
-The saved locations feature allows users to save frequently used locations with simple aliases (e.g., "home", "work", "cabin") and reference them by name instead of coordinates in weather tools.
+- **The store never overwrites a file it could not parse.** Only `ENOENT` means an empty store; every other failure throws from every read and write.
+- **No cache**: `load()` reads the file on every operation, so a save in one client is visible to the others.
+- **Atomic replace**: temp file, `fsync`, `rename`. A failed save leaves the previous file intact.
+- **Keep the store synchronous** (G20): there is no lockfile, so no `await` stands between a caller's read and its `set`.
+- **Own keys only**: look an alias up by own key, and never rebuild the object with spread.
+- **A broken stored entry is named, never dropped and never treated as absent on a read.** `isSavedLocationEntry`
+  (`src/utils/savedLocationShape.ts`) is the one definition.
+- New code that reads a file in `~/.weather-mcp/` uses `readRegularFileSync` (`src/utils/regularFile.ts`).
 
-### Architecture
+### Location arguments in a tool
 
-**Components:**
-- `LocationStore` service - Manages persistent storage of locations in JSON file
-- `locationResolver` utility - Resolves `location_name` or coordinates to lat/long
-- `savedLocationsHandler` - Handlers for save/list/get/remove operations
-- Storage location: `~/.weather-mcp/locations.json`
-
-**Data Flow:**
-1. User saves location → `save_location` tool → shared geocoding (`GeocodingService`, if a query is provided) → LocationStore → JSON file
-2. User queries weather → `location_name` parameter → locationResolver → coordinates → weather API
-
-### Using Location Names in Tools
-
-Every location-based tool already accepts `location_name` / `city_name` / `latitude`+`longitude`
-via the shared `resolveLocationAsync` helper and the `LOCATION_SCHEMA_PROPERTIES` schema
-fragment in `src/server/weatherServer.ts`. A new tool follows the same pattern:
+A new location-based tool resolves once at the top of its handler, spreads `LOCATION_SCHEMA_PROPERTIES` into its `inputSchema.properties`
+in `src/server/weatherServer.ts`, and leaves `required: []`:
 
 ```typescript
-// 1. Args interface
-interface YourToolArgs {
-  latitude?: number;
-  longitude?: number;
-  location_name?: string;
-  city_name?: string;
-  // ... other parameters
-}
-
-// 2. Resolve once at the top of the handler
-import { resolveLocationAsync } from '../utils/locationResolver.js';
 const resolved = await resolveLocationAsync(args as YourToolArgs, locationStore, geocodingService);
 const { latitude, longitude } = resolved;
-
-// 3. Spread LOCATION_SCHEMA_PROPERTIES into the tool's inputSchema.properties in src/server/weatherServer.ts
-//    and leave `required: []`.
 ```
 
-Name-based lookups echo the resolved place in a `**Location:**` header
-(`formatLocationLine`/`prependLocationLine` in `src/utils/locationResolver.ts`). A named place with no readable name
-shows its coordinates; only plain coordinates give no line. `get_forecast` and `get_current_conditions` put
-the same line under a banner that an error carries.
-`ResolvedLocation` also carries `country_code` when known, which country-routed
-tools use to skip the reverse-geocode lookup.
-
-### Storage Format
-
-`~/.weather-mcp/locations.json`:
-```json
-{
-  "home": {
-    "name": "Seattle, WA",
-    "latitude": 47.6062,
-    "longitude": -122.3321,
-    "timezone": "America/Los_Angeles",
-    "country_code": "US",
-    "admin1": "Washington",
-    "saved_at": "2025-01-15T10:30:00.000Z",
-    "updated_at": "2025-01-15T10:30:00.000Z"
-  },
-  "cabin": {
-    "name": "Lake Tahoe, CA",
-    "latitude": 39.0968,
-    "longitude": -120.0324,
-    "timezone": "America/Los_Angeles",
-    "country_code": "US",
-    "admin1": "California",
-    "activities": ["boating", "fishing", "hiking"],
-    "saved_at": "2025-01-15T11:00:00.000Z",
-    "updated_at": "2025-01-15T11:00:00.000Z"
-  }
-}
-```
-
-### Implementation Notes
-
-- **Aliases are normalized**: Always lowercased and trimmed for consistency
-- **Max alias length**: 50 characters
-- **Validation**: coordinates and every metadata field are type-checked before any write, on every branch, in the handler and again in `LocationStore.set()`; a malformed on-disk entry is named by the renderers and never dropped (`src/utils/savedLocationShape.ts`). The resolver refuses only a bad coordinate (`SavedLocationCoordinateError`, which `WEATHER_DEFAULT_LOCATION` must never fall through to geocoding)
-- **Geocoding**: Uses the shared `GeocodingService` (Census.gov → Nominatim → Open-Meteo), the same lookup as `city_name`; the Nominatim leg is rate-limited to 1 req/sec; for a bare name one optional Open-Meteo request finds other towns of that name, which the answer names and nothing stores
-- **Error handling**: Helpful messages if location not found or invalid
-- **No cache**: `load()` reads and parses the file on **every** operation and returns a fresh
-  object. A save in one client is visible to the others with no restart. The store previously
-  cached on first read and never refreshed, so an instance wrote "my stale copy plus my change"
-  and deleted whatever another instance had saved meanwhile
-- **Atomic replace**: writes go to a temp file in the same directory, are `fsync`ed, then
-  `rename`d over the target — a reader sees the old file or the new one, never a partial. A fresh
-  file is created `0600` and a fresh directory `0700`; an existing file's permission bits are
-  carried across the rename and never migrated, and an existing directory is never touched. A
-  symlinked `locations.json` stays a symlink and its target is replaced, resolved by walking the
-  link chain (never `realpathSync`, which cannot distinguish an absent path from a dangling link).
-  The buffer is written to completion before any `fsync` or `rename`, so a short write can never
-  be published as a successful save
-- **Refuse-on-unreadable**: `ENOENT`, and only `ENOENT`, means an empty store. Any other read
-  failure, a parse failure, or a top level that is not a plain object throws
-  `LocationStoreUnreadableError` from every read and every write, `clear()` included. **The
-  invariant, in those words: the store never overwrites a file it could not parse.** A failed save
-  leaves the previous file intact and leaves no temp residue. The file is read through
-  `readRegularFileSync` (`src/utils/regularFile.ts`), which follows a symlink but refuses anything
-  that is not a regular file (a named pipe would block every tool) and a file over 16 MiB; the
-  analytics salt uses it too (64 KiB). New code that reads a file in `~/.weather-mcp/` uses it
-- **Last-writer-wins across processes**: there is no lockfile. The read-modify-write is one
-  synchronous run, so the collision window is microseconds between two humans driving two clients;
-  the loser loses one update and the file stays valid
-- **Own keys only**: `load()` returns a null-prototype object on both of its return paths, and
-  `get`/`has`/`set`/`remove` look an alias up by own key, so any lowercase alias round-trips,
-  `__proto__` and `constructor` included. The two layers are redundant on purpose. Do not rebuild
-  the object with spread: `{ ...parsed }` restores `Object.prototype`, and then
-  `locations['__proto__'] = record` hits the setter and the entry is never written
-- **Keep the store synchronous** (G20): the no-lockfile argument rests on the read and the write
-  being one synchronous run. Do not make these methods `async`, and do not put an `await` between
-  a caller's read and its `set` — `savedLocationsHandler.ts` re-reads its merge base *after* the
-  geocoder await for exactly this reason
-- **A stored alias that is not an object is present and broken on read, and absent on write.**
-  The file is hand-editable, so an entry can be `null`, `0`, `""`, `false`, a string or an array.
-  On every read it is refused by name and never treated as absent: the resolver throws
-  `SavedLocationCoordinateError` (so `WEATHER_DEFAULT_LOCATION` is never geocoded instead),
-  `get_saved_location` names it, the alternate-name scan and the lightning pre-warm skip it. On a
-  write it is absent: `save_location` with location details replaces it, and a metadata-only save
-  over it is refused. Presence is the own key, never truthiness. `isSavedLocationEntry`
-  (`src/utils/savedLocationShape.ts`) is the one definition; no site writes its own `typeof` test
-- **A malformed stored field is not carried forward.** A save reads stored optional fields through
-  `readStoredMetadata`; a field of the wrong type is left out of the written record and named in
-  the response, unless the call supplies it
-- **Size limits are write-only constants in `savedLocationShape.ts`**
-  (`SAVED_LOCATION_TEXT_LIMITS`, `SAVED_LOCATION_LIST_LIMITS`, `MAX_SAVED_LOCATIONS`), enforced by
-  the handler (message names the parameter) and again by `LocationStore.set()` before the file is
-  read. The describer applies none of them, so an oversize entry still lists, shows and resolves.
-  The 100-location count binds **creation only**: an update, a replace and a remove work at any
-  count. There is **no exemption for an unchanged field**: a write to an alias whose stored field
-  is over its limit is refused until the same call shortens or clears it
-- **Activities (optional)**: array of strings, lowercased/trimmed, ≤ 50 chars each, at most 20, empties dropped; helps the AI tailor weather context
-- **Smart Updates**: if the alias exists and no location details are provided, only the specified fields change (`description`/`alternateNames`/`notes` preserved when omitted, cleared when explicitly `""`/`[]`); new locations still need `location_query` or lat/long — `name` cannot be cleared; empty means omitted
-
-### Currently Supported Tools
-
-**Every location-based weather tool** accepts `location_name` (saved) and `city_name`
-(geocoded on demand) in addition to `latitude`/`longitude`:
-
-- ✅ `get_forecast`, `get_current_conditions`, `get_alerts`, `get_historical_weather`
-- ✅ `get_air_quality`, `get_marine_conditions`, `get_weather_imagery`
-- ✅ `get_lightning_activity`, `get_river_conditions`, `get_wildfire_info`
-- ✅ `get_weather_summary` (composite; resolves once, fans out to the above)
-- ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
-- ✅ `get_space_weather` (the location picks the aurora grid cell and the darkness line; the summary does not reach it)
-- ✅ `get_agricultural_weather` (the location picks the model grid cell; the summary does not reach it)
-- ✅ `get_climate_trend` (the location picks the ERA5 grid cell; the summary does not reach it)
+`YourToolArgs` has the optional `latitude`, `longitude`, `location_name` and `city_name`. `get_aviation_weather` takes an ICAO `station` instead, never both.
+Name-based lookups echo the place in a `**Location:**` header (`formatLocationLine` / `prependLocationLine`). A named place with no readable name shows its
+coordinates; only plain coordinates give no line. `get_forecast` and `get_current_conditions` put the same line under a banner that an error carries.
+`ResolvedLocation` carries `country_code` when known, which country-routed tools use to skip the reverse-geocode lookup.
 
 ## Common Tasks
 
