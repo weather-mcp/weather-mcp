@@ -12,8 +12,13 @@
  *   are valid, so a wrong word is not caught, and for that one hour a year an age can be wrong by an hour.
  * - Temperature and humidity only. The documentation states no period for wind, gust and precipitation (the time
  *   series steps by 10 minutes, for precipitation by 5), so none of them is read.
- * - The newest temperature of a station decides, alone; the humidity must have its time. A temperature with a value and
- *   a time that cannot be read can be the newest, so its station is dropped.
+ * - The newest temperature of a station decides, alone. One that cannot be used (another unit, no number, out of range)
+ *   keeps its place in time as "no value", and of two at one time both must be usable and equal, so an older one never
+ *   stands in. A temperature with a value and a time that cannot be read can be the newest, whatever its unit, so its
+ *   station is dropped. The same holds for the humidity, where only its line goes; the newest one must also have the
+ *   time of the temperature.
+ * - **A short list hides the nearest station.** One with fewer than about half of what was seen is refused, and a station
+ *   list that lacks more than about 10 is held for minutes only (project limits).
  * - A sensor with no value has no `DATE` and no `VALUE` in the answer.
  * - A height of exactly 0 is "not known": three water stations have it, and the lowest place is at about 200 m.
  * - The coordinates of the geometry are metres of EPSG:25832, so `LAT` and `LONG` are read.
@@ -37,6 +42,13 @@ export const SOUTH_TYROL_STATIONS_MAX_RESPONSE_BYTES = 1024 * 1024;
 /** The most entries accepted in either list: 995 sensors and 231 stations were seen. */
 export const SOUTH_TYROL_MAX_ENTRIES = 10_000;
 
+/** Fewer stations than this are no list of the province: 231 were seen on 2026-12-31. A project limit. */
+export const SOUTH_TYROL_MIN_STATIONS = 100;
+/** With fewer the list may lack some, so it is held for minutes only. A project limit. */
+export const SOUTH_TYROL_WHOLE_LIST_STATIONS = 220;
+/** Fewer stations with a usable temperature than this are refused: 98 were seen on 2026-12-31. A project limit. */
+export const SOUTH_TYROL_MIN_TEMPERATURES = 50;
+
 /** Fixed message: the readings were not usable. */
 export const SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE = 'South Tyrolean station readings returned an unusable response';
 /** Fixed message: the station list was not usable. */
@@ -45,6 +57,7 @@ export const SOUTH_TYROL_LIST_UNUSABLE_MESSAGE = 'South Tyrolean station list re
 const ZONE = 'Europe/Rome';
 const HOUR_MS = 3_600_000;
 const UNITS = { LT: '°C', LF: '%' } as const;
+const RANGES = { LT: MEASURED_RANGES.temperature, LF: MEASURED_RANGES.humidity } as const;
 type Quantity = keyof typeof UNITS;
 
 /** One station's newest temperature with its humidity, by its number only. */
@@ -87,7 +100,7 @@ function nameOf(german: unknown, italian: unknown): string | undefined {
   return names.length === 0 ? undefined : [...new Set(names.map((name) => name.trim()))].join(' / ');
 }
 
-/** The stations: number, name, place and height, never a reading. Throws a fixed error when there is none. */
+/** The stations: number, name, place and height, never a reading. Throws a fixed error when they are too few. */
 export function parseSouthTyrolStations(body: unknown): StationInfo[] {
   const stations: StationInfo[] = [];
   const features = isNode(body) ? body.features : undefined;
@@ -106,54 +119,63 @@ export function parseSouthTyrolStations(body: unknown): StationInfo[] {
     });
   }
   const unique = uniqueStations(stations);
-  if (unique.length === 0) throw new Error(SOUTH_TYROL_LIST_UNUSABLE_MESSAGE);
+  if (unique.length < SOUTH_TYROL_MIN_STATIONS) throw new Error(SOUTH_TYROL_LIST_UNUSABLE_MESSAGE);
   return unique;
 }
 
 interface Sample {
-  quantity: Quantity;
-  atMs: number;
-  value: unknown;
-}
-
-/** The value of one quantity at one time. Two different ones are none: one station lists its temperature twice. */
-function valueAt(samples: readonly Sample[], quantity: Quantity, atMs: number): unknown {
-  const found = samples.filter((sample) => sample.quantity === quantity && sample.atMs === atMs);
-  return found.length > 0 && found.every((sample) => sample.value === found[0].value) ? found[0].value : undefined;
+  /** `undefined` for a time that cannot be read: it can be the newest. */
+  atMs: number | undefined;
+  /** `undefined` for a value that cannot be used. */
+  value: number | undefined;
 }
 
 /**
- * One row for each station with a usable newest temperature. Throws a fixed error when the body is not a list, or no
- * entry is a temperature with a stamp that can be read.
+ * The newest value of one quantity at a station, or `undefined` when it cannot be told or used. Two rows of one time
+ * must agree: one station lists its temperature twice.
+ */
+function newestOf(samples: readonly Sample[]): { atMs: number; value: number } | undefined {
+  let atMs = -Infinity;
+  for (const sample of samples) {
+    if (sample.atMs === undefined) return undefined;
+    atMs = Math.max(atMs, sample.atMs);
+  }
+  const [value, ...others] = new Set(samples.filter((sample) => sample.atMs === atMs).map((sample) => sample.value));
+  return value === undefined || others.length > 0 ? undefined : { atMs, value };
+}
+
+/**
+ * One row for each station with a usable newest temperature. Throws a fixed error when the body is not a list, or
+ * has fewer than `SOUTH_TYROL_MIN_TEMPERATURES` of them.
  */
 export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
-  const byStation = new Map<string, Sample[]>();
-  const undated = new Set<string>();
+  const byStation = new Map<string, Record<Quantity, Sample[]>>();
   for (const entry of entriesOf(body, SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE)) {
-    const { SCODE: stationId, TYPE: quantity, UNIT: unit, VALUE: value } = entry;
-    if (!isStationId(stationId) || (quantity !== 'LT' && quantity !== 'LF') || unit !== UNITS[quantity]) continue;
-    const atMs = southTyrolStampMs(entry.DATE);
-    if (atMs === undefined) {
-      if (quantity === 'LT' && (entry.DATE ?? value ?? null) !== null) undated.add(stationId);
-      continue;
-    }
-    byStation.set(stationId, [...(byStation.get(stationId) ?? []), { quantity, atMs, value }]);
+    const { SCODE: stationId, TYPE: quantity, UNIT: unit, DATE: date, VALUE: value } = entry;
+    if (!isStationId(stationId) || (quantity !== 'LT' && quantity !== 'LF')) continue;
+    // A sensor that sent nothing. Any other row counts, usable or not.
+    if ((date ?? value ?? null) === null) continue;
+    const samples = byStation.get(stationId) ?? { LT: [], LF: [] };
+    byStation.set(stationId, samples);
+    samples[quantity].push({
+      atMs: southTyrolStampMs(date),
+      value: unit === UNITS[quantity] ? valueInRange(value, RANGES[quantity]) : undefined
+    });
   }
 
-  let temperatures = 0;
   const rows: SouthTyrolRow[] = [];
-  for (const [stationId, samples] of byStation) {
-    const times = samples.filter((sample) => sample.quantity === 'LT').map((sample) => sample.atMs);
-    if (times.length === 0) continue;
-    temperatures += 1;
-    if (undated.has(stationId)) continue;
-    const observedAtMs = Math.max(...times);
-    const temperatureC = valueInRange(valueAt(samples, 'LT', observedAtMs), MEASURED_RANGES.temperature);
-    if (temperatureC === undefined) continue;
-    const humidityPct = valueInRange(valueAt(samples, 'LF', observedAtMs), MEASURED_RANGES.humidity);
-    rows.push({ stationId, observedAtMs, temperatureC, ...(humidityPct === undefined ? {} : { humidityPct }) });
+  for (const [stationId, { LT, LF }] of byStation) {
+    const temperature = newestOf(LT);
+    if (temperature === undefined) continue;
+    const humidity = newestOf(LF);
+    rows.push({
+      stationId,
+      observedAtMs: temperature.atMs,
+      temperatureC: temperature.value,
+      ...(humidity?.atMs === temperature.atMs ? { humidityPct: humidity.value } : {})
+    });
   }
-  if (temperatures === 0) throw new Error(SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE);
+  if (rows.length < SOUTH_TYROL_MIN_TEMPERATURES) throw new Error(SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE);
   return rows;
 }
 

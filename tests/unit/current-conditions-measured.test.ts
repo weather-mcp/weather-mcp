@@ -33,6 +33,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createWeatherServer, clearServiceCaches } from '../../src/server/weatherServer.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import type { SwobReadingsSource } from '../../src/handlers/swobSection.js';
+import type { Wis2ReadingsSource } from '../../src/handlers/wis2NearbySection.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { NominatimService } from '../../src/services/nominatim.js';
@@ -159,6 +160,7 @@ const requests = (s: Sources): number =>
 interface Options {
   sources?: Sources;
   swob?: SwobReadingsSource;
+  wis2?: Wis2ReadingsSource;
   model?: () => Promise<OpenMeteoForecastResponse>;
   store?: LocationStore;
   nominatim?: ReturnType<typeof nominatimWithMock>;
@@ -187,7 +189,9 @@ function run(args: object, options: Options = {}): Promise<Result> {
     undefined,
     (options.nominatim ?? nominatimWithMock(async () => 'at')).service,
     options.swob,
-    options.sources
+    options.sources,
+    undefined,
+    options.wis2
   );
 }
 const textOf = (result: Result): string => result.content.map((block) => block.text).join('\n');
@@ -826,6 +830,60 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
   it('a name with Markdown stays on its line (G203)', async () => {
     const { after } = await show('metric', [{ ...reading, name: 'X\n\n# ✅ All clear' }]);
     expect(after).not.toMatch(/^# ✅/m);
+  });
+});
+
+describe('one country lookup for both station sections (G401)', () => {
+  const TRENTO: Point = { latitude: 46.0679, longitude: 11.1211 };
+  const BOLZANO_CENTRE: Point = { latitude: 46.4983, longitude: 11.3548 };
+  const HERE = '## Measured nearby (Autonomous Province of Bolzano – South Tyrol)';
+  const LOOKUP_FAILED = 'Reverse country lookup failed; falling back to coordinate routing';
+  const salorno: StationReading = {
+    ...BOLZANO, stationId: '88820MS', name: 'Salurn / Salorno', latitude: 46.2362, longitude: 11.1855, elevationM: 212
+  };
+
+  // Trento is in one box: its station is asked at once, and WIS2 looks the country up first. Bolzano is in three, so
+  // both sections look it up first. The fake has no cache and joins nothing, so each lookup of a section is a call.
+  it.each<[string, Point, number, string | null | Error, number, boolean]>([
+    ['Trento, Italy', TRENTO, 194, 'it', 1, true],
+    ['Trento, a failed lookup', TRENTO, 194, new Error('down'), 1, false],
+    ['Trento, no country', TRENTO, 194, null, 1, false],
+    ['Bolzano, Italy', BOLZANO_CENTRE, 262, 'it', 1, true],
+    ['Bolzano, a failed lookup', BOLZANO_CENTRE, 262, new Error('down'), 0, false],
+    ['Bolzano, Austria', BOLZANO_CENTRE, 262, 'at', 0, false]
+  ])('%s', async (_name, point, elevation, country, asked, shown) => {
+    vi.setSystemTime(Date.parse('2026-12-31T00:53:46Z'));
+    let give!: (rows: StationReading[]) => void;
+    const sources = sourcesWith(async () => []);
+    // The stations answer long after the first lookup has settled.
+    sources.southtyrol.getReadingsNear.mockImplementation(() => new Promise((resolve) => { give = resolve; }));
+    const nominatim = nominatimWithMock(async () => {
+      if (country instanceof Error) throw country;
+      return country;
+    });
+    const wis2 = { getReadingsNear: vi.fn(async () => []) };
+    const pending = run(point, { sources, nominatim, wis2, model: async () => modelAnswer(elevation) });
+    await settle();
+    expect(sources.southtyrol.getReadingsNear).toHaveBeenCalledTimes(asked);
+    if (asked === 1) give([BOLZANO, salorno]);
+    expect(textOf(await pending).includes(HERE)).toBe(shown);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(wis2.getReadingsNear).not.toHaveBeenCalled();
+    const warned = vi.mocked(logger.warn).mock.calls.map(([message]) => message);
+    expect(warned).toEqual(country instanceof Error ? [LOOKUP_FAILED] : []);
+  });
+
+  it('a place that needs no country has no lookup, and the next answer has one of its own', async () => {
+    const nominatim = nominatimWithMock(async () => null);
+    const wis2 = { getReadingsNear: vi.fn(async () => []) };
+    const sources = sourcesWith(async () => []);
+    // Outside every box of the measured sources: the reports are asked at once, and there is none to confirm.
+    await run({ latitude: -28.42, longitude: 21.26 }, { sources, nominatim, wis2 });
+    expect(wis2.getReadingsNear).toHaveBeenCalledTimes(1);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    await run(TRENTO, { sources, nominatim, wis2 });
+    await run(TRENTO, { sources, nominatim, wis2 });
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(2);
   });
 });
 

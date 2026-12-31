@@ -625,6 +625,9 @@ for a station that has nothing in the time asked for. That is logged as a failed
 
 The times of South Tyrol are local, each with `CET` or `CEST`. A reading whose word is not the one in force on that date
 is not used, because its age would be wrong by an hour. When that is so for all of them, the answer counts as not usable.
+So does one with fewer than 50 stations with a usable temperature (98 were seen) and a station list with fewer than 100
+stations (231 were seen). A list with 100 to 219 is used and kept for 10 minutes only, because the nearest station can be
+missing from it; the answer names the station and its distance.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours, as are the terrain heights, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three

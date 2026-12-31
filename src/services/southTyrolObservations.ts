@@ -9,8 +9,9 @@
  * **Three-layer split.** This module names the source: the base URL, the paths, the timeout, the fixed messages, the
  * caches and their keys. `src/utils/southTyrolObservations.ts` parses and joins.
  *
- * **Cache.** The parsed rows of the province for 10 minutes, the parsed list for 12 hours. The join is made for each
- * call and never stored. Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
+ * **Cache.** The parsed rows of the province for 10 minutes, the parsed list for 12 hours, or 10 minutes when it may lack
+ * some stations. An answer with a status other than 200, such as a part (206), is refused. The join is made for each call
+ * and never stored. Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
  *
  * No coordinate and no station is sent: both requests are for the whole province. No message or log argument carries
  * a URL, a coordinate or a station.
@@ -25,6 +26,7 @@ import {
   SOUTH_TYROL_READINGS_MAX_RESPONSE_BYTES,
   SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE,
   SOUTH_TYROL_STATIONS_MAX_RESPONSE_BYTES,
+  SOUTH_TYROL_WHOLE_LIST_STATIONS,
   joinSouthTyrolReadings,
   parseSouthTyrolReadings,
   parseSouthTyrolStations,
@@ -56,7 +58,8 @@ export class SouthTyrolObservationsService implements MeasuredReadingsSource {
       service: 'SouthTyrol',
       contact: 'the South Tyrolean station readings service',
       baseUrl,
-      timeoutMs: timeout
+      timeoutMs: timeout,
+      wholeOnly: true
     } as const;
     this.rows = createMeasuredReader({
       ...common,
@@ -83,7 +86,9 @@ export class SouthTyrolObservationsService implements MeasuredReadingsSource {
 
   /** The stations of the province. */
   async getStations(): Promise<StationInfo[]> {
-    return this.stations.pull('getStations', 'southtyrol-stations', CacheConfig.ttl.measuredStations, () =>
+    const ttlFor = (list: StationInfo[]): number =>
+      list.length < SOUTH_TYROL_WHOLE_LIST_STATIONS ? CacheConfig.ttl.measuredReadings : CacheConfig.ttl.measuredStations;
+    return this.stations.pull('getStations', 'southtyrol-stations', ttlFor, () =>
       this.stations.read('getStations', '/stations', {})
     );
   }

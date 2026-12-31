@@ -524,7 +524,7 @@ export const CacheConfig = {
     measuredReadings: 10 * MINUTE,
     // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two), LVĢMC, RMI, KNMI, MET Norway and South Tyrol, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
-    // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
+    // a retired number is not known. ARSO's and South Tyrol's lists are held as long as a reading when stations are missing from them. A
     // failure is never written. The river station lists of CHMI, LVĢMC and FOEN share it (a short one of the last two is held for 10 minutes), and so do the terrain heights at the KNMI and
     // MET Norway stations near a point, keyed by those stations. The station lists of the daily history of DWD (with its file
     // index), GeoSphere Austria, RMI and CHMI (its places and two folder pages) share it too, and a list that lacks many

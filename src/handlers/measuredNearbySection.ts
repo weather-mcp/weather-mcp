@@ -30,7 +30,8 @@
  *    station that would be shown but for its temperature, far from the main answer's, gives one info line.
  * 5. The country is one of the provider's: a positive test, never "not another one". A supplied code
  *    short-circuits the lookup and step 1 already passed, so the code always carries the geography (G99). A
- *    country found in step 2 is used again, with no second lookup. The
+ *    country found in step 2 is used again, with no second lookup. The handler hands in one lookup that this
+ *    section shares with the WIS2 one, so an answer has one at most, a failed one included (G401). The
  *    resolver logs a failed lookup itself (G244). No lookup starts once the wait is over (G293).
  *
  * **The wait.** Steps 4 and 5 run under `runBoundedSection` with `MEASURED_SECTION_WAIT_MS`. A request
@@ -48,7 +49,7 @@ import type { UnitPreferences } from '../config/units.js';
 import type { NominatimService } from '../services/nominatim.js';
 import type { MeasuredProvider, MeasuredReadingsSource, StationReading } from '../types/measuredStation.js';
 import { runBoundedSection } from '../utils/boundedSection.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { resolveCountryCode, type CountryLookup } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -154,6 +155,8 @@ function warnOmitted(provider: MeasuredProvider | undefined, error: unknown): vo
  *
  * @param resolvedCountryCode The place's country code when the resolver already knows it (saved or geocoded
  *   location), in any casing.
+ * @param lookupCountry The country of the point by its coordinates, for sections that share one lookup. Called only
+ *   when no code is known. Default a lookup of its own.
  * @returns A function to call once, when the main answer is there, with its elevation and its unrounded temperature
  *   in °C. Without a temperature the rule about it does not apply. When the main request fails, call it with
  *   `undefined`: that ends the section and stops every further request of it.
@@ -163,7 +166,9 @@ export function startMeasuredNearby(
   nominatimService: NominatimService | undefined,
   latitude: number,
   longitude: number,
-  resolvedCountryCode: string | undefined
+  resolvedCountryCode: string | undefined,
+  lookupCountry: CountryLookup = () =>
+    resolveCountryCode(undefined, latitude, longitude, nominatimService)
 ): ((elevationM: unknown, mainTemperatureC?: unknown) => Promise<MeasuredInHand | null>) | undefined {
   // 1. Box pre-gate: routing only, never a rendered claim (G53).
   // 2. A known country leaves its own provider, or none, which sends nothing.
@@ -184,7 +189,7 @@ export function startMeasuredNearby(
   // The async frame turns a synchronous throw into a rejection.
   const pending = (async (): Promise<StationReading[]> => {
     if (provider === undefined) {
-      const { countryCode } = await resolveCountryCode(undefined, latitude, longitude, nominatimService);
+      const { countryCode } = await lookupCountry();
       const own = candidates.find((id) => isCodeOfProvider(countryCode, id));
       if (own === undefined || countryCode === null || isOver()) return [];
       provider = own;
@@ -229,7 +234,9 @@ export function startMeasuredNearby(
         }
         if (chosen === null) return '';
         // 5. The country, a positive test. The resolver warns on a failed lookup itself.
-        const { countryCode } = await resolveCountryCode(knownCode, latitude, longitude, nominatimService);
+        const { countryCode } = await (knownCode
+          ? resolveCountryCode(knownCode, latitude, longitude, nominatimService)
+          : lookupCountry());
         // The lookup can end past the limit, before the timer has run (G293).
         if (state.isOver() || !isCodeOfProvider(countryCode, provider)) return '';
         inHand = { provider, readings, latitude, longitude, elevationM, mainTemperatureC };
