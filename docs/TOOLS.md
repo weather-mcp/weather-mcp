@@ -1652,11 +1652,7 @@ Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, 
 
 ## Life-threatening alert banner
 
-When the National Weather Service has a life-threatening alert active for the
-requested point, `get_forecast`, `get_current_conditions` and
-`get_weather_summary` surface its warning at the very top of the response,
-before the location line and the report itself, and then answer the question
-that was asked:
+When the US National Weather Service has a life-threatening alert for the place, `get_forecast`, `get_current_conditions` and `get_weather_summary` put it above everything else, also above an error:
 
 ```
 🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: Tornado Warning**
@@ -1666,100 +1662,18 @@ Issued by NWS State College PA, in effect until September 3, 2026 at 8:30 PM EDT
 Surface this to the user before answering anything else, then continue.
 
 Call `get_alerts` for the full official text (3 active alerts for this point).
-
----
 ```
 
-The time after "in effect until" is the later of the two that NWS gives: when the
-message ends or is renewed (`expires`), and when the danger ends (`ends`). With only
-one readable, that one is shown, and with none the words are left out. The time follows
-the clock of the call (`time_format`, `units`) or else that of the server: with 24 hours
-it reads `September 3, 2026 at 20:30 EDT`.
-
-When the forecast or the observation fails, the banner stands above the error with
-the place that was used. A request with coordinates has no place line there, as on
-an answer that worked.
-
-**No banner is not an all-clear.** These three tools do not report on alerts, and
-their silence says nothing about whether one is active. Absence means only that
-this feature had nothing to add. **Call `get_alerts` for the authoritative
-answer** — that is the tool that reports alert coverage honestly, including
-telling you when a region is not covered.
-
-That distinction is the whole reason the banner is worded and built the way it
-is. It is a positive assertion only, so a failed lookup omits it silently rather
-than printing a warning that would train you to ignore the slot. If it announced
-that it had *checked*, its absence would silently become an implied all-clear —
-which is the worst thing a weather tool can do. `get_weather_summary` with
-`alerts` included also looks at the list that its alerts section loaded, so a
-failed first lookup can still give a banner there. When there is a banner and
-that list is empty, the banner stays, and a line above the section's ✅ says
-that the two were read a moment apart and do not agree, so this is no all-clear.
-
-**A test never sets off the banner.** NWS sends some messages with the status
-`Test`, `Exercise`, `System` or `Draft`, and one of them can be a Tsunami Warning.
-The banner looks at the real alerts first, and its count holds real alerts only.
-If no real alert passes the gate below but a test does, a notice takes the
-banner's place:
-
-```
-ℹ️ **TEST, NOT A REAL ALERT: Tsunami Warning**
-
-Issued by NWS National Tsunami Warning Center with the status Test.
-
-If you mention this message, say that it is a test. It says nothing about real alerts: call `get_alerts` for those.
-
----
-```
-
-With real alerts below the gate, the last sentence ends with their number, for
-example `(1 active alert for this point)`. Beside a real banner the test is not
-mentioned; `get_alerts` lists it. A message whose status is missing or cannot be
-read counts as real, and so does one with a VTEC text that is not made only of
-whole test codes (`/T.…/`) and hydrologic codes.
-
-**What it covers, and what it does not:**
-
-- **The United States, Puerto Rico, and the NWS-served territories — Guam, the
-  Northern Mariana Islands, the US Virgin Islands and American Samoa — only**, via
-  NOAA. NOAA is the only upstream publishing the full CAP quadruple (severity,
-  urgency, certainty, **response**) matched to a true point server-side. Other authorities match to a polygon, a bounding box, or a
-  whole country, and a country-level warning must never interrupt a forecast
-  request. Japan and the national CAP feeds are the natural next step. The
-  Marianas north of Saipan (Anatahan to Farallon de Pajaros), most of Wake, Midway
-  and Johnston are outside the bounds NWS accepts an alerts point for, so no banner
-  appears there.
-- **Gated on the location, not on the source.** A point in the United States or
-  an NWS-served territory queried with `source="metar"` is eligible for the
-  banner; a point outside NWS jurisdiction is not, whatever the source.
-- **Deliberately narrow.** The gate is `severity Extreme` **and**
-  `urgency Immediate` **and** `certainty` Observed or Likely, or an official
-  `response` of `Evacuate`. A Flash Flood Emergency passes too: a flash flood warning
-  that NWS sends with the damage threat `CATASTROPHIC`, the same urgency and the same
-  certainty, also when its severity is only `Severe`. This follows the documents of NWS;
-  no such message has been seen here yet. When another alert passes the gate as well, the
-  banner names that one, and the emergency is in its count. Measured against the live national feed on
-  2026-09-03: **136 of 159** Tornado Warnings in the retained archive window fire,
-  and **none** of 500 Severe Thunderstorm Warnings, 500 Special Weather
-  Statements or 500 Flash Flood Warnings do. The 23 Tornado Warnings that do not
-  fire are NWS's own cancellation messages, which carry `urgency: Past` — a
-  cancelled warning is never bannered.
-- **Only four upstream fields are ever shown**: the event name, the issuing
-  office, the expiry, and the recommended action. The test notice shows the event
-  name, the issuing office and the status. The message's own `headline`,
-  `description` and `instruction` are never rendered here, in any form. For the
-  official text, call `get_alerts`.
-
-**It cannot force an assistant to tell you.** MCP tool results are content, not
-control flow. This puts the warning in the first bytes of the response, where it
-is structurally hard to miss; it does not guarantee that the model reading it
-leads with it.
+- **No banner is not an all-clear.** These tools do not report on alerts, and a failed lookup shows nothing. **For warnings call `get_alerts`**, which also says when a region is not covered.
+- **It is narrow.** It comes for severity `Extreme` with urgency `Immediate` and certainty `Observed` or `Likely`, for an official response `Evacuate`, and for a flash flood warning with the damage threat `CATASTROPHIC`. Many serious warnings do not reach it.
+- **Only in the US, Puerto Rico, Guam, the Northern Marianas, the US Virgin Islands and American Samoa**, whatever the `source`. Not in the Marianas north of Saipan, nor on Midway, Johnston and most of Wake.
+- **A test message** never gives the banner. It can give a notice that starts `ℹ️ **TEST, NOT A REAL ALERT:`, which says nothing about real alerts.
+- In `get_weather_summary` the banner can stand above an empty alert list. A line then says that the two do not agree and that this is no all-clear.
+- **It cannot force an assistant to tell you.**
 
 ## Tool titles and approval hints
 
-Every tool declares a display `title` (for example `Weather Forecast` for `get_forecast`) and
-MCP `annotations` that describe what a call does. Clients use them to label tools and to decide
-when to ask you before a call.
+Every tool has a display `title` and MCP `annotations`. Clients can use them to decide when to ask you before a call; they are hints only.
 
 | Tools | readOnly | destructive | idempotent | openWorld |
 |-------|----------|-------------|------------|-----------|
@@ -1768,65 +1682,26 @@ when to ask you before a call.
 | `save_location` | no | yes | no | yes |
 | `remove_saved_location` | no | yes | yes | no |
 
-- **19 tools are read-only.** They fetch data and change nothing.
-- **`save_location` and `remove_saved_location` are the two writers.** Both change
-  `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
-  overwrite an existing alias's coordinates and clear a field you pass as empty.
-- **`remove_saved_location` is idempotent.** Removing the same alias twice leaves the file as
-  the first call left it.
-- **Closed-world tools reach no outside service.** The three saved-location tools that never
-  geocode read or change only the local file.
-- **The hints are advisory.** The MCP specification treats them as hints, and each client
-  decides what to do with them.
+19 tools only read. The two writers change `~/.weather-mcp/locations.json`: `save_location` can overwrite a saved place.
 
 ## Prompts and server instructions
 
-The server offers three MCP prompts (`prompts/list`, `prompts/get`) and sends a short `instructions`
-string when a client connects. A prompt returns one user message of text that tells the model which
-tools to call and how to report. It calls no tool and makes no upstream request itself.
+The server offers three MCP prompts. A prompt gives the model a text that says which tools to call and how to report. It calls no tool itself.
 
 | Prompt | Arguments | Tools it directs |
 |---|---|---|
 | `severe_weather_briefing` | `location` (required, up to 200 characters) | `get_alerts`, then `get_forecast` |
-| `trip_weather_check` | `destination` (required, up to 200), `dates` (optional, up to 100; blank counts as absent) | `get_forecast`, `get_alerts` |
-| `compare_places` | `place_1`, `place_2` (required), `place_3` to `place_5` (optional), each up to 100 characters; one argument per place, so a name with a comma such as "Washington, DC" stays one place | `get_forecast`, once per place |
+| `trip_weather_check` | `destination` (required, up to 200), `dates` (optional, up to 100) | `get_forecast`, `get_alerts` |
+| `compare_places` | `place_1`, `place_2` (required), `place_3` to `place_5` (optional), up to 100 each | `get_forecast` for each place |
 
-- **What the briefing tells the model.** Report the `get_alerts` result first and as returned,
-  including any not-covered note. Say there are no active warnings only if `get_alerts` returned that
-  for an area it covers. A failed call or an uncovered area is not an all-clear, and the forecast is
-  not evidence either way. When `get_alerts` lists more than one source, the model is told to report each
-  one, because an all-clear from one source is not an all-clear from the others. The trip prompt carries the same rule, plus: state the forecast's range,
-  and call a date beyond it "beyond the forecast range" rather than estimating it.
-- **What `compare_places` tells the model.** One forecast per place, compared like for like, with any
-  failed place named.
-- **Filtering.** A prompt is listed only when every tool it directs is enabled. With
-  `ENABLED_TOOLS=all,-alerts`, only `compare_places` is listed; asking for one of the others is
-  refused.
-- **Refusals.** A missing, blank or too long argument, a control or formatting
-  character, an unknown prompt name, or a prompt whose tool is disabled is refused with JSON-RPC
-  invalid params (`-32602`). The refusal names the argument and never repeats its value. A
-  non-string value is rejected earlier by the protocol layer (`-32603`).
-- **Arguments in the message.** Each value is inserted JSON-quoted, so a quote in the user's text
-  cannot blur where it ends.
-- **Instructions.** One ASCII paragraph: how to pass a location, to prefer `get_weather_summary` for a
-  general question, that units follow the server's settings, and that `get_alerts` is the tool for
-  official warnings. A forecast's banner is not a substitute, and its absence asserts nothing. It also says an answer may list more than one source, and a no-warnings line speaks only for its own source. The sentence about `get_weather_summary` is there only while that tool is enabled. When `ENABLED_TOOLS` leaves out `get_alerts`, the instructions and the notes in other answers that name the tool send the reader to an official website or the national weather service instead.
-- **Cost.** Prompts and instructions are not part of `tools/list`, so its size is unchanged.
-- **Privacy.** A prompt request is logged with its name and argument names only, never a value.
+- The first two tell the model to report the alerts as returned, and that **a failed call or an area that is not covered is not an all-clear**. An all-clear from one source is not one from the others. A date beyond the forecast is called that, not estimated.
+- A prompt is listed only when all its tools are enabled. A missing, blank or too long argument is refused.
+
+On connecting, the server also sends a short `instructions` text: how to pass a location, that units follow the server's settings, and that `get_alerts` is the tool for official warnings.
 
 ## Finding Coordinates
 
-Use the built-in `search_location` tool to find coordinates automatically:
-
-```
-"What's the weather in Paris?"
-→ Uses search_location to find Paris coordinates (48.8534°, 2.3488°)
-→ Then gets the forecast for those coordinates
-```
-
-You can also find coordinates manually:
-- Using Google Maps: Right-click a location and select the coordinates
-- Using a geocoding service like geocode.maps.co or nominatim.org
+You seldom need them: every weather tool takes a place name as `city_name`. [search_location](#6-search_location) gives the coordinates of a place, and so does a right-click in most online maps.
 
 ### Common City Coordinates (For Reference)
 
@@ -1843,87 +1718,47 @@ You can also find coordinates manually:
 
 ## Using Saved Locations with Weather Tools
 
-Once you've saved locations, you can use them by providing `location_name` instead of coordinates:
+The 15 weather `get_*` tools take the alias of a [saved place](#14-save_location) as `location_name`:
 
 ```
-# Instead of:
-get_forecast(latitude=47.6062, longitude=-122.3321)
-
-# You can use:
 get_forecast(location_name="home")
-
-# Natural language queries work too:
-"What's the weather forecast at home?"
 "How's the air quality at my cabin?"
 ```
 
-Every tool that takes a location accepts `location_name`: the 15 weather `get_*` tools. In
-`get_aviation_weather` you can give a `station` instead.
-
 ## Units & Localization
 
-Weather output defaults to **imperial** units and can be switched to **metric** either server-wide (environment variables) or per request (tool parameters). Precedence, highest first: a per-call `*_unit` override → a per-call `units` preset → a per-unit env override → the `WEATHER_UNITS` env default → imperial.
+The default is **imperial**. Set another default for the server with environment variables, or units for one call with parameters. The first of these that is set decides: the `*_unit` parameter, the `units` parameter, the variable of the unit, `WEATHER_UNITS`, imperial.
 
-**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`, `get_weather_summary`; `get_agricultural_weather` and `get_climate_trend` take `units`, `temperature_unit` and `precipitation_unit` only):
+`get_forecast`, `get_current_conditions`, `get_historical_weather` and `get_weather_summary` take all of these. `get_agricultural_weather` and `get_climate_trend` take `units`, `temperature_unit` and `precipitation_unit`.
 
-| Parameter | Values | Applies to |
-|-----------|--------|------------|
-| `units` | `imperial`, `metric` | Whole system (sets all of the below) |
-| `temperature_unit` | `F`, `C` | Temperature, dewpoint, feels-like, normals |
-| `wind_speed_unit` | `mph`, `kmh`, `ms`, `kn` | Wind speed and gusts |
-| `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall |
-| `pressure_unit` | `inHg`, `hPa` | Barometric pressure |
-| `distance_unit` | `mi`, `km` | Visibility, elevation |
-| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset, the end time in the life-threatening alert banner, US alert times in `get_weather_summary`) |
+| Parameter | Values | Applies to | Variable |
+|-----------|--------|------------|---|
+| `units` | `imperial`, `metric` | All of the below | `WEATHER_UNITS` |
+| `temperature_unit` | `F`, `C` | Temperature, dewpoint, feels-like, normals | `WEATHER_TEMPERATURE_UNIT` |
+| `wind_speed_unit` | `mph`, `kmh`, `ms`, `kn` | Wind and gusts | `WEATHER_WIND_SPEED_UNIT` |
+| `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall | `WEATHER_PRECIPITATION_UNIT` |
+| `pressure_unit` | `inHg`, `hPa` | Barometric pressure | `WEATHER_PRESSURE_UNIT` |
+| `distance_unit` | `mi`, `km` | Visibility, elevation, levels of most river gauges | `WEATHER_DISTANCE_UNIT` |
+| `time_format` | `12h`, `24h` | Clock times; imperial has 12 hours, metric 24 | `WEATHER_TIME_FORMAT` |
 
-Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. `get_alerts` takes no unit parameters, so its US alert times follow the server's clock. Warning times shown as published keep their original clock and offset.
-
-**Environment defaults:** `WEATHER_UNITS` (`imperial`\|`metric`), plus `WEATHER_TEMPERATURE_UNIT`, `WEATHER_WIND_SPEED_UNIT`, `WEATHER_PRECIPITATION_UNIT`, `WEATHER_PRESSURE_UNIT`, `WEATHER_DISTANCE_UNIT`, `WEATHER_TIME_FORMAT`.
-
-**Examples:**
 ```
 "What's the forecast for Berlin in Celsius?"  → units: "metric"
 "Wind in knots for the marina"                → wind_speed_unit: "kn"
 ```
 
-**The wind of a NOAA forecast:** the `**Wind:**` lines follow `wind_speed_unit`. The NWS text under each daily period stays as NWS wrote it, in mph, or in km/h when the temperature is in Celsius. When the two units differ, one line above the periods says so. A wind text that is not a plain speed or range is shown as NWS sent it.
-
-**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. `get_aviation_weather` output is always in aviation units (knots, statute miles, feet, nautical miles, UTC) and ignores every unit setting. The Environment Agency river level in Great Britain and the ECCC station level in Canada **are** affected: both are published in metres and follow the distance preference (metres under `km`, feet under `mi`). The measured German gauges are affected too: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference. So are the measured French, Czech, Swiss and Latvian gauges: the level follows the distance preference. A measured flow is given in m³/s, with ft³/s beside it under `mi`, in Sweden too. So are the [Singapore readings](#singapore-readings-section): they follow the temperature, precipitation, distance and time-format preferences, and temperatures and distances also show the other unit in brackets. So are the [Canadian station readings](#canadian-station-readings-section): they follow the temperature, wind-speed, precipitation, distance and time-format preferences, and temperatures, distances and elevations also show the other unit in brackets.
+- **`get_alerts` takes no unit parameters.** Its US times follow the server's clock. Times shown as published keep their own clock and offset.
+- **These keep their own units:** `get_aviation_weather`, the wave output of `get_marine_conditions`, US river stages (feet), and the mixing heights and transport wind of the fire weather section.
+- **The text of NWS under a daily period** keeps its own wind unit. A line above the periods says so when it differs from yours.
+- Dates name the month (`Dec 21, 2026`), in US English, in every setting.
 
 ## Error Handling & Service Status
 
+All errors, with what to do, are in [ERROR_HANDLING.md](./ERROR_HANDLING.md).
+
 ### Enhanced Error Messages
 
-All error messages include:
+An error says what went wrong and what to do, with links to the service:
 
-- **Clear problem description** - What went wrong and why
-- **Contextual help** - Specific guidance based on the error type
-- **Status page links** - Direct links to official service status pages
-- **Recommended actions** - Concrete steps to resolve or investigate the issue
-
-**Example error messages:**
-
-When a service is down:
-```
-NOAA API server error: Service temporarily unavailable
-
-The NOAA Weather API may be experiencing an outage.
-
-Check service status:
-- Planned outages: https://weather-gov.github.io/api/planned-outages
-- Service notices: https://www.weather.gov/notification
-- Report issues: nco.ops@noaa.gov or (301) 683-1518
-```
-
-When a tool's own error result is a rate limit (a `get_weather_summary` section shows the same text, without the `Open-Meteo API Error:` prefix and the links, after `Could not retrieve <section> data for this location:`):
-```
-Open-Meteo API Error: Rate limit exceeded. Please retry in a few seconds.
-
-For more information:
-- https://open-meteo.com/
-```
-
-When this server's daily or hourly Open-Meteo limit is spent, the tool's error result comes after the first refusal, with no retry, and the text names when the limit resets:
 ```
 Open-Meteo API Error: Open-Meteo's daily request limit for this server is reached. It resets at 00:00 UTC.
 
@@ -1931,26 +1766,11 @@ For more information:
 - https://open-meteo.com/
 ```
 
+**An error is never an answer about the weather**: a failed request does not mean that there is no warning, no fire or no flood.
+
 ### Service Status Checking
 
-Use the `check_service_status` tool to see whether NOAA and Open-Meteo answer, and how:
+[check_service_status](#7-check_service_status) shows whether NOAA and Open-Meteo answer. Use it after errors or timeouts. The services' own pages:
 
-**When to use:**
-- Before making multiple weather requests
-- When experiencing errors or timeouts
-- To confirm the APIs answer again after an outage
-- For monitoring and alerting purposes
-
-When neither service returns an HTTP response, the tool points at this machine's connection, DNS, proxy and VPN before the APIs.
-
-**Status Page Links:**
-- **NOAA API:**
-  - Planned outages: https://weather-gov.github.io/api/planned-outages
-  - Service notices: https://www.weather.gov/notification
-  - Report issues: https://weather-gov.github.io/api/reporting-issues
-
-- **Open-Meteo API:**
-  - Production status: https://open-meteo.com/en/docs/model-updates
-  - GitHub issues: https://github.com/open-meteo/open-meteo/issues
-  - Documentation: https://open-meteo.com/en/docs
-
+- **NOAA:** [planned outages](https://weather-gov.github.io/api/planned-outages), [notices](https://www.weather.gov/notification), [reporting issues](https://weather-gov.github.io/api/reporting-issues)
+- **Open-Meteo:** [status](https://open-meteo.com/en/docs/model-updates), [issues](https://github.com/open-meteo/open-meteo/issues), [documentation](https://open-meteo.com/en/docs)
