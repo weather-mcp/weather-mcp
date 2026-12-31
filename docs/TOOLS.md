@@ -1200,7 +1200,7 @@ A full answer is in [`examples/aviation-briefing.md`](../examples/aviation-brief
 
 1. **`## Hazards at this point`**: `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET that starts later is under `**Issued and not valid yet:**`. `tops above 49,000 ft (FL490)` means that there is no upper limit.
 2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. `ceiling height not stated` is a ceiling with no height in the text; `ceiling 3,000 ft (OVC), or lower` means that another layer has none. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
-3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw. A `station` that sends METAR and has no TAF has its own first, under its own code. From 2 hours of age on the heading gives it (`5.7 hours ago`): a closed airfield sends no new ones.
+3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw. A `station` with a report and no TAF has its own first, under its own code. From 2 hours of age on the heading gives it (`5.7 hours ago`): a closed airfield sends no new ones.
 4. **`## Pilot reports (PIREPs)`**: within 100 nm (185 km) in the last 3 hours, newest first, up to 10. Two values for turbulence or icing are both named; a second one that is negative is only in the raw text. **None reported says nothing about conditions.**
 
 **Units and times are always those of aviation**: knots, statute miles, feet and flight levels, nautical miles, UTC. The unit settings do not change them.

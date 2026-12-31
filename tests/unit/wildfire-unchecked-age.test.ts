@@ -41,6 +41,16 @@ it('without a key: names the satellites with no usable date, and adds only that 
   expect(await ask([[FIRE], 'soon'], [[], undefined])).toContain(note('NOAA-20 and NOAA-21'));
 });
 
+it('a date that no calendar has tells no age, and the data are used', async () => {
+  vi.setSystemTime(Date.parse('2026-03-03T12:00:00Z'));
+  const fire = { ...FIRE, acquiredAt: '2026-03-03T11:00:00.000Z' };
+  const real = await ask([[fire], 'Tue, 03 Mar 2026 11:00:00 GMT'], [[], 'Tue, 03 Mar 2026 11:00:00 GMT']);
+  expect(real).not.toContain('could not be checked');
+  const impossible = await ask([[fire], 'Tue, 31 Feb 2026 11:00:00 GMT'], [[], 'Tue, 03 Mar 2026 11:00:00 GMT']);
+  expect(impossible).toContain(note('NOAA-20'));
+  expect(impossible.replace(note('NOAA-20'), '')).toBe(real);
+});
+
 it.each([['unknown' as const], [new Error('boom')]])('an empty file whose worldwide check could not tell (%s) has the line, with no all-clear', async (probe) => {
   const text = await ask([[], FRESH], [[], FRESH], probe);
   expect(text).toContain(note('NOAA-20 and NOAA-21'));

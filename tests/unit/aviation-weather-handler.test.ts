@@ -250,7 +250,9 @@ function fakeService(responses: FakeResponses) {
         ? Promise.reject(responses.tafWorld)
         : Promise.resolve(responses.tafWorld.filter(row => insideBox(row, box)))
     ),
-    getMetarByStation: vi.fn<(id: string) => Promise<MetarObservation | null>>(() => answer(responses.metar)),
+    getMetarByStation: vi.fn<(id: string) => Promise<MetarObservation | null>>(id =>
+      // As the real service: only the row of the asked station.
+      answer(responses.metar).then(row => (row?.icaoId === id ? row : null))),
     getMetarsInBoundingBox: vi.fn(),
     getPirepsInBoundingBox: vi.fn<(box: BoundingBox, ageHours: number) => Promise<PilotReport[]>>(box =>
       responses.pirepWorld instanceof Error
@@ -560,14 +562,14 @@ describe('get_aviation_weather — a station', () => {
     const { text } = await render({ station: 'KGAI' }, service);
 
     expect(fns.getTafByStation).not.toHaveBeenCalled();
-    expect(fns.getMetarByStation).toHaveBeenCalledWith('KIAD');
+    expect(fns.getMetarByStation.mock.calls).toEqual([['KGAI'], ['KIAD']]);
     const tafSection = section(text, '## TAF');
     expect(tafSection.startsWith('## TAF — Washington/Dulles Intl (KIAD)\n\n')).toBe(true);
     expect(tafSection).toContain(
       '\n*No current TAF is published for KGAI. The nearest TAF airport is KIAD, 19 nm SW of KGAI.*\n'
     );
     expect(text).toContain('# Aviation Weather — Gaithersburg/Montgomery Co (KGAI)');
-    expect(text).toContain('## Latest METAR — KIAD');
+    expect(text.match(/^## Latest METAR.*$/gm)).toEqual(['## Latest METAR — KIAD']);
   });
 
   it('searches when the station has no TAF, and says so when none is near', async () => {
@@ -583,7 +585,8 @@ describe('get_aviation_weather — a station', () => {
     expect(section(text, '## TAF')).toBe(
       `## TAF\n\nNo current TAF is published for PAXX. ${NO_TAF_NEAR_SENTENCE}`
     );
-    expect(fns.getMetarByStation).not.toHaveBeenCalled();
+    expect(fns.getMetarByStation.mock.calls).toEqual([['PAXX']]);
+    expect(text).not.toContain('## Latest METAR');
   });
 });
 

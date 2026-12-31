@@ -77,10 +77,16 @@ export function classifyLastModified(
 /** A `Last-Modified` this far ahead of our clock says nothing about the age; less is a clock that is a little off. */
 const LAST_MODIFIED_AHEAD_MS = 3_600_000;
 
-/** Whether a `Last-Modified` header can tell the age. When it cannot, `classifyLastModified` fails open. */
+/**
+ * Whether a `Last-Modified` header can tell the age. When it cannot, `classifyLastModified` fails open. `Date.parse`
+ * reads 31 February as 3 March, so the date must read back as it was sent, in the one form that HTTP servers send
+ * (`Tue, 03 Mar 2026 11:00:00 GMT`). The day of the week is not compared.
+ */
 export function canCheckLastModified(header: string | undefined, nowMs: number): boolean {
-  const modifiedMs = header === undefined ? NaN : Date.parse(header);
-  return Number.isFinite(modifiedMs) && modifiedMs - nowMs <= LAST_MODIFIED_AHEAD_MS;
+  const sent = header?.trim() ?? '';
+  const modifiedMs = Date.parse(sent);
+  if (!Number.isFinite(modifiedMs) || modifiedMs - nowMs > LAST_MODIFIED_AHEAD_MS) return false;
+  return new Date(modifiedMs).toUTCString().slice(5) === sent.slice(5);
 }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

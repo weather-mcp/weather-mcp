@@ -982,10 +982,10 @@ export async function handleGetHistoricalWeather(
       }
 
       // Older rows can have been cut from a full answer, and the note above says so. The end has its own line below.
-      const gaps = findReportGaps(
-        usable.map(obs => new Date(obs.properties.timestamp).getTime()),
-        isFull ? undefined : noaaRange.start.getTime()
-      );
+      // A row outside the range is shown, but it says nothing about the hours that were asked for.
+      const [startMs, endMs] = [noaaRange.start.getTime(), noaaRange.end.getTime()];
+      const timesToEnd = usable.map(obs => new Date(obs.properties.timestamp).getTime()).filter(ms => ms <= endMs);
+      const gaps = findReportGaps(timesToEnd.filter(ms => ms >= startMs), isFull ? undefined : startMs);
       if (gaps.length > 0) {
         const at = (ms: number): string => formatNamedDateTimeInZone(new Date(ms), prefs.timeFormat, timeZone);
         const named = gaps.slice(0, MAX_NAMED_GAPS).map(gap => `${at(gap.fromMs)} to ${at(gap.toMs)}`).join('; ');
@@ -995,18 +995,13 @@ export async function handleGetHistoricalWeather(
 
       // NOAA's response gives no indication when the reporting station stopped
       // updating mid-window — the observations simply stop. Find the newest
-      // timestamp across ALL features (the API does not guarantee sort order)
-      // and flag a gap against the requested (already-now-capped) end time.
-      let newestTimestamp = new Date(usable[0].properties.timestamp);
-      for (const obs of usable) {
-        const obsTime = new Date(obs.properties.timestamp);
-        if (obsTime.getTime() > newestTimestamp.getTime()) {
-          newestTimestamp = obsTime;
-        }
-      }
-      const gapMinutes = (noaaRange.end.getTime() - newestTimestamp.getTime()) / (60 * 1000);
-      if (gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
-        output += `*Observations end ${formatNamedDateTimeInZone(newestTimestamp, prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
+      // timestamp up to the requested (already-now-capped) end time (the API does
+      // not guarantee sort order) and flag a gap against that end. A row after it
+      // must not hide one; a row before the start still counts here.
+      const newestMs = Math.max(...timesToEnd);
+      const gapMinutes = (endMs - newestMs) / (60 * 1000);
+      if (timesToEnd.length > 0 && gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
+        output += `*Observations end ${formatNamedDateTimeInZone(new Date(newestMs), prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
       }
 
       return prependLocationLine({
