@@ -439,7 +439,8 @@ table is in `src/utils/wis2Observations.ts`.
 - **A station much higher or lower than the point** (over 200 m, `MEASURED_ELEVATION_DIFFERENCE_M`, the limit at which the
   measured sections refuse a station) has the point's height beside its own, `about`, because it is that of the forecast
   cell. It is read only from NWS answers in the cache (`getKnownElevationM`), never by a request, so a first call without
-  a forecast or fire weather has no note. No note says nothing about the heights, and no value is corrected.
+  a forecast or fire weather has no note. Every height that the cache holds for the cell is read, and there is no note
+  when two differ by more than 1 m, or when the cache is off. No note says nothing about the heights, and no value is corrected.
 - **Another US station**: when the nearest one has no usable report, the next is named with distance and elevation. Only
   a report of the last 6 hours with a temperature is used.
 - **METAR**: `stale` from 90 minutes, not used after 6 hours. The usual requests give reports of about the last hour

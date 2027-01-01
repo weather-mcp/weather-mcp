@@ -104,7 +104,8 @@ import {
   officeStationNote,
   stationDistanceKm,
   stationElevationM,
-  stationHeightNote
+  stationHeightNote,
+  addToStationLine
 } from '../utils/officeStations.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
@@ -1319,8 +1320,7 @@ async function formatNOAACurrentConditions(
       (pickedKm === null || !Number.isFinite(pickedKm) ? '' : `, ${formatDistanceFromKm(pickedKm, prefs)} away`) +
       (heightM === null ? '' : `, elevation ${formatElevationFromM(heightM, prefs)}`)
     : otherStationOf(props);
-  const stationLine = `**Station:** ${stationShown}`;
-  output += `${stationLine}\n`;
+  output += `**Station:** ${stationShown}\n`;
   const aheadText = isUndated ? null : aheadOfClockText(props.timestamp, now);
   // D2a: always show the observation's age beside its timestamp, or say that
   // the report gave no readable time.
@@ -1755,16 +1755,13 @@ async function formatNOAACurrentConditions(
     (text, note) => text.replace(`${note}\n\n\n`, `${note}\n\n`), output
   );
   if (!isOwnReport || heightM === null) return answer;
-  const addHeightNote = (text: string): string => text.replace(
-    stationLine,
-    () => stationLine + stationHeightNote(heightM, knownElevationM(noaaService, latitude, longitude), prefs)
-  );
+  const heightNote = (): string => stationHeightNote(heightM, knownElevationM(noaaService, latitude, longitude), prefs);
   if (noaaService.takeHeightNote) {
-    noaaService.takeHeightNote(addHeightNote);
+    noaaService.takeHeightNote(heightNote);
     return answer;
   }
   // Last, because the fire weather section can have read the answer that has the height.
-  return addHeightNote(answer);
+  return addToStationLine(answer, heightNote());
 }
 
 /**

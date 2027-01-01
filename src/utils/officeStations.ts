@@ -23,7 +23,7 @@ import { isWithinElevationLimit } from './elevationLimit.js';
 import { MEASURED_ELEVATION_DIFFERENCE_M } from './measuredNearby.js';
 import { MIN_RETRY_ATTEMPT_MS } from './toolBudget.js';
 import { formatElevationFromM } from './unitFormat.js';
-import { celsiusToFahrenheit } from './units.js';
+import { celsiusToFahrenheit, metersToFeet } from './units.js';
 import { singleLineText } from './upstreamText.js';
 
 /** Farthest office station that may stand for the point, inclusive. The limit of the other station sections. */
@@ -207,10 +207,10 @@ export function isUsableOfficeTemperature(temperature: unknown): boolean {
   return Number.isFinite(celsius) && Number.isFinite(celsiusToFahrenheit(celsius));
 }
 
-/** A height of NWS in metres, or `null` when none can be read. */
+/** A height of NWS in metres, or `null` when none can be read or it is not finite in feet too. */
 export function nwsElevationM(elevation: unknown): number | null {
   const { value, unitCode } = asObject(elevation) ?? {};
-  return typeof value === 'number' && Number.isFinite(value) && (unitCode === 'wmoUnit:m' || unitCode === 'unit:m')
+  return typeof value === 'number' && Number.isFinite(metersToFeet(value)) && (unitCode === 'wmoUnit:m' || unitCode === 'unit:m')
     ? value
     : null;
 }
@@ -228,6 +228,11 @@ export function stationElevationM(station: ListedStation): number | null {
 export function stationHeightNote(stationM: number, pointM: number | null, prefs: UnitPreferences): string {
   if (pointM === null || isWithinElevationLimit(stationM, pointM, MEASURED_ELEVATION_DIFFERENCE_M)) return '';
   return `, much ${stationM < pointM ? 'lower' : 'higher'} than your point (about ${formatElevationFromM(pointM, prefs)})`;
+}
+
+/** Puts that note at the end of the station line of an answer on current conditions. */
+export function addToStationLine(answer: string, note: string): string {
+  return answer.replace(/^\*\*Station:\*\* .*$/m, line => line + note);
 }
 
 /** The line that says whose reading an answer shows. The caller formats the place (distance, elevation) in its own unit. */

@@ -49,6 +49,7 @@ import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
 import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBanner } from './criticalAlertBanner.js';
 import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
+import { addToStationLine } from '../utils/officeStations.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
@@ -617,8 +618,8 @@ export async function handleGetWeatherSummary(
   const sectionNoaa = shareNoaaLookups(noaaService);
   // Taken after all sections, never by a wait inside one: the time that the sections take decides when the alerts are
   // asked again.
-  let addHeightNote = (text: string): string => text;
-  sectionNoaa.takeHeightNote = addNote => { addHeightNote = addNote; };
+  let heightNote = (): string => '';
+  sectionNoaa.takeHeightNote = note => { heightNote = note; };
   let sectionAlerts: Awaited<ReturnType<NOAAService['getAlerts']>> | undefined;
   let alertsNoaa = sectionNoaa;
   if (criticalAlertBanner && include.includes('alerts')) {
@@ -779,8 +780,9 @@ export async function handleGetWeatherSummary(
   for (const section of include) {
     pieces.push(runSection(section, [...pieces]));
   }
-  body += (await Promise.all(pieces)).join('');
-  body = addHeightNote(body);
+  body += (await Promise.all(pieces))
+    .map((piece, index) => include[index] === 'current' ? addToStationLine(piece, heightNote()) : piece)
+    .join('');
 
   const tools = ['get_forecast', 'get_current_conditions', 'get_alerts'].filter(namesOnlyTools);
   body += `*Composite summary.${tools.length > 0 ? ` Use the individual tools (${tools.join(', ')}, ...) for deeper detail.` : ''}*\n`;

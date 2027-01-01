@@ -5,7 +5,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { CacheConfig } from '../../src/config/cache.js';
 import { NOAAService } from '../../src/services/noaa.js';
+import { Cache } from '../../src/utils/cache.js';
 import { resolveUnitPreferences } from '../../src/utils/unitPreferences.js';
 import { nwsElevationM, stationHeightNote } from '../../src/utils/officeStations.js';
 
@@ -114,6 +116,83 @@ describe('the note beside the height of a US station', () => {
     )).content[0].text;
     expect(text).toContain(LINE.replace(/17\.\d mi/, '17.7 mi') + NOTE + '\n');
     expect(text.split(NOTE)).toHaveLength(2);
+  });
+
+  const summary = async (noaa: NOAAService, args: Record<string, unknown>, geocoding = {}): Promise<string> =>
+    (await handleGetWeatherSummary(args as never, noaa, {} as never, {} as never, {} as never, geocoding as never)).content[0].text;
+
+  it.each([['current', 'forecast'], ['forecast', 'current']])('is left out when the heights of the cell differ: %s, %s', async (...include) => {
+    const { noaa } = client();
+    await noaa.getPointData(PLACE.latitude, PLACE.longitude);
+    const held = await noaa.getGridpointData('STO', 88, 93);
+    const setGrid = (value: number): void => { (held.properties as { elevation: unknown }).elevation = metres(value); };
+    setGrid(1000);
+    const text = await summary(noaa, { ...PLACE, units: 'metric', include });
+    expect(text).toContain('**Elevation:** 2153m');
+    expect(text).toContain('elevation 1597m\n');
+    expect(text).not.toContain('than your point');
+
+    // The same height with another rounding is no contradiction; 1 m is the limit.
+    setGrid(2154.1);
+    expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBe(2154.1);
+    setGrid(2154.2);
+    expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBeNull();
+  });
+
+  it('stands on the station line, also when the name of the place has the same text', async () => {
+    const geocode = async () => [{ ...PLACE, display_name: LINE, country_code: 'US' }];
+    const text = await summary(client().noaa, { city_name: 'Donner Pass', units: 'imperial', include: ['forecast', 'current'] }, { geocode });
+    expect(text.split('\n').find(line => line.startsWith('**Location:**'))).not.toContain('than your point');
+    expect(stationLine(text)).toBe(LINE + NOTE);
+  });
+
+  it('does not read a cache that is switched off', async () => {
+    const before = CacheConfig.enabled;
+    const peek = vi.spyOn(Cache.prototype, 'peek');
+    try {
+      const { noaa } = client();
+      await noaa.getPointData(PLACE.latitude, PLACE.longitude);
+      await noaa.getGridpointData('STO', 88, 93);
+      (CacheConfig as { enabled: boolean }).enabled = false;
+      expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBeNull();
+      expect(peek).not.toHaveBeenCalled();
+    } finally {
+      (CacheConfig as { enabled: boolean }).enabled = before;
+    }
+  });
+
+  it('does not read an answer that has expired', async () => {
+    const { noaa, asked } = client();
+    await noaa.getPointData(PLACE.latitude, PLACE.longitude);
+    await noaa.getHourlyForecast('STO', 88, 93, 'us');
+    const [count, { hits, misses }] = [asked.length, noaa.getCacheStats()];
+    vi.setSystemTime(new Date(Date.parse(NOW) + CacheConfig.ttl.forecast));
+    expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBe(2153.1072);
+    vi.setSystemTime(new Date(Date.parse(NOW) + CacheConfig.ttl.forecast + 1));
+    expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBeNull();
+    expect(noaa.getCacheStats()).toMatchObject({ hits, misses });
+    expect(asked).toHaveLength(count);
+  });
+
+  it('a look at an entry does not keep it longer than an older one', () => {
+    const cache = new Cache<number>(2);
+    cache.set('a', 1, 60_000);
+    vi.setSystemTime(new Date(Date.parse(NOW) + 1));
+    cache.set('b', 2, 60_000);
+    vi.setSystemTime(new Date(Date.parse(NOW) + 2));
+    expect(cache.peek('a')).toBe(1);
+    cache.set('c', 3, 60_000);
+    expect([cache.peek('a'), cache.peek('b'), cache.peek('c')]).toEqual([undefined, 2, 3]);
+    cache.destroy();
+  });
+
+  it('never shows a height that is no finite number in feet', async () => {
+    for (const [point, station, expected] of [[1e308, 1597.152, LINE], [2153, 1e308, LINE.replace(', elevation 5240ft', '')]] as const) {
+      const { noaa } = client(metres(point), metres(station));
+      await noaa.getPointData(PLACE.latitude, PLACE.longitude);
+      await noaa.getGridpointData('STO', 88, 93);
+      expect(stationLine(await current(noaa))).toBe(expected);
+    }
   });
 
   it('is not in a first summary without the forecast', async () => {
