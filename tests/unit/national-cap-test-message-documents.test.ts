@@ -1,7 +1,7 @@
 /**
  * Messages marked as a test, from the CAP document to the answer of both tools. Whatever is not known for certain about
  * one (its drawing, a further text, its end, what it does to another test) leaves it named, so it never vanishes under a ✅,
- * and it is never counted among the alerts that could not be loaded.
+ * and it is not counted among the alerts that could not be loaded, unless it has no text or no identifier.
  *
  * New Zealand, where warnings are matched by their drawing, seen from Wellington; and Qatar, one feed for each language.
  */
@@ -30,6 +30,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
@@ -46,13 +47,15 @@ const CIRCLE_HERE = '<circle>-41.2866,174.7756 10</circle>';
 const block = (headline: string, shapes: string, { expires = IN_FORCE, language = 'en', more = '' } = {}): string =>
   `<info><language>${language}</language><event>Wind</event>${more}<headline>${headline}</headline>` +
   `<severity>Severe</severity><expires>${expires}</expires><area><areaDesc>Coast</areaDesc>${shapes}</area></info>`;
+/** A test that cancels message 0. */
+const cancelAt = (sent: string): Message => ({ blocks: '', msgType: 'Cancel', names: 0, sent });
 const EMPTY_BLOCK = '<info><language>en</language></info>';
 const ALL_CLEAR = '<responseType>AllClear</responseType>';
 
-interface Message { blocks: string; status?: string; msgType?: string; names?: number; sent?: string }
-const documentOf = ({ blocks, status = 'Test', msgType = 'Alert', names, sent = SENT }: Message, id: number): string =>
-  `<alert><identifier>${id}</identifier><sender>met</sender><sent>${sent}</sent><status>${status}</status>` +
-  `<msgType>${msgType}</msgType>${names === undefined ? '' : `<references>met,${names},${SENT}</references>`}${blocks}</alert>`;
+interface Message { id?: string; blocks: string; status?: string; msgType?: string; names?: number; bare?: string; sent?: string }
+const documentOf = ({ id: ownId, blocks, status = 'Test', msgType = 'Alert', names, bare, sent = SENT }: Message, id: number): string =>
+  `<alert><identifier>${ownId ?? id}</identifier><sender>met</sender><sent>${sent}</sent><status>${status}</status>` +
+  `<msgType>${msgType}</msgType>${names === undefined ? '' : `<references>met,${names},${SENT}</references>`}${bare === undefined ? '' : `<references>${bare}</references>`}${blocks}</alert>`;
 const indexOf = (home: string, links: string[]): string =>
   `<rss version="2.0"><channel><title>x</title><link>${home}</link>` +
   `${links.map((link, n) => `<item><guid>${n}</guid><title>Wind</title><link>${link}</link></item>`).join('')}</channel></rss>`;
@@ -130,11 +133,25 @@ describe('a test that could be for this point is named, never lost and never cou
       [{ blocks: EMPTY_BLOCK + block('Hau', FAR, { language: 'mi', expires: ENDED }) }], named(1)],
     ['an update with no content does not end it',
       [{ blocks: block('Flood', HERE) }, { blocks: EMPTY_BLOCK, msgType: 'Update', names: 0, sent: '2026-09-18T11:03:00Z' }], named(2, 'Flood')],
-    ['an update with no text at all does not end it',
-      [{ blocks: block('Flood', HERE) }, { blocks: '', msgType: 'Update', names: 0, sent: '2026-09-18T11:03:00Z' }], named(2, 'Flood')],
+    ['an empty text stands after one that has ended', [{ blocks: block('Wind', HERE, { expires: ENDED }) + EMPTY_BLOCK }], named(1)],
+    ['an empty text stands before one that has ended', [{ blocks: EMPTY_BLOCK + block('Wind', HERE, { expires: ENDED }) }], named(1)],
+    ['an <info/> stands after one that has ended', [{ blocks: `${block('Wind', HERE, { expires: ENDED })}<info/>` }], named(1)],
+    ['an <info/> stands before one that is drawn elsewhere', [{ blocks: `<info/>${block('Wind', FAR)}` }], named(1, 'Wind')],
+    ['a later cancelling test names an identifier that two different tests have',
+      [{ id: 'a', blocks: block('Wind', HERE) }, { id: 'a', blocks: block('Flood', HERE), sent: '2026-09-18T11:01:00Z' },
+        { blocks: '', msgType: 'Cancel', bare: 'a', sent: '2026-09-18T11:30:00Z' }], named(2, 'Wind', 'Flood')],
+    ['a real warning repeats its first text only',
+      [{ blocks: block('Wind', FAR) + block('Hau', HERE, { language: 'mi' }) }, { blocks: block('Wind', FAR), status: 'Actual' }], named(1, 'Wind')],
+    ['a cancelling test was sent before it', [{ blocks: block('Wind', HERE) }, cancelAt('2026-09-18T10:00:00Z')], named(1, 'Wind')],
+    ['a cancelling test was sent at the same moment', [{ blocks: block('Wind', HERE) }, cancelAt(SENT)], named(1, 'Wind')],
+    ['a cancelling test has no readable time of issue', [{ blocks: block('Wind', HERE) }, cancelAt('garbage')], named(1, 'Wind')],
+    ['a real message that cancels it was sent before it', [{ blocks: block('Wind', HERE) }, { ...cancelAt('2026-09-18T10:00:00Z'), status: 'Actual' }], named(1, 'Wind')],
+    ['an update that is drawn elsewhere has no readable time of issue',
+      [{ blocks: block('Wind', HERE) }, { blocks: block('Gale', FAR), msgType: 'Update', names: 0, sent: 'garbage' }], named(1, 'Wind')],
+    ['it is an all-clear for a message that was sent after it',
+      [{ blocks: block('Wind', HERE, { more: ALL_CLEAR }), msgType: 'Update', names: 7, sent: '2026-09-18T10:00:00Z' }], named(1, 'Wind')],
     ['an update with text ends it (control)',
       [{ blocks: block('Flood', HERE) }, { blocks: block('Gale', HERE), msgType: 'Update', names: 0, sent: '2026-09-18T11:03:00Z' }], named(1, 'Gale')],
-    ['it has 205 texts', [{ blocks: Array.from({ length: 205 }, (_, n) => block(`headline ${n}`, HERE)).join('') }], named(1, 'headline 0')],
     ['its end is not after its time of issue', [{ blocks: block('Wind', HERE, { expires: '2026-09-18T10:00:00Z' }) }], named(1, 'Wind')],
     ['it is marked as an all-clear and names no earlier message', [{ blocks: block('Wind', HERE, { more: ALL_CLEAR }) }], named(1, 'Wind')]
   ])('%s', async (_label, messages, line) => {
@@ -142,20 +159,63 @@ describe('a test that could be for this point is named, never lost and never cou
     await expectNamed(line);
   });
 
-  it('logs no count for its further texts', async () => {
-    serve({ blocks: Array.from({ length: 205 }, (_, n) => block(`headline ${n}`, HERE)).join('') });
-    const result = await newService().getWarnings('nz');
-    expect(result.unavailableCount).toBe(0);
-    expect(logger.warn).not.toHaveBeenCalled();
+  it('a test with no text at all counts as not loaded, as any such message, and ends no other test', async () => {
+    serve({ blocks: block('Flood', HERE) }, { blocks: '', msgType: 'Update', names: 0, sent: '2026-09-18T11:03:00Z' });
+    for (const text of await answers('nz')) {
+      expect(text).toContain(named(1, 'Flood'));
+      expect(text).toContain('1 alert in the MetService feed could not be loaded');
+      expect(text).not.toContain('✅');
+    }
   });
 
-  it('the further texts of a real warning still count, also beside a test with many', async () => {
+  it('two copies of one test, and the second has one more empty text: it is named', async () => {
+    const wind = block('Wind', FAR);
+    serve({ id: 'a', blocks: wind }, { id: 'a', blocks: `${wind}<info/>` });
+    for (const text of await answers('nz')) {
+      expect(text).toContain('feed is marked as a test');
+      expect(text).not.toContain('✅');
+    }
+  });
+
+  it('a real warning in force repeats it: the warning is listed and no line stands; with another text or drawing both are there', async () => {
+    const real = { blocks: block('Wind', HERE), status: 'Actual' };
+    for (const [blocks, isNamed] of [
+      [block('Wind', HERE), false], [block('Gale', HERE), true], [block('Wind', HERE + FAR), true]
+    ] as const) {
+      serve({ blocks }, real);
+      const result = await newService().getWarnings('nz');
+      expect([result.warnings.length, result.testMessages?.length ?? 0]).toEqual([1, isNamed ? 1 : 0]);
+      for (const text of await answers('nz')) {
+        expect(text.includes('is marked as a test')).toBe(isNamed);
+      }
+    }
+  });
+});
+
+describe('a test changes nothing for the real warnings', () => {
+  it('one with no text is no target, so the reference of a real Cancel stays clear', async () => {
     serve(
-      { blocks: Array.from({ length: 205 }, (_, n) => block(`headline ${n}`, HERE)).join('') },
-      { blocks: block('Real', HERE) + block('More', HERE), status: 'Actual' }
+      { blocks: block('Wind', HERE), status: 'Actual' },
+      { id: '0', blocks: '', sent: '2026-09-18T11:02:00Z' },
+      { blocks: '', status: 'Actual', msgType: 'Cancel', bare: '0', sent: '2026-09-18T11:04:00Z' }
     );
     const result = await newService().getWarnings('nz');
-    expect([result.warnings.length, result.unavailableCount, result.testMessages?.length]).toEqual([1, 1, 1]);
+    expect([result.warnings.length, result.unavailableCount]).toEqual([0, 1]);
+  });
+
+  it('one with no text is asked for again, and the warning that stands there then is shown', async () => {
+    serve({ blocks: '' });
+    let reads = 0;
+    bodies.set('https://alerts.metservice.com/cap/0', () =>
+      documentOf(++reads === 1 ? { blocks: '' } : { blocks: block('Storm', HERE), status: 'Actual' }, 0));
+    const answer = await runWithToolBudget(60_000, () => handleGetWeatherSummary(
+      { ...PLACES.nz, include: ['air_quality', 'alerts'] }, {} as NOAAService,
+      { getAirQuality: () => Promise.reject(new Error('offline')) } as unknown as OpenMeteoService, {} as NCEIService,
+      { get: () => undefined, getAll: () => ({}) } as unknown as LocationStore, {} as GeocodingService, {} as MeteoAlarmService,
+      {} as GeoMetService, nominatimAnswering('nz'), { isKeyAvailable: () => false } as unknown as GoogleWeatherService, newService()
+    ));
+    expect(reads).toBe(2);
+    expect(answer.content[0].text).toContain('1 active warning matched to your location');
   });
 });
 
@@ -169,7 +229,7 @@ describe('a test that is known in full and is not for this point leaves the ✅'
     ['a real warning elsewhere repeats it in full', [{ blocks: block('Wind', FAR) }, { blocks: block('Wind', FAR), status: 'Actual' }]],
     ['a cancelling test ends it, with a further text in force',
       [{ blocks: block('Wind', HERE) + block('Flood', HERE) }, { blocks: '', msgType: 'Cancel', names: 0, sent: '2026-09-18T11:03:00Z' }]],
-    ['it is an all-clear that names an earlier message', [{ blocks: block('Wind', HERE, { more: ALL_CLEAR }), msgType: 'Update', names: 7 }]]
+    ['it is an all-clear that names an earlier message', [{ blocks: block('Wind', HERE, { more: ALL_CLEAR }), msgType: 'Update', names: 7, sent: '2026-09-18T11:30:00Z' }]]
   ])('%s', async (_label, messages) => {
     serve(...messages);
     for (const text of await answers('nz')) {

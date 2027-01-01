@@ -529,9 +529,6 @@ export interface CapOtherBlock {
    * not known, so the answer is then no all-clear.
    */
   onlyIfNotShown?: true;
-  /** Only on a message marked as a test: the name of this text, for the line that names the message. */
-  headline?: string;
-  event?: string;
 }
 
 /** The entry of `otherBlocks` for the empty block that `chooseInfo` passed over. */
@@ -958,6 +955,7 @@ export interface CapMergeFields extends CapAreaFields {
   referenceIdentities?: CapReference[];
   linkedPolygonUrl?: string;
   largeOutline?: LargeOutline;
+  furtherTexts?: unknown[];
 }
 
 /** Both lists in order, `first` first, with exact duplicates (by `keyOf`) dropped. */
@@ -1000,6 +998,9 @@ export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T)
   const largeOutline = joinLargeOutlines(first.largeOutline, duplicate.largeOutline);
   if (largeOutline !== undefined) {
     merged.largeOutline = largeOutline;
+  }
+  if (first.furtherTexts || duplicate.furtherTexts) {
+    merged.furtherTexts = [...(first.furtherTexts ?? []), ...(duplicate.furtherTexts ?? [])];
   }
   const isWaiting = (copy: T): boolean => copy.linkedPolygonUrl !== undefined && copy.polygons.length === 0;
   if (first.linkedPolygonUrl !== duplicate.linkedPolygonUrl && (isWaiting(first) || isWaiting(duplicate))) {

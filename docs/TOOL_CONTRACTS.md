@@ -514,19 +514,24 @@ caller cannot forget it. All other times print as published (`formatPublishedTim
 
 **Messages marked Test, Exercise, System or Draft, on the national feeds** (`testMessagesInForce`, `testMessagesLine`)
 
-- Never listed, in no count of warnings or of messages not loaded, and they end no real warning.
+- Never listed, in no count of warnings, and they end no real warning. What real warnings do is the same with and without
+  the test line: it reads a field of its own (`furtherTexts`).
 - One that would be in force now if it were real is named in one line: how many, marked as what, and three headlines at
   most. Any answer with the line has no ✅. Reason: IMHPA sent a real three-day warning as `Test` (September 2026).
 - Same line at each `detail` and in `get_weather_summary`. Each language edition's message counts on its own, and the
   line says so.
-- Not named: one whose texts have all ended, a `Cancel`, an `AllClear` that names an earlier message, one that another
+- Not named: one whose texts have all ended, a `Cancel`, an `AllClear` that names an earlier message, one that a later
   message ended (a real one or a test), one that a real warning in force repeats in text, area and drawing, and one with
   a whole drawing that is not within 5 km of the point. In Mexico the drawing leaves none out, because the drawings
   there are only parts.
 - What is not known for certain leaves it named, for the whole country where that is the area: a drawing with a part that
   cannot be read (on the real side of a repeat too), a further text in force, or a translation with another end or
   drawing. An end that is not after the time of issue is none for 24 hours, on every feed.
-- One with no content, or no `info` at all, is named without a headline and ends no other test.
+- Only a message that was certainly sent later ends a test. A test marked `AllClear` is an end only when it names a message
+  that was certainly sent before it.
+- One whose texts are all empty is named without a headline and ends no other test. An empty text beside another one is an
+  unclear text. One with no `info` at all, or no identifier, counts as not loaded, as any such message does. The further
+  texts of one past the 200 that a read judges also count so (`countOtherBlocks`); none of these answers has a ✅.
 - With a feed for each language, the tests of all feeds are judged at one moment, after the last feed is read.
 - There is no rule for routine tests: in the saved documents of 2026 no feed has one always in force.
 - No request is made for one: a linked area file (India) is not fetched, so there it is named for the whole country.

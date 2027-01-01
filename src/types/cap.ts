@@ -122,6 +122,8 @@ export interface CapAlertDocument {
   references?: string;
   /** Array of info blocks (one per language). */
   info?: CapAlertInfo[];
+  /** An `<info/>` with nothing in it was left out of `info`. */
+  hasEmptyInfo?: true;
 }
 
 /**
@@ -192,8 +194,11 @@ export interface NationalCapWarning {
    * (`onlyIfNotShown`). Present only when there is one.
    */
   otherBlocks?: CapOtherBlock[];
-  /** A message marked as a test that has no text (`info`) with content. It is named with no headline, and ends no other one. */
-  withoutContent?: true;
+  /**
+   * Only on a message marked as a test: each text (`info`) besides the chosen one that is not its plain translation, and an
+   * empty entry for what cannot be read. `testMessagesInForce` alone reads it, so no count of real warnings changes.
+   */
+  furtherTexts?: Array<Pick<NationalCapWarning, 'expires' | 'responseType' | 'headline' | 'event'>>;
   /** URL with additional information. */
   web?: string;
   /** Polygons as rings of [lat, lon] coordinate pairs. */

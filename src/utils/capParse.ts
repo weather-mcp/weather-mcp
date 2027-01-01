@@ -1675,6 +1675,7 @@ function alertReadings(xml: string, canBeSplit: (xml: string) => boolean, maxByt
 export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {
   const { alert: trimmed, kept } = alertReadings(xml, canHoldSplitValues, maxBytes);
   const alert = kept ? withoutSplitValues(trimmed, kept) : trimmed;
+  const info = parseInfoArray(alert.info, keepUnusableAreas);
 
   return {
     identifier: asString(alert.identifier),
@@ -1684,7 +1685,8 @@ export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAre
     msgType: asString(alert.msgType),
     scope: asString(alert.scope),
     references: asString(alert.references),
-    info: parseInfoArray(alert.info, keepUnusableAreas)
+    info,
+    ...(Array.isArray(alert.info) && alert.info.length > info.length && { hasEmptyInfo: true as const })
   };
 }
 
@@ -1990,16 +1992,14 @@ function referencesWithSuffix(
  * matcher. Narrow on purpose: `Cancel` **and** at least one reference. No
  * status test here; the filter owns `Actual`/`Test`/`Exercise`.
  */
-function recordWithoutInfo(
+function lifecycleOnlyCancel(
   doc: CapAlertDocument,
   identifier: string,
   countryCode: string,
   referenceIdentifierSuffix: string | undefined
 ): NationalCapWarning | undefined {
   const references = parseReferences(doc.references);
-  // A test is named to the reader and never counted as not loaded.
-  const isBareTest = isMarkedAsTest(doc) && doc.msgType !== 'Cancel';
-  if (!isBareTest && (doc.msgType !== 'Cancel' || references.length === 0)) {
+  if (doc.msgType !== 'Cancel' || references.length === 0) {
     return undefined;
   }
   return {
@@ -2012,8 +2012,7 @@ function recordWithoutInfo(
     sender: doc.sender,
     areaDesc: [],
     polygons: [],
-    countryCode,
-    ...(isBareTest && { withoutContent: true as const })
+    countryCode
   };
 }
 
@@ -2035,7 +2034,7 @@ function differsBeyondText(one: CapAlertInfo, other: CapAlertInfo): boolean {
 /**
  * Flatten a parsed CAP document to a single-language-variant warning.
  * Returns `undefined` when there is no identifier, or no info block and it is not
- * an info-less `Cancel` or test (`recordWithoutInfo`) — a
+ * an info-less `Cancel` (`lifecycleOnlyCancel`) — a
  * document-shape failure the caller must count as unavailable, not an
  * honest empty.
  *
@@ -2093,7 +2092,7 @@ export function flattenCapAlert(
     hasInfoContent
   );
   if (!info) {
-    return recordWithoutInfo(doc, doc.identifier, countryCode, feed.referenceIdentifierSuffix);
+    return lifecycleOnlyCancel(doc, doc.identifier, countryCode, feed.referenceIdentifierSuffix);
   }
   const isPlain = doc.msgType === 'Cancel' || hasInfoContent(info);
 
@@ -2128,20 +2127,20 @@ export function flattenCapAlert(
     countryCode
   };
 
-  const isTest = isMarkedAsTest(doc);
-  if (isTest && !isPlain) {
-    warning.withoutContent = true;
-  }
-  const holdsSomething = (block: CapAlertInfo): boolean =>
-    hasInfoContent(block) || (feed.polygonSource === 'inline' && holdsUnreadShape(block));
   const inLanguage = otherInfoBlocks(doc.info ?? [], info);
-  // Of a test also each translation with another end, response or drawing: nobody counts it, so it must not be lost.
-  const translations = isTest
-    ? (doc.info ?? []).filter(block => block !== info && !inLanguage.includes(block) && differsBeyondText(block, info))
-    : [];
-  const otherBlocks: CapOtherBlock[] = [...inLanguage, ...translations]
-    .filter(holdsSomething)
-    .map(({ expires, responseType, headline, event }) => ({ expires, responseType, ...(isTest && { headline, event }) }));
+  const otherBlocks: CapOtherBlock[] = inLanguage
+    .filter(block => hasInfoContent(block) || (feed.polygonSource === 'inline' && holdsUnreadShape(block)))
+    .map(({ expires, responseType }) => ({ expires, responseType }));
+  if (isMarkedAsTest(doc)) {
+    // Each one that is not a plain translation of the chosen text. An empty one is unclear, so it has no end.
+    const furtherTexts = (doc.info ?? [])
+      .filter(block => block !== info && (inLanguage.includes(block) || differsBeyondText(block, info)))
+      .map(({ expires, responseType, headline, event }) => ({ expires, responseType, headline, event }));
+    const unclear = !isPlain || doc.hasEmptyInfo ? [{}] : [];
+    if (furtherTexts.length + unclear.length > 0) {
+      warning.furtherTexts = [...furtherTexts, ...unclear];
+    }
+  }
   if (skippedEmpty) {
     otherBlocks.push(SKIPPED_EMPTY_BLOCK);
     // A feed that reads no geometry lists every warning at country level, so nothing is missing there.
@@ -2256,9 +2255,9 @@ function isMarkedAsTest({ status }: Pick<NationalCapWarning, 'status'>): boolean
   return readCapStatus(status) === 'not-actual';
 }
 
-/** Whether a text is an all-clear of a message that names what it ends. Without that it can be a new warning (`countFirstAllClears`). */
-function isTrueEnd(warning: NationalCapWarning): boolean {
-  return isAllClear(warning) && namesEarlierMessage(warning);
+/** Whether `one` is certainly before `other`: both name a certain moment. */
+function isBefore(one: string | undefined, other: string | undefined): boolean {
+  return (capInstantMs(one) ?? Infinity) < (capInstantMs(other) ?? -Infinity);
 }
 
 /**
@@ -2271,39 +2270,20 @@ function endOfTestText(expires: string | undefined, { issued, sent }: NationalCa
   return isImpossible ? '' : expires;
 }
 
-/**
- * A test as the lifecycle filter is to judge it, and as a caller is to name it. It takes the first of its texts
- * that is in force or whose end is not clear. While a further text (`otherBlocks`) is, the area of the message is not
- * known, so the drawing of the first one must not leave it out of an answer. One with no content ends no other
- * message, as an `Actual` one does not (`statusWithoutContent`).
- */
-function readTest(test: NationalCapWarning, now: Date): { asReal: NationalCapWarning; named: NationalCapWarning } {
-  if (test.withoutContent === true) {
-    return { asReal: { ...test, status: statusWithoutContent(undefined) }, named: test };
-  }
-  const textsStanding = [test, ...(test.otherBlocks ?? [])]
-    .map(({ expires, responseType, headline, event }, index) => ({
-      isFurther: index > 0, headline, event, responseType, expires: endOfTestText(expires, test, now)
-    }))
-    .filter(({ expires, responseType }) =>
-      !((capInstantMs(expires) ?? Infinity) <= now.getTime()) && !isTrueEnd({ ...test, responseType }));
-  const [text] = textsStanding;
-  if (text === undefined) {
-    return { asReal: { ...test, status: 'Actual' }, named: test };
-  }
-  return {
-    asReal: { ...test, status: 'Actual', expires: text.expires, responseType: text.responseType },
-    named: textsStanding.some(({ isFurther }) => isFurther)
-      ? { ...test, headline: text.headline, event: text.event, polygonUnavailable: true }
-      : test
-  };
+/** The texts of a test that are not certainly over: by their end, or as an all-clear that names a message before it. */
+function standingTexts(test: NationalCapWarning, now: Date): NonNullable<NationalCapWarning['furtherTexts']> {
+  const namesEarlier = (test.referenceIdentities ?? []).some(({ sender, sent }) => sender !== undefined && isBefore(sent, test.sent));
+  return [test, ...(test.furtherTexts ?? [])].filter(({ expires, responseType }) =>
+    (capInstantMs(endOfTestText(expires, test, now)) ?? Infinity) > now.getTime() &&
+    !(namesEarlier && responseType?.includes('AllClear')));
 }
 
 /** What two messages must share to be one, or undefined when a part of it is not known for certain. */
 function wholeContentOf(warning: NationalCapWarning): string | undefined {
   const isWhole =
     !warning.polygonUnavailable && !warning.geometryTrimmed && !warning.ringsDropped && !warning.isReread &&
-    !warning.largeOutline && warning.linkedPolygonUrl === undefined && warning.otherBlocks === undefined;
+    !warning.largeOutline && warning.linkedPolygonUrl === undefined && warning.otherBlocks === undefined &&
+    warning.furtherTexts === undefined;
   return isWhole
     ? JSON.stringify([capTextSignature(warning), warning.responseType, warning.areaDesc, warning.polygons])
     : undefined;
@@ -2314,11 +2294,11 @@ function wholeContentOf(warning: NationalCapWarning): string | undefined {
  * Some services have sent real warnings so (Panama, September 2026), so a caller names them and gives no all-clear.
  * They stay out of both lists above and out of every count of warnings. Whatever is not known for certain about one
  * leaves it here. It is left out only when:
- *  - all its texts have ended, or are an all-clear that names an earlier message. An end that names no certain
- *    moment, or is not after the time of issue (`endOfTestText`), is none;
- *  - it is a `Cancel`, or an `Actual` message or another test ends it. All are judged in one list as if they were
- *    real (Costa Rica ends its tests with a `Cancel` that is a test too). What a test would do to a real warning is not
- *    read: `judgeActiveCapWarnings` decides that, and there a test ends nothing;
+ *  - all its texts are over (`standingTexts`). While a further text stands, the area of the message is not known, so
+ *    the drawing of the first one must not leave it out of an answer;
+ *  - it is a `Cancel`, or a message that was certainly sent later ends it: an `Actual` one, or another test (Costa Rica
+ *    ends its tests so). A test that is an `Update` and has a further or an unclear text ends none. To a real warning
+ *    a test does nothing (`judgeActiveCapWarnings`);
  *  - a real warning in force repeats it, so the answer has that warning. Text, named area and drawing must be equal, and
  *    known in full on both sides (`wholeContentOf`).
  */
@@ -2326,25 +2306,32 @@ export function testMessagesInForce(warnings: NationalCapWarning[], now: Date): 
   if (!warnings.some(isMarkedAsTest)) {
     return [];
   }
-  const namedAs = new Map<NationalCapWarning, NationalCapWarning>();
+  const listed = new Set(filterActiveCapWarnings(warnings, now).map(wholeContentOf).filter(content => content !== undefined));
   const asReal = warnings.map(warning => {
     if (!isMarkedAsTest(warning)) {
       return warning;
     }
-    const test = readTest(warning, now);
-    namedAs.set(test.asReal, test.named);
-    return test.asReal;
+    const [{ expires, responseType } = warning] = standingTexts(warning, now);
+    const isClear = warning.furtherTexts === undefined || warning.msgType === 'Cancel';
+    // A message with an unreadable status ends nothing.
+    return { ...warning, status: isClear ? 'Actual' : '', expires: endOfTestText(expires, warning, now), responseType };
   });
-  const listed = new Set(filterActiveCapWarnings(warnings, now).map(wholeContentOf));
-  const isRepeated = (test: NationalCapWarning): boolean => {
-    const content = wholeContentOf(test);
-    return content !== undefined && listed.has(content);
-  };
-  const { active, unread } = judgeCapLifecycle(asReal, now, capTextSignature);
-  const standing = new Set([...active, ...unread]);
-  return asReal.flatMap(real => {
-    const test = namedAs.get(real);
-    return test !== undefined && standing.has(real) && !isTrueEnd(real) && !isRepeated(test) ? [test] : [];
+  return warnings.flatMap((test, index) => {
+    const [text, ...more] = isMarkedAsTest(test) ? standingTexts(test, now) : [];
+    if (text === undefined || listed.has(wholeContentOf(test) ?? '')) {
+      return [];
+    }
+    const canEnd = ({ referenceIdentities = [], sent }: NationalCapWarning): boolean =>
+      referenceIdentities.some(({ identifier }) => identifier === test.identifier) && isBefore(test.sent, sent);
+    const pool = asReal.flatMap((other, at) =>
+      at === index || canEnd(other) ? [other] : other.identifier === test.identifier ? [{ ...other, status: '' }] : []);
+    const { active, unread } = judgeCapLifecycle(pool, now, capTextSignature);
+    if (![...active, ...unread].includes(asReal[index])) {
+      return [];
+    }
+    return text === test && more.length === 0
+      ? [test]
+      : [{ ...test, headline: text.headline, event: text.event, polygonUnavailable: true }];
   });
 }
 
@@ -2383,13 +2370,10 @@ export function countFirstAllClears(warnings: NationalCapWarning[], now: Date): 
  * One marked `AllClear` counts too, unless its message names an earlier one: the rule of
  * `countFirstAllClears`, which reads only the chosen text and says nothing once that has expired. So the
  * judge here does not take the `AllClear` messages out, as `judgeActiveCapWarnings` does.
- *
- * The texts of a test are taken off first, so they are not counted past the limit of `countOtherBlocks` either:
- * `testMessagesInForce` reads them.
  */
 export function countOtherCapBlocks(warnings: NationalCapWarning[], now: Date): number {
   return countOtherBlocks(
-    warnings.map(warning => (warning.otherBlocks && isMarkedAsTest(warning) ? { ...warning, otherBlocks: undefined } : warning)),
+    warnings,
     now,
     list => judgeCapLifecycle(list, now, capTextSignature),
     isAllClear,

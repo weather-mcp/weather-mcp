@@ -339,7 +339,7 @@ describe('a first national message marked AllClear', () => {
 
   it.each<[string, Record<string, Doc>]>([
     ['one that has ended', { a: { ...FIRST, expires: ENDED } }],
-    ['a Test that names an earlier message', { a: { ...FIRST, status: 'Test', names: 'x' } }],
+    ['a Test that names an earlier message', { a: { ...FIRST, status: 'Test', names: 'x', sent: '2026-12-24T11:45:00+00:00' } }],
     ['a Cancel', { a: { ...FIRST, msgType: 'Cancel' } }],
     ['one that a later Cancel ends', { a: FIRST, b: { msgType: 'Cancel', names: 'a' } }]
   ])('%s leaves the ✅', async (_name, docs) => {

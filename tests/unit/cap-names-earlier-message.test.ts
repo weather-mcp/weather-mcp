@@ -286,11 +286,16 @@ describe('a national message with two texts in one language', () => {
 
     it('a Test never counts: it is named, because it names nothing that it could end', async () => {
       serveTexts('none', texts, { status: 'Test' });
-      vi.setSystemTime(FIRST_END);
-      const text = await alerts(capService());
-      expect(text).toContain('feed is marked as a test');
-      expect(text).not.toContain('could not be loaded');
-      expect(text).not.toContain('✅');
+      const cap = capService();
+      for (const at of [NOW, FIRST_END, LAST_END]) {
+        clock = at;
+        vi.setSystemTime(at);
+        for (const text of [await alerts(cap), await summary(cap)]) {
+          expect(text.includes('feed is marked as a test')).toBe(at !== LAST_END);
+          expect(text.includes('✅')).toBe(at === LAST_END);
+          expect(text).not.toContain('could not be loaded');
+        }
+      }
     });
 
     it('with an unreadable status: the same counts', async () => {
