@@ -1505,7 +1505,7 @@ elsewhere. The `source` override never falls back.
 - **Numbers**: miles come from the kilometres as shown. The containment bar shows full tenths. The size is decided at
   one decimal, so 9.9 acres is under the limit of 10. Mapped and reported size are both printed when the larger is more
   than 1.1 times the other, with a decimal when whole acres are the same. The reported one is the larger of the
-  outline row and its incident entry. A size above zero never prints as 0, and a discovery ahead of the clock has no day count. The level goes by the distance at 0.1 km.
+  outline row and its incident entry, and stands alone, marked as reported, when there is no mapped size. A size above zero never prints as 0, and a discovery ahead of the clock has no day count. The level goes by the distance at 0.1 km.
 - **Old fires** need all four: no containment figure, `Days Active` of 31 or more, the largest published size under
   1,000 acres, and a usable date. An incident entry with a figure, a larger size or a newer date keeps the fire in the
   assessment.

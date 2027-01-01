@@ -107,7 +107,7 @@ export interface WildfireInfo {
    * not printed as such: the size shown is `acres`, or `reportedAcres`.
    */
   largestAcres: number | null;
-  /** The largest size in the outline's own report and its incident entries. Printed when it differs. */
+  /** The largest size in the outline's own report and its incident entries. Printed when it differs, or stands alone. */
   reportedAcres: number | null;
   /**
    * Containment percentage 0-100, or `null` when NIFC published no usable

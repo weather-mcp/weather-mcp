@@ -1606,7 +1606,7 @@ function formatSize(acres: number, decimals: 0 | 1 = 0): string {
  * and they do not print the same, at one decimal if need be. The outline can be only a part of the fire.
  */
 function formatSizes(mapped: number | null, reported: number | null): string {
-  if (mapped === null) return 'not reported';
+  if (mapped === null) return reported === null ? 'not reported' : `${formatSize(reported)} reported`;
   if (reported === null || mapped.toFixed(1) === reported.toFixed(1)) return formatSize(mapped);
   const larger = Math.max(mapped, reported);
   // The tolerance keeps exactly a tenth out: 1.1 * 9.04 is a little under 9.944.

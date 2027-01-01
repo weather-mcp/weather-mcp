@@ -282,6 +282,13 @@ describe('the size and the age of a mapped fire (D5, D10)', () => {
     expect(await other(2346, null, 13648)).toBe(BOTH);
     expect(await other(2346, 2400, null)).toBe('**Size:** 2346 acres (949 hectares)');
   });
+  it('a size that is only reported is printed as reported', async () => {
+    const REPORTED = '**Size:** 13648 acres (5523 hectares) reported';
+    expect(await listed(null, 13648, null)).toBe(REPORTED);
+    expect(await listed(null, null, 13648)).toBe(REPORTED);
+    expect(await listed(0, 2346, 13648)).toBe(REPORTED);
+    expect(await listed(null, null, null)).toBe('**Size:** not reported');
+  });
   it('a tenth exactly is not more than a tenth', async () => {
     expect(await size(9.04, 9.944)).toBe('**Size:** 9 acres (4 hectares)');
     expect(await size(9.944, 9.04)).toBe('**Size:** 10 acres (4 hectares)');
