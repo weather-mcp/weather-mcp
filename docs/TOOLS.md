@@ -953,7 +953,7 @@ Each gauge has its distance, stage and flow, the trend (`↗ rising (+0.5 ft / 6
 - **Old readings.** A reading over 6 hours old has an `**Age:**` line and does not show the river now. Its category reads `(at the time of the reading; the state now is not known)`. The 6 hours are this server's limit.
 - **A category for a time that has passed, is not known or is still ahead** says so. None of these has a ✅.
 - **`Not shown below`** names gauges further away in the radius with a category of ACTION or higher. **`Not shown: 2 gauges … cannot read`** counts rows that the server could not use. That is not an all-clear.
-- A stage is compared with stages and a flow with flows. Just under the action level the share has a decimal (`99.6% of action stage`); `100%` means that the reading is at the level or prints so. When a value or its unit cannot be read, or cannot be compared, a line says so.
+- A stage is compared with stages and a flow with flows. Just under the action level the share has a decimal (`99.6% of action stage`); `100%` means that the reading is at the level or prints so. A stage below 0 has no share. When a value or its unit cannot be read, or cannot be compared, a line says so.
 - `✅ Active` is the state of the gauge, not of the river. `❌ Out of Service` can still show an old reading.
 
 #### Great Britain (Environment Agency)
