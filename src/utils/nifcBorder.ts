@@ -88,6 +88,9 @@ const FOREIGN_EDGES: Readonly<Record<string, readonly Line[]>> = {
     [[62.25, 179.1]],
     [[54.55, 168.1]]
   ],
+  // Seen from Navassa, and from Palmyra, Kingman Reef, Jarvis and Baker: one point for each island in reach.
+  Haiti: [[[18.34, -74.47]]],
+  Kiribati: [[[4.68, -160.38]], [[3.86, -159.35]], [[1.87, -157.5]], [[-3.6, -174.12]]],
   'the Dominican Republic': [
     [[18.61, -68.32], [18.15, -68.6]]
   ],

@@ -124,7 +124,11 @@ describe('a radius that just reaches a small foreign island or cape', () => {
     ['Key Biscayne to Cat Cay', 25.69, -80.16, 88, 'the Bahamas'],
     ['Point Hope to Cape Serdtse-Kamen', 68.3478, -166.8081, 264, 'Russia'],
     ['Nantucket to Seal Island', 41.2835, -70.0995, 411, 'Canada'],
-    ['Culebra to Great Tobago', 18.303, -65.301, 52, 'the British Virgin Islands']
+    ['Culebra to Great Tobago', 18.303, -65.301, 52, 'the British Virgin Islands'],
+    ['Navassa to Haiti', 18.4, -75.01, 78, 'Haiti'],
+    ['Palmyra to Teraina', 5.88, -162.08, 249, 'Kiribati'],
+    ['Jarvis to Kiritimati', -0.37, -160.0, 390, 'Kiribati'],
+    ['Baker to McKean', 0.19, -176.48, 496, 'Kiribati']
   ])('%s', async (_name, latitude, longitude, radius, place) => {
     const empty = await ask({ latitude, longitude, radius });
     expect(empty).toContain(line(place));
