@@ -214,7 +214,7 @@ import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/
 import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
-import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
+import { awarenessRank, capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import { isReadableNwsAlert } from '../utils/nwsAlertList.js';
@@ -263,6 +263,8 @@ const NWS_MESSAGE_LIMIT = 500;
 const UNDRAWN_LIST_CAP = 10;
 /** Most area names in one line about warnings that are not shown (`nameAreasNotShown`); the rest are counted. */
 const AREA_NAMES_CAP = 40;
+/** Most characters of the names in the same line of a MeteoAlarm answer, whose lists are longer. */
+const AREA_NAMES_CHARS = 1000;
 
 /**
  * How many minutes to wait before asking again for the warnings that a publisher's request limit kept
@@ -1400,17 +1402,61 @@ function splitAtLimits<T>(
   return { shown, remainder };
 }
 
-/** The blocks of one list of MeteoAlarm warnings up to the limits (`splitAtLimits`), then one line on the rest. */
+/**
+ * Below the line on the rest of a list for a whole country: the areas of the gravest warnings that are not shown, or a
+ * reader takes the shown places for all of them. Only the highest level among them (`awarenessRank`), at most
+ * `AREA_NAMES_CAP` names and `AREA_NAMES_CHARS` characters; the other names are counted. It gives no order and moves nothing.
+ */
+function gravestNotShownLine(shownCount: number, remainder: readonly MeteoAlarmWarning[], detail: Detail): string {
+  const level = Math.min(...remainder.map(awarenessRank));
+  const gravest = remainder.filter(warning => awarenessRank(warning) === level);
+  const many = gravest.length > 1;
+  const [{ colour }] = gravest;
+  // A warning with no colour takes the rank of its severity, so a level can hold both kinds.
+  const kind = colour !== undefined && ['red', 'orange', 'yellow'].includes(colour) && gravest.every(warning => warning.colour === colour)
+    ? `${colour} `
+    : '';
+  const names = [...areasOf(gravest).values()].map(({ name }) => cutHazardName(hazardName(name) ?? 'not named'));
+  const printed: string[] = [];
+  let chars = 0;
+  for (const name of names.slice(0, AREA_NAMES_CAP)) {
+    chars += name.length;
+    if (chars > AREA_NAMES_CHARS) {
+      break;
+    }
+    printed.push(name);
+  }
+  const withoutArea = gravest.filter(({ areaDesc }) => singleLineList(areaDesc).length === 0).length;
+  const parts = [
+    ...printed,
+    ...(names.length > printed.length ? [`and ${names.length - printed.length} more`] : []),
+    ...(withoutArea > 0 ? [`${withoutArea} with no area`] : [])
+  ];
+  const where = detail !== 'full' && shownCount + gravest.length <= FULL_DISPLAY_CAP
+    ? `Use detail="full" to see ${many ? 'them' : 'it'}.`
+    : `${detail === 'full' ? 'This answer' : 'detail="full"'} shows ${FULL_DISPLAY_CAP} warnings at most; all are on https://www.meteoalarm.org.`;
+  return (
+    `*${gravest.length} ${kind}warning${many ? 's' : ''}${kind === '' ? ' of the highest level among these' : ''}, ` +
+    `in force or still to come, ${many ? 'are' : 'is'} not shown above. Area${many ? 's' : ''}: ${parts.join('; ')}. ${where}*\n\n`
+  );
+}
+
+/**
+ * The blocks of one list of MeteoAlarm warnings up to the limits (`splitAtLimits`), then one line on the rest. `wholeCountry`
+ * is for a list that is not grouped by the point: a line then names the areas of the gravest ones left out.
+ */
 function meteoAlarmBlocks(
   warnings: readonly MeteoAlarmWarning[],
   detail: Detail,
-  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>
+  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>,
+  wholeCountry = false
 ): string {
   const { shown, remainder } = splitAtLimits(warnings, detail, areaNotes);
   return (
     shown.map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
     (remainder.length > 0
-      ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
+      ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder)) +
+        (wholeCountry ? gravestNotShownLine(shown.length, remainder, detail) : '')
       : '')
   );
 }
@@ -2209,7 +2255,7 @@ async function handleMeteoAlarmAlerts(
       output += issuedRangeLine(listed);
       output += `\n${matched ?? ''}${COUNTS_ONLY_LINE}`;
     } else {
-      output += matched ?? meteoAlarmBlocks(sorted, detail);
+      output += matched ?? meteoAlarmBlocks(sorted, detail, undefined, true);
       if (detail !== 'full') {
         output += STANDARD_DETAIL_LINE;
       }
@@ -4131,8 +4177,8 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
 }
 
 /** The areas of `warnings` by their spelling with case ignored: the first spelling, and the warnings that have the area. */
-function areasOf(warnings: readonly NationalCapWarning[]): Map<string, { name: string; warnings: NationalCapWarning[] }> {
-  const areas = new Map<string, { name: string; warnings: NationalCapWarning[] }>();
+function areasOf<T extends { areaDesc: string[] }>(warnings: readonly T[]): Map<string, { name: string; warnings: T[] }> {
+  const areas = new Map<string, { name: string; warnings: T[] }>();
   for (const warning of warnings) {
     for (const name of singleLineList(warning.areaDesc)) {
       const known = areas.get(name.toLowerCase());

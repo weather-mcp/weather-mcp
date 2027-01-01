@@ -573,6 +573,11 @@ asks that site.
 - `headline` and `areaDesc` can hold one `&amp;` too many. `decodeDoubledAmpersand` (`src/utils/upstreamText.ts`) undoes
   exactly one, in one pass, only in those two fields, before `singleLineText`. Never run a general entity decoder there:
   it could write `<`, a backtick or a line break.
+- *A list that is matched to the whole country* and is over the display limit: below the line on the rest, one line names
+  the areas of the gravest warnings not shown (`gravestNotShownLine`), those of the highest level among them by the
+  order of the list. 40 names and 1,000 characters at most, the rest counted. It says that they are in force or still to
+  come, and how to see them. It changes no order, count or limit. Not at `summary`, which lists none, and not in the
+  countries with `nearKm`.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own
   `awareness_type` word.
 - *The Netherlands* is read from the short Atom list and its CAP documents, because its JSON feed is 38 MB. That list

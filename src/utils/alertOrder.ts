@@ -45,7 +45,7 @@ const YELLOW = 2;
  * a missing or unknown colour takes the rank of its severity and never one below yellow, the lowest
  * warning level, so what cannot be read never moves a warning down the list.
  */
-function awarenessRank({ colour, severity }: { colour?: string; severity?: string }): number {
+export function awarenessRank({ colour, severity }: { colour?: string; severity?: string }): number {
   return typeof colour === 'string' && Object.prototype.hasOwnProperty.call(COLOUR_ORDER, colour)
     ? COLOUR_ORDER[colour]
     : Math.min(capSeverityRank(severity), YELLOW);

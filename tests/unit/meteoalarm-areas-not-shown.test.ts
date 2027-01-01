@@ -1,0 +1,139 @@
+/**
+ * A MeteoAlarm list for a whole country that is longer than an answer shows: a line names the areas of the
+ * gravest warnings left out (plan-tour-3-warnings D1). At Innsbruck on 1 January 2027 ten orange warnings of
+ * other districts stood in the answer, and the city's own was only counted.
+ *
+ * Through `get_alerts` with the real service and a stubbed adapter. Expected lines are whole literals.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import { exchange, SAVED_AT } from '../helpers/meteoAlarmShortList.js';
+import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+
+interface Entry {
+  area?: string;
+  colour?: string;
+  severity?: string;
+}
+
+const districts = (count: number, colour: string, name = 'District'): Entry[] =>
+  Array.from({ length: count }, (_, i) => ({ area: `${name} ${i + 1}`, colour }));
+
+/** The end of each warning is a minute after that of the one before, so the list keeps this order within a colour. */
+const body = (entries: Entry[]): string =>
+  JSON.stringify({
+    warnings: entries.map(({ area, colour, severity }, i) => ({
+      uuid: `uuid-${i}`,
+      alert: {
+        identifier: `A-${i}`,
+        sender: 'https://met.example/',
+        sent: '2026-12-24T08:00:00+00:00',
+        status: 'Actual',
+        msgType: 'Alert',
+        scope: 'Public',
+        info: [{
+          language: 'en-GB',
+          event: `Event ${i}`,
+          severity: severity ?? 'Moderate',
+          urgency: 'Expected',
+          certainty: 'Likely',
+          expires: new Date(Date.UTC(2026, 11, 25, 9, i)).toISOString().replace('.000Z', '+00:00'),
+          area: area === undefined ? [] : [{ areaDesc: area }],
+          ...(colour === undefined ? {} : { parameter: [{ valueName: 'awareness_level', value: `3; ${colour}; x` }] })
+        }]
+      }
+    }))
+  });
+
+async function ask(entries: Entry[], detail?: string, [slug, code] = ['austria', 'at']): Promise<string> {
+  const result = await handleGetAlerts(
+    { latitude: 47.27, longitude: 11.4, detail },
+    {} as unknown as NOAAService,
+    { get: () => undefined } as unknown as LocationStore,
+    {} as unknown as GeocodingService,
+    exchange({ [`/api/v1/warnings/feeds-${slug}`]: body(entries) }).service,
+    undefined,
+    nominatimAnswering(code)
+  );
+  return result.content[0].text;
+}
+
+const naming = (text: string): string[] => text.split('\n').filter(line => line.includes('still to come'));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(SAVED_AT);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the areas of the gravest MeteoAlarm warnings that are not shown', () => {
+  it('names the city, directly below the line on the rest', async () => {
+    const text = await ask([...districts(10, 'orange'), { area: 'Innsbruck (Stadt)', colour: 'orange' },
+      { area: 'Innsbruck (Land)', colour: 'orange' }, { area: 'innsbruck (land)', colour: 'orange' }, ...districts(40, 'yellow', 'Valley')]);
+    expect(text).toContain(
+      '*…and 43 more warnings (3 orange), mostly Moderate. Use detail="full" to see more.*\n\n' +
+      '*3 orange warnings, in force or still to come, are not shown above. Areas: Innsbruck (Stadt); Innsbruck (Land). ' +
+      'Use detail="full" to see them.*\n\n'
+    );
+    expect(text).not.toContain('Valley');
+  });
+
+  it('names one yellow warning when only yellow ones are left out', async () => {
+    expect(naming(await ask([...districts(10, 'orange'), { area: 'Lienz', colour: 'yellow' }]))).toEqual([
+      '*1 yellow warning, in force or still to come, is not shown above. Area: Lienz. Use detail="full" to see it.*'
+    ]);
+  });
+
+  it('names 40 areas at most, and says that "full" has a limit too', async () => {
+    const [line, ...others] = naming(await ask(districts(60, 'yellow')));
+    expect(others).toEqual([]);
+    expect(line).toMatch(/^\*50 yellow warnings, .* Areas: District 11; District 12; /);
+    expect(line.endsWith(
+      'District 50; and 10 more. detail="full" shows 25 warnings at most; all are on https://www.meteoalarm.org.*'
+    )).toBe(true);
+  });
+
+  it('stays short with long names, and no name can format the text', async () => {
+    const long = Array.from({ length: 30 }, (_, i) => ({ area: `**${i}** ${'x'.repeat(200)}`, colour: 'red' }));
+    const [line] = naming(await ask(long));
+    expect(line.length).toBeLessThan(1300);
+    expect(line.slice(1, -1)).not.toContain('*');
+    expect(line).toContain('; and 8 more. ');
+  });
+
+  it('counts a warning with no area, and does not call a level by a colour that one of them lacks', async () => {
+    expect(naming(await ask([...districts(10, 'red'), { area: 'Lienz', colour: 'orange' }, { severity: 'Severe' }]))).toEqual([
+      '*2 warnings of the highest level among these, in force or still to come, are not shown above. ' +
+      'Areas: Lienz; 1 with no area. Use detail="full" to see them.*'
+    ]);
+  });
+
+  it('at "full" names what is beyond 25', async () => {
+    expect(naming(await ask(districts(26, 'orange'), 'full'))).toEqual([
+      '*1 orange warning, in force or still to come, is not shown above. Area: District 26. ' +
+      'This answer shows 25 warnings at most; all are on https://www.meteoalarm.org.*'
+    ]);
+  });
+});
+
+describe('no such line', () => {
+  it('when every warning is shown', async () => {
+    expect(naming(await ask(districts(10, 'orange')))).toEqual([]);
+  });
+
+  it('at "summary", which lists none', async () => {
+    expect(naming(await ask(districts(60, 'orange'), 'summary'))).toEqual([]);
+  });
+
+  it('in a country whose warnings are grouped by the point', async () => {
+    const text = await ask(districts(60, 'orange'), undefined, ['sweden', 'se']);
+    expect(text).toContain('*…and 50 more warnings (50 orange)');
+    expect(naming(text)).toEqual([]);
+  });
+});
