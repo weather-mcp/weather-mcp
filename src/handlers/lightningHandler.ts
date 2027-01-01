@@ -452,17 +452,17 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // here. `!= null` rather than `!== null`: a bare `vi.fn()` stub returns `undefined`, and treating
   // that as an outage would flip every existing fixture onto the outage path.
   const feedUnavailable = blitzortungService.getFeedFailure(safetyStrikes) != null;
-  // All the minutes watched, without those of an outage: a reconnect or a full buffer in the first minutes must not
-  // bring `safe` back, and in an area that was watched for hours it is no fresh start. With no start nothing was watched.
+  // The minutes watched without a break: after a reconnect or a sleep they count anew, whatever was watched before. A
+  // full buffer is no break. With no start nothing was watched.
   // A strike beyond 50 km does not lift it: it says nothing about nearer ones.
-  const watchedFrom = coverageBound.firstWatchedAt ?? coverageStart;
+  const watchedFrom = coverageBound.watchedFrom ?? coverageStart;
   const justStarted = !feedUnavailable && safety.level === 'safe' &&
     (watchedFrom === null ||
       displayValue((now.getTime() - watchedFrom.getTime()) / (1000 * 60), 1) < JUST_STARTED_MINUTES);
   // A connection that brings no usable strike from anywhere cannot tell a quiet sky from a silent feed.
   // Judged only after the look-back of the level was watched, and it takes nothing from a level above
   // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off. Silence goes on over a
-  // sleep or a changed clock, which start the coverage again, or they would turn this answer into `safe`.
+  // reconnect, a sleep or a changed clock, which start the coverage again, or they would turn this answer into `safe`.
   const silenceFrom = coverageBound.silenceFrom ?? coverageStart;
   const noRecentStrike = !feedUnavailable && !justStarted && safety.level === 'safe' && silenceFrom !== null &&
     (now.getTime() - silenceFrom.getTime()) / (1000 * 60) >= SAFETY_LOOKBACK_MINUTES
@@ -568,8 +568,13 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       );
     }
     if (justStarted) {
+      const why = coverage.reconnectBounded === true
+        ? 'The connection to the lightning feed was lost and is new, so the'
+        : coverage.clockBounded === true && coverage.bufferBounded !== true
+        ? 'The computer that runs this server slept, or its clock was changed, so the'
+        : 'The';
       safety.message +=
-        ` The watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge ` +
+        ` ${why} watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge ` +
         `${safety.nearestStrikeDistance === null ? 'by' : 'nearer lightning'}. ` +
         'This is not an all-clear.';
       // Last, so it stands on top: it is the only advice that does not need the feed

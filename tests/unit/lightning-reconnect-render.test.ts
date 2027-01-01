@@ -137,7 +137,7 @@ describe('lightning reconnect render — real service through the handler and th
 
     const text = await toolText(callTool(a));
 
-    expect(text).toContain('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    expect(text).toContain('## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)');
     expect(text).toContain('**Monitoring Coverage:** 5.2 of 60 minutes ⚠️');
     const block = limitedBlock(text);
     expect(block.why).toBe(reconnectWhy(reconnectAt));
@@ -155,7 +155,7 @@ describe('lightning reconnect render — real service through the handler and th
 
     const text = await summaryText(a);
 
-    expect(text).toContain('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    expect(text).toContain('## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)');
     expect(text).toContain('**Monitoring Coverage:** 5.2 of 60 minutes ⚠️');
     expect(limitedBlock(text).why).toBe(reconnectWhy(reconnectAt));
     expect(text).not.toContain('only begins buffering');

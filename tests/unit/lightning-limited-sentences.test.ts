@@ -194,17 +194,18 @@ describe.each(PATHS)('Lightning sentences under limited coverage, through the %s
 
   it('a strike at 80 km after a reconnect', async () => {
     expect(sentences(await reconnectText(path, FAR))).toEqual({
-      heading: '🟢 Safety Status: SAFE (LIMITED DATA)',
-      message: 'The nearest strike in this report is 80.0 km away. A closer strike may have been missed.',
+      heading: '⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)',
+      message:
+        'The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The connection to the ' +
+        'lightning feed was lost and is new, so the watch of this area covers only 5.2 minutes, which is too short to ' +
+        'judge nearer lightning. This is not an all-clear.',
       caveat:
         '⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 5.2 of the requested ' +
         '60 minutes (since 2026-06-15T18:22:11.000Z). The nearest-strike distance below is therefore an upper ' +
         'limit — a closer strike could have occurred during the minutes that were not monitored. Re-check in a ' +
         'few minutes or consult official weather services before making safety decisions.',
       why: reconnectWhy('2026-06-15T18:22:11.000Z'),
-      recommendation:
-        'Live monitoring of this area covers only 5.2 of the requested 60 minutes — treat this result as ' +
-        'inconclusive and re-check shortly.'
+      recommendation: 'Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.'
     });
   });
 
