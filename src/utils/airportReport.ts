@@ -5,7 +5,8 @@
  * `metarText.ts` the words that `source: "metar"` has too.
  *
  * - No country is claimed: the station's own name has it, and an airport across a border is still one nearby.
- * - The newest report of a station decides, usable or not. An older one never stands in for it.
+ * - The newest report of a station decides, usable or not. An older one never stands in for it, also when the newest row
+ *   is damaged: its station and time stay through the choice.
  * - Most reports give whole degrees. They print without a decimal in both units, and the text says so. Humidity is not
  *   computed from them, because it would be off by some points.
  * - A missing line never means that something was not there. Only weather that the report names is printed.
@@ -22,7 +23,7 @@ import {
   valueInRange,
   type MeasuredReading
 } from './measuredNearby.js';
-import { FRESH_MAX_AGE_MINUTES } from './metarStation.js';
+import { FRESH_MAX_AGE_MINUTES, readMetarRow } from './metarStation.js';
 import { describeMetarWeather, metarWindText } from './metarText.js';
 import { hasText } from './noaaForecastPeriod.js';
 import { distanceText, elevationText, observedText, temperatureText } from './stationReadingText.js';
@@ -47,6 +48,27 @@ export function isAirportReportAsked(latitude: number, longitude: number, countr
   const code = typeof countryCode === 'string' ? countryCode.toLowerCase() : '';
   if (isInUS(latitude, longitude)) return code !== '' && code !== 'us' && code !== 'pr';
   return code !== '' || !zoneNameFromCoords(latitude, longitude).startsWith('Etc/');
+}
+
+/** One row of the source: the station and the time, and the report unless it cannot be read. */
+export interface AirportRow {
+  icaoId: string;
+  obsTime: number;
+  report: MetarObservation | null;
+}
+
+/** The only form of a station code that is used as a key or printed. */
+const STATION_CODE = /^[A-Z0-9]{4}$/;
+
+/**
+ * A row as sent, or `null` when it does not say which station it is from, or when. Such a row can be the newest of any
+ * station, so the caller then shows none.
+ */
+export function readAirportRow(value: unknown): AirportRow | null {
+  const { icaoId, obsTime } = (value ?? {}) as Partial<Record<keyof MetarObservation, unknown>>;
+  if (typeof icaoId !== 'string' || !STATION_CODE.test(icaoId)) return null;
+  if (typeof obsTime !== 'number' || !Number.isFinite(obsTime)) return null;
+  return { icaoId, obsTime, report: readMetarRow(value) };
 }
 
 /** One station's newest report as a reading, or `undefined` without a plausible temperature. */
@@ -79,23 +101,28 @@ export interface AirportReading {
  * @param mainTemperatureC The unrounded temperature of the main answer in °C, untrusted.
  */
 export function selectAirportReport(
-  reports: readonly MetarObservation[],
+  rows: readonly AirportRow[],
   latitude: number,
   longitude: number,
   elevationM: unknown,
   nowMs: number,
   mainTemperatureC: unknown
 ): AirportReading | null {
-  const newest = new Map<string, MetarObservation>();
-  for (const report of reports) {
-    if (report.obsTime > (newest.get(report.icaoId)?.obsTime ?? -Infinity)) newest.set(report.icaoId, report);
+  const newest = new Map<string, AirportRow & { reading: StationReading | undefined }>();
+  for (const row of rows) {
+    const held = newest.get(row.icaoId);
+    const reading = row.report === null ? undefined : readingOf(row.report);
+    // Of two rows with one time, the one without a reading counts, in either order.
+    if (held === undefined || row.obsTime > held.obsTime || (row.obsTime === held.obsTime && reading === undefined)) {
+      newest.set(row.icaoId, { ...row, reading });
+    }
   }
-  const readings = [...newest.values()].flatMap((report) => readingOf(report) ?? []);
+  const readings = [...newest.values()].flatMap((row) => row.reading ?? []);
   const reading = selectMeasuredReading(
     readings, latitude, longitude, elevationM, nowMs, mainTemperatureC, AIRPORT_MAX_AGE_MS
   );
-  const report = reading === null ? undefined : newest.get(reading.stationId);
-  return reading === null || report === undefined ? null : { reading, report };
+  const report = reading === null ? null : newest.get(reading.stationId)?.report;
+  return reading === null || !report ? null : { reading, report };
 }
 
 /** The wind, when its speed is plausible. An implausible gust or direction is left out. */

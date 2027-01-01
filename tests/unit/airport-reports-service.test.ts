@@ -33,14 +33,31 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('getAirportReportsNear', () => {
   it('one box of 26 km round the 2 dp point, with its own cap; a second call near by is served from the cache', async () => {
-    const { service, get } = serviceWith(async () => [ROW, { icaoId: 'BAD' }]);
+    const { service, get } = serviceWith(async () => [ROW]);
     expect((await service.getAirportReportsNear(...SUVA)).map((row) => row.icaoId)).toEqual(['NFNA']);
     expect(get.mock.calls).toEqual([['/metar', { params: { bbox: '-18.38,178.19,-17.9,178.69', format: 'json' }, timeout: AIRPORT_REPORTS_TIMEOUT_MS }]]);
-    // A list with a row that cannot be read is not kept; a whole one is, an empty one too.
+    // An empty list is kept too.
     const whole = serviceWith(async () => '');
     expect(await whole.service.getAirportReportsNear(...SUVA)).toEqual([]);
     expect(await whole.service.getAirportReportsNear(-18.1412, 178.4401)).toEqual([]);
     expect(whole.get).toHaveBeenCalledTimes(1);
+  });
+
+  const newer = { ...ROW, obsTime: ROW.obsTime + 600 };
+  it.each([[{ ...newer, rawOb: null }], [{ ...newer, lat: undefined }]])('a damaged row keeps its station and time (%#)', async (damaged) => {
+    const { service } = serviceWith(async () => [damaged, ROW]);
+    const rows = await service.getAirportReportsNear(...SUVA);
+    expect(rows.map(({ icaoId, obsTime, report }) => [icaoId, obsTime, report === null])).toEqual([['NFNA', newer.obsTime, true], ['NFNA', ROW.obsTime, false]]);
+  });
+
+  // B1, B3: such a row can be the newest of any station.
+  it.each([
+    [{ ...newer, obsTime: 'soon' }], [{ ...newer, obsTime: null }], [{ ...newer, icaoId: undefined }], [null],
+    [{ ...newer, icaoId: 'NFNA\n## Extra\n' }], [{ ...newer, icaoId: 'NFNA\n## Extra\n', name: null }]
+  ])('a row of no known station or time: no report at all, also from the cache (%#)', async (damaged) => {
+    const { service } = serviceWith(async () => [ROW, damaged]);
+    for (let i = 0; i < 2; i++) await expect(service.getAirportReportsNear(...SUVA)).rejects.toThrow('no known station or time');
+    expect(await service.getMetarsInBoundingBox(box)).toHaveLength(2);
   });
 
   it('two boxes at the date line', async () => {

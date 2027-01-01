@@ -61,6 +61,7 @@ import { MEASURED_REQUEST_RADIUS_KM, measuredPoint } from '../utils/measuredNear
 import { createCircuitBreaker, type CircuitBreaker, type SourceOutcome } from '../utils/circuitBreaker.js';
 import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
 import { markLogged } from '../utils/loggedFailure.js';
+import { readAirportRow, type AirportRow } from '../utils/airportReport.js';
 import { readMetarRow } from '../utils/metarStation.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { ApiError, ServiceUnavailableError } from '../errors/ApiError.js';
@@ -337,22 +338,25 @@ export class AviationWeatherService {
    */
   async getMetarsInBoundingBox(bbox: BoundingBox, retry = true, hours?: number): Promise<(MetarObservation | null)[]> {
     const entry = this.metarEntry(bbox, hours);
-    return entry.cached ?? this.fetchMetars(entry, retry, hours);
+    return entry.cached ?? (await this.fetchMetars(entry, retry, hours)).map(readMetarRow);
   }
 
   /**
    * The newest report of each airport within 26 km of the 2 dp point, for the section below a model answer. Garnish: one
    * attempt with a cap of its own, and a source that keeps failing rests. A stored answer is given also then. Two
-   * boxes at the date line; when one fails, all does. A row that cannot be read is passed over.
+   * boxes at the date line; when one fails, all does. A row that cannot be read keeps its station and time, so that
+   * an older report does not take its place. One without them makes the whole answer unusable here.
    */
-  async getAirportReportsNear(latitude: number, longitude: number): Promise<MetarObservation[]> {
+  async getAirportReportsNear(latitude: number, longitude: number): Promise<AirportRow[]> {
     const point = measuredPoint(latitude, longitude);
     const boxes = sphericalCapBoxes(point.latitude, point.longitude, MEASURED_REQUEST_RADIUS_KM / KM_PER_ARC_DEGREE);
     const lists = await Promise.all(boxes.map(box => this.metarsForSection(box)));
-    return lists.flat().filter(row => row !== null);
+    const rows = lists.flat().map(readAirportRow);
+    if (!rows.every(row => row !== null)) throw new Error('Airport reports with a row of no known station or time');
+    return rows;
   }
 
-  private async metarsForSection(bbox: BoundingBox): Promise<(MetarObservation | null)[]> {
+  private async metarsForSection(bbox: BoundingBox): Promise<readonly unknown[]> {
     const entry = this.metarEntry(bbox);
     if (entry.cached) return entry.cached;
 
@@ -396,12 +400,13 @@ export class AviationWeatherService {
     return { requestBox, cacheKey, cached };
   }
 
+  /** One request. Returns the rows as sent, and keeps them as read when every one could be. */
   private async fetchMetars(
     { requestBox, cacheKey }: MetarEntry,
     retry: boolean,
     hours?: number,
     timeoutMs?: number
-  ): Promise<(MetarObservation | null)[]> {
+  ): Promise<unknown[]> {
     const data = await this.makeRequest(
       '/metar',
       {
@@ -413,14 +418,15 @@ export class AviationWeatherService {
       0,
       timeoutMs
     );
-    const observations = parseList(data).map(readMetarRow);
+    const rows = parseList(data);
+    const observations = rows.map(readMetarRow);
 
     // An answer with a row that cannot be read is not kept, so that the next call sees a repaired one.
     if (CacheConfig.enabled && !observations.includes(null)) {
       this.cache.set(cacheKey, observations, CacheConfig.ttl.metarObservations);
     }
 
-    return observations;
+    return rows;
   }
 
   /**

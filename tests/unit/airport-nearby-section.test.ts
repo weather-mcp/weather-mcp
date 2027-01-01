@@ -32,7 +32,7 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
-import { AIRPORT_MAX_AGE_MS, AIRPORT_WAIT_MS, isAirportReportAsked } from '../../src/utils/airportReport.js';
+import { AIRPORT_MAX_AGE_MS, AIRPORT_WAIT_MS, isAirportReportAsked, readAirportRow, type AirportRow } from '../../src/utils/airportReport.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
@@ -48,8 +48,12 @@ const metar = (more: Partial<MetarObservation> = {}): MetarObservation => ({
   temp: 26, dewp: 25, wdir: 70, wspd: 4, wgst: null, wxString: '-RA', ...more
 });
 
-type Read = Mock<(latitude: number, longitude: number) => Promise<MetarObservation[]>>;
-const source = (read: () => Promise<MetarObservation[]>): { getAirportReportsNear: Read } => ({ getAirportReportsNear: vi.fn(read) });
+/** The rows as the service gives them. */
+const rowsOf = (reports: object[]): AirportRow[] => reports.flatMap((report) => readAirportRow(report) ?? []);
+type Read = Mock<(latitude: number, longitude: number) => Promise<AirportRow[]>>;
+const source = (read: () => Promise<object[]>): { getAirportReportsNear: Read } => ({
+  getAirportReportsNear: vi.fn(async () => rowsOf(await read()))
+});
 const no = Promise.resolve(false);
 
 async function show(reports: MetarObservation[], main: { elevation?: unknown; temperature?: unknown } = {}, prefs = METRIC_PREFERENCES): Promise<string> {
@@ -163,8 +167,21 @@ describe('the choice', () => {
     expect(await show([metar({ obsTime: SEVEN / 1000 - 1800 }), metar({ temp: null })])).toBe('');
   });
 
+  // B1: a damaged newest row still says that the older one is not the newest.
+  const older = metar({ obsTime: SEVEN / 1000 - 600 });
+  it.each([
+    ['no raw text', { rawOb: null }], ['no latitude', { lat: null }], ['no temperature', { temp: null }],
+    ['no temperature and the same time', { temp: null, obsTime: older.obsTime }], ['no raw text and the same time', { rawOb: null, obsTime: older.obsTime }]
+  ])('a newest row with %s silences its station, in either order', async (_name, damage) => {
+    const damaged = { ...metar(), ...damage } as unknown as MetarObservation;
+    expect(await show([older, damaged])).toBe('');
+    expect(await show([damaged, older])).toBe('');
+    const other = metar({ icaoId: 'BBBB', name: 'Other', lat: -18.3, lon: 178.44 });
+    expect(await show([older, damaged, other])).toContain('**Station:** Other (BBBB)');
+  });
+
   it('the age is tested again at the end', async () => {
-    const hand: AirportInHand = { ...SUVA, reports: [metar()], elevationM: 10, mainTemperatureC: 25 };
+    const hand: AirportInHand = { ...SUVA, reports: rowsOf([metar()]), elevationM: 10, mainTemperatureC: 25 };
     expect(airportNearbyText(hand, METRIC_PREFERENCES, SEVEN + AIRPORT_MAX_AGE_MS)).not.toBe('');
     expect(airportNearbyText(hand, METRIC_PREFERENCES, SEVEN + AIRPORT_MAX_AGE_MS + 1)).toBe('');
     expect(airportNearbyText(null, METRIC_PREFERENCES, NOW)).toBe('');
@@ -364,7 +381,7 @@ describe('dispatch', () => {
     clearServiceCaches();
     const tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-airport-'));
     vi.spyOn(OpenMeteoService.prototype, 'getCurrentConditions').mockResolvedValue(MODEL);
-    const read = vi.spyOn(AviationWeatherService.prototype, 'getAirportReportsNear').mockResolvedValue([metar()]);
+    const read = vi.spyOn(AviationWeatherService.prototype, 'getAirportReportsNear').mockResolvedValue(rowsOf([metar()]));
     const store = new LocationStore(join(tempDir, 'locations.json'));
     const stamp = '2026-01-01T00:00:00.000Z';
     store.set('suva', { name: 'Suva', ...SUVA, country_code: 'FJ', saved_at: stamp, updated_at: stamp } as SavedLocation);

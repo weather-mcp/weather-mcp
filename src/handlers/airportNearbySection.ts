@@ -22,8 +22,7 @@
 
 import type { UnitPreferences } from '../config/units.js';
 import type { AviationWeatherService } from '../services/aviationWeather.js';
-import type { MetarObservation } from '../types/aviationWeather.js';
-import { AIRPORT_WAIT_MS, formatAirportSection, selectAirportReport } from '../utils/airportReport.js';
+import { AIRPORT_WAIT_MS, formatAirportSection, selectAirportReport, type AirportRow } from '../utils/airportReport.js';
 import { runBoundedSection } from '../utils/boundedSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -35,7 +34,7 @@ export type AirportReportsSource = Pick<AviationWeatherService, 'getAirportRepor
 
 /** Reports of which one can be shown, with what the choice needs. */
 export interface AirportInHand {
-  reports: readonly MetarObservation[];
+  reports: readonly AirportRow[];
   latitude: number;
   longitude: number;
   elevationM: number;
@@ -75,7 +74,7 @@ export function startAirportNearby(
 ): (elevationM: unknown, mainTemperatureC?: unknown, answered?: Promise<boolean>) => Promise<AirportInHand | null> {
   let ended = false;
   /** `null` when another section answers. The async frame turns a synchronous throw into a rejection. */
-  const readUnless = async (answered: Promise<boolean>): Promise<MetarObservation[] | null> =>
+  const readUnless = async (answered: Promise<boolean>): Promise<AirportRow[] | null> =>
     (await answered) || ended ? null : source.getAirportReportsNear(latitude, longitude);
 
   const started = early === undefined ? undefined : readUnless(early);
