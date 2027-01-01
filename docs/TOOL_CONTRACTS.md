@@ -1512,7 +1512,8 @@ elsewhere. The `source` override never falls back.
   `WEATHER_DEFAULT_LOCATION` is never geocoded instead. `get_saved_location` names it. The alternate-name scan and the
   lightning pre-warm skip it.
 - On a write, `save_location` with location details replaces it, and a metadata-only save over it is refused.
-- A key with a capital letter or an outer space is reached by no call (`isAddressableAlias`). The list says so, and the
+- A key with a capital letter or an outer space is matched by no call (`isAddressableAlias`), though an alternate name can lead a
+  weather tool to the place. The list says so, and the
   "not found" errors name it apart from the available ones (`storedAliasesText`). It is never changed or dropped.
 - A malformed field of an entry is named by the renderers and the entry is never dropped. The resolver refuses only a
   bad coordinate.

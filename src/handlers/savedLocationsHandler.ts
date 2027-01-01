@@ -707,7 +707,8 @@ export async function handleListSavedLocations(
     }
 
     if (!isAddressableAlias(alias)) {
-      output += `⚠️ No tool can find this place by this name, because it has a capital letter or a space at an end. ` +
+      output += `⚠️ No call matches this name itself, because it has a capital letter or a space at an end. ` +
+        `Weather tools look through the alternate names too. ` +
         (isRemoteCaller()
           ? `Save the place again under a new name in small letters, or ${REMOTE_REPAIR_REMEDY}.\n\n`
           : `Save the place again under a new name in small letters, or change the name in the file below.\n\n`);

@@ -38,8 +38,8 @@ export function storedAliasesText(aliases: readonly string[], shown: (alias: str
   const unusable = aliases.filter(alias => !isAddressableAlias(alias));
   const available = `Available locations: ${usable.length > 0 ? usable.map(shown).join(', ') : 'none'}`;
   if (unusable.length === 0) return available;
-  return `${available}\n\nSaved, but no tool can find ${unusable.length === 1 ? 'it' : 'them'} by this name, because of a capital ` +
-    `letter or a space at an end: ${unusable.map(shown).join(', ')}`;
+  return `${available}\n\nSaved under ${unusable.length === 1 ? 'a name' : 'names'} that no call matches itself, because of a capital ` +
+    `letter or a space at an end (weather tools look through the alternate names too): ${unusable.map(shown).join(', ')}`;
 }
 
 /**
