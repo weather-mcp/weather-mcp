@@ -441,15 +441,24 @@ describe('handleGetCurrentConditions — Open-Meteo formatter', () => {
     });
   });
 
-  describe('snowfall cm-to-mm conversion (D1)', () => {
-    it('converts metric snowfall from cm to mm on display', async () => {
-      // API reports snowfall in cm even under precipitation_unit=mm — 0.14 cm
-      // must render as 1.4 mm, not 0.14 mm.
+  describe('snowfall as a depth (D1)', () => {
+    it('prints metric snowfall in cm, as it is sent', async () => {
+      // API reports snowfall in cm even under precipitation_unit=mm: a depth,
+      // never mm, which would read like water.
       const response = buildOpenMeteoCurrentResponse({ precipitation: 0.5, snowfall: 0.14 });
       const fakes = buildFakes(response);
 
       const result = await callCurrentConditions({ ...LONDON, units: 'metric' }, fakes);
-      expect(textOf(result)).toContain('**Snowfall:** 1.4 mm');
+      expect(textOf(result)).toContain('**Snowfall:** 0.1 cm\n');
+    });
+
+    it.each<[unknown, string | undefined]>([
+      [0.07, '0.1 cm'], [1.26, '1.3 cm'], [0.02, 'under 0.1 cm'], [0.004, undefined], [0, undefined], ['0.5', undefined], [null, undefined],
+    ])('metric, %j as sent: %s, with the same floor as the amounts', async (snowfall, shown) => {
+      const response = buildOpenMeteoCurrentResponse({ precipitation: 0.5, snowfall: snowfall as number });
+      const text = textOf(await callCurrentConditions({ ...LONDON, units: 'metric' }, buildFakes(response)));
+      expect(text).toContain('0.5 mm');
+      expect(/\*\*Snowfall:\*\* (.*)/.exec(text)?.[1]).toBe(shown);
     });
 
     it('leaves imperial snowfall unchanged (passthrough)', async () => {

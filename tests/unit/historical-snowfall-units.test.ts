@@ -145,6 +145,32 @@ describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
     expect(days.match(/High.*[23]°C/g)).toHaveLength(2);
   });
 
+  it.each(['0.5', null, {}])('leaves out a precipitation amount that is no number (%j) and keeps the other rows', async bad => {
+    const args = { ...COORDS, start_date: '2020-01-01', units: 'metric' };
+    const hourly = buildHourlyResponse(0);
+    hourly.hourly = {
+      time: ['2020-01-01T00:00', '2020-01-01T01:00'], temperature_2m: [-9, 3], weather_code: [61, 61], precipitation: [bad, 0.7] as number[],
+    };
+    const hours = textOf(await callHistorical({ ...args, end_date: '2020-01-02' }, buildOpenMeteoFake(hourly)));
+    expect(hours.match(/Precipitation:.*/g)).toEqual(['Precipitation:** 0.70 mm']);
+    expect(hours).toContain('no value for 1 of the 2 hours shown');
+    expect(hours).not.toContain('The model gives rain at');
+    hourly.hourly.precipitation = [0.5, 0.7];
+    const wet = textOf(await callHistorical({ ...args, end_date: '2020-01-02' }, buildOpenMeteoFake(hourly)));
+    expect(wet).toMatch(/The model gives rain at .* in one of these hours/);
+    expect(hours.match(/Temperature:\*\* (-9|3)°C/g)).toHaveLength(2);
+
+    const daily = buildDailyResponse(0);
+    daily.daily = {
+      time: ['2020-01-01', '2020-01-02'], temperature_2m_max: [-9, 3], temperature_2m_min: [-12, 0], weather_code: [61, 61],
+      precipitation_sum: [bad, 1.4] as number[],
+    };
+    const days = textOf(await callHistorical({ ...args, end_date: '2020-03-01' }, buildOpenMeteoFake(daily)));
+    expect(days.match(/Precipitation:.*/g)).toEqual(['Precipitation:** 1.40 mm']);
+    expect(days).not.toContain('Rain Below Freezing');
+    expect(days.match(/High.*(-9|3)°C/g)).toHaveLength(2);
+  });
+
   describe('daily summaries', () => {
     it('prints metric snowfall_sum in cm, as it is sent', async () => {
       const openMeteo = buildOpenMeteoFake(buildDailyResponse(1.2));

@@ -131,7 +131,7 @@ import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
 import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, isForPointZone, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
-import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
+import { distanceToRingAcrossAntimeridianKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
 import {
@@ -2720,22 +2720,11 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean,
 }
 
 /**
- * Whether a whole outline that does not hold the point has an edge at most `NEAR_OUTLINE_KM` from it. A ring that
- * crosses the 180° line is left out: its longitudes jump from one sign to the other, so an edge would be measured
- * right around the world. At 180° itself the point is asked under both signs, because a ring can end on either.
+ * Whether a whole outline that does not hold the point has an edge at most `NEAR_OUTLINE_KM` from it, measured across
+ * the 180° line too: a New Zealand area can cross it or lie on its other side.
  */
 function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number, longitude: number): boolean {
-  const rings = polygons.filter(ring => {
-    let west = Infinity;
-    let east = -Infinity;
-    for (const [, lon] of ring) {
-      west = Math.min(west, lon);
-      east = Math.max(east, lon);
-    }
-    return east - west <= 180;
-  });
-  const longitudes = Math.abs(longitude) === 180 ? [180, -180] : [longitude];
-  return longitudes.some(lon => isWithinKm({ rings }, latitude, lon, NEAR_OUTLINE_KM));
+  return polygons.some(ring => distanceToRingAcrossAntimeridianKm(latitude, longitude, ring) <= NEAR_OUTLINE_KM);
 }
 
 /** The warnings of a list in another order. The blocks are sorted by severity and end after it, so it decides between equal ones. */

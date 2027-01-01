@@ -173,7 +173,7 @@ In Tierra del Fuego, a warning that names the place is shown even when it draws 
 - Argentine alert text is Spanish, shown as SMN published it.
 - Thai alerts show TMD's English text.
 - Colombian alerts show IDEAM's English text.
-- A New Zealand polygon that crosses 180° longitude is matched correctly.
+- A New Zealand polygon that crosses 180° longitude is matched correctly, and so is one within 5 km of the point on the other side of that line.
 
 ### Japan
 

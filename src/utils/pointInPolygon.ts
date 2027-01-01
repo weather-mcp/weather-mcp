@@ -9,7 +9,8 @@
  *
  * **Antimeridian.** A ring may cross +/-180 degrees longitude in the
  * sign-flip form (one ring holding both 179 and -179), as a New Zealand or
- * Pacific alert polygon can. `pointInAnyRingAcrossAntimeridian` handles it;
+ * Pacific alert polygon can. `pointInAnyRingAcrossAntimeridian` handles it,
+ * and `distanceToRingAcrossAntimeridianKm` the distance beside one;
  * `pointInRing` and `pointInAnyRing` do not, and their other callers (JMA,
  * SPC, NHC, fire perimeters) keep them unchanged.
  *
@@ -234,4 +235,31 @@ export function distanceToRingKm(latitude: number, longitude: number, ring: Ring
     best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
   }
   return best * KM_PER_DEGREE;
+}
+
+/**
+ * `distanceToRingKm`, made safe near +/-180 degrees longitude — the 5 km margin of the national CAP match.
+ *
+ * - A ring in the sign-flip form (span over 180 degrees) is measured on the same unwrapped copy as in
+ *   `pointInAnyRingAcrossAntimeridian`: its raw edges would run right around the world.
+ * - The point is asked at its own longitude and 360 degrees on, towards the far side of the line, because a ring
+ *   beside it can have longitudes of the other sign. The plain distance is always one of the two, so for a ring that
+ *   does not cross the line the result is never above `distanceToRingKm`.
+ *
+ * The stored ring is never written.
+ */
+export function distanceToRingAcrossAntimeridianKm(latitude: number, longitude: number, ring: Ring): number {
+  let west = Infinity;
+  let east = -Infinity;
+  for (const [, pointLon] of ring) {
+    if (pointLon < west) west = pointLon;
+    if (pointLon > east) east = pointLon;
+  }
+  const crosses = east - west > 180;
+  const edges: Ring = crosses
+    ? ring.map(([pointLat, pointLon]) => [pointLat, pointLon < 0 ? pointLon + 360 : pointLon] as const)
+    : ring;
+  // An unwrapped ring lies in [0, 360), so only a longitude further east can be beside it.
+  const shifted = crosses || longitude < 0 ? longitude + 360 : longitude - 360;
+  return Math.min(distanceToRingKm(latitude, longitude, edges), distanceToRingKm(latitude, shifted, edges));
 }
