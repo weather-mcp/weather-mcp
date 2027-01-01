@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A measured reading for places in Trentino (Italy), with no key.** The default answer of `get_current_conditions` now ends with the latest temperature and humidity of one nearby station of Meteotrentino, the weather service of the Autonomous Province of Trento, with its distance, elevation and age. A place just outside the province, south of 46° N, can get it too. The values are raw and CC BY 4.0; wind and precipitation are left out, because the service does not say how it sums or averages them.
+
 ### Fixed
 
 - **`get_alerts` shows the right issue time for new Brazilian warnings.** INMET writes the time of issue in UTC but labels it as Brasília time, so `**Issued:**` was three hours late and could lie in the future. It is now corrected when the read itself proves the fault, which is in about the first two and a half hours after the issue, and the answer says so. Later it is shown as published. The start and end times were always right.
@@ -29,7 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Hourly lists no longer end at 10 PM after the clocks go back.** When the clock went back inside the range, the last hour of the last day was missing in `get_forecast` and `get_air_quality`. It is now there, with no more requests. With all the days that the source has, 16 or 7, a line says that the hour is missing.
 - **`get_alerts` finds warnings beside your point across longitude 180°.** In the countries whose warnings are matched by drawn area, one drawn within 5 km of your point is listed and takes the ✅ away. Near 180° it was missed when its area crossed that line or lay on its other side, so a ✅ could stand there. Of these countries only New Zealand is near it. Away from that line nothing changes.
 - **A damaged rain amount no longer breaks `get_historical_weather`.** When the archive sends something that is not a number, that one value is left out and the other rows stay.
-
 - **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
 
 ### Changed
@@ -43,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A US station that reports neither weather nor precipitation says so.** Road and citizen stations send nothing about rain or snow, and the silence read as dry. A line now says `**Rain or snow:** not in the report of this station. This does not mean that it is dry.`
 - **The time of a Japanese warning bulletin is easier to read.** Beside the published `2027-01-01T04:59:00+09:00` stands `(Jan 1, 2027, 4:59 AM GMT+9)`, in the 12-hour or 24-hour form of your setting.
 - **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
+- **Places in Trentino no longer get a station of South Tyrol.** Trento had the reading of Salorno, 19 km away, and now has one from its own city. South Tyrol and its neighbours in Belluno and Lombardy are as before.
 
 ## [1.152.4] - 2026-12-31
 

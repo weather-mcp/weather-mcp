@@ -590,7 +590,7 @@ URL. See
 The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
 Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
 (SMHI), Switzerland (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia
-(LVĢMC), Belgium (RMI), the Netherlands (KNMI), Norway (MET Norway) and South Tyrol in Italy (its province) comes from one request to FMI, or from two to DMI or
+(LVĢMC), Belgium (RMI), the Netherlands (KNMI), Norway (MET Norway), and South Tyrol and Trentino in Italy (each its province) comes from one request to FMI, or from two to DMI or
 GeoSphere Austria: the readings and the station list. SMHI gets one request for the
 temperatures of all its stations and, when a station with a current one is near, one each for wind speed,
 wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
@@ -598,7 +598,7 @@ of all its stations and one each for the station list and the data inventory, wh
 `get_historical_weather` uses too. DWD gets one request for the station list and, when the
 main report has given its elevation, three for the files of one station: temperature with
 humidity, wind, and precipitation. When the newest temperature of that station cannot be
-read or used, or is too far from the main report's, the files of a second one follow. ARSO gets one request for the station list and
+read or used, or is too far from the main report's, the files of a second one follow. ARSO and the province of Trento get one request for the station list and
 CHMI two, for the stations and for what each one measures; then each gets one for the file of one
 station, and one more for a second station in the same case. LVĢMC, RMI and the province of South Tyrol get two each: all
 readings and the station list. For the Netherlands and Norway, EUMETNET's MeteoGate gets one request for the
@@ -615,7 +615,7 @@ on, and its answer serves the next call. None of these is an error result, and t
 report is unaffected. The section is also absent, with no failure, when no station
 within 25 km has a temperature at most 60 minutes old (90 in Sweden, Germany, Czechia, Latvia and Norway), when none of them stands within
 200 m of the point's elevation, when the temperature of each one that does (in Germany, Slovenia,
-Czechia, the Netherlands and Norway: of the two that are read at most) is more than
+Czechia, the Netherlands, Norway and Trentino: of the two that are read at most) is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
 error is the same as before and no reading is shown.
@@ -633,7 +633,10 @@ The times of South Tyrol are local, each with `CET` or `CEST`. A reading whose w
 is not used, because its age would be wrong by an hour. When that is so for all of them, the answer counts as not usable.
 So does one with fewer than 50 stations with a usable temperature (98 were seen) and a station list with fewer than 100
 stations (231 were seen). A list with 100 to 219 is used and kept for 10 minutes only, because the nearest station can be
-missing from it; the answer names the station and its distance.
+missing from it; the answer names the station and its distance. For Trentino the numbers are 60 (refused) and 105 (kept
+for 10 minutes only), of 112 seen. A Trentino station that sends nothing is no failure: the second one is tried.
+A temperature list with an error or text in it counts as not usable. The Trentino times are local with their offset, and one
+whose offset is not the one in force on that date is not used either.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours, as are the terrain heights, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
@@ -650,7 +653,7 @@ failed` and the same line for `winds`, `wind directions`, `humidities` and
 quantities request failed`, `Czech station readings request failed`, `Latvian station list request
 failed`, `Latvian station readings request failed`, `Belgian station list request failed`, `Belgian station
 readings request failed`, `South Tyrolean station list request failed`, `South Tyrolean station readings
-request failed`, `Dutch station list request failed` and the same line for `heights` and
+request failed`, `Trentino station list request failed`, `Trentino station readings request failed`, `Dutch station list request failed` and the same line for `heights` and
 `readings`, or `Norwegian station list request failed` and the same for those two. Any other failure in the section is logged once
 as `Measured station section omitted`, with the error class and code. A failed country
 lookup logs its own warning. An expired wait is one info line, `Measured station section
@@ -1866,7 +1869,7 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
 answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands, Austria,
-Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway and South Tyrol has a limit as well, with the same result, except that an oversize answer
+Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway, South Tyrol and Trentino has a limit as well, with the same result, except that an oversize answer
 of SMHI for wind, direction, humidity or precipitation, or of DWD for wind or precipitation, leaves out
 only that value. The
 MET Malaysia district forecast section does the same

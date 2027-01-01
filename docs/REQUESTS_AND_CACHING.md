@@ -155,6 +155,8 @@ Where the time is not the whole rule. The entry name is that of `CacheConfig.ttl
   damaged region number), one with a level that may be higher, or one whose bulletin for today could not be read.
 - **South Tyrol station values**: the readings of the province on `measuredReadings`, its station list on
   `measuredStations`. The join is made on each call.
+- **Trentino station values**: the station list on `measuredStations`, `measuredReadings` when it has fewer than 105
+  stations; the newest values of one station on `measuredReadings`, "no reading" included.
 - **`ecccStations`**: `ecccReading` instead when `unreadableRows` is over 0.
 - **EA rain gauges**: the national list on `stations` (metadata only), a gauge's readings on `eaLatestReadings`.
 - **`snotelData`, `droughtMonitor`**: the key carries the UTC date. A SNOTEL site with no data is cached as a null

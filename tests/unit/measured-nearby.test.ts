@@ -165,7 +165,14 @@ describe('measuredProvidersAt', () => {
     ['Aachen', 50.78, 6.08, ['dwd', 'rmi', 'knmi']],
     ['Bolzano', 46.5, 11.35, ['geosphere', 'southtyrol']],
     ['Vetta d’Italia, the northernmost place of Italy', 47.09, 12.18, ['geosphere', 'southtyrol']],
-    ['Trento', 46.07, 11.12, ['southtyrol']],
+    ['Trento', 46.07, 11.12, ['trentino']],
+    ['Rovereto, south of the boxes of South Tyrol', 45.89, 11.04, ['trentino']],
+    ['Canazei, the north of Trentino', 46.477, 11.771, ['geosphere', 'trentino']],
+    ['Salorno, the last place of South Tyrol', 46.24, 11.21, ['southtyrol']],
+    ['Belluno', 46.14, 12.22, ['southtyrol']],
+    ['Passo Tonale, on the side of Lombardy', 46.255, 10.55, ['meteoswiss', 'southtyrol']],
+    ['Asiago', 45.87, 11.51, ['trentino']],
+    ['Storo', 45.85, 10.57, ['meteoswiss', 'trentino']],
     ['Bormio', 46.47, 10.37, ['geosphere', 'meteoswiss', 'southtyrol']],
     ['Cortina d’Ampezzo', 46.54, 12.14, ['geosphere', 'southtyrol']],
     ['Müstair', 46.62, 10.45, ['geosphere', 'meteoswiss', 'southtyrol']],
@@ -205,7 +212,7 @@ describe('measuredProvidersAt', () => {
   });
 
   it('holds each box to its edges', () => {
-    const corners: Record<Exclude<MeasuredProvider, 'southtyrol'>, number[][]> = {
+    const corners: Record<Exclude<MeasuredProvider, 'southtyrol' | 'trentino'>, number[][]> = {
       fmi: [[59.6, 70.2, 19.0, 31.7]],
       dmi: [
         [54.5, 57.9, 7.9, 15.3],
@@ -226,8 +233,8 @@ describe('measuredProvidersAt', () => {
         [76.0, 81.0, 10.0, 34.0]
       ]
     };
-    // Its two boxes share an edge, so they have a test of their own.
-    expect([...Object.keys(corners), 'southtyrol'].sort()).toEqual([...MEASURED_PROVIDERS].sort());
+    // The two Italian provinces share the ground, so they have tests of their own.
+    expect([...Object.keys(corners), 'southtyrol', 'trentino'].sort()).toEqual([...MEASURED_PROVIDERS].sort());
     for (const [provider, boxes] of Object.entries(corners)) {
       for (const [south, north, west, east] of boxes) {
         for (const latitude of [south, north]) {
@@ -254,6 +261,37 @@ describe('the two boxes of South Tyrol', () => {
     for (const [latitude, longitude] of [[45.99, 11], [47.11, 11], [46.5, 10.09], [46.5, 12.71], [46.81, 10.39], [46.81, 12.32]]) {
       expect(inside(latitude, longitude)).toBe(false);
     }
+  });
+});
+
+describe('the box of Trentino', () => {
+  const italian = (latitude: number, longitude: number): string[] =>
+    measuredProvidersAt(latitude, longitude).filter((id) => id === 'southtyrol' || id === 'trentino');
+
+  it('ends at its edges south of the boxes of South Tyrol', () => {
+    for (const [latitude, longitude] of [[45.51, 10.19], [45.51, 12.25], [45.99, 10.19], [45.99, 12.25]]) {
+      expect(italian(latitude, longitude)).toEqual(['trentino']);
+    }
+    for (const [latitude, longitude] of [[45.5, 11], [45.7, 10.18], [45.7, 12.26]]) {
+      expect(italian(latitude, longitude)).toEqual([]);
+    }
+  });
+
+  it('never gives both provinces for one point, and leaves every point of the old boxes a province', () => {
+    const counts = { southtyrol: 0, trentino: 0 };
+    for (let lat = 4600; lat <= 4680; lat += 4) {
+      for (let lon = 1010; lon <= 1270; lon += 4) {
+        const found = italian(lat / 100, lon / 100);
+        expect(found).toHaveLength(1);
+        counts[found[0] as 'southtyrol' | 'trentino'] += 1;
+      }
+    }
+    expect(counts.trentino).toBeGreaterThan(100);
+    expect(counts.southtyrol).toBeGreaterThan(counts.trentino);
+  });
+
+  it('gives the corner that both provinces share to South Tyrol', () => {
+    expect(italian(46.5229, 11.8234)).toEqual(['southtyrol']);
   });
 });
 
@@ -293,7 +331,8 @@ describe('the three new providers', () => {
     ['knmi', 'nl', ['be', 'de', 'aw', 'bq']],
     ['metno', 'no', ['se', 'fi', 'ru', 'ee', 'dk']],
     ['metno', 'sj', ['se', 'fi', 'ru', 'ee', 'dk']],
-    ['southtyrol', 'it', ['at', 'ch', 'si', 'sm', 'va', 'fr']]
+    ['southtyrol', 'it', ['at', 'ch', 'si', 'sm', 'va', 'fr']],
+    ['trentino', 'it', ['at', 'ch', 'si', 'sm', 'va', 'fr']]
   ] as const)('%s accepts %s only', (provider, code, others) => {
     expect(isCodeOfProvider(code, provider)).toBe(true);
     expect(isCodeOfProvider(code.toUpperCase(), provider)).toBe(true);
@@ -496,7 +535,8 @@ describe('selectMeasuredReading', () => {
     ['rmi', 3_600_000],
     ['knmi', 3_600_000],
     ['metno', 5_400_000],
-    ['southtyrol', 3_600_000]
+    ['southtyrol', 3_600_000],
+    ['trentino', 3_600_000]
   ] as const)('the age limit of %s is %i ms', (provider, expected) => {
     expect(measuredMaxAgeMs(provider)).toBe(expected);
   });
@@ -752,7 +792,9 @@ describe('formatMeasuredSection', () => {
     ['metno', 'Norwegian Meteorological Institute', ' The service states no quality check for the values.',
       'Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'],
     ['southtyrol', 'Autonomous Province of Bolzano – South Tyrol', ' The values are raw and not checked.',
-      'Source: Autonomous Province of Bolzano – South Tyrol, Agency for Civil Protection, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).']
+      'Source: Autonomous Province of Bolzano – South Tyrol, Agency for Civil Protection, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).'],
+    ['trentino', 'Meteotrentino, Autonomous Province of Trento', ' The values are raw and not checked.',
+      'Source: Autonomous Province of Trento, Meteotrentino, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).']
   ])('names %s, its check and its licence', (provider, name, note, credit) => {
     const lines = formatMeasuredSection(provider, { ...KALS, distanceKm: 1, ageMinutes: 7 }, METRIC_24H, 'UTC').split('\n');
     expect(lines[0]).toBe(`## Measured nearby (${name})`);

@@ -61,6 +61,7 @@ import { FoenRiversService } from '../services/foenRivers.js';
 import { LvgmcRiversService } from '../services/lvgmcRivers.js';
 import { LvgmcObservationsService } from '../services/lvgmcObservations.js';
 import { SouthTyrolObservationsService } from '../services/southTyrolObservations.js';
+import { TrentinoObservationsService } from '../services/trentinoObservations.js';
 import { MeteoGateObservationsService } from '../services/meteoGateObservations.js';
 import { RmiDailyService } from '../services/rmiDaily.js';
 import { RmiObservationsService } from '../services/rmiObservations.js';
@@ -466,10 +467,10 @@ const jmaDailyService = new JmaDailyService();
 // get_historical_weather only (the Measured by Estonian Environment Agency stations section), never to the summary.
 // No coordinate is sent, only a station code, years and months.
 const estonianDailyService = new EstonianDailyService();
-// Measured station readings of twelve national services and of the province of South Tyrol (keyless; CC BY 4.0, but ARSO and RMI under their own terms
+// Measured station readings of twelve national services and of the provinces of South Tyrol and Trento (keyless; CC BY 4.0, but ARSO and RMI under their own terms
 // and LVĢMC and South Tyrol under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
-// path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI, South Tyrol and
-// EUMETNET's MeteoGate hub (KNMI, MET Norway) get no coordinate; DWD, ARSO, CHMI and the hub get a station number, and
+// path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI, South Tyrol, Trentino and
+// EUMETNET's MeteoGate hub (KNMI, MET Norway) get no coordinate; DWD, ARSO, CHMI, Trentino and the hub get a station number, and
 // Open-Meteo gets the places of the hub's stations, for their terrain heights.
 const measuredSources = {
   fmi: new FmiObservationsService(),
@@ -484,7 +485,8 @@ const measuredSources = {
   rmi: new RmiObservationsService(),
   knmi: new MeteoGateObservationsService(HUB_NETHERLANDS),
   metno: new MeteoGateObservationsService(HUB_NORWAY),
-  southtyrol: new SouthTyrolObservationsService()
+  southtyrol: new SouthTyrolObservationsService(),
+  trentino: new TrentinoObservationsService()
 };
 // Station reports of 48 national services through WIS2, from ECCC's Global Replay (wis2-grep.weather.gc.ca, keyless;
 // WMO core data, free with no conditions): passed to get_current_conditions only, on the Open-Meteo path, never to the

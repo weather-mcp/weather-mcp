@@ -1,20 +1,20 @@
 /**
  * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden,
- * Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway and South Tyrol (Italy): pure,
+ * Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway, South Tyrol and Trentino (Italy): pure,
  * zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
  *
  * Small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`, `smhiCurrent.ts`,
  * `meteoSwissCurrent.ts`, `dwdObservations.ts`, `arsoObservations.ts`, `chmiObservations.ts`,
  * `lvgmcObservations.ts`, `rmiObservations.ts`, `meteoGateObservations.ts`,
- * `southTyrolObservations.ts`) turn their provider's answer into
+ * `southTyrolObservations.ts`, `trentinoObservations.ts`) turn their provider's answer into
  * `StationReading[]`. Everything after that is here, once: the limits, the request
  * boxes and country codes of each provider, the choice of one station and the text. The readers, the
  * services and the section import these constants, never the reverse.
  *
  * Posture (G53, G99, G203, G233, G261, G262, G281, G283, G284):
  * - A box is a request filter and never a rendered claim. The section confirms the country with a
- *   positive test in the provider's own set of codes. Boxes overlap; no country code belongs to two providers,
- *   so the country picks the one that is asked.
+ *   positive test in the provider's own set of codes. Boxes overlap; the country picks the one that is asked. Only `it`
+ *   belongs to two providers, and `measuredProvidersAt` never gives both of them for one point.
  * - Every test (age, clock skew, temperature range, height, radius) runs before the nearest station is
  *   taken, so a station that cannot be shown never hides one that can.
  * - A station counts only within 200 m of the point's elevation: in the Alps the nearest one can be a
@@ -47,6 +47,7 @@ import {
 import { SWOB_ELEVATION_RANGE_M, SWOB_RANGES } from './swobReadings.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
 import { METEOSWISS_BOX } from './meteoSwissObserved.js';
+import { avalanchePlaceAt } from './regionalAvalanche.js';
 import { singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
@@ -270,6 +271,16 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     credit: `Source: Autonomous Province of Bolzano – South Tyrol, Agency for Civil Protection, ${CC0}.`,
     maxAgeMs: MEASURED_MAX_AGE_MS,
     checkNote: RAW_VALUES
+  },
+  trentino: {
+    // Every place within 25 km of a station of the list, north to the end of the province. Where the boxes of South Tyrol
+    // hold the point too, `measuredProvidersAt` leaves one of the two.
+    boxes: [{ minLat: 45.51, maxLat: 46.54, minLon: 10.19, maxLon: 12.25 }],
+    countryCodes: new Set(['it']),
+    name: 'Meteotrentino, Autonomous Province of Trento',
+    credit: `Source: Autonomous Province of Trento, Meteotrentino, ${CC_BY}.`,
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: RAW_VALUES
   }
 };
 
@@ -283,9 +294,24 @@ export const MEASURED_PROVIDERS = Object.keys(PROVIDERS) as readonly MeasuredPro
 /**
  * The providers whose box holds the point: none, one, or several where boxes overlap. The country decides
  * between several, and at most one of them is ever asked.
+ *
+ * The two Italian provinces share a country, so where both boxes hold the point one is left out here: South Tyrol inside
+ * the outline of Trentino, Trentino everywhere else.
  */
 export function measuredProvidersAt(latitude: number, longitude: number): MeasuredProvider[] {
-  return MEASURED_PROVIDERS.filter((id) => PROVIDERS[id].boxes.some((box) => isInRequestBox(box, latitude, longitude)));
+  const found = MEASURED_PROVIDERS.filter((id) => PROVIDERS[id].boxes.some((box) => isInRequestBox(box, latitude, longitude)));
+  if (!found.includes('southtyrol') || !found.includes('trentino')) return found;
+  const other = isInTrentino(latitude, longitude) ? 'southtyrol' : 'trentino';
+  return found.filter((id) => id !== other);
+}
+
+/**
+ * Whether only outlines of Trentino hold the point; on the common edge, no. The avalanche regions cover the whole
+ * province, the valley floors included. For routing only: the country is confirmed later.
+ */
+function isInTrentino(latitude: number, longitude: number): boolean {
+  const regions = avalanchePlaceAt(latitude, longitude, 'it')?.regions ?? [];
+  return regions.length > 0 && regions.every(({ service }) => service.id === 'IT-32-TN');
 }
 
 /** Whether the point is in the box, edges included. A NaN is in none. */
@@ -382,6 +408,40 @@ export function utcMinuteStampMs(text: unknown): number | undefined {
   const ms = Date.parse(iso);
   // An impossible date is another one, or none, when it is printed back.
   return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : undefined;
+}
+
+/**
+ * The instant of an Italian clock time, `YYYYMMDDHHMM`, that states its offset, or `undefined` when the time does not
+ * exist or the offset is not the one in force in Italy at that instant. In the hour that the October night repeats both
+ * are, so a wrong one is not caught there.
+ */
+export function italianClockMs(text: string, offsetHours: 1 | 2): number | undefined {
+  const clockMs = utcMinuteStampMs(text);
+  if (clockMs === undefined) return undefined;
+  const ms = clockMs - offsetHours * 60 * MINUTE_MS;
+  return DateTime.fromMillis(ms, { zone: 'Europe/Rome' }).offset === offsetHours * 60 ? ms : undefined;
+}
+
+/** One value of a series, for `newestSample`. */
+export interface StationSample {
+  /** `undefined` for a time that cannot be read: it can be the newest. */
+  atMs: number | undefined;
+  /** `undefined` for a value that cannot be used. */
+  value: number | undefined;
+}
+
+/**
+ * The newest value of one quantity at a station, or `undefined` when it cannot be told or used: an older one never
+ * stands in. Two rows of one time must agree: one South Tyrolean station lists its temperature twice.
+ */
+export function newestSample(samples: readonly StationSample[]): { atMs: number; value: number } | undefined {
+  let atMs = -Infinity;
+  for (const sample of samples) {
+    if (sample.atMs === undefined) return undefined;
+    atMs = Math.max(atMs, sample.atMs);
+  }
+  const [value, ...others] = new Set(samples.filter((sample) => sample.atMs === atMs).map((sample) => sample.value));
+  return value === undefined || others.length > 0 ? undefined : { atMs, value };
 }
 
 /** A latitude and longitude that can exist. */

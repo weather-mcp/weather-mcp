@@ -24,15 +24,16 @@
  * - The coordinates of the geometry are metres of EPSG:25832, so `LAT` and `LONG` are read.
  */
 
-import { DateTime } from 'luxon';
 import type { StationInfo, StationReading } from '../types/measuredStation.js';
 import {
   MEASURED_ELEVATION_RANGE_M,
   MEASURED_RANGES,
   isPlausiblePosition,
+  italianClockMs,
+  newestSample,
   uniqueStations,
-  utcMinuteStampMs,
-  valueInRange
+  valueInRange,
+  type StationSample
 } from './measuredNearby.js';
 
 /** Largest list of newest values the service accepts (185 kB measured). */
@@ -54,8 +55,6 @@ export const SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE = 'South Tyrolean station rea
 /** Fixed message: the station list was not usable. */
 export const SOUTH_TYROL_LIST_UNUSABLE_MESSAGE = 'South Tyrolean station list returned an unusable response';
 
-const ZONE = 'Europe/Rome';
-const HOUR_MS = 3_600_000;
 const UNITS = { LT: '°C', LF: '%' } as const;
 const RANGES = { LT: MEASURED_RANGES.temperature, LF: MEASURED_RANGES.humidity } as const;
 type Quantity = keyof typeof UNITS;
@@ -86,12 +85,7 @@ const STAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):00(CET|CEST)$/;
  */
 export function southTyrolStampMs(text: unknown): number | undefined {
   const match = typeof text === 'string' ? STAMP.exec(text) : null;
-  if (match === null) return undefined;
-  const clockMs = utcMinuteStampMs(match.slice(1, 6).join(''));
-  if (clockMs === undefined) return undefined;
-  const offsetHours = match[6] === 'CEST' ? 2 : 1;
-  const ms = clockMs - offsetHours * HOUR_MS;
-  return DateTime.fromMillis(ms, { zone: ZONE }).offset === offsetHours * 60 ? ms : undefined;
+  return match === null ? undefined : italianClockMs(match.slice(1, 6).join(''), match[6] === 'CEST' ? 2 : 1);
 }
 
 /** German and Italian, as the province writes its places; one of them when they are the same. */
@@ -123,33 +117,12 @@ export function parseSouthTyrolStations(body: unknown): StationInfo[] {
   return unique;
 }
 
-interface Sample {
-  /** `undefined` for a time that cannot be read: it can be the newest. */
-  atMs: number | undefined;
-  /** `undefined` for a value that cannot be used. */
-  value: number | undefined;
-}
-
-/**
- * The newest value of one quantity at a station, or `undefined` when it cannot be told or used. Two rows of one time
- * must agree: one station lists its temperature twice.
- */
-function newestOf(samples: readonly Sample[]): { atMs: number; value: number } | undefined {
-  let atMs = -Infinity;
-  for (const sample of samples) {
-    if (sample.atMs === undefined) return undefined;
-    atMs = Math.max(atMs, sample.atMs);
-  }
-  const [value, ...others] = new Set(samples.filter((sample) => sample.atMs === atMs).map((sample) => sample.value));
-  return value === undefined || others.length > 0 ? undefined : { atMs, value };
-}
-
 /**
  * One row for each station with a usable newest temperature. Throws a fixed error when the body is not a list, or
  * has fewer than `SOUTH_TYROL_MIN_TEMPERATURES` of them.
  */
 export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
-  const byStation = new Map<string, Record<Quantity, Sample[]>>();
+  const byStation = new Map<string, Record<Quantity, StationSample[]>>();
   for (const entry of entriesOf(body, SOUTH_TYROL_READINGS_UNUSABLE_MESSAGE)) {
     const { SCODE: stationId, TYPE: quantity, UNIT: unit, DATE: date, VALUE: value } = entry;
     if (!isStationId(stationId) || (quantity !== 'LT' && quantity !== 'LF')) continue;
@@ -165,9 +138,9 @@ export function parseSouthTyrolReadings(body: unknown): SouthTyrolRow[] {
 
   const rows: SouthTyrolRow[] = [];
   for (const [stationId, { LT, LF }] of byStation) {
-    const temperature = newestOf(LT);
+    const temperature = newestSample(LT);
     if (temperature === undefined) continue;
-    const humidity = newestOf(LF);
+    const humidity = newestSample(LF);
     rows.push({
       stationId,
       observedAtMs: temperature.atMs,

@@ -27,6 +27,7 @@ import { GeosphereObservationsService } from '../../src/services/geosphereObserv
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
+import { TrentinoObservationsService } from '../../src/services/trentinoObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
@@ -43,7 +44,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 const TRANSPORT =
-  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|German station (?:list|temperatures|winds|precipitation)|(?:Slovenian|Latvian|Belgian|South Tyrolean) station (?:list|readings)|(?:Dutch|Norwegian) station (?:list|heights|readings)|Czech station (?:list|quantities|readings)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss|German|Slovenian|Czech|Latvian|Belgian|Dutch|Norwegian|South Tyrolean) station readings|MeteoSwiss) service)$/;
+  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|German station (?:list|temperatures|winds|precipitation)|(?:Slovenian|Latvian|Belgian|South Tyrolean|Trentino) station (?:list|readings)|(?:Dutch|Norwegian) station (?:list|heights|readings)|Czech station (?:list|quantities|readings)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss|German|Slovenian|Czech|Latvian|Belgian|Dutch|Norwegian|South Tyrolean|Trentino) station readings|MeteoSwiss) service)$/;
 
 function isTransportFailure(error: unknown): error is Error {
   return error instanceof Error && TRANSPORT.test(error.message);
@@ -203,6 +204,17 @@ describe('Live measured station readings', () => {
     expect(rows.length).toBeGreaterThan(70);
     expect(stations.length).toBeGreaterThan(150);
     expectShown(await service.getReadingsNear(), town);
+  });
+
+  it('Trentino: Trento has a current station, and the list and its values are readable', { retry: 0, timeout: 60_000 }, async (ctx) => {
+    const town = { name: 'Trento', latitude: 46.0679, longitude: 11.1211, elevationM: 194 };
+    const service = new TrentinoObservationsService();
+    const [stations] = valuesOf<[StationInfo[]]>(ctx, (await Promise.allSettled([service.getStations()])) as never);
+    expect(stations.length).toBeGreaterThan(90);
+    const [first] = nearestStations(stations, town.latitude, town.longitude, town.elevationM, 1);
+    const [values] = valuesOf<[unknown]>(ctx, (await Promise.allSettled([service.getValues(first.stationId)])) as never);
+    expect(values).toBeDefined();
+    expectShown(await service.getReadingsNear(town.latitude, town.longitude, undefined, Promise.resolve(town.elevationM)), town);
   });
 
   it('RMI: Brussels has a current station, and its two answers are readable', { retry: 0, timeout: 60_000 }, async (ctx) => {

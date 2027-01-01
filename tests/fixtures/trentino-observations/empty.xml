@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lastData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.meteotrentino.it/">
+  <temperature_list />
+  <precipitation_list />
+  <wind_list />
+  <global_radiation_list />
+  <relative_humidity_list />
+  <snow_depth_list />
+</lastData>

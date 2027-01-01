@@ -24,6 +24,7 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { SouthTyrolObservationsService } from '../../src/services/southTyrolObservations.js';
+import { TrentinoObservationsService } from '../../src/services/trentinoObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
@@ -261,6 +262,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new SouthTyrolObservationsService({ baseUrl }).getRows()],
   ['South Tyrolean station list', 'the South Tyrolean station readings service', () => fixture('south-tyrol-observations/stations.json'),
     baseUrl => new SouthTyrolObservationsService({ baseUrl }).getStations()],
+  ['Trentino station list', 'the Trentino station readings service', () => fixture('trentino-observations/stations.xml'),
+    baseUrl => new TrentinoObservationsService({ baseUrl }).getStations()],
+  ['Trentino station readings', 'the Trentino station readings service', () => fixture('trentino-observations/trento-laste.xml'),
+    async baseUrl => one(await new TrentinoObservationsService({ baseUrl }).getValues('T0129'))],
   ['Latvian river station list', 'the Latvian river gauge service', () => fixture('lvgmc-rivers/stations.json'),
     baseUrl => atClock(LVGMC_RIVERS_RECORDED, () => new LvgmcRiversService({ baseUrl }).getStations())],
   ['Latvian river readings', 'the Latvian river gauge service', () => fixture('lvgmc-rivers/readings.json'),

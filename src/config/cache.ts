@@ -516,15 +516,15 @@ export const CacheConfig = {
     swobReadings: 10 * MINUTE,
     // Measured station readings of the Measured nearby section: the parsed readings or rows near one 2 dp point
     // (FMI, DMI), of the whole country (GeoSphere, MeteoSwiss, LVĢMC, RMI and South Tyrol under one key, SMHI under one for each
-    // quantity) or of one station (DWD, one key for each quantity and number; ARSO, KNMI and MET Norway, one for each
+    // quantity) or of one station (DWD, one key for each quantity and number; ARSO, KNMI, MET Norway and Trentino, one for each
     // station; CHMI, one for each station and day), an empty list included. The stations report every 10 minutes, those of SMHI and
     // LVĢMC every hour. Age, choice and elevation are applied at read time; a failure
     // is never written. CHMI's river gauges share it: the level and discharge of one station, one key for each. So do
     // LVĢMC's river levels: the newest rows of the country under one key.
     measuredReadings: 10 * MINUTE,
-    // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two), LVĢMC, RMI, KNMI, MET Norway and South Tyrol, one key each: number, name, place and height, never a
+    // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two), LVĢMC, RMI, KNMI, MET Norway, South Tyrol and Trentino, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
-    // a retired number is not known. ARSO's and South Tyrol's lists are held as long as a reading when stations are missing from them. A
+    // a retired number is not known. ARSO's, South Tyrol's and Trentino's lists are held as long as a reading when stations are missing from them. A
     // failure is never written. The river station lists of CHMI, LVĢMC and FOEN share it (a short one of the last two is held for 10 minutes), and so do the terrain heights at the KNMI and
     // MET Norway stations near a point, keyed by those stations. The station lists of the daily history of DWD (with its file
     // index), GeoSphere Austria, RMI and CHMI (its places and two folder pages) share it too, and a list that lacks many

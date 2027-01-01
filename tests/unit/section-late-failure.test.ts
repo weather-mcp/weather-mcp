@@ -98,25 +98,25 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
   // Its wait starts with the elevation, after the read has started, so the fake must fail a turn later.
   ['measured stations', 'Measured station section', 'GeoSphere', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
-    const finish = startMeasuredNearby({ fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source }, undefined, 48.21, 16.37, 'at');
+    const finish = startMeasuredNearby({ fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source, trentino: source }, undefined, 48.21, 16.37, 'at');
     return (await finish?.(171)) === null ? '' : 'in hand';
   }],
   // In two boxes: the country is looked up before the read.
   ['measured stations in two boxes', 'Measured station section', 'SMHI', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
-    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source };
+    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source, trentino: source };
     const finish = startMeasuredNearby(sources, { reverseCountry: async () => 'se' } as never, 55.605, 13.0038, undefined);
     return (await finish?.(10)) === null ? '' : 'in hand';
   }],
   ['measured stations in Riga', 'Measured station section', 'LVGMC', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
-    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source };
+    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source, trentino: source };
     const finish = startMeasuredNearby(sources, { reverseCountry: async () => 'lv' } as never, 56.95, 24.11, undefined);
     return (await finish?.(7)) === null ? '' : 'in hand';
   }],
   ['measured stations in Oslo', 'Measured station section', 'MetNoStations', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
-    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source };
+    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source, southtyrol: source, trentino: source };
     const finish = startMeasuredNearby(sources, undefined, 59.91, 10.75, 'no');
     return (await finish?.(26)) === null ? '' : 'in hand';
   }],

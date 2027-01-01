@@ -374,7 +374,7 @@ has `Sea-Level Pressure`.
 **Measured nearby, Europe and Greenland**: garnish section, last in the answer, on the Open-Meteo path only. Finland
 (FMI), Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden (SMHI), Switzerland
 (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia (LVĢMC), Belgium (RMI), the Netherlands (KNMI),
-Norway with Svalbard (MET Norway) and South Tyrol in Italy (its province).
+Norway with Svalbard (MET Norway), and South Tyrol and Trentino in Italy (each its province).
 
 - One station: the nearest within 25 km, within 200 m of the elevation in the main answer, and within 25 °C of its
   temperature. The last is a project limit against a broken sensor: compared unrounded in °C, off when the main answer
@@ -383,8 +383,8 @@ Norway with Svalbard (MET Norway) and South Tyrol in Italy (its province).
   Values are raw.
 - Temperature, humidity, 10-minute wind and gust, and precipitation with its own period, named by its end. The note has
   a clause when the amount is 0. No gust from SMHI and DWD.
-- In Germany, Slovenia, Czechia, the Netherlands and Norway, a station that the 25 °C rule refuses brings in the second
-  one, never a third.
+- In Germany, Slovenia, Czechia, the Netherlands, Norway and Trentino, a station that the 25 °C rule refuses brings in the
+  second one, never a third.
 - 6 s wait, counted from the main answer. The country is looked up only after a station qualifies. Where boxes overlap,
   a point with no country code is looked up first, and only that country's provider is asked. A late station list starts
   no request for readings.
@@ -393,8 +393,8 @@ Norway with Svalbard (MET Norway) and South Tyrol in Italy (its province).
 What is particular to one provider (its requests, caps, quality marks and refusals) stands in the rows of its two
 modules: `grep -n '<name>.ts' docs/ARCHITECTURE.md` with `fmiObservations`, `dmiObservations`, `geosphereObservations`,
 `smhiCurrent`, `meteoSwissCurrent`, `dwdObservations`, `arsoObservations`, `chmiObservations`, `lvgmcObservations`,
-`rmiObservations`, `meteoGateObservations` (KNMI and MET Norway) or `southTyrolObservations`. The limits and the choice
-are in `measuredNearby.ts`. Easy to break:
+`rmiObservations`, `meteoGateObservations` (KNMI and MET Norway), `southTyrolObservations` or `trentinoObservations`. The
+limits and the choice are in `measuredNearby.ts`. Easy to break:
 
 - GeoSphere Austria's one national request has a 30 s cap and is never repeated by the seam, so an answer after the wait
   fills the cache for the next call.
@@ -410,12 +410,21 @@ are in `measuredNearby.ts`. Easy to break:
 - KNMI and MET Norway give no wind, because the hub states no period, and there is no rain in the Netherlands. The Dutch
   temperature is `PT1M`, never `PT0S`, which is measured near the grass. Heights come from a terrain model, and the text
   says so.
-- South Tyrol: code `it` in two boxes, so places in Trentino, Belluno and Lombardy near its stations get it too. The
+- **One Italian province for each place.** South Tyrol and Trentino share the code `it`, so `measuredProvidersAt` leaves
+  one where both boxes hold the point: Trentino inside its outline (`avalanchePlaceAt`), South Tyrol everywhere else and
+  on the common edge. When that one has nothing or fails, the other is not asked.
+- South Tyrol: code `it` in two boxes, so places in Belluno and Lombardy near its stations get it too. The
   stations are those of the province's own service, and the heading and credit name the province. Temperature and
   humidity only, because no period is stated for wind and rain. Two reads of the whole province, no coordinate sent. A
   stamp counts only when its `CET` or `CEST` is the one in force at that instant. The values are raw, and the text says
   so. The newest row decides, usable or not, so an older value never comes back. A station list under 100 stations or an
   answer under 50 temperatures is refused, and a list under 220 is held for 10 minutes only.
+- Trentino (Meteotrentino): the list, then the values of one station, two at most, because the methods for all stations
+  need a key. Temperature and humidity only: the values are "aggregated by 15 minutes", and nothing says how, nor what
+  `wind10m` means. A stamp counts only when its offset is the one in force at that instant. The newest row decides, usable,
+  damaged or not. A document with empty lists is "no reading": a silent station and an unknown number look the same. A
+  temperature list with anything but rows is a failure, never "no reading". Only stations with an empty `enddate` count. A list
+  under 60 is refused, and one under 105 is held for 10 minutes only. The values are raw, and the text says so.
 
 **Station reports in 48 more countries (WIS2)**: the same garnish section, on the Open-Meteo path only. The country
 table is in `src/utils/wis2Observations.ts`.
