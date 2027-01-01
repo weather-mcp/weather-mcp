@@ -20,7 +20,7 @@ import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
 import { TIDE_WINDOW_HOURS } from './tides.js';
 import { zoneAtInstant } from './timezone.js';
-import { defaultUnitPreferences } from '../config/units.js';
+import { defaultUnitPreferences, type TemperatureUnit } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/modelled-tide.test.ts, G160)
@@ -36,6 +36,13 @@ export const SEA_LEVEL_MAX_SAMPLES = 120;
 export const TIDE_PROMINENCE_FLOOR_M = 0.08;
 /** A display range strictly below this lists no extrema. */
 export const SMALL_TIDE_RANGE_M = 0.2;
+/**
+ * The most highs and lows that a tide can have in the 48-hour window; with more, the model shows no clear tide and none
+ * is listed. A project heuristic. The window holds the starts of 49 hours and the samples are hourly: a semidiurnal or a
+ * mixed tide gives 9 at most. Shallow water can split each high water in two (Southampton), which doubles the turns:
+ * 17 at most. Off Stavanger the model's noise gave 21 and 22 on 2027-01-01.
+ */
+export const MAX_TIDE_TURNS = 17;
 /** Section heading with both parts. With one part the heading names only that one. */
 export const MODELLED_SECTION_HEADING = '## 🌊 Modelled Tide and Sea Temperature';
 export const MODELLED_TIDE_HEADING = '## 🌊 Modelled Tide';
@@ -314,6 +321,12 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
     return bounds.endMs > nowMs && bounds.startMs <= horizonMs;
   });
   if (listed.length === 0) return undefined;
+  if (listed.length > MAX_TIDE_TURNS) {
+    return (
+      `The model shows no clear tide here: it gives ${listed.length} highs and lows for the next 48 hours, ` +
+      `more than a tide has, so they are not listed. For tide times, use an official tide table.`
+    );
+  }
   return [
     '### Modelled high and low tide',
     'Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.',
@@ -322,14 +335,15 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
   ].join('\n');
 }
 
-/** The whole section, or `''` when neither part renders. */
+/** The whole section, or `''` when neither part renders. `temperatureUnit` is the one that stands first. */
 export function formatModelledSection(
   input: ModelledSectionInput,
   nowMs: number,
-  timezone: string
+  timezone: string,
+  temperatureUnit?: TemperatureUnit
 ): string {
   const temperature = input.sstC !== undefined && Number.isFinite(input.sstC)
-    ? `**Sea surface temperature (modelled):** ${formatTemperature(input.sstC)}`
+    ? `**Sea surface temperature (modelled):** ${formatTemperature(input.sstC, temperatureUnit)}`
     : undefined;
   const tide = !input.suppressTideList && input.tide !== undefined ? tidePart(input.tide, nowMs, timezone) : undefined;
   const parts = [temperature, tide].filter((part) => part !== undefined);

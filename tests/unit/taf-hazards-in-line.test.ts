@@ -276,7 +276,7 @@ describe('weather of a TAF group', () => {
     });
 
     describe('bulletins as AWC published them on 2027-01-01', () => {
-      const LEFT_OUT = 'may leave out some weather of this forecast';
+      const LEFT_OUT = 'may leave out a part of this forecast (weather, wind or cloud)';
       const bulletins = JSON.parse(readFileSync(new URL('../fixtures/taf-weather-2027-01-01.json', import.meta.url), 'utf8')) as TafForecast[];
       it.each<[string, Array<string | undefined>, boolean]>([
         ['ESSA', ['-SNRA', '-SNRA', 'SNRA BR', 'FZRA', '-SNRA', 'BR'], false],

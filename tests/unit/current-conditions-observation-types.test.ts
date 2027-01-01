@@ -518,7 +518,7 @@ describe('6. the cached body', () => {
     const fakes = buildFakes({ latest: { KAAA: body } });
     const first = await callTool(fakes);
     expect(await callTool(fakes)).toBe(first);
-    expect(lineStarting(first, '**Temperature:**')).toBeUndefined();
+    expect(lineStarting(first, '**Temperature:**')).toContain('NWS gives no readable value');
     expect(lineStarting(first, '**Humidity:**')).toBe('**Humidity:** 70%');
     expect(body).toEqual(before);
   });
@@ -846,7 +846,7 @@ describe('18. get_weather_summary with a numeric temperature unit', () => {
     }));
     expect(text).not.toContain('(unavailable)');
     expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationShown('KAAA')}`);
-    expect(lineStarting(text, '**Temperature:**')).toBeUndefined();
+    expect(lineStarting(text, '**Temperature:**')).toContain('NWS gives no readable value');
     expect(lineStarting(text, '**Humidity:**')).toBe('**Humidity:** 70%');
   });
 });

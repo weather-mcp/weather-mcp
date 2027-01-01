@@ -43,7 +43,8 @@ import {
 import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
-import { resolveUnitPreferences } from '../utils/unitPreferences.js';
+import { resolveUnitPreferences, type UnitArgs } from '../utils/unitPreferences.js';
+import { defaultUnitPreferences, type TemperatureUnit } from '../config/units.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
@@ -56,6 +57,18 @@ interface MarineConditionsArgs {
   city_name?: string;
   forecast?: boolean;
   forecast_days?: number;
+}
+
+/**
+ * The unit that stands first in a water or air temperature, which is always given in both. The tool has no unit
+ * parameter, but a caller can send the ones of the other tools. One that cannot be read must not cost the answer.
+ */
+function temperatureUnitOf(args: unknown): TemperatureUnit {
+  try {
+    return resolveUnitPreferences(args as UnitArgs | undefined).temperature;
+  } catch {
+    return defaultUnitPreferences.temperature;
+  }
 }
 
 const DEFAULT_FORECAST_DAYS = 5;
@@ -88,6 +101,8 @@ export async function handleGetMarineConditions(
   const forecastDays = rawForecastDays === undefined
     ? DEFAULT_FORECAST_DAYS
     : validatePositiveInteger(rawForecastDays, 'forecast_days', 1, MAX_FORECAST_DAYS);
+
+  const temperatureUnit = temperatureUnitOf(args);
 
   // Observed tides, water level and buoy (stated garnish). Started now so it runs beside the report;
   // the promise never rejects, so abandoning it when the report throws leaves no unhandled rejection.
@@ -170,10 +185,11 @@ export async function handleGetMarineConditions(
             {
               type: 'text',
               text: await appendModelledSection(
-                await appendObservedSection(output, observedPromise, timezone),
+                await appendObservedSection(output, observedPromise, timezone, temperatureUnit),
                 modelledPromise,
                 observedPromise,
-                zoneName
+                zoneName,
+                temperatureUnit
               )
             }
           ]
@@ -220,10 +236,11 @@ export async function handleGetMarineConditions(
       {
         type: 'text',
         text: await appendModelledSection(
-          await appendObservedSection(output, observedPromise, timezone),
+          await appendObservedSection(output, observedPromise, timezone, temperatureUnit),
           modelledPromise,
           observedPromise,
-          zoneName
+          zoneName,
+          temperatureUnit
         )
       }
     ]

@@ -267,7 +267,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 **What every answer has**: time in the local zone, temperature with feels-like, dew point, humidity, wind, pressure, clouds and precipitation, where the source gives them. A missing value is left out. NOAA adds the 24-hour range, visibility, cloud layers and snow depth; Open-Meteo today's high and low.
 
 - **Pressure** says which one it is: `(altimeter setting)` or `(sea level)`. The two differ a little, mostly on high ground.
-- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none. When a US station gives a gust and no wind speed, the line reads `gusting to 56 mph from 230° (wind speed not reported)`.
+- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none. When a US station gives a gust and no wind speed, the line reads `gusting to 56 mph from 230° (wind speed not reported)`. When a US report has no temperature or no wind at all, its line says so.
 - **More lines and sections** come by themselves: [Thermal stress](#thermal-stress), the parts of `get_current_conditions` in the [contents](#contents), and the [alert banner](#life-threatening-alert-banner), which goes by the place and not by the source.
 
 **From NOAA:**
@@ -825,7 +825,7 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 
 - **Not for navigation.** Each tide is an hour window. On open coasts the official time can fall up to about two hours outside it. **In straits, sounds, estuaries and behind islands it can be wrong by several hours.**
 - **Heights are against global mean sea level, not chart datum.** Use them to compare tides, not to read a depth.
-- Highs and lows less than 0.08 m apart are left out, so a gap is not a missing tide. With a range under 0.20 m one line says so and there is no list.
+- Highs and lows less than 0.08 m apart are left out, so a gap is not a missing tide. With a range under 0.20 m one line says so and there is no list. The same holds where the model gives more than 17 highs and lows, which no tide has.
 - Where the observed section lists official predictions, the modelled tides are left out.
 - **A missing part is never a statement about the tide.**
 

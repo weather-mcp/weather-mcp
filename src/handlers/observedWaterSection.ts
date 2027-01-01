@@ -56,6 +56,7 @@ import {
   type TidePrediction,
   type WaterLevelReading,
 } from '../utils/tides.js';
+import type { TemperatureUnit } from '../config/units.js';
 import { formatBuoyLines, selectNearestBuoy, type NearestBuoy } from '../utils/buoyObs.js';
 import {
   formatWaterTempFailureBlock,
@@ -324,7 +325,7 @@ export async function fetchObservedWaterData(
  * Returns `''` only when no part has anything to say and the coverage line is not earned (a
  * `datum-unavailable` part beside two `none-nearby` parts).
  */
-export function renderObservedSection(data: ObservedWaterData, timezone: string): string {
+export function renderObservedSection(data: ObservedWaterData, timezone: string, temperatureUnit?: TemperatureUnit): string {
   const { nowMs, tide, waterLevel, buoy, waterTemp, waveBuoyAu } = data;
   // The line names NOAA stations only, so the Australian part is not in this test (S8).
   const coverage =
@@ -376,7 +377,7 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
 
   switch (waterTemp?.kind) {
     case 'shown':
-      blocks.push(formatWaterTempLines(waterTemp.near, waterTemp.reading, nowMs, timezone));
+      blocks.push(formatWaterTempLines(waterTemp.near, waterTemp.reading, nowMs, timezone, temperatureUnit));
       break;
     case 'no-data':
       blocks.push(formatWaterTempNoRecentBlock(waterTemp.station));
@@ -391,7 +392,7 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
 
   switch (buoy.kind) {
     case 'shown':
-      blocks.push(formatBuoyLines(buoy.near, nowMs, timezone));
+      blocks.push(formatBuoyLines(buoy.near, nowMs, timezone, temperatureUnit));
       break;
     case 'failed':
       blocks.push(formatPartFailureBlock('buoy'));
@@ -419,14 +420,15 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
 export async function appendObservedSection(
   report: string,
   pending: Promise<ObservedWaterData> | undefined,
-  timezone: string
+  timezone: string,
+  temperatureUnit?: TemperatureUnit
 ): Promise<string> {
   if (pending === undefined) return report;
   // The section is garnish and must never fail the tool (design §2): a render that throws (an
   // unusable zone, a formatter fault) leaves the report as it was, with one warn (codex-B2).
   let section: string;
   try {
-    section = renderObservedSection(await pending, timezone);
+    section = renderObservedSection(await pending, timezone, temperatureUnit);
   } catch (error) {
     logger.warn('Observed water section render failed; omitting it', {
       errorType: error instanceof Error ? error.constructor.name : typeof error,

@@ -187,6 +187,14 @@ const noCoreReadingsNote = (): string =>
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.**' +
   toolText(' For an airport report, call get_current_conditions with source "metar".');
 
+/** Stands for the temperature when the report has other readings but not this one. */
+const noTemperatureLine = (): string =>
+  '**Temperature:** NWS gives no readable value for this report.' +
+  toolText(' For a model value at your place, call get_current_conditions with source "openmeteo".');
+
+/** Stands for the wind in the same way. NWS can leave out a wind that the raw text has, so it says whose gap it is. */
+const NO_WIND_LINE = '**Wind:** NWS gives no readable wind speed for this report';
+
 /** Printed under the header when the report holds nothing at all on rain or snow (`isSilentOnPrecipitation`). */
 const SILENT_ON_PRECIPITATION_NOTE =
   '**Rain or snow:** not in the report of this station. This does not mean that it is dry.';
@@ -1449,6 +1457,8 @@ async function formatNOAACurrentConditions(
       basis,
       wbgtSunExposure({ sunUp: noaaSunUp, overcast: noaaOvercast })
     );
+  } else if (!coreEmpty) {
+    output += `${noTemperatureLine()}\n`;
   }
 
   // 24-hour temperature range. A side whose display value overflows is
@@ -1517,6 +1527,8 @@ async function formatNOAACurrentConditions(
     const windDir = props.windDirection?.value ?? null;
     const from = windDir === null ? '' : ` from ${Math.round(windDir)}°`;
     output += `**Wind:** gusting to ${formatWindSpeedQV(props.windGust, prefs)}${from} (wind speed not reported)\n`;
+  } else if (!coreEmpty) {
+    output += `${NO_WIND_LINE}\n`;
   }
 
   // NWS decodes the altimeter setting of the report (`A3012`) into this field, not its sea-level pressure.

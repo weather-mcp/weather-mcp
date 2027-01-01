@@ -21,7 +21,7 @@ import { bearingDegrees, calculateDistance } from './distance.js';
 import { formatDirection, formatWaveHeight, formatWavePeriod, formatWindSpeed } from './marine.js';
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
 import { formatPartBlock, formatStationDistance } from './tides.js';
-import { defaultUnitPreferences } from '../config/units.js';
+import { defaultUnitPreferences, type TemperatureUnit } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/buoy-obs.test.ts, G160)
@@ -255,11 +255,11 @@ function noNegativeZero(s: string): string {
   return /^-0(?:\.0+)?$/.test(s) ? s.slice(1) : s;
 }
 
-/** `51.3°F (10.7°C)`. */
-export function formatTemperature(celsius: number): string {
+/** `51.3°F (10.7°C)`, or `10.7°C (51.3°F)` where Celsius is the unit of the call. */
+export function formatTemperature(celsius: number, first: TemperatureUnit = 'F'): string {
   const f = noNegativeZero(((celsius * 9) / 5 + 32).toFixed(1));
   const c = noNegativeZero(celsius.toFixed(1));
-  return `${f}°F (${c}°C)`;
+  return first === 'C' ? `${c}°C (${f}°F)` : `${f}°F (${c}°C)`;
 }
 
 /** `1004.6 hPa (29.67 inHg)`. */
@@ -288,7 +288,7 @@ function windLine(row: BuoyRow): string | undefined {
  * The whole `### Buoy observation` block for a selected buoy: station, distance and bearing, observation
  * time in the point's zone with its age, then only the columns the row published (GD6, GD7, GD9).
  */
-export function formatBuoyLines(near: NearestBuoy, nowMs: number, timezone: string): string {
+export function formatBuoyLines(near: NearestBuoy, nowMs: number, timezone: string, temperatureUnit?: TemperatureUnit): string {
   const { row } = near;
   const ageMinutes = Math.max(0, Math.floor((nowMs - row.timeMs) / 60000));
   const lines: string[] = [
@@ -298,8 +298,8 @@ export function formatBuoyLines(near: NearestBuoy, nowMs: number, timezone: stri
   const optional: (string | undefined)[] = [
     wavesLine(row),
     windLine(row),
-    row.wtmp !== undefined ? `**Water temperature:** ${formatTemperature(row.wtmp)}` : undefined,
-    row.atmp !== undefined ? `**Air temperature:** ${formatTemperature(row.atmp)}` : undefined,
+    row.wtmp !== undefined ? `**Water temperature:** ${formatTemperature(row.wtmp, temperatureUnit)}` : undefined,
+    row.atmp !== undefined ? `**Air temperature:** ${formatTemperature(row.atmp, temperatureUnit)}` : undefined,
     row.pres !== undefined ? `**Sea-Level Pressure:** ${formatPressure(row.pres)}` : undefined,
   ];
   for (const line of optional) if (line !== undefined) lines.push(line);

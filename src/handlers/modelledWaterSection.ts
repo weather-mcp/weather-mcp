@@ -20,6 +20,7 @@
  *   (`appendModelledSection`).
  */
 
+import type { TemperatureUnit } from '../config/units.js';
 import type { OpenMeteoService } from '../services/openmeteo.js';
 import { DataNotFoundError } from '../errors/ApiError.js';
 import { withinSectionWait } from '../utils/boundedSection.js';
@@ -115,7 +116,8 @@ export async function appendModelledSection(
   report: string,
   pending: Promise<ModelledWaterData> | undefined,
   observedPending: Promise<ObservedWaterData> | undefined,
-  timezone: string
+  timezone: string,
+  temperatureUnit?: TemperatureUnit
 ): Promise<string> {
   if (pending === undefined) return report;
   const data = await pending;
@@ -137,7 +139,8 @@ export async function appendModelledSection(
         suppressTideList: officialTideListRenders(observed),
       },
       data.nowMs,
-      timezone
+      timezone,
+      temperatureUnit
     );
   } catch (error) {
     logger.warn('Modelled water section render failed; omitting it', {
