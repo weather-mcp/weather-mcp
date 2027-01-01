@@ -404,7 +404,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 #### Canada
 
 - Alerts are ordered by type (warning, watch, advisory, statement) and colour. There is no severity.
-- **The count tells the point from its surroundings**: `1 active alert for this point, and 7 for areas within about 25 km`. The point's own stand first. None for your point is not an all-clear. An alert whose area cannot be read counts as one for the point.
+- **The count tells the point from its surroundings**: `1 active alert for this point, and 7 for areas within about 25 km`. The point's own stand first. None for your point is not an all-clear. An alert whose area cannot be read, or whose edge is within 0.5 km, counts as one for the point. Every alert whose area holds the point is printed, also above the display limit.
 - **`## Marine warnings — Environment Canada`** is a section of its own for each marine zone within 10 km of the point, with the time the zone's page was updated. A page over 24 hours old, or with no readable time, does not show whether a warning is in effect now, and the answer says so. The same holds for a page that says that its forecasts have ended or are unavailable, as is usual in winter on lakes and in the north. **The ✅ covers the public alerts only.** A point at sea with no country, in Canadian waters, can get this section below another answer.
 - **No ✅ where no public forecast zone reaches**: most of the Arctic between the settlements, and parts of Nunavik, Labrador, northern British Columbia and the Northwest Territories, with Alert, Eureka and Sable Island.
 
@@ -412,7 +412,8 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 - **Urgent Warning (`危険警報`, Level 4)** stands between a warning and an emergency warning. JMA names it only in the texts of its bulletin, so they are printed above the list. They speak for the whole area of the office: read whether your town is named. The list below can show the same hazard as an ordinary warning.
 - `**Notes:**` are JMA's words on what can come with a warning, such as a tornado or hail.
-- A drill, a test or a cancelled bulletin is named and not used. The one before it answers, without a ✅.
+- A drill, a test or a cancelled bulletin is named and not used. The one before it answers, without a ✅. This server reads four at most, and says so when older ones were not checked.
+- A bulletin whose status, type or headline is repeated or damaged has a line that says so, and no ✅.
 
 #### Europe (MeteoAlarm)
 
@@ -863,7 +864,7 @@ Radar, precipitation and satellite pictures of a place.
 - **Look at the age.** From 30 minutes, or when the age is not known, the heading reads `Latest Radar Frame Received`, because the picture does not show the present state.
 - The radar links are transparent layers without a map, and they expire after about 2 hours. For a picture to keep, use `composite`.
 
-**Satellite** is the latest scan of the satellite nearest to the place, with its scan time. From 3 hours on the heading reads `Latest Satellite Picture Received`, and a line says that the picture is old:
+**Satellite** is the latest scan of the satellite nearest to the place, with its scan time. From 3 hours on the heading reads `Latest Satellite Picture Received`, and a line says that the picture is old. The attached map has a line of its own, because it can be of another scan:
 
 | Satellite | Shows | Covers |
 |---|---|---|

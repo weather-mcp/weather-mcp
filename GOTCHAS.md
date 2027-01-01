@@ -14236,6 +14236,33 @@ the station shown. A layer, a hidden sky, `//////` or a cloud in the remarks mea
 
 **Status:** active. Not lintable.
 
+## G477 — A longer alert lifetime can displace a warning at the display limit
+
+**Trigger:** keeping a new group of warnings in a list whose printed entries are limited.
+
+**Rule:** choose among the old entries alone, then add the new ones with places of their own. To sort the longer list again
+can drop an old entry without a trace. The same holds for a line of names with a limit.
+
+**Verify:** compare the printed names and texts with the old build, for random lists and every `detail`. Run the old fault
+through the same check once, to see that it finds it.
+
+**Evidence:** japan-canada-marine, 2027-01-01, outside diff review B2: at `full` a still active warning became a count.
+
+**Status:** active. Related to G432 and G381.
+
+## G478 — A missing neighbour can have no timestamp
+
+**Trigger:** telling a reader that hours are missing from a list of highs and lows.
+
+**Rule:** check the first and the last hour that the list needs, beside the hours that are empty. A series that is cut
+short has nothing at the missing hour to look at.
+
+**Verify:** take one hour out as a null and as a shorter series. Both must give the same line.
+
+**Evidence:** japan-canada-marine, 2027-01-01, outside diff review B10.
+
+**Status:** active. Related to G210.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
