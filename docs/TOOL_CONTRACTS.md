@@ -1564,8 +1564,10 @@ The summary does not reach it.
 - **The area test** for G-AIRMET coverage is wide on purpose: Juneau, San Juan, Toronto and Mexico City are inside it,
   so their "none" is conditional.
 - **TAF**: the nearest airport is searched in boxes of 0.5°, 2° and 5°. 40 decoded groups at most, read from the fields
-  by name. A weather token that is not a word of the raw text is dropped. A group with no cloud list says nothing about
-  a ceiling.
+  by name. AWC sends a mixed weather group in parts (`-SNRA` as `-SN -RA`): parts that together are one raw group print as
+  that raw group, and a part of a raw group is kept. A token that is in no raw weather group is dropped (`GR` from
+  `GRID`). Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
+  their group, also beside `no ceiling`. A group with no cloud list says nothing about a ceiling.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
   feed's maximum, a line says that older ones can be missing.
 - **Cache**: TAF and METAR 10 minutes, station details 24 hours, hazard feeds and PIREPs 5 minutes, the feeds whole for

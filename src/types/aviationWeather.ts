@@ -158,8 +158,13 @@ export interface TafForecastGroup {
   /** Statute miles; observed `"6+"`, integers and floats. */
   visib?: number | string | null;
   vertVis?: number | null;
+  /** A mixed group arrives in parts: `-SNRA` as `-SN -RA`, `RASN` as `RA SN`. */
   wxString?: string | null;
-  /** `base` is feet AGL. */
+  /** Low-level wind shear (`WS020/12020KT`): feet AGL, degrees, knots. */
+  wshearHgt?: number | null;
+  wshearDir?: number | string | null;
+  wshearSpd?: number | null;
+  /** `base` is feet AGL. `type` is `TCU`, `CB` or null. */
   clouds?: Array<{ cover?: string | null; base?: number | null; type?: string | null }> | null;
 }
 

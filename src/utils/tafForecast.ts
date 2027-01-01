@@ -6,7 +6,7 @@
  * it is. Fetching, including the tier widening over `SEARCH_TIERS`, is the
  * handler's job; this module only scores what it is given.
  *
- * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`.
+ * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`, which only tests and joins the weather tokens.
  * The three-layer split holds: the service fetches, this module computes, the
  * handler renders. Constants come from `metarStation.ts` and are not copied.
  */
@@ -219,6 +219,10 @@ export interface TafGroup {
   /** True when the group carries a `clouds` array; false means the clouds were not stated. */
   cloudsStated: boolean;
   weather?: string;
+  /** Low-level wind shear: the wind at `heightFt`. */
+  windShear?: { heightFt: number; direction?: number | 'variable'; speedKt?: number };
+  /** Layers of towering cumulus (TCU) or cumulonimbus (CB), of any cover. */
+  stormClouds?: Array<{ type: 'TCU' | 'CB'; cover?: string; baseFt?: number }>;
 }
 
 export interface DecodedTaf {
@@ -253,6 +257,108 @@ function ceilingOf(group: TafForecastGroup): { ft: number; cover: CeilingCover }
   return lowest;
 }
 
+const WEATHER_DESCRIPTORS = ['MI', 'PR', 'BC', 'DR', 'BL', 'SH', 'TS', 'FZ'];
+const WEATHER_PHENOMENA =
+  'DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS';
+const WEATHER_GROUP = new RegExp(
+  `^([+-]|VC)?((?:${WEATHER_DESCRIPTORS.join('|')})?(?:${WEATHER_PHENOMENA})*)$`
+);
+
+interface WeatherGroup {
+  text: string;
+  /** `+`, `-`, `VC` or ''. */
+  prefix: string;
+  codes: string[];
+}
+
+/** A weather group such as `-FZRASN`. Undefined for any other word; no code stands twice in a real group. */
+function parseWeatherGroup(word: string): WeatherGroup | undefined {
+  const match = WEATHER_GROUP.exec(word);
+  const codes = match?.[2].match(/../g);
+  if (!match || !codes || new Set(codes).size !== codes.length) return undefined;
+  return { text: word, prefix: match[1] ?? '', codes };
+}
+
+/** The weather groups of the raw text, behind the validity time, so that no station code is read as weather. */
+function rawWeatherGroups(words: readonly string[]): WeatherGroup[] {
+  const validity = words.findIndex(word => /^\d{4}\/\d{4}$/.test(word));
+  return words
+    .slice(validity + 1)
+    .map(word => parseWeatherGroup(word.replace(/=$/, '')))
+    .filter((group): group is WeatherGroup => group !== undefined);
+}
+
+/** The codes of neighbouring tokens as one list. A descriptor that AWC repeats (`-SHSN -SHRA`) counts once. */
+function joinedCodes(tokens: readonly WeatherGroup[]): string {
+  const codes: string[] = [];
+  for (const token of tokens) {
+    for (const code of token.codes) {
+      if (!WEATHER_DESCRIPTORS.includes(code) || !codes.includes(code)) codes.push(code);
+    }
+  }
+  return codes.join('');
+}
+
+/**
+ * The weather of one group, no less than the raw text and nothing that is not in it.
+ *
+ * AWC sends a mixed group in parts (`-SNRA` as `-SN -RA`). Neighbouring parts whose codes are together those of one raw
+ * group give that raw group, the longest run first. A token alone is kept when it stands whole in the raw text or is a
+ * part of a raw group. Any other is dropped: AWC can invent one (the "GRID" of an NZSP remark read as "GR").
+ */
+function weatherText(wxString: string, rawWords: readonly string[]): string | undefined {
+  const whole = new Set(rawWords);
+  const rawGroups = rawWeatherGroups(rawWords);
+  const tokens = wxString.split(/\s+/).filter(word => word.length > 0);
+  const parsed = tokens.map(parseWeatherGroup);
+  const kept: string[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    let used = 0;
+    for (let end = tokens.length; end > i + 1 && used === 0; end--) {
+      const run = parsed.slice(i, end).filter((token): token is WeatherGroup => token !== undefined);
+      if (run.length !== end - i) continue;
+      const codes = joinedCodes(run);
+      const source = rawGroups.find(group => group.prefix === run[0].prefix && group.codes.join('') === codes);
+      if (source !== undefined) {
+        kept.push(source.text);
+        used = end - i;
+      }
+    }
+    if (used === 0) {
+      const token = parsed[i];
+      const isPart = token !== undefined && rawGroups.some(group => token.codes.every(code => group.codes.includes(code)));
+      if (whole.has(tokens[i]) || isPart) kept.push(tokens[i]);
+      used = 1;
+    }
+    i += used;
+  }
+  return kept.length > 0 ? kept.join(' ') : undefined;
+}
+
+function windShearOf(group: TafForecastGroup): TafGroup['windShear'] {
+  if (!isFiniteNumber(group.wshearHgt)) return undefined;
+  const direction = parseWindDirection(group.wshearDir ?? undefined);
+  return {
+    heightFt: group.wshearHgt,
+    ...(direction === undefined ? {} : { direction }),
+    ...(isFiniteNumber(group.wshearSpd) ? { speedKt: group.wshearSpd } : {})
+  };
+}
+
+function stormCloudsOf(group: TafForecastGroup): NonNullable<TafGroup['stormClouds']> {
+  const layers = Array.isArray(group.clouds) ? group.clouds : [];
+  return layers.flatMap(layer => {
+    const type = layer?.type;
+    if (type !== 'TCU' && type !== 'CB') return [];
+    return [{
+      type,
+      ...(typeof layer.cover === 'string' ? { cover: layer.cover } : {}),
+      ...(isFiniteNumber(layer.base) ? { baseFt: layer.base } : {})
+    }];
+  });
+}
+
 /** Decode `fcsts[]` by field name. */
 export function decodeTafGroups(taf: TafForecast): DecodedTaf {
   const all = Array.isArray(taf.fcsts) ? taf.fcsts : [];
@@ -260,7 +366,7 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
   const source = truncated ? all.slice(0, MAX_TAF_GROUPS) : all;
   const groups: TafGroup[] = [];
   let skipped = 0;
-  const rawTokens = new Set(typeof taf.rawTAF === 'string' ? taf.rawTAF.split(/\s+/) : []);
+  const rawWords = typeof taf.rawTAF === 'string' ? taf.rawTAF.split(/\s+/) : [];
 
   for (const group of source) {
     if (!isFiniteNumber(group?.timeFrom) || !isFiniteNumber(group?.timeTo)) {
@@ -296,11 +402,13 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
       decoded.hasLayerWithoutHeight = true;
     }
     if (typeof group.wxString === 'string') {
-      // The AWC decoder can invent a token (the "GRID" of an NZSP remark read as "GR"); keep only
-      // tokens that stand as whole words in the raw TAF.
-      const kept = group.wxString.split(/\s+/).filter(word => word.length > 0 && rawTokens.has(word));
-      if (kept.length > 0) decoded.weather = kept.join(' ');
+      const weather = weatherText(group.wxString, rawWords);
+      if (weather !== undefined) decoded.weather = weather;
     }
+    const windShear = windShearOf(group);
+    if (windShear !== undefined) decoded.windShear = windShear;
+    const stormClouds = stormCloudsOf(group);
+    if (stormClouds.length > 0) decoded.stormClouds = stormClouds;
     groups.push(decoded);
   }
 
