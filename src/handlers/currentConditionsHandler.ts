@@ -1500,6 +1500,11 @@ async function formatNOAACurrentConditions(
       }
     }
     output += `\n`;
+  } else if (props.windGust?.value != null && props.windGust.value > 0) {
+    // A gust alone is still a reading. Only this line uses it: the cold and fire lines go on without a wind.
+    const windDir = props.windDirection?.value ?? null;
+    const from = windDir === null ? '' : ` from ${Math.round(windDir)}°`;
+    output += `**Wind:** gusting to ${formatWindSpeedQV(props.windGust, prefs)}${from} (wind speed not reported)\n`;
   }
 
   // NWS decodes the altimeter setting of the report (`A3012`) into this field, not its sea-level pressure.

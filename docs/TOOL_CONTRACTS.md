@@ -317,7 +317,8 @@ has `Sea-Level Pressure`.
   amounts stay. One line says so.
 - *Gust.* A gust that NWS leaves out of a decoded report (`null`, flag `Z`) is read from that report's raw text when the
   text's wind speed and direction agree with NWS's. The wind line says so, nothing is computed from it, and a line
-  without a gust says nothing about gusts.
+  without a gust says nothing about gusts. A gust that NWS gives with no wind speed has the line alone, with
+  `(wind speed not reported)`; the cold and fire weather lines do not use it.
 - *Visibility word.* `fog`, `dense fog` and `haze/mist` come from the number, but never beside a report that names
   another cause (`presentWeather`, not the weather in the vicinity) and none that fits. No weather named: the number alone.
 - *Clouds.* When NWS sends an empty list of layers, `Cloud Cover` is read from the raw text of that same report and says

@@ -267,7 +267,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 **What every answer has**: time in the local zone, temperature with feels-like, dew point, humidity, wind, pressure, clouds and precipitation, where the source gives them. A missing value is left out. NOAA adds the 24-hour range, visibility, cloud layers and snow depth; Open-Meteo today's high and low.
 
 - **Pressure** says which one it is: `(altimeter setting)` or `(sea level)`. The two differ a little, mostly on high ground.
-- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none.
+- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none. When a US station gives a gust and no wind speed, the line reads `gusting to 56 mph from 230° (wind speed not reported)`.
 - **More lines and sections** come by themselves: [Thermal stress](#thermal-stress), the parts of `get_current_conditions` in the [contents](#contents), and the [alert banner](#life-threatening-alert-banner), which goes by the place and not by the source.
 
 **From NOAA:**
