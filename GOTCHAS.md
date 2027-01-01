@@ -14094,6 +14094,54 @@ that joined two rules and so said more than either, for example "a missing rain 
 
 **Status:** active. Not lintable.
 
+## G468 — A list of readings asked between two times can hold rows outside them, and can lose whole hours
+
+**Trigger:** using the NWS observation list (`start`, `end`) as the full record of a period.
+
+**Rule:** filter by your own bounds, then look for holes, also at the start and in the middle. Judge a hole by the station's own median
+step, not by a fixed hour: one or two missed hourly reports are usual and get no line.
+
+**Why:** rows from outside the bounds came with the answer, and a stretch of hours without reports looked like quiet weather.
+
+**Verify:** `tests/unit/historical-report-gaps.test.ts`.
+
+**Evidence:** `.devdocs/archive/completed/plan-report-gaps.md` and its review.
+
+**Status:** active. Not lintable.
+
+## G469 — A contract fetch over several stations fails for each station, not for all, and "not read" is not "no reading"
+
+**Trigger:** one call for each of several gauges or stations of one answer.
+
+**Rule:**
+1. A failed station is a value of its own (`ECCC_UNREAD`), never `null`, and its place in the list says that it is not known.
+2. The answer is an error only when a call failed and no station has a real number. A row with a time and no number is no reading.
+3. After a 429 ask no more, but still show what the cache holds.
+4. A reading from the future is refused and not cached: from the cache it would become a current one.
+
+**Why:** one bad Canadian gauge made the whole answer an error, and the first cure had each of the other three faults.
+
+**Verify:** `tests/unit/eccc-hydrometric-service.test.ts`, `tests/unit/river-gaps.test.ts`.
+
+**Evidence:** `.devdocs/archive/completed/plan-river-gaps-diff-review-codex.md` B1, B2, B5.
+
+**Status:** active. Related: [G333]. Not lintable.
+
+## G470 — A change to how a flood level is compared is swept against the released version for lost marks
+
+**Trigger:** touching the unit, the rounding or the scale of a value that is compared with an official threshold.
+
+**Rule:** run old and new over a grid of values and thresholds in every unit, ties included, and count marks added and marks lost. Lost must be 0.
+Flow and threshold go on one scale (`onLevelScale`, cfs with three decimals); what would round to 0 stays as sent.
+
+**Why:** a cure that gave 1,120 missing marks took six others away, and every test passed.
+
+**Verify:** `tests/unit/river-gaps.test.ts`, the cases at 0.4 and 1 cfs.
+
+**Evidence:** `.devdocs/archive/completed/plan-river-gaps-diff-triage.md`.
+
+**Status:** active. Related: [G69]. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
