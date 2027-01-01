@@ -505,6 +505,13 @@ export const CacheConfig = {
     // Australian wave buoys (IMOS/AODN): the national last-7-hours rows under one key. The feed refreshes
     // hourly. Age and selection are computed at read time; a failure is never written.
     imosWaveBuoys: 15 * MINUTE,
+    // French tide gauges (Shom): the national gauge list, metadata only. A list that is short or has a
+    // damaged row is held for minutes, so that a whole one is seen soon. A failure is never written.
+    shomGauges: 24 * HOUR,
+    shomShortList: 10 * MINUTE,
+    // The last 4 hours of one French tide gauge, one with no rows too. Values come each minute and most arrive 2 to 40
+    // minutes late. Age and choice are worked out at read time; a failure is never written.
+    shomReadings: 5 * MINUTE,
     // NEA Singapore readings: each parsed national file under its own key. WBGT is published every 15 minutes,
     // rain every 5 and air temperature and humidity about every minute. The regional PSI and PM2.5 files
     // are hourly, but an item can appear at any minute after the hour, so they share this entry rather

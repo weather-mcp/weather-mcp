@@ -1,0 +1,37 @@
+# Station : CANCALE_VIGICRUES
+# Longitude : -1.851799
+# Latitude : 48.668375
+# Organisme fournisseur de données : Vigicrues
+# Fuseau horaire : UTC
+# Référence verticale : zero_hydrographique
+# Unité : m
+# Source 1 : Données brutes temps réel
+# Source 2 : Données brutes temps différé
+# Source 3 : Données validées temps différé
+# Source 4 : Données horaires validées
+# Source 5 : Données horaires brutes
+# Source 6 : Pleines et basses mers
+# Date;Valeur;Source
+01/01/2027 04:35:00;5.974;1
+01/01/2027 04:40:00;5.908;1
+01/01/2027 04:45:00;5.833;1
+01/01/2027 04:50:00;5.825;1
+01/01/2027 04:55:00;5.825;1
+01/01/2027 05:00:00;5.825;1
+01/01/2027 05:05:00;5.825;1
+01/01/2027 05:10:00;5.825;1
+01/01/2027 05:15:00;5.825;1
+01/01/2027 05:20:00;5.825;1
+01/01/2027 05:25:00;5.825;1
+01/01/2027 05:30:00;5.825;1
+01/01/2027 05:35:00;5.825;1
+01/01/2027 05:40:00;5.825;1
+01/01/2027 05:45:00;5.825;1
+01/01/2027 05:50:00;5.825;1
+01/01/2027 05:55:00;5.825;1
+01/01/2027 06:00:00;5.825;1
+01/01/2027 06:05:00;5.825;1
+01/01/2027 06:10:00;5.825;1
+01/01/2027 06:15:00;5.825;1
+01/01/2027 06:20:00;5.825;1
+01/01/2027 06:25:00;5.825;1

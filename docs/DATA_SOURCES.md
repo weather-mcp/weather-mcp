@@ -116,6 +116,7 @@ Every public source that the server reads, what it provides and where. All free,
 | [NOAA CO-OPS Tides & Currents](https://tidesandcurrents.noaa.gov/) | High and low tide predictions, the current observed water level and observed water temperature (the `get_marine_conditions` observed section) | US coasts and Great Lakes |
 | [NOAA NDBC](https://www.ndbc.noaa.gov/) | Latest buoy and coastal-station observations: waves, wind, water and air temperature, pressure (the `get_marine_conditions` observed section) | Mainly US waters |
 | [IMOS / AODN](https://catalogue-imos.aodn.org.au/geonetwork/srv/api/records/b299cdcd-3dee-48aa-abdd-e0fcdbb9cadc) | Measured significant wave height, peak period and direction at Australian wave buoys (the `get_marine_conditions` observed section; near real time, not quality controlled; Bureau of Meteorology buoys left out) — CC BY 4.0 | Australia (coastal buoys) |
+| [Shom, REFMAR](https://refmar.shom.fr/) tide gauges | Measured sea level at tide gauges of Shom and its partners (the `get_marine_conditions` observed section; raw values, no tide predictions). Credits: [REFMAR. http://dx.doi.org/10.17183/REFMAR#RONIM](https://services.data.shom.fr/geonetwork/srv/api/records/OBSERVATION_NIVEAU_MER_REFMAR_RONIM.xml) and [REFMAR. http://dx.doi.org/10.17183/REFMAR#PARTENAIRES](https://services.data.shom.fr/geonetwork/srv/api/records/OBSERVATION_NIVEAU_MER_REFMAR_PARTENAIRES.xml) — Licence Ouverte 2.0 (Etalab) | France, its overseas territories and Monaco |
 
 ## Wildfires
 

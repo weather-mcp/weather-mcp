@@ -92,14 +92,26 @@ export class SectionWaitExpiredError extends Error {
  * `work`'s own outcome, or a `SectionWaitExpiredError` once `limitMs` has passed. For a caller with its own
  * failure path, stated or silent: that path answers either way. The work starts at once, and a synchronous throw is a
  * rejection. The work is not cancelled, and the race handles its late rejection.
+ *
+ * The work gets `remainingMs`, what is left of its wait by the clock or by the timer (G293), `0` when it has ended. Work
+ * of several steps reads it before each one, and hands it to a service that queues its requests.
  */
-export async function withinSectionWait<T>(limitMs: number, work: () => Promise<T>): Promise<T> {
+export async function withinSectionWait<T>(
+  limitMs: number,
+  work: (remainingMs: () => number) => Promise<T>
+): Promise<T> {
+  const endsAtMs = performance.now() + limitMs;
+  let expired = false;
+  const remainingMs = (): number => (expired ? 0 : Math.max(0, endsAtMs - performance.now()));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expiry = new Promise<never>((_, reject) => {
-    timer = setTimeout(AsyncResource.bind(() => reject(new SectionWaitExpiredError())), limitMs);
+    timer = setTimeout(AsyncResource.bind(() => {
+      expired = true;
+      reject(new SectionWaitExpiredError());
+    }), limitMs);
   });
   try {
-    return await Promise.race([work(), expiry]);
+    return await Promise.race([work(remainingMs), expiry]);
   } finally {
     clearTimeout(timer);
   }

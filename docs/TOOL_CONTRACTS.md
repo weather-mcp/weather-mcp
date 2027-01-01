@@ -1173,6 +1173,34 @@ forecast.
     h), with operator and age. Bureau of Meteorology buoys are dropped.
   - One national request, no coordinate sent, 30 s cap, 20 s wait (the request goes on for the next call), no retry.
   - A failure is one stated line; no buoy in range is silent. It has no say in the NOAA coverage line.
+- **French tide gauge** (Shom, REFMAR): last part of the observed section, for a point in a French box.
+  - Order: a known other country stops it, the national list, a gauge within 25 km, the country by a positive test (`fr`,
+    the territories' own codes, `mc`), then the gauges one after the other, four at most, until one has a level.
+  - **A level is shown only when its own answer names the chart zero** (`zero_hydrographique`). With an unknown zero
+    (Hiva Oa, Papeete UHSLC, Nice Vigicrues) the next gauge is asked. The answer never calls it a depth, a prediction or a
+    warning, and never "the nearest gauge".
+  - At most 3 h old. The newest row decides. One value for 30 minutes or more in at least 6 rows is a sensor that stands
+    still and is not shown. The change is against the row nearest to one hour before (5 minutes at most). When that row is
+    doubtful (two heights, no height, a sensor that stands still), the level stays and the change is left out.
+  - The age limit is tested again when the answer is written, after the last wait, and the age shown is of that instant.
+    The time is in the zone that the report prints.
+    Rows of one minute are read as one, in any order; two heights or none make a hole, which neither ends the run of a
+    sensor that stands still nor counts for it. No change from a run of one height with which the answer begins.
+  - **A height more than 1.5 m from the median of the 15 minutes before it is doubtful**, as the level and as the row for
+    the change: nobody checks these values. A 14 m tide moves 0.9 m at most in that time. A real jump of that size (a
+    tsunami) shows no level either, which is the safe side; a false step under 1.5 m is not seen. With no height in those
+    minutes the row cannot be judged and is not shown, because a sensor that comes back can send a false value first. The
+    gauges send a row every 1 or 5 minutes, so the next one shows the level.
+  - One header, before the rows. An answer with a second one is refused and not kept. So is one with a value more than 5
+    minutes later than the clock at its arrival: kept, it would pass the same test some minutes later.
+  - An answer that cannot be used is a fault of one gauge: the next one is asked, and the failure is stated only when none
+    has a level. Any other failure ends the part.
+  - 12 s wait, 10 s for each request, starts 1 s apart, no retry. The clock decides before each step, and a request that
+    waits for its turn is not sent when no caller would still wait for it. A failed reading is one stated line. A failed list, no
+    gauge in reach and no gauge with a level are silent.
+  - The list is kept a day, but only 10 minutes when it is short or has a damaged row (a blank network or state too): a gauge missing from it must not be
+    missed for a day. Its good rows are used meanwhile.
+  - Shom's tide predictions have another licence and are never read.
 - **Modelled section** (worldwide, below the observed one): garnish, 12 s wait. Sea surface temperature, and the next 48
   hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation). The
   tide list is left out where the CO-OPS list renders.
@@ -1197,6 +1225,10 @@ forecast.
   Observed values are never filled in from the model.
 - **Australian buoys**: the mean wave period is not shown, because the feed does not define it for each operator.
   Positions can be accurate only to 1 to 2 km. The last 7 hours of all buoys are read in one request.
+- **French tide gauges** (read 2027-01-01): `state` is no proof. Pointe-à-Pitre (`KO`), Dunkerque and Île Royale (`ASYNC`)
+  were live, and Le Havre and Fort-de-France (`KO`) silent. So it only puts the working ones first; `HIDDEN` and `OLD` are
+  left out. Cancale sent 5.825 m for 95 minutes when the water was below its sensor. Gauges in rivers, such as Bordeaux
+  and Nantes, show the river too. In almost tideless water the rule for a still sensor can hide a true level.
 - **Modelled tide**
   - Checked on 2026-12-09 against CO-OPS at ten open-coast stations: of 534 official highs and lows, 394 fell inside the
     hour window, 514 within 30 minutes of it and 529 within 60. The farthest was 102 minutes outside, at Honolulu. The

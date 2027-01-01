@@ -25,6 +25,7 @@ import { HubeauService } from '../../src/services/hubeau.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { EaRainfallService } from '../../src/services/eaRainfall.js';
 import { ImosService } from '../../src/services/imos.js';
+import { ShomService } from '../../src/services/shom.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
@@ -437,6 +438,20 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'IMOS wave buoy service returned status 301');
+  });
+
+  it('Shom rejects an oversize list and reading, and does not follow a 301', async () => {
+    const service = new ShomService({ baseUrl: origin.url, minIntervalMs: 0 });
+    // 1 MiB and one byte: over both of its limits.
+    mode = 'imos-oversize';
+    for (const call of [() => service.getGauges(), () => service.getReadings('3')]) {
+      expectCleanRender(await rejection(call()), 'Shom tide gauge response too large');
+    }
+    expect(origin.hits).toBe(2);
+    mode = 'redirect';
+    expectCleanRender(await rejection(service.getReadings('3')), 'Shom tide gauge service returned status 301');
+    expect(origin.hits).toBe(3);
+    expect(target.hits).toBe(0);
   });
 
   it('(q) NEA Singapore rejects a body one byte over its cap, once', async () => {

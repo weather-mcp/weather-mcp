@@ -2691,7 +2691,7 @@ product and error class (no office, no coordinate).
 ### Marine Observed Water Section
 
 `get_marine_conditions` ends with observed tides, water levels, water temperature and buoys from NOAA CO-OPS and NDBC,
-and near some Australian coasts with a wave buoy reading from IMOS/AODN (see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the
+and near some Australian coasts with a wave buoy reading from IMOS/AODN, and near French coasts with a tide gauge reading from Shom (see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the
 marine report, so it **never fails the tool**. It is not silent, though: where it has no station
 in range it prints a coverage line, and that line is a claim. So each part **states its own
 failure**:
@@ -2701,6 +2701,7 @@ failure**:
 - `The water temperature could not be retrieved.`
 - `Buoy observations could not be retrieved.`
 - `Australian wave buoy readings could not be retrieved.`
+- `French tide gauge readings could not be retrieved.`
 
 A part fails when its request times out, cannot connect, answers with an error status, a redirect
 or an oversize body, or answers with a body that cannot be read. A CO-OPS **403** is its throttle,
@@ -2774,6 +2775,20 @@ and error code and no coordinate, buoy name or operator. The section adds no sec
 wait of 20 seconds ends first, the section logs `Observed water section part failed`, and the line on
 the request can come later. The failure is not cached, so the next call asks again, or joins the
 request that is still under way.
+
+**The French tide gauge part** prints its line when a reading request fails, or when the part has no answer after 12
+seconds or cannot send its request in that time, for a place in France with a gauge within 25 km. When a gauge sends a
+file that cannot be used, such as one with a value from the future, the next gauge is asked, and the line stands only when
+none has a level. It prints nothing when:
+
+- the national gauge list cannot be read, or the country lookup of plain coordinates fails;
+- no gauge lies within 25 km, or none of the four that are asked has a level to show: no value in the last 3 hours, a
+  zero that Shom does not know, one value that did not change for 30 minutes, or a newest row with no height, with two
+  heights, with one outside −3 to 17 m, or with one that lies more than 1.5 m from the 15 minutes before or has none there.
+
+Silence says nothing about the sea. Each failed request is logged once as `Shom tide gauge request failed`, with the
+status and error code and no place or gauge. Nothing that failed is cached. A gauge list with damaged rows is logged as
+`Shom tide gauge list has damaged rows; held for a short time`, and its good rows are used.
 
 **An Open-Meteo failure still fails the tool.** When the marine model cannot be reached, the tool
 returns its error as before, and no observed section is shown: the section is never a fallback for
