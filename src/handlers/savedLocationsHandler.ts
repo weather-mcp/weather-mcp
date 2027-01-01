@@ -16,7 +16,9 @@ import {
   formatLimitViolation,
   isSavedLocationEntry,
   readStoredMetadata,
-  type LimitViolation
+  type LimitViolation,
+  isAddressableAlias,
+  storedAliasesText
 } from '../utils/savedLocationShape.js';
 import { isRemoteCaller } from '../utils/callerAudience.js';
 import { formatNamedDate, formatNamedDateTime } from '../utils/timezone.js';
@@ -102,16 +104,6 @@ const UNSAFE_TEXT_CHAR = new RegExp(`[${UNSAFE_TEXT_CHAR_CLASS}]`);
  */
 function isPlainAlias(alias: string): boolean {
   return !/[`"\\]/.test(alias) && !UNSAFE_TEXT_CHAR.test(alias);
-}
-
-/**
- * A stored key is addressable when a tool call can name it: every tool lowercases and trims its
- * alias argument before the lookup, so only a key that survives that unchanged is the one the call
- * reaches. A hand-edited `Home` or `A`B` is not: a call naming it reaches `home` or `a`b`, a
- * different record or none. A runnable call is rendered for an addressable key only.
- */
-function isAddressableAlias(alias: string): boolean {
-  return alias === alias.toLowerCase().trim();
 }
 
 /**
@@ -714,6 +706,13 @@ export async function handleListSavedLocations(
       continue;
     }
 
+    if (!isAddressableAlias(alias)) {
+      output += `⚠️ No tool can find this place by this name, because it has a capital letter or a space at an end. ` +
+        (isRemoteCaller()
+          ? `Save the place again under a new name in small letters, or ${REMOTE_REPAIR_REMEDY}.\n\n`
+          : `Save the place again under a new name in small letters, or change the name in the file below.\n\n`);
+    }
+
     output += `**Name:** ${escapeMarkdown(location.name)}\n`;
     output += `**Coordinates:** ${location.latitude.toFixed(4)}°, ${location.longitude.toFixed(4)}°\n`;
 
@@ -798,7 +797,7 @@ export async function handleGetSavedLocation(
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+        ? storedAliasesText(available, quoteCallerValue)
         : `No saved locations yet.${toolText(' Use save_location to create one.')}`) +
       toolText('\n\nUse list_saved_locations to see all saved locations.')
     );
@@ -903,7 +902,7 @@ export async function handleRemoveSavedLocation(
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+        ? storedAliasesText(available, quoteCallerValue)
         : 'No saved locations.')
     );
   }

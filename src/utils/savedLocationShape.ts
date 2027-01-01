@@ -20,6 +20,29 @@ import { validateLatitude, validateLongitude } from './validation.js';
 import type { SavedLocation } from '../types/savedLocations.js';
 
 /**
+ * A stored key is addressable when a tool call can name it: every tool lowercases and trims its
+ * alias argument before the lookup, so only a key that survives that unchanged is the one the call
+ * reaches. A hand-edited `Home` or `A`B` is not: a call naming it reaches `home` or `a`b`, a
+ * different record or none. A runnable call is rendered for an addressable key only.
+ */
+export function isAddressableAlias(alias: string): boolean {
+  return alias === alias.toLowerCase().trim();
+}
+
+/**
+ * The stored names for a "not found" error, `shown` being how one name is printed. A name that no call can reach is
+ * never offered as available: it has a sentence of its own, so it is neither hidden nor a dead end.
+ */
+export function storedAliasesText(aliases: readonly string[], shown: (alias: string) => string): string {
+  const usable = aliases.filter(isAddressableAlias);
+  const unusable = aliases.filter(alias => !isAddressableAlias(alias));
+  const available = `Available locations: ${usable.length > 0 ? usable.map(shown).join(', ') : 'none'}`;
+  if (unusable.length === 0) return available;
+  return `${available}\n\nSaved, but no tool can find ${unusable.length === 1 ? 'it' : 'them'} by this name, because of a capital ` +
+    `letter or a space at an end: ${unusable.map(shown).join(', ')}`;
+}
+
+/**
  * Optional string-valued fields, in the order both functions check them.
  */
 const STRING_FIELDS = [

@@ -1149,7 +1149,7 @@ Saves a place under a short name, so that every weather tool can use it as `loca
 
 ### 15. list_saved_locations
 
-Lists every saved place with its alias, name, coordinates and dates. A broken entry is named. No parameters.
+Lists every saved place with its alias, name, coordinates and dates. A broken entry is named. So is a name that no tool can find, because it was typed into the file with a capital letter or a space at an end. No parameters.
 
 ```
 "Show my saved locations"
