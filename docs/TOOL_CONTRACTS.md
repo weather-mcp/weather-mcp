@@ -1580,8 +1580,15 @@ The summary does not reach it.
   the words of AWC that stand whole in the body. Station, issue time and what follows such an ending are never weather, nor is
   a field that is no text. A change that is no text reads `change type not stated`.
   Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
-  their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list, or with a cover or
-  vertical visibility that cannot be read, never says `no ceiling`.
+  their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list, with a cover that is not
+  known, or with a vertical visibility that cannot be read, never says `no ceiling`.
+- **Weather in force (TAF)**: a BECMG that states no weather does not end it. AWC carries the words of the last initial, FM
+  or BECMG group into its row (80 of 80 such rows with weather, in 907 bulletins of 2027-01-01), and the line has them in the
+  raw form of that group. When AWC carries anything else, the forecast is not certain. AWC sends `NSW` for CAVOK, and it is
+  shown. Into FM, TEMPO and PROB nothing is carried; INTER did not occur and is treated as TEMPO.
+- **Weather left out (TAF)**: when a word of AWC is dropped in a forecast that is not certain, or a weather word of the body
+  stands in fewer lines than groups, one line says that the decoded lines may leave out some weather. No other forecast has it.
+  The `GR` that AWC makes of `GRID` does not count.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
   feed's maximum, a line says that older ones can be missing.
 - **Cache**: TAF and METAR 10 minutes, station details 24 hours, hazard feeds and PIREPs 5 minutes, the feeds whole for

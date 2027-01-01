@@ -4,6 +4,7 @@
  * AWC sends a mixed group in parts. Seen on 2027-01-01: KBOI `-SNRA BR` as `-SN -RA BR`, EGLL `+RA RASN` as `+RA RA SN`,
  * PANC `WS020/12020KT` as 2000 / 120 / 20, SKBO `SCT020TCU` as type `TCU`. The other rows are made up in the same form.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderTafSection } from '../../src/handlers/aviationWeatherHandler.js';
 import { decodeTafGroups } from '../../src/utils/tafForecast.js';
@@ -216,6 +217,109 @@ describe('weather of a TAF group', () => {
       });
     });
 
+    describe('a BECMG keeps the weather in force', () => {
+      const raw = (group: string, before = '-SNRA BR'): string => `TAF KTST 010520Z 0106/0212 ${before} ${group}`;
+      const becoming = (from: number, wxString: string | null) => row(hour(1, from), hour(2, 12), 'BECMG', wxString, { timeBec: hour(1, from + 2) });
+      const sent = '-SN -RA BR';
+
+      it('in the form of the raw text, over more than one BECMG, and never from a TEMPO between them', () => {
+        expect(read(raw('BECMG 0107/0109 30025KT TEMPO 0109/0111 +TSRA BECMG 0112/0114 BKN010'),
+          first(sent), becoming(7, sent), row(hour(1, 9), hour(1, 11), 'TEMPO', '+TSRA'), becoming(12, sent)
+        )).toEqual(['-SNRA BR', '-SNRA BR', '+TSRA', '-SNRA BR']);
+      });
+
+      it('until another group states weather or NSW, or an FM starts anew', () => {
+        expect(read(raw('BECMG 0107/0109 NSW BECMG 0110/0112 30025KT'), first(sent), becoming(7, 'NSW'), becoming(10, 'NSW'))).toEqual(['-SNRA BR', 'NSW', 'NSW']);
+        expect(read(raw('FM011000 30025KT BECMG 0112/0114 BKN010'), first(sent), row(hour(1, 10), hour(2, 12), 'FM', null), becoming(12, null)))
+          .toEqual(['-SNRA BR', undefined, undefined]);
+        expect(read(raw('TEMPO 0107/0109 30025KT'), first(sent), row(hour(1, 7), hour(1, 9), 'TEMPO', null))).toEqual(['-SNRA BR', undefined]);
+      });
+
+      it('and the forecast is not certain when AWC carries something else', () => {
+        expect(read(raw('BECMG 0107/0109 30025KT'), first(sent), becoming(7, '-SN BR'))).toEqual(['BR', 'BR']);
+        expect(read(raw('BECMG 0107/0109 30025KT BECMG 0107/0109 BKN010 BECMG 0112/0114 BKN020'), first('-SN -RA'), becoming(7, sent), becoming(7, sent), becoming(12, sent)))
+          .toEqual([undefined, 'BR', 'BR', 'BR']);
+      });
+
+      it.each([[null, 'FM', 'FM011000'], [null, 'TEMPO', 'TEMPO 0110/0112'], [null, 'PROB', 'PROB30 0110/0112']])(
+        'CAVOK reads the NSW that AWC sends, and nothing else: %s %s', (_, change, head) => {
+          const group = (wxString: string) => row(hour(1, 10), hour(1, 12), change, wxString, change === 'PROB' ? { probability: 30 } : {});
+          expect(read(raw(`${head} CAVOK`), first(sent), group('NSW'))).toEqual(['-SNRA BR', 'NSW']);
+          expect(read(raw(`${head} CAVOK`), first(sent), group('SN'))).toEqual(['-SNRA BR', undefined]);
+          expect(read(raw(`${head} 9999`), first(sent), group('NSW'))).toEqual(['-SNRA BR', undefined]);
+        });
+    });
+
+    describe('bulletins as AWC published them on 2027-01-01', () => {
+      const LEFT_OUT = 'may leave out some weather of this forecast';
+      const bulletins = JSON.parse(readFileSync(new URL('../fixtures/taf-weather-2027-01-01.json', import.meta.url), 'utf8')) as TafForecast[];
+      it.each<[string, Array<string | undefined>, boolean]>([
+        ['ESSA', ['-SNRA', '-SNRA', 'SNRA BR', 'FZRA', '-SNRA', 'BR'], false],
+        ['LSGG', [undefined, 'RA', undefined, 'RA', undefined, 'NSW', 'SHRA'], false],
+        ['EPKK', ['NSW', 'NSW', undefined, 'NSW'], false],
+        ['UHSS', ['+SHSN BLSN', '+SHSN BLSN', '+SHSN BLSN'], false],
+        ['OITR', ['-SN BR', '-SN BR', '-SN BR', 'BR', undefined], true],
+        ['UTAV', ['-SHRA', 'SHRA', '+SHRA', undefined], true]
+      ])('%s', (icaoId, expected, isLeftOut) => {
+        const taf = bulletins.find(each => each.icaoId === icaoId) as TafForecast;
+        expect(decodeTafGroups(taf).groups.map(group => group.weather)).toEqual(expected);
+        const text = renderTafSection({ kind: 'own', taf }, { station: icaoId } as Parameters<typeof renderTafSection>[1]);
+        expect(text.split(LEFT_OUT)).toHaveLength(isLeftOut ? 2 : 1);
+      });
+
+      it.each([
+        ['a mixed group beside a word that is not understood', '-SNRA BR LIMITED', ['-SN -RA BR'], true],
+        ['a group with no row', '-RA INTER 0107/0109 +TSRAGR', ['-RA'], true],
+        ['weather joined by a slash', 'BR/HZ', ['HZ BR'], true],
+        ['the same, and AWC sent none', 'BR/HZ', [null], true],
+        ['a damaged word that AWC could read', '-RA,', ['-RA'], true],
+        ['a field that is no text', '-RA', [7], true],
+        ['two groups with equal times', 'CAVOK TEMPO 0107/0109 -SNRA TEMPO 0107/0109 BR', [null, '-SN -RA', 'BR'], true],
+        ['all words shown', '-RA BR LIMITED', ['-RA BR'], false],
+        ['no weather at all', '9999 LIMITED', [null], false],
+        ['the GR that AWC makes of GRID', '-RA QNH2992INS ALL WINDS GRID', ['-RA GR'], false],
+        ['a hail that is there, beside GRID', '-SHGR QNH2992INS ALL WINDS GRID', ['GR'], true],
+        ['a remark', '-RA RMK SN', ['-RA SN'], false]
+      ])('a line says that weather may be left out, and only then: %s', (_, body, sent, isLeftOut) => {
+        const taf = { icaoId: 'KTST', rawTAF: `TAF KTST 010520Z 0106/0212 ${body}`, fcsts: sent.map((wxString, index) =>
+          (index === 0 ? first(wxString as string) : row(hour(1, 7), hour(1, 9), 'TEMPO', wxString as string))) };
+        expect(renderTafSection({ kind: 'own', taf }, { station: 'KTST' } as Parameters<typeof renderTafSection>[1]).includes(LEFT_OUT)).toBe(isLeftOut);
+      });
+    });
+
+    describe('the single rules of the reader', () => {
+      const certain = (raw: string, ...more: TafForecastGroup[]) => read(raw, first('-RA -SN'), ...more)[0] === '-RASN';
+      const body = (more: string): string => `TAF KTST 010520Z 0106/0212 -RASN ${more}`;
+
+      it.each(['M1/4SM', '1 1/2SM', 'P6SM', '29006KMH', '01008G14MPS', 'P99KT', '290P99KT', '2000SE', '9999NDV', '310V010', 'BKN030///', 'VV///', 'NSC', 'T03/0112Z', 'TM25/0112Z', 'WS020/12020KT'])(
+        'reads %s', word => {
+          expect(certain(body(word))).toBe(word !== 'P99KT');
+        });
+      it.each(['-', '+', 'VC', 'LASTING', 'AMDS', 'XRMK'])('does not understand %s', word => {
+        expect(read(body(word), first('-RA -SN'))).toEqual([undefined]);
+      });
+      it.each(['REMARK', 'remark', 'rmk', 'RMK'])('ends at %s', word => {
+        expect(certain(body(`${word} what ever`))).toBe(true);
+      });
+      it('knows a station with digits', () => {
+        expect(certain('TAF K1V4 010520Z 0106/0212 -RASN')).toBe(true);
+      });
+      it('reads NSW', () => {
+        expect(read(body('BECMG 0107/0109 NSW'), first('-RA -SN'), row(hour(1, 7), hour(2, 12), 'BECMG', 'NSW', { timeBec: hour(1, 9) }))).toEqual(['-RASN', 'NSW']);
+      });
+      it('reads INTER, alone and with a chance', () => {
+        const inter = (more = {}) => row(hour(1, 7), hour(1, 9), 'INTER', '+SHSN -RA', more);
+        expect(read(body('INTER 0107/0109 +SHSNRA'), first('-RA -SN'), inter())).toEqual(['-RASN', '+SHSNRA']);
+        expect(read(body('PROB30 INTER 0107/0109 +SHSNRA'), first('-RA -SN'), inter({ probability: 30 }))).toEqual(['-RASN', '+SHSNRA']);
+      });
+      it('a row whose end cannot be read makes all uncertain', () => {
+        expect(certain(body('FM011200 9999'), { ...row(hour(1, 12), 0, 'FM', null), timeTo: '1' } as never)).toBe(false);
+      });
+      it.each([[7], [null], [['TAF KTST 010520Z 0106/0212 -RASN']]])('a raw text that is no text gives no weather: %j', raw => {
+        expect(read(raw as never, first('-RASN'))).toEqual([undefined]);
+      });
+    });
+
     it('one row does not stand for two raw groups', () => {
       const raw = 'TAF KTST 010520Z 0106/0212 CAVOK TEMPO 0107/0109 +SHRA TEMPO 0107/0109 +SN';
       const tempo = (wxString: string) => row(hour(1, 7), hour(1, 9), 'TEMPO', wxString);
@@ -269,12 +373,17 @@ describe('wind shear and storm clouds of a TAF group', () => {
   });
 
   it.each([
+    ...['', '///', 'VV', 'bkn', 'XYZ'].map((cover): [string, unknown[], null] => [`the cover "${cover}"`, [{ cover, base: 200 }], null]),
     ['a layer with no cover', [{ cover: null, base: 300 }], null], ['a cover that is a number', [{ cover: 8, base: 300 }], null],
     ['a layer that is no object', [7], null], ['one damaged layer of two', [{ cover: 'SCT', base: 2000 }, null], null],
     ['a vertical visibility that is text', [{ cover: 'SCT', base: 2000 }], '200']
   ])('says nothing about a ceiling with %s', (_, layers, vertVis) => {
     const [line] = lines('29006KT', { clouds: layers as never, vertVis: vertVis as never });
     expect(line).toBe('- 2027-01-01 06:00Z to 12:00Z, Initial: wind 290° at 6 kt');
+  });
+
+  it.each(['FEW', 'SCT', 'CLR', 'SKC', 'NSC', 'NCD', 'CAVOK'])('%s is no ceiling', cover => {
+    expect(lines('29006KT', { clouds: [{ cover, base: null }] })[0]).toContain('; no ceiling');
   });
 
   it('prints no cover that is not a known code', () => {
