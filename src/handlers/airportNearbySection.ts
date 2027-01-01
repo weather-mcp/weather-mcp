@@ -14,7 +14,8 @@
  * - without it, only after every other section ended with nothing. So a country with many stations of its own costs
  *   no request in most answers.
  *
- * **The wait** is `AIRPORT_WAIT_MS` from the main answer, or from the end of the other sections, and never ends later than
+ * **The wait** is `AIRPORT_WAIT_MS` from the main answer, or from the end of the sections that the request waited for when
+ * that is later (the time of Canada and Singapore is not charged to the airport), and never ends later than
  * `MEASURED_SECTION_WAIT_MS` after the main answer, when those end too. So no answer takes longer than the slowest one
  * with a national section could. A request on its way goes on, and its answer is cached.
  *
@@ -64,6 +65,14 @@ function warnOmitted(error: unknown): void {
   });
 }
 
+/** The one line after an expired wait: at the end of the request, because the service may have written it. */
+function logExpired(reading: Promise<unknown> = Promise.resolve()): void {
+  void reading.then(
+    () => logger.info('Airport report section omitted: wait expired', { service: LOG_SERVICE }),
+    warnOmitted
+  );
+}
+
 function choose(hand: AirportInHand, nowMs: number): ReturnType<typeof selectAirportReport> {
   return selectAirportReport(hand.reports, hand.latitude, hand.longitude, hand.elevationM, nowMs, hand.mainTemperatureC);
 }
@@ -87,6 +96,12 @@ export function startAirportNearby(
   const readUnless = async (answered: Promise<boolean>): Promise<AirportRow[] | null> =>
     (await answered) || ended ? null : source.getAirportReportsNear(latitude, longitude);
 
+  /** What `others` said, and when. */
+  const endOf = (others: Promise<boolean>): Promise<{ yes: boolean; atMs: number }> =>
+    others.then((yes) => ({ yes, atMs: performance.now() }));
+
+  // Before the read, so that the time is noted before the request starts.
+  const earlyEnd = early === undefined ? undefined : endOf(early);
   const started = early === undefined ? undefined : readUnless(early);
   // A main request that fails abandons this one, so its rejection is handled from the start.
   started?.catch(() => undefined);
@@ -96,10 +111,16 @@ export function startAirportNearby(
       ended = true;
       return null;
     }
-    const lastMs = performance.now() + MEASURED_SECTION_WAIT_MS;
-    if (started === undefined && (await answered)) return null;
-    const waitMs = Math.min(AIRPORT_WAIT_MS, lastMs - performance.now());
-    if (waitMs <= 0) return null;
+    const mainMs = performance.now();
+    const others = await (earlyEnd ?? endOf(answered));
+    if (others.yes) return null;
+    // The request starts when the others end, so their time is not charged to it.
+    const endMs = Math.min(Math.max(mainMs, others.atMs) + AIRPORT_WAIT_MS, mainMs + MEASURED_SECTION_WAIT_MS);
+    const waitMs = endMs - performance.now();
+    if (waitMs <= 0) {
+      logExpired(started);
+      return null;
+    }
 
     const hand: AirportInHand = {
       reports: [], latitude, longitude, elevationM, mainTemperatureC, ...(timezone === undefined ? {} : { timezone })
@@ -121,10 +142,7 @@ export function startAirportNearby(
         return Promise.race([read, otherAnswers]);
       },
       warnOmitted,
-      () => void reading.then(
-        () => logger.info('Airport report section omitted: wait expired', { service: LOG_SERVICE }),
-        warnOmitted
-      )
+      () => logExpired(reading)
     );
     ended = true;
     return outcome === '' ? null : hand;

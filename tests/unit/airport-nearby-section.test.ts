@@ -250,8 +250,14 @@ describe('the request and the wait', () => {
   });
 
   it('another section with text ends the wait at once', async () => {
+    // The clock stands still, so a wait for the timer would never end (M3).
+    useClock();
     const finish = startAirportNearby(source(() => new Promise(() => undefined)), SUVA.latitude, SUVA.longitude, no);
-    expect(airportNearbyText(await finish(10, 25, Promise.resolve(true)), METRIC_PREFERENCES, NOW)).toBe('');
+    let hand: AirportInHand | null | undefined;
+    void finish(10, 25, Promise.resolve(true)).then((value) => { hand = value; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hand).toBeDefined();
+    expect(airportNearbyText(hand ?? null, METRIC_PREFERENCES, NOW)).toBe('');
     expect(info).not.toHaveBeenCalled();
   });
 
@@ -315,6 +321,30 @@ describe('the request and the wait', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
     const from = source(async () => { clock.mockReturnValue(start + tookMs); return [metar()]; });
     expect((await startAirportNearby(from, SUVA.latitude, SUVA.longitude, no)(10, 25, no)) !== null).toBe(shown);
+  });
+
+  // M1: what the request waited for is not charged to it, up to 6 s from the main answer.
+  it.each([
+    [100, 1_999, true], [1_750, 1_999, true], [1_750, 2_001, false], [2_250, 20, true], [5_000, 999, true], [5_000, 1_001, false]
+  ])('an early section that ends after %i ms with nothing, and a report %i ms later: shown %s', async (endMs, tookMs, shown) => {
+    useClock();
+    const from = source(async () => { await new Promise((resolve) => setTimeout(resolve, tookMs)); return [metar()]; });
+    const early = new Promise<boolean>((resolve) => { setTimeout(() => resolve(false), endMs); });
+    let hand: AirportInHand | null | undefined;
+    void startAirportNearby(from, SUVA.latitude, SUVA.longitude, early)(10, 25, early).then((value) => { hand = value; });
+    await vi.advanceTimersByTimeAsync(endMs + tookMs + 1);
+    expect(hand !== undefined && hand !== null).toBe(shown);
+  });
+
+  it('an early section that ends with text: no request, no wait and no line', async () => {
+    useClock();
+    const from = source(async () => [metar()]);
+    const early = new Promise<boolean>((resolve) => { setTimeout(() => resolve(true), 2_250); });
+    const pending = startAirportNearby(from, SUVA.latitude, SUVA.longitude, early)(10, 25, early);
+    await vi.advanceTimersByTimeAsync(2_250);
+    expect(await pending).toBeNull();
+    expect(from.getAirportReportsNear).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   it('no model answer: a request that waits never starts, and a failed one is handled', async () => {
@@ -542,6 +572,28 @@ describe('in get_current_conditions', () => {
     expect(text).toBeUndefined();
     await vi.advanceTimersByTimeAsync(2);
     expect(text?.includes('## Measured nearby (airport report)')).toBe(shown);
+  });
+
+  it.each([['Canada', 43.65, -79.38, 'ca', 7], ['Singapore', 1.3, 103.8, 'sg', 5]])('%s gave nothing after 2250 ms: the airport is still asked', async (_name, latitude, longitude, country_code, place) => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    const slow = (value: unknown) => async (): Promise<unknown> => { await new Promise((resolve) => setTimeout(resolve, 2_250)); return value; };
+    const service = {
+      getReadingsNear: slow([]), getWbgt: slow(null), getRainfall: slow(null), getTemperature: slow(null), getHumidity: slow(null)
+    };
+    const from = source(async () => [metar({ icaoId: 'TEST', lat: latitude, lon: longitude })]);
+    const optional: unknown[] = Array(11).fill(undefined);
+    optional[place] = service;
+    const all: unknown[] = [
+      { location_name: 'here', source: 'openmeteo', units: 'metric' }, {}, { getCurrentConditions: async () => MODEL, getWeatherDescription: () => 'TESTWX' },
+      { isAvailable: () => false }, { get: () => ({ name: 'Here', latitude, longitude, country_code, saved_at: '', updated_at: '' }) }, {}, ...optional, from
+    ];
+    let text: string | undefined;
+    void handleGetCurrentConditions(...(all as unknown as Args)).then((answer) => { text = answer.content[0].text; });
+    await vi.advanceTimersByTimeAsync(2_249);
+    expect(text).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(text).toContain('## Measured nearby (airport report)');
   });
 
   it('a main answer that fails later ends the section, with no request left behind', async () => {
