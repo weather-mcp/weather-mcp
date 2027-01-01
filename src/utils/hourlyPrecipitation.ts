@@ -90,6 +90,23 @@ export function needsHourlyPrecipitation(
     observedPrecipitationMm(properties.precipitationLast6Hours) === null;
 }
 
+/**
+ * Has this report no place at all for rain or snow? True only when it has no weather text, no weather code, no amount and
+ * an empty raw text. The raw text decides: an airport that saw no rain sends one, and leaves the other three empty, so
+ * for it the silence does mean something (KCCU, 2026-12-31: `AUTO 24007KT 10SM CLR M04/M13 A3015 RMK AO2`). NWS gives
+ * it as `''` for road, snow and citizen stations; one that is missing proves nothing. A field that is there and could
+ * not be read, or an amount that NWS refused, is not silence.
+ */
+export function isSilentOnPrecipitation(observation: ObservationResponse, unreadable: readonly string[]): boolean {
+  const { textDescription, presentWeather, rawMessage, ...rest } = observation.properties;
+  const amounts = ['precipitationLastHour', 'precipitationLast3Hours', 'precipitationLast6Hours'] as const;
+  const isBlank = (value: unknown): boolean => value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+  return isBlank(textDescription) && typeof rawMessage === 'string' && isBlank(rawMessage) &&
+    (isBlank(presentWeather) || (Array.isArray(presentWeather) && presentWeather.length === 0)) &&
+    amounts.every(field => isBlank(rest[field]?.value) && !unreadable.includes(field)) &&
+    !unreadable.includes('textDescription');
+}
+
 export interface HourlyPrecipitation {
   /** When the hour of the amounts ended: the report's own time. */
   timestamp: string;

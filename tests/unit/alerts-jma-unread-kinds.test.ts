@@ -48,6 +48,8 @@ const OTHER_CODE = '130040';
 const LABEL = '東京地方 (Tokyo Region)';
 const OFFICE = '気象庁';
 const ISSUED = '2026-09-03T13:28:00+09:00';
+/** The stamp as published, and the same moment on the clock of Japan. */
+const ISSUED_SHOWN = `${ISSUED} (Sep 3, 2026, 1:28 PM GMT+9)`;
 
 // ---------------------------------------------------------------------------
 // Expected copy, pinned whole
@@ -59,7 +61,7 @@ const NOTE_TWO = `*Note: 2 warning entries for ${LABEL} in this bulletin could n
 function state5(office: string): string {
   return (
     `ℹ️ **No warnings are in force for ${LABEL} in the bulletin that could be read.**\n\n` +
-    `*The bulletin from ${office} at ${ISSUED} carries nothing for this area, but the caveat above means it may not be the current picture, so this could not be confirmed — this is not an all-clear.*\n\n`
+    `*The bulletin from ${office} at ${ISSUED_SHOWN} carries nothing for this area, but the caveat above means it may not be the current picture, so this could not be confirmed — this is not an all-clear.*\n\n`
   );
 }
 
@@ -68,13 +70,13 @@ const CLEAR_LINE = `✅ **No active weather warnings for ${LABEL}.**`;
 function clearQuiet(office: string): string {
   return (
     `${CLEAR_LINE}\n\n` +
-    `*Checked against the current bulletin from ${office} at ${ISSUED} — no warnings in force in any area of that bulletin.*\n\n`
+    `*Checked against the current bulletin from ${office} at ${ISSUED_SHOWN} — no warnings in force in any area of that bulletin.*\n\n`
   );
 }
 
 const CLEAR_HEDGED =
   `${CLEAR_LINE}\n\n` +
-  `*Checked against the current bulletin from ${OFFICE} at ${ISSUED} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`;
+  `*Checked against the current bulletin from ${OFFICE} at ${ISSUED_SHOWN} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`;
 
 /** The text between the JMA header's location line and the attribution footer; throws when the shape is not there (G96). */
 function block(text: string): string {
@@ -183,7 +185,7 @@ describe('JMA unread kinds — the matched area', () => {
       );
       const out = block(await callAlerts(jma, { detail }));
 
-      expect(out.startsWith(NOTE_TWO + `⚠️ **1 active warning for ${LABEL}**\n\n*Issued by ${OFFICE} at ${ISSUED}.*\n\n`)).toBe(true);
+      expect(out.startsWith(NOTE_TWO + `⚠️ **1 active warning for ${LABEL}**\n\n*Issued by ${OFFICE} at ${ISSUED_SHOWN}.*\n\n`)).toBe(true);
       expect(out).not.toContain(CLEAR_LINE);
       if (detail === 'summary') {
         expect(out).toContain('- **Warning:** 1\n');
@@ -230,7 +232,7 @@ describe('JMA unread kinds — another area', () => {
 
     expect(out).toBe(
       `${CLEAR_LINE}\n\n` +
-        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED} — 1 warning in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED_SHOWN} — 1 warning in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
     );
   });
 
@@ -245,7 +247,7 @@ describe('JMA unread kinds — another area', () => {
 
     expect(out).toBe(
       `${CLEAR_LINE}\n\n` +
-        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED} — 2 warnings in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED_SHOWN} — 2 warnings in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
     );
   });
 
@@ -272,7 +274,7 @@ describe('JMA unread kinds — another area', () => {
 
     expect(out).toBe(
       `${CLEAR_LINE}\n\n` +
-        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED} — 1 warning in force in other areas of that bulletin, none for this one.*\n\n`
+        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED_SHOWN} — 1 warning in force in other areas of that bulletin, none for this one.*\n\n`
     );
   });
 });
@@ -336,7 +338,7 @@ describe('JMA unread kinds — end to end through JmaService', () => {
     const out = block(await callAlerts(serve(doc(Array.from({ length: 101 }, () => kindXml('大雨警報'))))));
 
     expect(
-      out.startsWith(NOTE_ONE + `⚠️ **100 active warnings for ${LABEL}**\n\n*Issued by ${E2E_OFFICE} at ${ISSUED}.*\n\n`)
+      out.startsWith(NOTE_ONE + `⚠️ **100 active warnings for ${LABEL}**\n\n*Issued by ${E2E_OFFICE} at ${ISSUED_SHOWN}.*\n\n`)
     ).toBe(true);
     expect(out).not.toContain(CLEAR_LINE);
   });
@@ -351,6 +353,25 @@ describe('JMA unread kinds — end to end through JmaService', () => {
 // ---------------------------------------------------------------------------
 // G19: the summary's alerts section is a second render site
 // ---------------------------------------------------------------------------
+
+describe('the time of the bulletin', () => {
+  const quiet = (reportDateTime: string): JmaService =>
+    makeJmaFake({ publishingOffice: OFFICE, reportDateTime, areas: [areaFixture(TOKYO_CODE, { kinds: [{ ...QUIET_MARKER }] })] });
+  const summaryText = async (jma: JmaService, time_format: string): Promise<string> =>
+    (await handleGetWeatherSummary(
+      { ...TOKYO, include: ['alerts'], time_format }, {} as unknown as NOAAService, {} as unknown as OpenMeteoService,
+      {} as unknown as NCEIService, emptyStore, emptyGeocoding, undefined, undefined, nominatimJp(), googleNoKey, undefined, jma
+    )).content[0].text;
+
+  it('stands beside the stamp on the clock of Japan, in the clock form of the call', async () => {
+    expect(await summaryText(quiet(ISSUED), '12h')).toContain(` at ${ISSUED} (Sep 3, 2026, 1:28 PM GMT+9) — `);
+    expect(await summaryText(quiet(ISSUED), '24h')).toContain(` at ${ISSUED} (Sep 3, 2026, 13:28 GMT+9) — `);
+  });
+
+  it.each(['2026-09-03T13:28:00', 'soon', '2026-02-30T13:28:00+09:00'])('%s names no certain moment, and stands alone', async stamp => {
+    expect(await callAlerts(quiet(stamp))).toContain(` at ${stamp} — `);
+  });
+});
 
 describe('JMA unread kinds — get_weather_summary', () => {
   it('an empty matched area with an unread entry renders no ✅ in the summary\'s alerts section', async () => {

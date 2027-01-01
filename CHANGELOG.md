@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **US current conditions name the station.** The line read `https://api.weather.gov/stations/KCCU`. It now reads like `Copper Mountain - Red Cliff Pass (KCCU), 5.2 mi away, elevation 12028ft`, with the units that you set. What NWS does not give is left out.
+- **The count of warnings says how many begin later.** `⚠️ **2 active alerts found**` could stand over a storm that starts in two days. It now reads `⚠️ **2 active alerts found** (1 of them begins later)`. This is for the US, the European countries of MeteoAlarm and MET Norway's own list, whose start times are certain. The count, the order and every all-clear are unchanged.
+- **Past snowfall in metric units is in cm**, as in the forecast. `get_historical_weather` gave `12.0 mm`, which reads like water; it now gives `1.2 cm`. Inches are unchanged.
+- **A US station that reports neither weather nor precipitation says so.** Road and citizen stations send nothing about rain or snow, and the silence read as dry. A line now says `**Rain or snow:** not in the report of this station. This does not mean that it is dry.`
+- **The time of a Japanese warning bulletin is easier to read.** Beside the published `2027-01-01T04:59:00+09:00` stands `(Jan 1, 2027, 4:59 AM GMT+9)`, in the 12-hour or 24-hour form of your setting.
 - **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
 
 ## [1.152.4] - 2026-12-31

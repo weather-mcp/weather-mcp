@@ -282,7 +282,7 @@ describe('which countries', () => {
       const source = fromFeed('dk', [withAreas(entry, area)]);
       expect(Object.keys((await source.getWarnings('dk'))[0])).not.toContain('rings');
       const answer = await ask('dk', COPENHAGEN, source);
-      expect(answer.startsWith(head('dk', COPENHAGEN) + OLD_NOTE + '⚠️ **1 active warning for Denmark**\n\n🟡 **Black ice**')).toBe(true);
+      expect(answer.startsWith(head('dk', COPENHAGEN) + OLD_NOTE + '⚠️ **1 active warning for Denmark** (it begins later)\n\n🟡 **Black ice**')).toBe(true);
       expect(answer).toContain(`${line}**Issued:**`);
       expect(answer).not.toMatch(/For your point|Elsewhere in|Area note/);
     }
@@ -305,7 +305,7 @@ describe('the recorded feeds: a town outside the outline of its own region', () 
 
   it('Haparanda, standard: a whole answer', async () => {
     expect(await ask('se', HAPARANDA, fromFeed('se', recorded.sweden))).toBe(
-      head('se', HAPARANDA) + `\n${note('Sweden')}\n\n⚠️ **12 active warnings for Sweden**\n\n` +
+      head('se', HAPARANDA) + `\n${note('Sweden')}\n\n⚠️ **12 active warnings for Sweden** (all of them begin later)\n\n` +
         '**For your point: 3** (Yellow: 3)\n\n' + nearLine(3) +
         swedish('Black ice', 'Northern Norrland coastal region', ['08:27', '25 11:00', '25 20:00'], { certainty: 'Possible', areaNote: NEAR_NOTE }) +
         swedish(GALE, 'Bay of Bothnia', ['19:38', '27 01:00', '27 13:00'], { areaNote: NEAR_NOTE }) +
@@ -326,7 +326,7 @@ describe('the recorded feeds: a town outside the outline of its own region', () 
 
   it('Haparanda, summary: the counts of before, then the two groups without blocks', async () => {
     expect(await ask('se', HAPARANDA, fromFeed('se', recorded.sweden), { detail: 'summary' })).toBe(
-      head('se', HAPARANDA) + `\n${note('Sweden')}\n\n⚠️ **12 active warnings for Sweden**\n\n` +
+      head('se', HAPARANDA) + `\n${note('Sweden')}\n\n⚠️ **12 active warnings for Sweden** (all of them begin later)\n\n` +
         '**By severity:** Moderate: 12\n**By colour:** Yellow: 12\n**Issued:** 2026-12-25 08:27 (+00:00) to 2026-12-25 20:04 (+00:00)\n\n' +
         '**For your point: 3** (Yellow: 3)\n\n' + nearLine(3) + '**Elsewhere in Sweden: 9** (Yellow: 9)\n\n' +
         COUNTS_ONLY + footer('SMHI')
@@ -335,7 +335,7 @@ describe('the recorded feeds: a town outside the outline of its own region', () 
 
   it('Chur: "Landquart-Chur" ends 0.3 km before the town, and is for the point', async () => {
     const answer = await ask('ch', CHUR, fromFeed('ch', recorded.switzerland));
-    expect(answer).toContain('⚠️ **79 active warnings for Switzerland**\n\n**For your point: 5** (Yellow: 5)\n\n' + nearLine(2));
+    expect(answer).toContain('⚠️ **79 active warnings for Switzerland** (13 of them begin later)\n\n**For your point: 5** (Yellow: 5)\n\n' + nearLine(2));
     const [forPoint, elsewhere] = parts(answer, 'Switzerland');
     expect(blocks(forPoint).sort()).toEqual([
       'Gale force wind: Schanfigg',
@@ -359,7 +359,7 @@ describe('the recorded feeds: a town outside the outline of its own region', () 
 
   it('Davos: three over the point and six beside it, of 79', async () => {
     const answer = await ask('ch', DAVOS, fromFeed('ch', recorded.switzerland));
-    expect(answer.startsWith(head('ch', DAVOS) + `\n${note('Switzerland')}${HEIGHTS}\n\n⚠️ **79 active warnings for Switzerland**\n\n**For your point: 9** (Yellow: 9)\n\n` + nearLine(6))).toBe(true);
+    expect(answer.startsWith(head('ch', DAVOS) + `\n${note('Switzerland')}${HEIGHTS}\n\n⚠️ **79 active warnings for Switzerland** (13 of them begin later)\n\n**For your point: 9** (Yellow: 9)\n\n` + nearLine(6))).toBe(true);
     const [forPoint, elsewhere] = parts(answer, 'Switzerland');
     const first = blocks(forPoint);
     expect(first.filter(line => !line.startsWith('~')).sort()).toEqual(['Gale force wind: Davos', 'Snowfall: Davos', 'Strong rainfall: Davos']);
@@ -383,7 +383,7 @@ describe('the recorded feeds: a town outside the outline of its own region', () 
 
   it('Tallinn: the gales of the western Gulf of Finland, 1.2 km from the centre', async () => {
     const answer = await ask('ee', TALLINN, fromFeed('ee', recorded.estonia), { detail: 'full' });
-    expect(answer).toContain(`${note('Estonia')}\n\n⚠️ **25 active warnings for Estonia**\n\n**For your point: 4** (Yellow: 4)\n\n` + nearLine(4));
+    expect(answer).toContain(`${note('Estonia')}\n\n⚠️ **25 active warnings for Estonia** (all of them begin later)\n\n**For your point: 4** (Yellow: 4)\n\n` + nearLine(4));
     const [forPoint, elsewhere] = parts(answer, 'Estonia');
     expect(blocks(forPoint)).toEqual(Array.from({ length: 4 }, () => '~Wind Level 1: Western Gulf of Finland'));
     expect(blocks(elsewhere)).toHaveLength(21);
@@ -393,7 +393,7 @@ describe('the recorded feeds: a town outside the outline of its own region', () 
     vi.setSystemTime(new Date(RIGA_CLOCK));
     const answer = await ask('lv', RIGA, fromFeed('lv', recorded.latvia));
     expect(answer).toContain(
-      `${note('Latvia')}\n\n⚠️ **4 active warnings for Latvia**\n\n**For your point: 3** (Yellow: 3)\n\n` +
+      `${note('Latvia')}\n\n⚠️ **4 active warnings for Latvia** (2 of them begin later)\n\n**For your point: 3** (Yellow: 3)\n\n` +
         '*2 of them have no usable area published, so they may apply to your point.*\n\n🟡 **Yellow Fog Warning**'
     );
     const [forPoint, elsewhere] = parts(answer, 'Latvia');
@@ -409,7 +409,7 @@ describe('the United Kingdom', () => {
   it('Stirling: the rain area ends 0.1 km before the town', async () => {
     const answer = await ask('gb', STIRLING, fromFeed('gb', recorded['united-kingdom']));
     expect(answer).toContain(
-      head('gb', STIRLING) + `\n${note('the United Kingdom')}\n\n⚠️ **2 active warnings for United Kingdom**\n\n**For your point: 1** (Yellow: 1)\n\n` +
+      head('gb', STIRLING) + `\n${note('the United Kingdom')}\n\n⚠️ **2 active warnings for United Kingdom** (all of them begin later)\n\n**For your point: 1** (Yellow: 1)\n\n` +
         ONE_NEAR + '🟡 **Yellow rain warning**'
     );
     expect(answer).toContain('**Elsewhere in the United Kingdom: 1** (Orange: 1)\n\n🟠 **Flood Warning: South Hayling');
@@ -417,7 +417,7 @@ describe('the United Kingdom', () => {
 
   it('London, summary: a whole answer with none for the point', async () => {
     expect(await ask('gb', LONDON, fromFeed('gb', recorded['united-kingdom']), { detail: 'summary' })).toBe(
-      head('gb', LONDON) + `\n${note('the United Kingdom')}\n\n⚠️ **2 active warnings for United Kingdom**\n\n` +
+      head('gb', LONDON) + `\n${note('the United Kingdom')}\n\n⚠️ **2 active warnings for United Kingdom** (all of them begin later)\n\n` +
         '**By severity:** Severe: 1 | Moderate: 1\n**By colour:** Orange: 1 | Yellow: 1\n' +
         '**Issued:** 2026-12-25 10:17 (+00:00) to 2026-12-25 16:30 (+00:00)\n\n' +
         none('the United Kingdom') + '**Elsewhere in the United Kingdom: 2** (Orange: 1 | Yellow: 1)\n\n' +

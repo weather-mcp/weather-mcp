@@ -248,7 +248,7 @@ describe('JMA unreadKinds — a nested-name issued Kind through get_alerts', () 
     expect(match[1]).toBe(
       `*Note: 1 warning entry for ${LABEL} in this bulletin could not be read and is not shown.*\n\n` +
         `ℹ️ **No warnings are in force for ${LABEL} in the bulletin that could be read.**\n\n` +
-        `*The bulletin from テスト at ${ISSUED} carries nothing for this area, but the caveat above means it may not be the current picture, so this could not be confirmed — this is not an all-clear.*\n\n`
+        `*The bulletin from テスト at ${ISSUED} (Sep 3, 2026, 1:28 PM GMT+9) carries nothing for this area, but the caveat above means it may not be the current picture, so this could not be confirmed — this is not an all-clear.*\n\n`
     );
     expect(text).not.toContain(CLEAR_LINE);
     expect(Object.hasOwn(result, 'isError')).toBe(false);

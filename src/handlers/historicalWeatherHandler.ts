@@ -20,7 +20,7 @@ import {
   formatWindSpeedQV,
   formatPressureFromPa,
   formatAmount,
-  snowfallToPrecipUnit,
+  formatSnowfallDepth,
 } from '../utils/unitFormat.js';
 import { ApiConstants, FormatConstants, DisplayThresholds } from '../config/displayThresholds.js';
 import { isInUS } from '../utils/geography.js';
@@ -684,7 +684,7 @@ export async function handleGetHistoricalWeather(
 
             const snowfall = weatherData.hourly.snowfall?.[i];
             if (snowfall != null && snowfall > 0) {
-              output += `- **Snowfall:** ${formatAmount(snowfallToPrecipUnit(snowfall, prefs), precipU, 1)}\n`;
+              output += `- **Snowfall:** ${formatSnowfallDepth(snowfall, prefs)}\n`;
               shownForHour.snowfall = true;
             }
 
@@ -797,7 +797,7 @@ export async function handleGetHistoricalWeather(
 
             const snowfallSum = weatherData.daily.snowfall_sum?.[i];
             if (snowfallSum != null && snowfallSum > 0) {
-              output += `- **Snowfall:** ${formatAmount(snowfallToPrecipUnit(snowfallSum, prefs), precipU, 1)}\n`;
+              output += `- **Snowfall:** ${formatSnowfallDepth(snowfallSum, prefs)}\n`;
             }
             output += pastSnowDepthRow(
               finiteSampleAt(weatherData.daily.snow_depth_max, i),

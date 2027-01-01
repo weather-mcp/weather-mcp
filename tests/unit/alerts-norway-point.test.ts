@@ -203,7 +203,7 @@ describe('the recorded list of 25 December', () => {
 
   it('Hvaler: the gale over the point first, then the eight others', async () => {
     const text = await ask(HVALER, { meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList() });
-    expect(text.startsWith(head(HVALER) + GROUPED_NOTE + '⚠️ **9 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n🟡 **Gale** — Yellow (Moderate)\n')).toBe(true);
+    expect(text.startsWith(head(HVALER) + GROUPED_NOTE + '⚠️ **9 active warnings for Norway** (6 of them begin later)\n\n**For your point: 1** (Yellow: 1)\n\n🟡 **Gale** — Yellow (Moderate)\n')).toBe(true);
     const [forPoint, elsewhere] = text.split('**Elsewhere in Norway: 8** (Yellow: 8)\n\n');
     expect(headlines(forPoint)).toEqual([LYNGOER]);
     expect(new Set(headlines(elsewhere)).size).toBe(8);
@@ -215,7 +215,7 @@ describe('the recorded list of 25 December', () => {
 
   it('Oslo: none drawn over the point, and all nine below', async () => {
     const text = await ask(OSLO, { meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList() });
-    expect(text.startsWith(head(OSLO) + GROUPED_NOTE + '⚠️ **9 active warnings for Norway**\n\n' + NONE_DRAWN + '**Elsewhere in Norway: 9** (Yellow: 9)\n\n🟡 **Gale**')).toBe(true);
+    expect(text.startsWith(head(OSLO) + GROUPED_NOTE + '⚠️ **9 active warnings for Norway** (6 of them begin later)\n\n' + NONE_DRAWN + '**Elsewhere in Norway: 9** (Yellow: 9)\n\n🟡 **Gale**')).toBe(true);
     expect(new Set(headlines(text)).size).toBe(9);
     expect(text).not.toContain('✅');
   });
@@ -223,7 +223,7 @@ describe('the recorded list of 25 December', () => {
   it('summary: the counts as before, then the two groups without blocks', async () => {
     const sources = (): Sources => ({ meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList() });
     const counts =
-      '⚠️ **9 active warnings for Norway**\n\n**By severity:** Moderate: 9\n**By colour:** Yellow: 9\n**Issued:** 2026-12-25 07:55 (+00:00) to 2026-12-25 19:01 (+00:00)\n\n';
+      '⚠️ **9 active warnings for Norway** (6 of them begin later)\n\n**By severity:** Moderate: 9\n**By colour:** Yellow: 9\n**Issued:** 2026-12-25 07:55 (+00:00) to 2026-12-25 19:01 (+00:00)\n\n';
     expect(await ask(HVALER, sources(), { detail: 'summary' })).toContain(
       head(HVALER) + GROUPED_NOTE + counts + '**For your point: 1** (Yellow: 1)\n\n**Elsewhere in Norway: 8** (Yellow: 8)\n\n' + COUNTS_ONLY + METEOALARM_FOOTER
     );
@@ -235,7 +235,7 @@ describe('the recorded list of 25 December', () => {
   it('an NVE flood with a region and no outline is for the point, with the note', async () => {
     const text = await ask(OSLO, { meteoAlarm: fromFeed(...recorded.inForce, recorded.flood), metAlerts: metList() });
     expect(text).toContain(
-      '⚠️ **10 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n' +
+      '⚠️ **10 active warnings for Norway** (6 of them begin later)\n\n**For your point: 1** (Yellow: 1)\n\n' +
         '*1 of them has no usable area published, so it may apply to your point.*\n\n🟡 **Flood risk** — Yellow (Moderate)\n'
     );
     expect(text).toContain(`**Area:** Vestland, Rogaland og helt vest i Agder\n${AREA_NOTE}`);
@@ -648,7 +648,7 @@ describe('a warning drawn beside the point', () => {
   it('Kristiansand, 0.2 km outside the recorded gale: for the point, in get_alerts and in the summary', async () => {
     const sources = (): Sources => ({ meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList(met.features) });
     const text = await ask(KRISTIANSAND, sources());
-    expect(text).toContain(GROUPED_NOTE + '⚠️ **9 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n' + ONE_NEAR + '🟡 **Gale**');
+    expect(text).toContain(GROUPED_NOTE + '⚠️ **9 active warnings for Norway** (6 of them begin later)\n\n**For your point: 1** (Yellow: 1)\n\n' + ONE_NEAR + '🟡 **Gale**');
     expect(forPoint(text)).toEqual(['Lyngoer - Oksoey']);
     expect(text).toContain('**Area:** Lyngoer - Oksoey\n' + NEAR_NOTE);
     expect(text).toContain('**Elsewhere in Norway: 8** (Yellow: 8)\n\n');

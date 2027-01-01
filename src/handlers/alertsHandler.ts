@@ -348,6 +348,19 @@ function endsAfterMessage({ expires, ends }: { expires?: unknown; ends?: unknown
   return expiresMs !== undefined && endsMs !== undefined && endsMs > expiresMs;
 }
 
+/**
+ * How many of the warnings that a headline counts begin after now, as a clause behind the count; '' when none does.
+ * `starts` has the start of each, `undefined` where nothing certain is known: that one is not counted here, and the
+ * count itself never changes. It is used only where the source gives each warning a start that this answer can trust
+ * (NWS, MeteoAlarm, MET Norway's list).
+ */
+function beginLaterClause(starts: readonly unknown[], total: number, nowMs: number): string {
+  const later = starts.filter(start => (capInstantMs(start) ?? -Infinity) > nowMs).length;
+  if (later === 0) return '';
+  if (later === total) return total === 1 ? ' (it begins later)' : ' (all of them begin later)';
+  return ` (${later} of them begin${later === 1 ? 's' : ''} later)`;
+}
+
 export async function handleGetAlerts(
   args: unknown,
   noaaService: NOAAService,
@@ -556,7 +569,7 @@ export async function handleGetAlerts(
   //     so it sits ahead of Google exactly as NOAA/ECCC/MeteoAlarm/national-CAP
   //     do — a Japanese request never reaches the branch below, key or no key.
   if (countryCode === 'jp' && jmaService) {
-    return handleJmaAlerts(resolved, jmaService, active_only, detail);
+    return handleJmaAlerts(resolved, jmaService, active_only, detail, timeFormat);
   }
 
   // 3d. Malaysia: MET Malaysia's own national list, at country level. Keyless and
@@ -802,7 +815,10 @@ async function handleNoaaAlerts(
       // Only marked messages: not "0 alerts", and never the ✅ of the empty answer.
       output += `${nwsOnlyTestsLine(markedStatuses, unreadable > 0)}\n\n`;
     } else if (active_only) {
-      output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${testClause}\n\n`;
+      const starts = alerts
+        .filter((_alert, index) => testStatuses[index] === undefined && labels[index] !== 'cancel')
+        .map(({ properties }) => properties.onset);
+      output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${beginLaterClause(starts, realCount, Date.now())}${testClause}\n\n`;
     } else {
       output += `⚠️ **${realCount} alert${realCount > 1 ? 's' : ''} found**`;
       output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : '';
@@ -2133,9 +2149,10 @@ async function handleMeteoAlarmAlerts(
     }
   } else {
     const warningPlural = listed.length > 1 ? 's' : '';
-    output += floods !== undefined
-      ? `⚠️ **${listed.length} active MeteoAlarm warning${warningPlural} for ${countryName}**\n\n`
-      : `⚠️ **${listed.length} active warning${warningPlural} for ${countryName}**\n\n`;
+    // A message with a second part can have begun with that part, so its own start is not certain.
+    const starts = listed.map(({ onset, otherBlocks }) => (otherBlocks === undefined ? onset : undefined));
+    output += `⚠️ **${listed.length} active ${floods !== undefined ? 'MeteoAlarm ' : ''}warning${warningPlural} for ${countryName}**`;
+    output += `${beginLaterClause(starts, listed.length, nowMs)}\n\n`;
     output += nonWarningLine;
 
     // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
@@ -2513,7 +2530,7 @@ function renderMetAlerts(
   const named = [...nveNamed];
 
   output += over.length > 0
-    ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point${nve.flood ? " in MET Norway's list" : ''}**\n\n`
+    ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point${nve.flood ? " in MET Norway's list" : ''}**${beginLaterClause(over.map(({ from }) => from), over.length, Date.now())}\n\n`
     : list.trimmed
       // The entries that were not read could be the ones for this point, so the cut never says "none found" (G8).
       ? `⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n`
@@ -3776,7 +3793,8 @@ async function handleJmaAlerts(
   resolved: ResolvedLocation,
   jmaService: JmaService,
   active_only: boolean,
-  detail: Detail
+  detail: Detail,
+  timeFormat: TimeFormat
 ): Promise<HandlerResult> {
   const areas = await loadJmaAreas();
   const area = resolveJmaArea(resolved.latitude, resolved.longitude, areas);
@@ -3896,9 +3914,12 @@ async function handleJmaAlerts(
   );
 
   const issued = singleLineText(result.document.reportDateTime);
-  // Times render as published, like every other international branch — JMA's
-  // licence terms require its content to be reproduced unmodified.
-  const issuedPhrase = issued ? ` at ${issued}` : '';
+  // The stamp stays as published: JMA's licence terms require its content to be reproduced unmodified.
+  // Beside it, the same moment on the clock of Japan, where the stamp names one.
+  const issuedClock = capInstantMs(issued) === undefined || issued === undefined
+    ? ''
+    : ` (${formatInTimezoneWithZone(issued, 'Asia/Tokyo', 'medium', timeFormat)})`;
+  const issuedPhrase = issued ? ` at ${issued}${issuedClock}` : '';
 
   const verdictAt = output.length;
   if (activeKinds.length === 0 && areaUnconfirmed) {

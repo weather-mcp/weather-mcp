@@ -10,6 +10,7 @@ import {
   HOURLY_PRECIPITATION_RESERVE_MS,
   HOURLY_PRECIPITATION_ROWS,
   isHourlyReport,
+  isSilentOnPrecipitation,
   needsHourlyPrecipitation,
   observedPrecipitationMm,
   pickHourlyPrecipitation,
@@ -51,6 +52,36 @@ describe('the limits', () => {
       20, 2_000, 30_000,
     ]);
   });
+});
+
+describe('isSilentOnPrecipitation', () => {
+  /** What NWS gives for a road or citizen station (E0538, 2026-12-31). */
+  const silent = (extra: Props = {}): ObservationResponse =>
+    fiveMinute({ textDescription: '', presentWeather: [], precipitationLast3Hours: mm(null), rawMessage: '', ...extra });
+
+  it('is true for a report with nothing on rain or snow and no raw text', () => {
+    expect(isSilentOnPrecipitation(silent(), [])).toBe(true);
+    expect(isSilentOnPrecipitation(silent({ textDescription: null, presentWeather: null }), ['temperature'])).toBe(true);
+  });
+
+  it.each<[string, Props]>([
+    ['the raw text of an airport, which reports rain when there is some (KCCU)', { rawMessage: 'KCCU 312355Z AUTO 24007KT 10SM CLR M04/M13 A3015 RMK AO2' }],
+    ['no raw text field at all', { rawMessage: undefined }],
+    ['a weather text', { textDescription: 'Clear' }],
+    ['a weather code', { presentWeather: [{ weather: 'rain' }] }],
+    ['weather codes of a wrong type', { presentWeather: {} }],
+    ['an amount', { precipitationLast3Hours: mm(3) }],
+    ['an amount of 0, a trace', { precipitationLastHour: mm(0) }],
+    ['an amount that NWS refused', { precipitationLast6Hours: mm(3, 'X') }],
+  ])('is false with %s', (_label, extra) => {
+    expect(isSilentOnPrecipitation(silent(extra), [])).toBe(false);
+  });
+
+  it.each(['textDescription', 'precipitationLastHour', 'precipitationLast3Hours', 'precipitationLast6Hours'])(
+    'is false when %s was there and could not be read', field => {
+      expect(isSilentOnPrecipitation(silent(), [field])).toBe(false);
+    }
+  );
 });
 
 describe('needsHourlyPrecipitation', () => {

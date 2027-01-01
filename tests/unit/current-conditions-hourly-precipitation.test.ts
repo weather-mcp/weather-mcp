@@ -547,3 +547,26 @@ describe('NOAAService.getObservations', () => {
     expect(requests).toEqual([LIST_URL, '/stations/KAAA/observations?limit=3']);
   });
 });
+
+describe('a station that reports neither weather nor an amount', () => {
+  const LINE = '**Rain or snow:** not in the report of this station. This does not mean that it is dry.';
+  const SILENT = { textDescription: '', presentWeather: [], precipitationLast3Hours: mm(null), rawMessage: '' };
+
+  it.each([['get_current_conditions', handleGetCurrentConditions, {}], ['the summary', handleGetWeatherSummary, { include: ['current'] }]] as const)(
+    'says so once, above the temperature, in %s', async (_tool, handler, args) => {
+      world(report('2026-12-25T03:30:00+00:00', SILENT));
+      const text = await call(args, handler);
+      expect(text.split(LINE)).toHaveLength(2);
+      expect(text).toContain(`\n\n${LINE}\n**Temperature:** 41°F\n`);
+      expect(text).not.toContain('**Conditions:**');
+      expect(requests).not.toContain(LIST_URL);
+    }
+  );
+
+  it('an airport report that is silent because nothing fell has no such line', async () => {
+    world(report('2026-12-25T03:30:00+00:00', { ...SILENT, rawMessage: 'KAAA 250330Z AUTO 24007KT 10SM CLR 05/04 A2997 RMK AO2' }));
+    const text = await call();
+    expect(text).toContain('**Temperature:** 41°F');
+    expect(text).not.toContain('Rain or snow');
+  });
+});

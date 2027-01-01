@@ -124,6 +124,7 @@ import {
   HOURLY_PRECIPITATION_RESERVE_MS,
   HOURLY_PRECIPITATION_ROWS,
   isHourlyReport,
+  isSilentOnPrecipitation,
   needsHourlyPrecipitation,
   observedPrecipitationMm,
   pickHourlyPrecipitation
@@ -1336,6 +1337,8 @@ async function formatNOAACurrentConditions(
   // Main conditions
   if (hasText(props.textDescription)) {
     output += `**Conditions:** ${props.textDescription}\n`;
+  } else if (isSilentOnPrecipitation(picked.observation, picked.unreadable)) {
+    output += `**Rain or snow:** not in the report of this station. This does not mean that it is dry.\n`;
   }
 
   // Temperature section.

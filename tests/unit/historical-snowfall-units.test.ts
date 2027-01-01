@@ -4,9 +4,9 @@
  * Open-Meteo reports hourly `snowfall` and daily `snowfall_sum` in **cm**
  * unless `precipitation_unit=inch` was requested. The historical handler used
  * to relabel the raw cm value with the caller's precipitation unit, silently
- * understating metric snowfall by 10x. This drives the real
- * handleGetHistoricalWeather with injected fake services (no HTTP) to prove
- * `snowfallToPrecipUnit` is applied at both display sites.
+ * understating metric snowfall by 10x, and later gave it in mm, which reads like
+ * water. It is a depth, in cm as in the forecast. This drives the real
+ * handleGetHistoricalWeather with injected fake services (no HTTP).
  *
  * See docs/global-conditions-hardening-implementation-plan.md T3 and
  * docs/global-conditions-hardening-plan.md D1.
@@ -94,7 +94,7 @@ afterEach(() => {
 
 describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
   describe('hourly observations', () => {
-    it('converts metric snowfall from cm to mm (0.5 cm -> 5.0 mm)', async () => {
+    it('prints metric snowfall in cm, as it is sent', async () => {
       const openMeteo = buildOpenMeteoFake(buildHourlyResponse(0.5));
 
       const result = await callHistorical(
@@ -108,8 +108,8 @@ describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
       );
       const text = textOf(result);
 
-      expect(text).toContain('**Snowfall:** 5.0 mm');
-      expect(text).not.toContain('0.5 mm');
+      expect(text).toContain('**Snowfall:** 0.5 cm\n');
+      expect(text).not.toMatch(/Snowfall:.* mm/);
     });
 
     it('passes imperial snowfall through unchanged with the "in" label', async () => {
@@ -131,7 +131,7 @@ describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
   });
 
   describe('daily summaries', () => {
-    it('converts metric snowfall_sum from cm to mm (1.2 cm -> 12.0 mm)', async () => {
+    it('prints metric snowfall_sum in cm, as it is sent', async () => {
       const openMeteo = buildOpenMeteoFake(buildDailyResponse(1.2));
 
       const result = await callHistorical(
@@ -145,8 +145,8 @@ describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
       );
       const text = textOf(result);
 
-      expect(text).toContain('**Snowfall:** 12.0 mm');
-      expect(text).not.toContain('1.2 mm');
+      expect(text).toContain('**Snowfall:** 1.2 cm\n');
+      expect(text).not.toMatch(/Snowfall:.* mm/);
     });
 
     it('passes imperial snowfall_sum through unchanged with the "in" label', async () => {
