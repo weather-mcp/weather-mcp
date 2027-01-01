@@ -91,6 +91,7 @@ import {
   type SunExposure
 } from '../utils/thermalStress.js';
 import { isSunUp } from '../utils/astronomy.js';
+import { coldRainNowLine } from '../utils/precipType.js';
 import { milesToKm } from '../utils/distance.js';
 import {
   OFFICE_STATION_BUDGET_MS,
@@ -1971,6 +1972,7 @@ async function formatOpenMeteoCurrentConditions(
 
   if (current.weather_code != null) {
     output += `**Conditions:** ${openMeteoService.getWeatherDescription(current.weather_code)}\n`;
+    output += coldRainNowLine(current.weather_code, current.temperature_2m, prefs);
   }
 
   if (current.temperature_2m != null) {

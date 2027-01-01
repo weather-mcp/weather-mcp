@@ -663,7 +663,7 @@ export const TOOL_DEFINITIONS = {
         },
         include_astronomy: {
           type: 'boolean' as const,
-          description: 'Include astronomy details for each forecast day (default: false, daily forecasts only). Use when asked about the moon phase, a full moon or new moon, moonrise/moonset, golden hour, twilight, or "when does it get dark".',
+          description: 'Include astronomy details for each forecast day (default: false, daily forecasts only). Use when asked about the moon phase, a full moon or new moon, moonrise/moonset, golden hour, twilight, sunrise or sunset in the US, or "when does it get dark".',
           default: false
         },
         include_discussion: {

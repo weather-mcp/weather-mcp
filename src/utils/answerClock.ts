@@ -17,6 +17,7 @@
 
 import { DateTime, IANAZone } from 'luxon';
 import { dayHours, isOnClockOf } from './pastClock.js';
+import { addCalendarDays, localHourOf } from './pastDays.js';
 import { formatWallClockDate } from './timezone.js';
 import { isReadable } from './unfinishedDay.js';
 import { presentZone } from './zoneRules.js';
@@ -170,7 +171,7 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
 }
 
 /** The instant at which the clock hour that runs at `ms` began. `zone` is one that can be read, as it is at `ms`. */
-export function clockHourBegan(ms: number, zone: string): number {
+function clockHourBegan(ms: number, zone: string): number {
   return ms - (ms + IANAZone.create(zone).offset(ms) * 60_000) % HOUR_MS;
 }
 
@@ -198,6 +199,111 @@ export function firstHourNotOver(hours: PlaceHours<{ time: string[] }>, ms: numb
   const index = time.findIndex((label, i) => label.slice(0, 13) >= hour && corrected.instants[i] >= began);
   if (index !== -1) return index;
   return time[time.length - 1]?.slice(0, 10) === hour.slice(0, 10) ? time.length : undefined;
+}
+
+/**
+ * The row to begin an hourly forecast at: the first one whose hour is not over at `ms`, by its instant, and that is not
+ * of a day before that of the running local `hour`. In a zone with a part hour the rows stand at a quarter or at half
+ * past, so at 4:06 that is the row of 3:45 and not that of 4:45. The label cannot decide: where the clock goes back at
+ * 3:45 (Chatham), the running row can stand two rows before the first one with the running hour in its label. The other
+ * answers are those of `firstHourNotOver`.
+ */
+export function runningHourRow(hours: PlaceHours<{ time: string[] }>, ms: number, hour: string | undefined): number | undefined {
+  const { block: { time }, corrected } = hours;
+  if (!corrected || hour === undefined) return undefined;
+  const date = hour.slice(0, 10);
+  const index = corrected.instants.findIndex((at, i) => at + HOUR_MS > ms && time[i].slice(0, 10) >= date);
+  if (index !== -1) return index;
+  return time[time.length - 1]?.slice(0, 10) === date ? time.length : undefined;
+}
+
+/** The rows of the days that a call asked for. */
+export interface RequestedHours<T> {
+  /** Without the rows after the last day asked for. The ended rows before `start` are still in it. */
+  hours: PlaceHours<T>;
+  /** The first row that is not over; the length of the list when every row is. 0 for a clock that the list does not fit. */
+  start: number;
+  /** The last day asked for. `undefined` when no date can be read. */
+  lastDate: string | undefined;
+  /** How many dates of the list ended while the answer was on its way. */
+  endedDays: number;
+}
+
+/**
+ * The rows from the running hour to the end of the `days` local days that begin today. Both ends come from the call and
+ * from `nowMs`, the clock after the last wait, never from the daily series or from the first row that came: those can
+ * be damaged, and the day can have ended since `askedMs`. `daysAsked` is what the source was asked for. A list with no date of the days asked for does not fit the
+ * clock of this computer: then it is taken from its first row.
+ */
+export function hoursOfRequest<T extends { time: string[] }>(
+  hours: PlaceHours<T>,
+  request: { zone: unknown; askedMs: number; nowMs: number; days: number; daysAsked: number }
+): RequestedHours<T> {
+  const { zone, askedMs, nowMs, days, daysAsked } = request;
+  const hour = localHourOf(nowMs, zone);
+  const askedDate = localHourOf(askedMs, zone)?.slice(0, 10);
+  const dates = hours.block.time.filter(label => isReadable(label, 'YYYY-MM-DDTHH:MM')).map(label => label.slice(0, 10));
+  const askedEnd = askedDate && addCalendarDays(askedDate, daysAsked);
+  const isFitting = !!askedDate && !!askedEnd && dates.some(date => date >= askedDate && date < askedEnd);
+  const today = isFitting ? hour?.slice(0, 10) : undefined;
+  // With no day more there is nothing to leave out of a good list, so a slow clock must not cut its last day.
+  const first = today !== undefined && (daysAsked > days || !(dates[0] > today)) ? today : dates[0];
+  const end = first === undefined ? undefined : addCalendarDays(first, days);
+  const kept = end !== undefined ? hoursBefore(hours, end) : hours;
+  const { time } = kept.block;
+  const row = runningHourRow(kept, nowMs, hour) ??
+    (hour === undefined ? 0 : time.findIndex(label => typeof label === 'string' && label.slice(0, 13) >= hour));
+  return {
+    hours: kept,
+    start: row !== -1 ? row : isFitting ? time.length : 0,
+    lastDate: end && addCalendarDays(end, -1),
+    endedDays: today !== undefined && askedDate !== today ? new Set(dates.filter(date => date < today)).size : 0
+  };
+}
+
+/**
+ * Whether the source's `days` days, from now, end before the last clock hour of the place, so that one day more must be
+ * asked for. The source's labels move by the whole hours of the offset, cut toward zero: behind UTC with a part hour
+ * (Newfoundland, the Marquesas) its day ends at 10:30 PM. Ahead of UTC that happens only where the clock goes back
+ * inside the range (Adelaide). False for every zone of whole hours, and for a zone that cannot be read.
+ */
+export function endsBeforeLocalMidnight(zone: unknown, nowMs: number, days: number, zoneData: string | undefined): boolean {
+  if (typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return false;
+  const offsetAt = (ms: number): number => IANAZone.create(presentZone(zone, ms, zoneData)).offset(ms);
+  const end = DateTime.fromMillis(nowMs, { zone }).startOf('day').plus({ days }).toMillis() - 1;
+  const atEnd = offsetAt(end);
+  return atEnd % 60 !== 0 && atEnd < Math.trunc(offsetAt(nowMs) / 60) * 60;
+}
+
+/**
+ * The rows before the date `end`, from every series at once; the same object when no row is later. A row whose label
+ * cannot be read counts as the hour after the one before it.
+ */
+function hoursBefore<T extends { time: string[] }>(hours: PlaceHours<T>, end: string): PlaceHours<T> {
+  const { block, sourceTime, corrected } = hours;
+  const endMs = readAsUtc(`${end}T00:00`);
+  let at = NaN;
+  const keep = block.time.map(label => {
+    const ms = readAsUtc(label);
+    at = Number.isFinite(ms) ? ms : at + HOUR_MS;
+    return !(at >= endMs);
+  });
+  if (keep.every(Boolean)) return hours;
+  const kept = <V>(list: readonly V[]): V[] => list.filter((_, i) => keep[i]);
+  return {
+    block: Object.fromEntries(Object.entries(block).map(([key, value]) => [key, Array.isArray(value) ? kept(value) : value])) as T,
+    sourceTime: kept(sourceTime),
+    ...(corrected && {
+      corrected: { ...corrected, instants: kept(corrected.instants), zoneNames: kept(corrected.zoneNames) }
+    })
+  };
+}
+
+/** How many hours of its date come after the last row, where the rows stand on a part hour. Else 0. */
+export function hoursAfterLastRow(time: readonly string[]): number {
+  const label = time[time.length - 1];
+  if (!isReadable(label, 'YYYY-MM-DDTHH:MM') || label.endsWith(':00')) return 0;
+  return 23 - Number(label.slice(11, 13));
 }
 
 /** A sunrise or sunset on the clock of the place. `dates` are the days of the answer. What cannot be read comes back as it is. */

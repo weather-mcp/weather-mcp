@@ -84,7 +84,7 @@ Weather forecast for any place. NOAA answers for the US, Open-Meteo elsewhere, a
 | `include_precipitation_probability` | boolean | `true` | Chance of precipitation where the source has one (the radar nowcast has none) |
 | `include_severe_weather` | boolean | `false` | [NWS severe weather chances](#severe-weather-chances) for the next 48 hours, US only |
 | `include_normals` | boolean | `false` | [Climate normals](#climate-normals), and US daily records. Daily only |
-| `include_astronomy` | boolean | `false` | Per day: moon phase and illumination, moonrise and moonset, civil, nautical and astronomical twilight; the next full and new moon. Daily only |
+| `include_astronomy` | boolean | `false` | Per day: moon phase and illumination, moonrise and moonset, sunrise, sunset and daylight (NOAA too), civil, nautical and astronomical twilight; the next full and new moon. Daily only |
 | `include_discussion` | boolean | `false` | The [NWS forecast discussion](#nws-discussion), verbatim, US only |
 | `include_solar` | boolean | `false` | Daily irradiation and sunshine: [Solar radiation section](#solar-radiation-section) |
 | `compare_models` | boolean | `false` | [Agreement of five global models](#model-comparison), instead of one forecast |
@@ -106,7 +106,7 @@ Weather forecast for any place. NOAA answers for the US, Open-Meteo elsewhere, a
 "16-day extended forecast for Sydney, Australia"
 ```
 
-**What the answer has.** For each day or hour: temperature with feels-like, wind and gusts, chance and amount of precipitation, humidity, conditions, and UV index (Open-Meteo). Days have sunrise, sunset and daylight. Times are local to the place.
+**What the answer has.** For each day or hour: temperature with feels-like, wind and gusts, chance and amount of precipitation, humidity, conditions, and UV index (Open-Meteo). Days from Open-Meteo have sunrise, sunset and daylight; days from NOAA (US) have them with `include_astronomy`. Times are local to the place.
 
 - **A missing value is left out**, never shown as zero.
 - **Sunrise and sunset.** A polar day or night has one line that says so. A sunset after midnight has `(next day)`. Twilight that does not come reads "none", with the reason (polar day, polar night, or it does not get dark enough).
@@ -114,6 +114,7 @@ Weather forecast for any place. NOAA answers for the US, Open-Meteo elsewhere, a
 - **Snow and ice totals (NOAA).** They count from now, and the dates beside a total end where NWS's amounts end, often after about three days. Snow after that date is not in the total.
 - **Snow level (NOAA, daily).** `**Snow Level:** 4,800 to 5,700 ft above sea level (this point: 6,227 ft)` is the lowest height at which NWS expects snow while it is wet. A range is the change over time, not a band where it snows. Rain and snow can mix near the level. It is not shown when the level is more than 1,000 m (3,281 ft) above the point, and many offices publish none. **No line does not mean no snow.**
 - **NWS text** under a period stays as NWS wrote it.
+- **Hourly list.** It starts with the hour that is running and ends with the last hour of the last day. In a zone with a part hour (India, Nepal, Newfoundland) the rows stand at a quarter, half or three quarters past.
 - **Clock changes.** Open-Meteo keeps one clock for all days. After a change, a line names the days whose values are up to one hour off the local day.
 - **More lines and sections** come by themselves: see *Parts of `get_forecast`* in the [contents](#contents), and the [life-threatening alert banner](#life-threatening-alert-banner).
 - **No lines on alerts** other than that banner. For warnings, call [get_alerts](#3-get_alerts).
@@ -687,7 +688,7 @@ Air quality index, pollutants, UV index and pollen for any place, from the CAMS 
 - **Which index.** The US AQI for the US and its territories, the European EAQI elsewhere, Canada included. The other one stands on a second line. When the index of the place has no value, the other one takes its place, and a note says so. In `get_weather_summary`, plain coordinates in southern Canada get the US AQI.
 - **`**Main pollutant:**`** is the one that sets the index. The line is left out when a part of the index is missing, which says nothing about the air.
 
-**The forecast** starts at the current hour:
+**The forecast** starts with the hour that is running:
 
 ```
 ### Wednesday, Dec 23 — peak EU AQI 14 (Good) · UV 9 (Very High)
@@ -1359,6 +1360,12 @@ On the Open-Meteo daily forecast, a day with snow, or with a code for freezing d
 `**Precipitation Type:** snow 2.3 in, rain 0.10 in — freezing rain possible`
 
 Snow is depth (inches or centimetres), rain is rain plus showers (inches or millimetres). A part that rounds to zero is left out. "Possible" is a possibility, not a measured amount. NOAA forecasts have a snow and ice section instead.
+
+**Rain in the cold.** On a high mountain the model can give rain at a temperature far below freezing. Then a line says:
+
+`**Rain Below Freezing:** The model gives rain, but the whole day is at -2°C or colder (a limit set by this server): expect snow or ice.`
+
+It stands under the day, above an hourly list (with the number of such hours) and in current conditions from Open-Meteo. The amount stays as the model gives it, as water. The limit of -2 °C (28 °F) is this project's own, and the temperature as it is printed decides. No line does not mean that rain will not freeze.
 
 ## Hours with precipitation line
 

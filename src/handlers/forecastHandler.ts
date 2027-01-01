@@ -40,7 +40,7 @@ import {
   resolveNoaaForecastThermalStress,
 } from './forecastThermalStress.js';
 import { dailySkyCode } from '../utils/dailySky.js';
-import { precipitationTypeLine } from '../utils/precipType.js';
+import { coldRainDayLine, coldRainHoursNote, isRainInTheCold, precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
 import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
@@ -52,12 +52,20 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
-import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, missingRows, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
+import {
+  clockChangeLine,
+  endsBeforeLocalMidnight,
+  hoursAfterLastRow,
+  hoursOnPlaceClock,
+  hoursOfRequest,
+  missingRows,
+  sunOnPlaceClock,
+  zoneOfAnswer
+} from '../utils/answerClock.js';
 import { isReadable, offsetLabel } from '../utils/unfinishedDay.js';
-import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
+import { addCalendarDays, localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
-  firstHourIndex,
   poorVisibilityLine,
   pressureTrendLines,
 } from '../utils/hourlyForecastLines.js';
@@ -90,12 +98,14 @@ import {
   formatSnowData,
   hasWinterWeather
 } from '../utils/snow.js';
-import { clockZoneOfAnswer, formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
+import { clockZoneOfAnswer, formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 import { presentZone } from '../utils/zoneRules.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
   computeDayAstronomy,
+  computeSunDay,
+  formatSunDay,
   nextMoonQuarters,
   formatAstronomyBlock,
   polarSunLine,
@@ -1668,8 +1678,8 @@ async function formatNOAAForecast(
     output += `*Hourly output capped at ${entryLimit} hours (detail="${detail}"). ${remedy}*\n\n`;
   }
 
-  // NOAA daily output renders day/night *periods* with no sun lines, so the
-  // astronomy block anchors to calendar dates instead: one block per date,
+  // NOAA daily output renders day/night *periods* and has no sun times, so the
+  // astronomy block brings them and anchors to calendar dates: one block per date,
   // emitted at the end of the first period belonging to that date (which
   // handles a "Tonight"-first response cleanly).
   const astronomyDatesRendered = new Set<string>();
@@ -1798,7 +1808,10 @@ async function formatNOAAForecast(
         astronomyIncomplete = true;
       } else if (!astronomyDatesRendered.has(isoDate)) {
         astronomyDatesRendered.add(isoDate);
-        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, periodDate), prefs));
+        const day = astronomyText(() => {
+          const { sun, daylight } = formatSunDay(computeSunDay(latitude, longitude, periodDate), isoDate, prefs);
+          return sun + formatAstronomyBlock(computeDayAstronomy(latitude, longitude, periodDate), prefs) + daylight;
+        });
         output += day === null ? '' : `${day}\n`;
         astronomyIncomplete ||= day === null;
       }
@@ -2526,11 +2539,17 @@ async function formatOpenMeteoForecast(
   const windU = windSpeedLabel(prefs);
   const precipU = precipitationLabel(prefs);
 
-  // Get forecast data from Open-Meteo in the requested units
+  // Get forecast data from Open-Meteo in the requested units. In a zone with a part hour the last hour of the last
+  // day can be in the source's next day, so an hourly list asks for that day too. The source has 16 days at most.
+  const askedMs = Date.now();
+  const daysAsked = granularity === 'hourly' && days < 16 &&
+    endsBeforeLocalMidnight(zoneNameFromCoords(latitude, longitude), askedMs, days, process.versions.tz)
+    ? days + 1
+    : days;
   const forecast = await openMeteoService.getForecast(
     latitude,
     longitude,
-    days,
+    daysAsked,
     granularity === 'hourly',
     prefs
   );
@@ -2562,32 +2581,42 @@ async function formatOpenMeteoForecast(
     : readableTimezone(forecast.timezone, latitude, longitude);
   // The hourly header prints a name that cannot be read as it came.
   output += `**Timezone:** ${listsHours && hasText(forecast.timezone) ? forecast.timezone : timezone}\n`;
-  const shown = shownDayCount(forecast.pastDaysDropped, forecast.daily?.time.length, days);
+  // The rows of the list: from the running local hour to the end of the days asked for.
+  const requested = granularity === 'hourly' && forecast.hourly
+    ? hoursOfRequest(
+      hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, timezone, process.versions.tz),
+      { zone: timezone, askedMs, nowMs, days, daysAsked }
+    )
+    : undefined;
+  // A stored answer has lost its ended days already. In one that was on its way over midnight they are still there.
+  const endedDays = requested?.endedDays ?? 0;
+  const daysDropped = (forecast.pastDaysDropped ?? 0) + endedDays;
+  const daysLeft = requested && endedDays > 0
+    ? new Set(requested.hours.block.time.slice(requested.start).map(time => String(time).slice(0, 10))).size
+    : forecast.daily?.time.length;
+  const shown = shownDayCount(daysDropped, daysLeft, days);
   output += `**Forecast Days:** ${shown}\n\n`;
-  output += pastMidnightLine(forecast.pastDaysDropped, shown, days);
+  output += pastMidnightLine(daysDropped, shown, days);
 
-  if (granularity === 'hourly' && forecast.hourly) {
+  if (requested && forecast.hourly) {
     // Format hourly data (capped by verbosity unless detail="full")
-    const placeHours = hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, timezone, process.versions.tz);
+    const { hours: placeHours, start, lastDate } = requested;
     const hourly = placeHours.block;
-    // The list starts at the running local hour, and the cap counts from there.
-    const clockHour = localHourOf(nowMs, timezone);
-    const start = firstHourNotOver(placeHours, nowMs, clockHour) ?? firstHourIndex(hourly.time, clockHour);
-    // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
-    // for are never listed, so a value there keeps none.
-    const listEnd = Math.min(hourly.time.length, start + days * 24);
+    // It ends at the last hour with a value: below that the model has run out.
     const end = rowsThroughLastValue(
-      listEnd,
+      hourly.time.length,
       row => hourlyRowHasValue(hourly, row, include_precipitation_probability)
     );
     const remaining = Math.max(0, end - start);
-    const numHours = Math.min(remaining, hourlyEntryCap(detail, days));
+    // `full` has every row: the day on which the clock goes back has 25.
+    const numHours = Math.min(remaining, detail === 'full' ? Infinity : detail === 'summary' ? 24 : 48);
     if (detail !== 'full' && remaining > numHours) {
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
     const missing = missingRows(forecast.hourly.time, forecast.daily?.time, {
-      offsetSeconds: forecast.utc_offset_seconds, zone: timezone, zoneData: process.versions.tz
+      offsetSeconds: forecast.utc_offset_seconds, zone: timezone, zoneData: process.versions.tz,
+      ...(daysAsked > days && lastDate && { until: `${addCalendarDays(lastDate, 1)}T00:00` })
     });
     if (missing.any) output += '*Hours are missing from this list: the source left them out, or sent a time that cannot be read.*\n\n';
     output += pressureTrendLines(placeHours.sourceTime, hourly.pressure_msl, start, prefs);
@@ -2595,6 +2624,12 @@ async function formatOpenMeteoForecast(
       poorVisibilityLine(finiteSampleAt(hourly.visibility, start + row), forecast.hourly_units?.visibility, prefs)
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
+
+    output += coldRainHoursNote(
+      Array.from({ length: numHours }, (_, row) => start + row)
+        .filter(row => isRainInTheCold(hourly.weather_code?.[row], hourly.temperature_2m?.[row], prefs)).length,
+      prefs
+    );
 
     // The note on the values of the hour before stands above the rows and names only what they print.
     const head = output;
@@ -2669,17 +2704,19 @@ async function formatOpenMeteoForecast(
     output = head + hourEndingNote(shownForHour) + output;
 
     if (remaining === 0) {
-      output += NO_FORECAST_VALUES_LINE;
+      // The line above says it when every day has ended.
+      if (shown > 0) output += NO_FORECAST_VALUES_LINE;
     } else if (numHours === remaining) {
       // Only below a list that reaches the cut, counted against the hours that `full` would list.
-      output += missingRowsLine(listEnd - start - remaining, 'hour');
+      output += missingRowsLine(hourly.time.length - start - remaining + hoursAfterLastRow(hourly.time), 'hour');
     }
 
     // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
     // range, not only the hours the display cap shows. The snow block counts today from the first row; the
     // heat and cold block counts all of today.
     output += renderSnowAndFreezingLevelByDay(hourly, forecast.hourly_units, forecast.elevation, start, prefs, missing.on);
-    output += renderThermalStressByDay(thermalLines, timezone);
+    const today = endedDays > 0 ? localHourOf(nowMs, timezone)?.slice(0, 10) ?? '' : '';
+    output += renderThermalStressByDay(new Map([...thermalLines].filter(([date]) => date >= today)), timezone);
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;
@@ -2802,6 +2839,7 @@ async function formatOpenMeteoForecast(
         });
         output += `**Conditions:** ${openMeteoService.getWeatherDescription(skyCode)}\n`;
       }
+      output += coldRainDayLine(daily, i, prefs);
 
       const uvIndexMax = daily.uv_index_max?.[i];
       if (uvIndexMax != null) {

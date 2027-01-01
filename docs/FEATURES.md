@@ -93,7 +93,7 @@ With `include_fire_weather`, a place in a US county also gets the share of the c
 
 ## Astronomy almanac
 
-Opt-in moon phase, illumination, moonrise/moonset, civil/nautical/astronomical twilight, and next full/new moon dates on daily forecasts (`include_astronomy`). Computed locally — accurate to the arcminute, works at the poles, costs zero API calls: *"when does it get fully dark?"*
+Opt-in moon phase, illumination, moonrise/moonset, sunrise/sunset, civil/nautical/astronomical twilight, and next full/new moon dates on daily forecasts (`include_astronomy`). Computed locally — accurate to the arcminute, works at the poles, costs zero API calls: *"when does it get fully dark?"*
 
 ## Safety-aware output
 

@@ -36,33 +36,36 @@ const firstAqi = (text: string): number => Number(/^- \*\*.*AQI (\d+)/m.exec(tex
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
-describe('the repeated hour starts with the pass that is running', () => {
+describe('the repeated hour starts with the row that is running', () => {
   // The clocks go back at 16:30Z in South Australia (3 April), and at 04:30Z in Newfoundland (7 November).
-  const zones: [string, number[], string, string, number][] = [
-    ['Australia/Adelaide', [37800, 34200], '2027-04-04', '2027-04-03T16:30:00Z', 16],
-    ['Australia/Broken_Hill', [37800, 34200], '2027-04-04', '2027-04-03T16:30:00Z', 16],
-    ['America/St_Johns', [-9000, -12600], '2027-11-07', '2027-11-07T04:30:00Z', 4],
+  const zones: [string, number[], string, string][] = [
+    ['Australia/Adelaide', [37800, 34200], '2027-04-04', '2027-04-03T16:30:00Z'],
+    ['Australia/Broken_Hill', [37800, 34200], '2027-04-04', '2027-04-03T16:30:00Z'],
+    ['America/St_Johns', [-9000, -12600], '2027-11-07', '2027-11-07T04:30:00Z'],
   ];
-  const cases = zones.flatMap(([zone, offsets, date, rollback, first]) => offsets.flatMap(offsetSeconds =>
-    ([[-1, first], [0, first + 1], [1, first + 1], [29 * 60_000, first + 1], [30 * 60_000, first + 1], [60 * 60_000 - 1, first + 1]] as const)
-      .map(([after, hour]) => ({ zone, offsetSeconds, date, at: Date.parse(rollback) + after, after, hour }))));
+  // In the first half hour after it, that is the last row of the first pass.
+  const cases = zones.flatMap(([zone, offsets, date, rollback]) => offsets.flatMap(offsetSeconds =>
+    [-1, 0, 1, 29 * 60_000, 30 * 60_000, 60 * 60_000 - 1].map(after => {
+      const at = Date.parse(rollback) + after;
+      return { zone, offsetSeconds, date, at, after, hour: new Date(at).getUTCHours() };
+    })));
 
   it.each(cases)('$zone in $offsetSeconds, $after ms after the clocks go back: $hour UTC', async ({ zone, offsetSeconds, date, at, hour }) => {
     vi.setSystemTime(at);
     const answer: OneOffset = { zone, offsetSeconds, from: date, days: 2 };
     const text = plain(await forecast(hourlyBody(answer)));
     expect(/^\*\*Temperature:\*\* (\d+)/m.exec(text)?.[1]).toBe(String(hour));
-    // The reading is of the first pass, and then of now: neither brings the first pass back.
+    // The reading is of the first pass, and then of now: neither brings an older row back.
     for (const reading of ['2027-04-03T16:00Z', new Date(at).toISOString()]) {
       const label = zone === 'America/St_Johns' && reading.startsWith('2027-04') ? '2027-11-07T04:00Z' : reading;
       expect(firstAqi(await airQuality(airBody(answer, fullOffsetLabel(label, offsetSeconds))))).toBe(hour);
     }
   });
 
-  it('a slow clock does not bring back the pass before the reading', async () => {
-    vi.setSystemTime(Date.parse('2027-04-03T16:20Z'));
+  it('a slow clock does not bring back the row before the reading', async () => {
+    vi.setSystemTime(Date.parse('2027-04-03T16:50Z'));
     const answer: OneOffset = { zone: 'Australia/Adelaide', offsetSeconds: 37800, from: '2027-04-04', days: 2 };
-    expect(firstAqi(await airQuality(airBody(answer, fullOffsetLabel('2027-04-03T16:40Z', 37800))))).toBe(17);
+    expect(firstAqi(await airQuality(airBody(answer, fullOffsetLabel('2027-04-03T17:10Z', 37800))))).toBe(17);
   });
 });
 

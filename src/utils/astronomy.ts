@@ -177,6 +177,35 @@ export function computeDayAstronomy(
   };
 }
 
+/** Sunrise and sunset of one local day, as instants in its zone. */
+export interface SunDay {
+  /** The rise in the half day before solar noon and the set in the half day after it; null when the sun does neither. */
+  sunrise: DateTime | null;
+  sunset: DateTime | null;
+  /** The sun is above the horizon at solar noon. With no rise and no set it stays there. */
+  isUpAtNoon: boolean;
+}
+
+/**
+ * Sunrise and sunset around the solar noon of the calendar day containing `date` (in `date`'s zone).
+ *
+ * Counted from solar noon and not from midnight: in the north of Alaska the sun sets after midnight in summer, and that
+ * sunset belongs to the day before. Compared with Open-Meteo on 358 days at each of five places in the US (31 December
+ * 2026): never more than a minute apart. Only on two days at Utqiagvik, beside the polar day, has Open-Meteo a time
+ * where the sun here does not reach the horizon.
+ */
+export function computeSunDay(latitude: number, longitude: number, date: DateTime): SunDay {
+  const zone = date.zoneName ?? 'utc';
+  const observer = new Astronomy.Observer(latitude, longitude, 0);
+  const start = new Astronomy.AstroTime(new Date(firstInstantOfDay(date)));
+  const noon = Astronomy.SearchHourAngle(Astronomy.Body.Sun, observer, 0, start).time;
+  return {
+    sunrise: toZoned(Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, +1, noon.AddDays(-0.5), 0.5), zone),
+    sunset: toZoned(Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, -1, noon, 0.5), zone),
+    isUpAtNoon: isSunUp(latitude, longitude, noon.date),
+  };
+}
+
 /** Geometric altitude of the Sun's centre at sunrise/sunset: 34′ refraction + 16′ semidiameter. */
 const SUNRISE_GEOMETRIC_ALTITUDE_DEG = -0.833;
 
@@ -288,6 +317,33 @@ export function formatAstronomyBlock(astro: DayAstronomy, prefs: UnitPreferences
   return `${moonLine}\n${twilightLine}\n`;
 }
 
+const SUN_STAYS_DOWN_LINE = '**Sunrise / Sunset:** none, the sun stays below the horizon all day\n';
+const SUN_STAYS_UP_LINE = '**Sunrise / Sunset:** none, the sun stays above the horizon all day\n';
+
+/**
+ * The sun lines of a day whose source has none (NOAA), in the words of the Open-Meteo path: `sun` stands above the
+ * moon and twilight lines, `daylight` below them. `date` is the calendar day (`YYYY-MM-DD`). Beside a polar day the sun
+ * can rise and then not set; that side says so, and the day has no length.
+ */
+export function formatSunDay({ sunrise, sunset, isUpAtNoon }: SunDay, date: string, prefs: UnitPreferences): { sun: string; daylight: string } {
+  if (!sunrise && !sunset) {
+    return isUpAtNoon
+      ? { sun: SUN_STAYS_UP_LINE, daylight: '**Daylight Duration:** 24h 0m\n' }
+      : { sun: SUN_STAYS_DOWN_LINE, daylight: '**Daylight Duration:** 0h 0m\n' };
+  }
+  const clock = (time: DateTime): string => {
+    const day = time.toISODate() ?? date;
+    return `${formatLuxonTime(time, prefs)}${day > date ? ' (next day)' : day < date ? ' (previous day)' : ''}`;
+  };
+  const minutes = sunrise && sunset ? Math.floor((sunset.toMillis() - sunrise.toMillis()) / 60_000) : undefined;
+  return {
+    sun:
+      `**Sunrise:** ${sunrise ? clock(sunrise) : 'none, the sun is up since the day before'}\n` +
+      `**Sunset:** ${sunset ? clock(sunset) : 'none, the sun stays up into the next day'}\n`,
+    daylight: minutes === undefined ? '' : `**Daylight Duration:** ${Math.floor(minutes / 60)}h ${minutes % 60}m\n`,
+  };
+}
+
 /**
  * Format the once-per-response next-quarters line:
  *
@@ -316,9 +372,9 @@ export function polarSunLine(date: string, sunrise: unknown, sunset: unknown): s
     return null;
   }
   if (sunset === sunrise) {
-    return '**Sunrise / Sunset:** none, the sun stays below the horizon all day\n';
+    return SUN_STAYS_DOWN_LINE;
   }
   return sunset === `${day.plus({ days: 1 }).toISODate()}T00:00`
-    ? '**Sunrise / Sunset:** none, the sun stays above the horizon all day\n'
+    ? SUN_STAYS_UP_LINE
     : null;
 }

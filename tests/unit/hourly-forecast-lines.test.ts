@@ -3,27 +3,11 @@
  * moved limit is red (G160).
  */
 import { describe, it, expect } from 'vitest';
-import { firstHourIndex, poorVisibilityLine, pressureTrendLines } from '../../src/utils/hourlyForecastLines.js';
+import { poorVisibilityLine, pressureTrendLines } from '../../src/utils/hourlyForecastLines.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES, type UnitPreferences } from '../../src/config/units.js';
 
 const imperial = IMPERIAL_PREFERENCES;
 const metric = METRIC_PREFERENCES;
-
-describe('firstHourIndex', () => {
-  const day = Array.from({ length: 24 }, (_, h) => `2026-01-10T${String(h).padStart(2, '0')}:00`);
-  it.each<[string, readonly unknown[], string | undefined, number]>([
-    ['midday', day, '2026-01-10T14', 14],
-    ['the last hour of the day', day, '2026-01-10T23', 23],
-    ['an hour before the series', day, '2026-01-09T20', 0],
-    ['every row has ended', day, '2026-01-11T00', 0],
-    ['no clock hour', day, undefined, 0],
-    ['the repeated autumn hour', ['2025-11-02T00:00', '2025-11-02T01:00', '2025-11-02T01:00', '2025-11-02T02:00'], '2025-11-02T01', 1],
-    ['an entry that is not a string', [null, 5, '2026-01-10T03:00'], '2026-01-10T01', 2],
-    ['no rows', [], '2026-01-10T01', 0]
-  ])('%s', (_name, times, hour, expected) => {
-    expect(firstHourIndex(times, hour)).toBe(expected);
-  });
-});
 
 describe('pressureTrendLines', () => {
   /** 60 hours from midnight, with none missing. */
