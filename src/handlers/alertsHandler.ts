@@ -126,7 +126,7 @@ import {
   isRationed
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
-import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, NationalCapWarning } from '../types/cap.js';
+import type { CapWarningColour, KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
@@ -2784,8 +2784,8 @@ const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFee
   shown: warningIds(list, ({ identifier }) => identifier),
   contents: contentsOf(
     list, capMessageSignature,
-    ({ polygons, polygonUnavailable, senderName, web, issued }) => [
-      polygons, polygonUnavailable, senderName, web, feed?.sentUtcStampedAs === undefined ? issued : undefined
+    ({ polygons, polygonUnavailable, senderName, web, issued, colour }) => [
+      polygons, polygonUnavailable, senderName, web, feed?.sentUtcStampedAs === undefined ? issued : undefined, colour
     ]
   )
 });
@@ -4220,6 +4220,15 @@ function areaNames(warnings: readonly NationalCapWarning[], limit: number): stri
   return parts.join('; ');
 }
 
+/** The CAP severity whose circle has the colour. */
+const SEVERITY_OF_COLOUR: Readonly<Record<CapWarningColour, string>> = { Red: 'Extreme', Orange: 'Severe', Yellow: 'Moderate' };
+
+/** The circle of a national warning: that of its severity, or of the publisher's own colour when that is the stronger one. */
+function nationalCapEmoji({ severity, colour }: NationalCapWarning): string {
+  const ofColour = colour && SEVERITY_OF_COLOUR[colour];
+  return capSeverityEmoji(capSeverityRank(ofColour) < capSeverityRank(severity) ? ofColour : severity);
+}
+
 /** What a feed with `languageFeeds` adds to a warning block. */
 interface WarningEdition {
   /** The language of the main message, in the server's own words; absent when it is the feed's main one. */
@@ -4246,7 +4255,7 @@ function renderNationalCapWarning(
   const severity = singleLineText(warning.severity);
   const urgency = singleLineText(warning.urgency);
   const certainty = singleLineText(warning.certainty);
-  let output = `${capSeverityEmoji(warning.severity)} **${event ?? headline ?? 'Weather warning'}**\n`;
+  let output = `${nationalCapEmoji(warning)} **${event ?? headline ?? 'Weather warning'}**\n`;
   output += `\n---\n`;
 
   if (edition?.language) {

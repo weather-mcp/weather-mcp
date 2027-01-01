@@ -96,6 +96,7 @@ import type {
   CapAlertInfo,
   CapAlertParameter,
   CapIndexEntry,
+  CapWarningColour,
   NationalCapFeed,
   NationalCapWarning,
   NormalizedCapIndexEntry
@@ -2022,6 +2023,9 @@ function holdsUnreadShape(block: CapAlertInfo): boolean {
   return (block.area ?? []).some(({ polygon = [], circle }) => circle !== undefined || polygon.includes(''));
 }
 
+/** The publisher's colours that count (`NationalCapFeed.colourParameter`), the highest first. */
+const CAP_WARNING_COLOURS: readonly CapWarningColour[] = ['Red', 'Orange', 'Yellow'];
+
 /**
  * Flatten a parsed CAP document to a single-language-variant warning.
  * Returns `undefined` when there is no identifier, or no info block and it is not
@@ -2054,6 +2058,8 @@ function holdsUnreadShape(block: CapAlertInfo): boolean {
  * and never shown (`countOtherCapBlocks`). With `polygonSource: 'inline'` a block that holds only a circle or
  * a polygon that cannot be read goes there too (`holdsUnreadShape`): it can be over the point.
  *
+ * With `colourParameter` the record has the publisher's `colour`, the highest when the block gives several.
+ *
  * With `countLongerTranslation` the block of another language that ends last goes there too, when it ends later than the
  * chosen one, with `onlyIfNotShown`.
  *
@@ -2069,7 +2075,7 @@ export function flattenCapAlert(
   doc: CapAlertDocument,
   feed: Pick<
     NationalCapFeed,
-    'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName' | 'referenceIdentifierSuffix' | 'countLongerTranslation'
+    'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName' | 'referenceIdentifierSuffix' | 'countLongerTranslation' | 'colourParameter'
   >,
   countryCode: string
 ): NationalCapWarning | undefined {
@@ -2117,6 +2123,14 @@ export function flattenCapAlert(
     language: info.language,
     countryCode
   };
+
+  if (feed.colourParameter !== undefined) {
+    const published = (info.parameter ?? []).filter(({ valueName }) => valueName === feed.colourParameter).map(({ value }) => value);
+    const colour = CAP_WARNING_COLOURS.find(name => published.includes(name));
+    if (colour !== undefined) {
+      warning.colour = colour;
+    }
+  }
 
   const otherBlocks: CapOtherBlock[] = otherInfoBlocks(doc.info ?? [], info)
     .filter(block => hasInfoContent(block) || (feed.polygonSource === 'inline' && holdsUnreadShape(block)))

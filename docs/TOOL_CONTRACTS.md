@@ -686,6 +686,9 @@ Arabia, New Zealand)
   takes no place in the limit (`isReread`).
 - *Mexico*: Spanish. A point outside every drawing gets no ✅ while a warning is in force. The others are listed one line
   each (event, severity, states as published), because SMN draws only parts of the states it names.
+- *New Zealand*: MetService sends its orange warnings as `Moderate` and its red ones as `Severe`. The circle takes its
+  `ColourCode` (exactly `Yellow`, `Orange` or `Red`) when that is stronger than the circle of the severity, never a milder
+  one. The severity line, the order, the counts and the lines on the gravest warnings stay with the published severity.
 - *Brazil*: Portuguese. *Argentina*: Spanish. *Thailand*: TMD's English feed. *Colombia, Saudi Arabia, New Zealand*: the
   English or first info variant.
 
