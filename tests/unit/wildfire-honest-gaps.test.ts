@@ -211,8 +211,14 @@ describe('the days of a five-day answer (D8)', () => {
     expect(text).not.toContain('Dec 28');
   });
   it('is not named for fewer days, nor without a key', async () => {
-    expect((await ask({ latitude: 9.5, longitude: 20, day_range: 4 }, { code: 'td', keyed: true })).text).not.toContain(NOTE);
-    expect((await ask({ latitude: 9.5, longitude: 20, day_range: 5 }, { code: 'td' })).text).not.toContain(NOTE);
+    const four = (await ask({ latitude: 9.5, longitude: 20, day_range: 4 }, { code: 'td', keyed: true })).text;
+    expect(four).toContain('**No satellite fire detections in the last 4 days within');
+    const keyless = (await ask({ latitude: 9.5, longitude: 20, day_range: 5 }, { code: 'td' })).text;
+    expect(keyless).toContain('**No satellite fire detections in the last 24 h within');
+    for (const text of [four, keyless]) {
+      expect(text).toContain('**Source:** NASA FIRMS');
+      expect(text).not.toContain('whole UTC days');
+    }
   });
 });
 

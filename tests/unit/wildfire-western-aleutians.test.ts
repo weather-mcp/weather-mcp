@@ -186,18 +186,18 @@ describe('get_wildfire_info, forced nifc, western Aleutians — failed lookup', 
 });
 
 // ---------------------------------------------------------------------------
-// Row 3: a lookup that answered no country gets Anchorage's all-clear
+// Row 3: a lookup that answered no country gets Anchorage's answer, which is no all-clear
 // ---------------------------------------------------------------------------
 
 describe('get_wildfire_info, forced nifc, western Aleutians — lookup answered no country', () => {
-  // Row 241's held behaviour, pinned here and not endorsed: a successful lookup with no
-  // country inside the boxes is the 'covered' path, so it prints the all-clear.
+  // The boxes also hold foreign sea, so a box alone backs no all-clear. The lookup did not fail, and is not blamed.
   for (const [name, point] of ISLANDS) {
-    it(`${name}: the same all-clear body as Anchorage, no lookup-failed note`, async () => {
+    it(`${name}: the same body as Anchorage with no ✅, no lookup-failed note`, async () => {
       const reference = await run(ANCHORAGE, 'null', 'nifc');
       const r = await run(point, 'null', 'nifc');
 
-      expect(lines(reference.body)[0]).toBe(ALL_CLEAR_LINE);
+      expect(reference.body).toContain('⚠️ No country is known for this location,');
+      expect(reference.body).not.toContain('✅');
       expect(r.body).toBe(reference.body);
       expect(r.text).not.toContain(OUTSIDE_SENTENCE);
       expect(r.text).not.toContain(LOOKUP_FAILED_NOTE);

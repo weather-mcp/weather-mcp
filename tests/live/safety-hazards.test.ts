@@ -280,12 +280,14 @@ describe('Wildfire Information (v1.6.0)', () => {
       expect(result).toBeDefined();
       const text = result.content[0].text;
 
-      // Five answers carry no Safety Assessment, by design: the all-clear, an empty list beside the border, small or unsized
+      // 200 km from Los Angeles nearly reach Mexico, which NIFC does not cover, so no answer is an all-clear.
+      expect(text.split('This search circle reaches or nearly reaches Mexico.')).toHaveLength(2);
+      expect(text).not.toContain('✅');
+
+      // Four answers carry no Safety Assessment, by design: an empty list, small or unsized
       // reports only, a failed list of fires without an outline, and a cut-short empty answer.
       // Each is recognised by its whole headline, so an unknown shape is not let through.
       const noAssessmentHeadlines = [
-        '✅ **No active wildfires found within 200 km**',
-        // 200 km from Los Angeles nearly reach Mexico.
         '**No wildfire is in NIFC\'s list for the part of this circle that NIFC covers (radius 200 km).**',
         '**No wildfire of 10 acres or more is reported within 200 km.**',
         '**No wildfire of 10 acres or more was returned within 200 km, but the answer is incomplete.**',
@@ -310,10 +312,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           expect(text).toContain('\n## Safety Assessment\n');
         } else {
           expect(text).not.toContain('## Safety Assessment');
-          expect(text).not.toContain('✅');
         }
-      } else if (!headline.startsWith('✅')) {
-        // Every answer that is not the all-clear says so.
+      } else {
+        // Every answer without an assessment says what it is not.
         expect(text).not.toContain('currently clear');
         expect(text).toContain('This is not an all-clear.');
       }

@@ -259,6 +259,9 @@ interface NIFCAnswer {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** What is known of the place asked about; the values are at `formatNIFCWildfire`. */
+type NIFCCoverage = 'covered' | 'outside' | 'unconfirmed' | 'no-country';
+
 type IncidentRead = { ok: true; response: NIFCIncidentResponse } | { ok: false };
 
 const INCOMPLETE_LINE = `*Results may be incomplete — the fire data service truncated the response.*\n`;
@@ -300,15 +303,19 @@ function formatGapLines(answer: NIFCAnswer): string[] {
 
 /**
  * The line on places in the circle that NIFC does not cover, or `undefined` for a circle that it covers whole. The place
- * asked about counts before the land across a border. "Or nearly": the border is a sketch that errs towards this line.
+ * asked about counts before the land across a border, and that before a place with no known country. "Or nearly": the
+ * border is a sketch that errs towards this line.
  */
-function formatCoverageGap(latitude: number, longitude: number, radius: number): string | undefined {
+function formatCoverageGap(latitude: number, longitude: number, radius: number, isCountryKnown: boolean): string | undefined {
   const advice = `Use \`source: "firms"\` for satellite fire detections in the whole circle.\n`;
   if (isInTerritoryWithoutNifc(latitude, longitude)) {
     return `⚠️ This location appears to be outside the area that NIFC covers, so fires near it can be missing from this report. ${advice}`;
   }
   const places = foreignPlacesInCircle(latitude, longitude, radius);
-  if (places.length === 0) return undefined;
+  if (places.length === 0) {
+    return isCountryKnown ? undefined
+      : `⚠️ No country is known for this location, so it could not be confirmed as inside NIFC coverage, and fires in this circle can be missing from this report. ${advice}`;
+  }
   const names = [places.slice(0, -1).join(', '), ...places.slice(-1)].filter(text => text !== '').join(' and ');
   return `⚠️ This search circle reaches or nearly reaches ${names}. NIFC lists no fires there, so any would be missing from this report. ${advice}`;
 }
@@ -413,7 +420,7 @@ function maxFiresToShow(detail: NIFCAnswer['detail']): number {
  */
 function formatNoOutlineAnswer(
   answer: NIFCAnswer,
-  coverage: 'covered' | 'outside' | 'unconfirmed'
+  coverage: NIFCCoverage
 ): string {
   const { radius, reports: { named, small } } = answer;
   const gaps = formatGapLines(answer).map(line => `${line}\n`).join('');
@@ -804,9 +811,10 @@ export async function handleGetWildfireInfo(
   // Mexican border cities, so an empty answer here is not evidence of coverage:
   // a failed lookup is an unknown country, and an unknown country backs no
   // coverage claim. Drives the "unconfirmed" disclosure instead of the
-  // all-clear. A lookup that succeeded with no country (open water) or an
-  // absent service does not set it.
+  // all-clear. A lookup that succeeded with no country (open water) sets
+  // `hasNoCountry` instead; an absent service (test harnesses) sets neither.
   let unconfirmedNifcCoverage = false;
+  let hasNoCountry = false;
 
   if (source === 'firms') {
     // Explicit override — works anywhere, including the US (satellite
@@ -841,6 +849,7 @@ export async function handleGetWildfireInfo(
     // A failed lookup leaves countryCode null, so `outside` is exactly
     // !inNifcBoxes here and the two flags never hold together.
     unconfirmedNifcCoverage = lookupFailed && inNifcBoxes;
+    hasNoCountry = nominatimService !== undefined && !countryCode && !lookupFailed;
   } else {
     const { countryCode, lookupFailed } = await resolveCountryCode(
       resolved.country_code,
@@ -866,6 +875,7 @@ export async function handleGetWildfireInfo(
     // Exactly the case where a failed lookup routes auto to NIFC. The isInUS
     // term is defence in depth: outside the boxes auto routes to FIRMS.
     unconfirmedNifcCoverage = lookupFailed && isInUS(latitude, longitude);
+    hasNoCountry = nominatimService !== undefined && !countryCode && !lookupFailed;
   }
 
   // A FIRMS route without an injected FIRMSService (test harnesses) falls
@@ -888,7 +898,7 @@ export async function handleGetWildfireInfo(
       longitude,
       radius,
       detail,
-      outsideNifcCoverage ? 'outside' : unconfirmedNifcCoverage ? 'unconfirmed' : 'covered'
+      outsideNifcCoverage ? 'outside' : unconfirmedNifcCoverage ? 'unconfirmed' : hasNoCountry ? 'no-country' : 'covered'
     );
 
   let output = report;
@@ -946,10 +956,12 @@ async function formatNIFCWildfire(
    *   (for forced `nifc`, also the western-Aleutians box) routed here, so the
    *   point may be outside NIFC coverage. The empty
    *   answer is disclosed as unconfirmed, never as an all-clear.
+   * - `'no-country'`: the lookup answered, with no country (sea beyond all territorial waters), so only the
+   *   boxes routed here. They also hold the Gulf of California, so one line says so (`formatCoverageGap`).
    * Optional and trailing so every existing caller and test harness keeps
    * the `'covered'` path by construction.
    */
-  coverage: 'covered' | 'outside' | 'unconfirmed' = 'covered'
+  coverage: NIFCCoverage = 'covered'
 ): Promise<RenderOutcome> {
   // Get timezone for proper time formatting
   const timezone = zoneNameFromCoords(latitude, longitude);
@@ -1112,7 +1124,7 @@ async function formatNIFCWildfire(
       outlinesTruncated: Boolean(response.exceededTransferLimit),
       truncated: Boolean(response.exceededTransferLimit)
         || (incidents.ok && Boolean(incidents.response.exceededTransferLimit)),
-      coverageGap: formatCoverageGap(latitude, longitude, radius)
+      coverageGap: formatCoverageGap(latitude, longitude, radius, coverage !== 'no-country')
     };
 
     output += firesWithDistance.length === 0
