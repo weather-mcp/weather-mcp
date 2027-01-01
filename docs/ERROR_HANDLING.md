@@ -698,7 +698,7 @@ The `## Measured nearby (airport report)` section comes from one request to the 
 Center, or two near longitude 180°. It is left out with no message when a request fails, takes more than
 5 seconds, or is not there 2 seconds after the main report (or after the national sections, and at most 6
 seconds after the main report), or has a row that does not say which station it is from, or when. A newest
-report that is damaged leaves its station out. There is no retry. A good answer is cached for 10 minutes, a
+report that is damaged, or two newest ones that differ, leave their station out. There is no retry. A good answer is cached for 10 minutes, a
 failed one is not. A failure is logged once, and after three failed requests in a row this section
 rests for a while, as above; `source: "metar"` and `get_aviation_weather` go on. A missing section says
 nothing about the weather. See [Airport report below model values](TOOLS.md#airport-report-below-model-values).
