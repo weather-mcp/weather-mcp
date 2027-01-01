@@ -529,6 +529,9 @@ export interface CapOtherBlock {
    * not known, so the answer is then no all-clear.
    */
   onlyIfNotShown?: true;
+  /** Only on a message marked as a test: the name of this text, for the line that names the message. */
+  headline?: string;
+  event?: string;
 }
 
 /** The entry of `otherBlocks` for the empty block that `chooseInfo` passed over. */

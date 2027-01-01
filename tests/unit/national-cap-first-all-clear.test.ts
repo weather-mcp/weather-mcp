@@ -339,7 +339,7 @@ describe('a first national message marked AllClear', () => {
 
   it.each<[string, Record<string, Doc>]>([
     ['one that has ended', { a: { ...FIRST, expires: ENDED } }],
-    ['a Test', { a: { ...FIRST, status: 'Test' } }],
+    ['a Test that names an earlier message', { a: { ...FIRST, status: 'Test', names: 'x' } }],
     ['a Cancel', { a: { ...FIRST, msgType: 'Cancel' } }],
     ['one that a later Cancel ends', { a: FIRST, b: { msgType: 'Cancel', names: 'a' } }]
   ])('%s leaves the ✅', async (_name, docs) => {
@@ -347,6 +347,14 @@ describe('a first national message marked AllClear', () => {
     const text = await alerts(service());
     expect(text).toContain(ALL_CLEAR.ph);
     expect(text).not.toContain('could not be loaded');
+  });
+
+  it('a Test that names no earlier message is not counted but named, with no ✅', async () => {
+    serve('ph', { a: { ...FIRST, status: 'Test' } });
+    const text = await alerts(service());
+    expect(text).toContain('feed is marked as a test');
+    expect(text).not.toContain('could not be loaded');
+    expect(text).not.toContain('✅');
   });
 
   it('one that a later Update replaces: that Update alone, and no count', async () => {

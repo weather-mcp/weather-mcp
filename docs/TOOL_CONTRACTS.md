@@ -519,9 +519,15 @@ caller cannot forget it. All other times print as published (`formatPublishedTim
   most. Any answer with the line has no ✅. Reason: IMHPA sent a real three-day warning as `Test` (September 2026).
 - Same line at each `detail` and in `get_weather_summary`. Each language edition's message counts on its own, and the
   line says so.
-- Not named: one that has ended, a `Cancel` or `AllClear`, one that another message ended (a real one or a test), one that a
-  real warning in force repeats in text, area and drawing, and one with a whole drawing that is not within 5 km of
-  the point. In Mexico the drawing leaves none out, because the drawings there are only parts.
+- Not named: one whose texts have all ended, a `Cancel`, an `AllClear` that names an earlier message, one that another
+  message ended (a real one or a test), one that a real warning in force repeats in text, area and drawing, and one with
+  a whole drawing that is not within 5 km of the point. In Mexico the drawing leaves none out, because the drawings
+  there are only parts.
+- What is not known for certain leaves it named, for the whole country where that is the area: a drawing with a part that
+  cannot be read (on the real side of a repeat too), a further text in force, or a translation with another end or
+  drawing. An end that is not after the time of issue is none for 24 hours, on every feed.
+- One with no content, or no `info` at all, is named without a headline and ends no other test.
+- With a feed for each language, the tests of all feeds are judged at one moment, after the last feed is read.
 - There is no rule for routine tests: in the saved documents of 2026 no feed has one always in force.
 - No request is made for one: a linked area file (India) is not fetched, so there it is named for the whole country.
 - MeteoAlarm, NWS, ECCC and JMA are not changed by this.

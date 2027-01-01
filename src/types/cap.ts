@@ -192,6 +192,8 @@ export interface NationalCapWarning {
    * (`onlyIfNotShown`). Present only when there is one.
    */
   otherBlocks?: CapOtherBlock[];
+  /** A message marked as a test that has no text (`info`) with content. It is named with no headline, and ends no other one. */
+  withoutContent?: true;
   /** URL with additional information. */
   web?: string;
   /** Polygons as rings of [lat, lon] coordinate pairs. */

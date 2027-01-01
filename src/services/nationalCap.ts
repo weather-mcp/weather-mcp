@@ -1978,7 +1978,7 @@ export class NationalCapService {
     });
     let joined: NationalCapResult;
     try {
-      joined = this.joinEditions(editions, outcomes);
+      joined = this.joinEditions(editions, outcomes, this.now());
     } catch (error) {
       throw noteRefused(error, remember);
     }
@@ -2057,7 +2057,7 @@ export class NationalCapService {
     if (added.length === 0) {
       return undefined;
     }
-    const joined = this.joinEditions(editions, filledOutcomes);
+    const joined = this.joinEditions(editions, filledOutcomes, this.now());
     const asRead = this.earlierWarnings(editions, outcomes, new Map(earlierLists));
     const completed = this.earlierWarnings(editions, filledOutcomes, filledLists);
     const earlierRead = asRead.concat(completed.filter(({ language }) => !asRead.some(entry => entry.language === language)))
@@ -2104,11 +2104,13 @@ export class NationalCapService {
    * Join the settled reads of a feed's language editions, in edition order. Nothing is filtered here:
    * each edition's lifecycle filter has run over its own messages only, so an `Update` or `Cancel`
    * cannot retire a message of another language. Each warning is a copy, so `editionLanguage` never
-   * reaches a cached record. What an edition gave to an earlier read is not joined here (`earlierWarnings`).
+   * reaches a cached record. The messages marked as a test are judged here, all at `now`, because an edition that was
+   * read first can hold one that has ended since. What an edition gave to an earlier read is not joined here (`earlierWarnings`).
    */
   private joinEditions(
     editions: FeedEdition[],
-    outcomes: PromiseSettledResult<EditionRead>[]
+    outcomes: PromiseSettledResult<EditionRead>[],
+    now: Date
   ): NationalCapResult {
     const [main] = outcomes;
     if (main.status === 'rejected' && outcomes.every(outcome => outcome.status === 'rejected')) {
@@ -2131,9 +2133,9 @@ export class NationalCapService {
         unreadLanguages.push(editions[index].languageName);
         return;
       }
-      const { result } = outcome.value;
+      const { result, list } = outcome.value;
       warnings.push(...copiesOfEdition(result.warnings, editions[index], editions));
-      testMessages.push(...(result.testMessages ?? []));
+      testMessages.push(...testMessagesInForce(list.warnings, now));
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;

@@ -279,12 +279,18 @@ describe('a national message with two texts in one language', () => {
       expect([await counted(cap, NOW), await counted(cap, FIRST_END), await counted(cap, LAST_END)]).toEqual([0, 0, 0]);
     });
 
-    it.each([
-      ['a Test', { status: 'Test' }],
-      ['a Cancel', { msgType: 'Cancel' }]
-    ])('%s never counts', async (_label, fields) => {
-      serveTexts('none', texts, fields);
+    it('a Cancel never counts', async () => {
+      serveTexts('none', texts, { msgType: 'Cancel' });
       expect(await counted(capService(), FIRST_END)).toBe(0);
+    });
+
+    it('a Test never counts: it is named, because it names nothing that it could end', async () => {
+      serveTexts('none', texts, { status: 'Test' });
+      vi.setSystemTime(FIRST_END);
+      const text = await alerts(capService());
+      expect(text).toContain('feed is marked as a test');
+      expect(text).not.toContain('could not be loaded');
+      expect(text).not.toContain('✅');
     });
 
     it('with an unreadable status: the same counts', async () => {

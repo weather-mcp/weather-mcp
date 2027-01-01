@@ -632,6 +632,7 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
       serve(c, edition, docs);
       const text = await textOf(call, c, 'full');
       expect(lines(text)).toContain(quietHeadline(c));
+      expect(text).not.toContain('not listed as a warning');
       expect(text).not.toContain(d.description);
     });
 

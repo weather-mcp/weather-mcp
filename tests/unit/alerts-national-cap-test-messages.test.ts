@@ -75,6 +75,10 @@ describe('which messages are named', () => {
     ['it is when that real warning has expired', [test('a'), message('b', { expires: ended, event: 'Lluvia' })], ['a']],
     ['it is when the text is another one', [test('a'), message('b', { headline: 'Viento' })], ['a']],
     ['it is when the area is another one', [test('a'), message('b', { areaDesc: ['Colón'] })], ['a']],
+    ['it is when a part of its drawing is not known', [test('a', { polygons: [ring], polygonUnavailable: true }), message('b', { polygons: [ring] })], ['a']],
+    ['it is when a part of the drawing of the real one is not known', [test('a', { polygons: [ring] }), message('b', { polygons: [ring], ringsDropped: 1 })], ['a']],
+    ['it is when one of the two has a linked area file, which is not read for a test', [test('a', { linkedPolygonUrl: 'x' }), message('b', { linkedPolygonUrl: 'x' })], ['a']],
+    ['it is when a further text of the real one is not shown', [test('a'), message('b', { otherBlocks: [{ expires: ended }] })], ['a']],
     ['it is when the drawing is another one', [test('a', { polygons: [ring] }), message('b')], ['a']]
   ])('%s', (_label, list, expected) => {
     expect(named(...list)).toEqual(expected);
@@ -169,6 +173,8 @@ describe.each<[string, Caller]>([['get_alerts', getAlerts], ['get_weather_summar
     for (const gap of [{ unavailableCount: 1, documentOutcomes: { loaded: 1, unusable: 0, refused: 0, unreachable: 1, unsettled: 0 } }, { indexTrimmed: true }]) {
       const before = await call('py', gap, 'standard');
       const text = await call('py', { ...gap, testMessages: [test('a')] }, 'standard');
+      const line = `⚠️ *1 message in the DMH-DINAC feed is marked as a test, so it is not listed as a warning: "Lluvias y tormentas".${LAST}ℹ️ **`;
+      expect(text.split(line)).toHaveLength(2);
       expect(text.replace(/⚠️ \*1 message in the .*\n\n/, '')).toBe(before);
       expect(text).not.toContain('✅');
     }

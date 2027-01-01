@@ -274,8 +274,7 @@ describe('a message that would not be in force anyway is not counted', () => {
         })
       }
     ],
-    ['it is an all-clear', { 'early-1': capDoc('early-1', { expires: EARLY_EXPIRES, responseType: 'AllClear' }) }],
-    ['it is a Test', { 'early-1': capDoc('early-1', { expires: EARLY_EXPIRES, status: 'Test' }) }]
+    ['it is an all-clear', { 'early-1': capDoc('early-1', { expires: EARLY_EXPIRES, responseType: 'AllClear' }) }]
   ])('%s', async (_name, docs) => {
     serve(docs);
     const { text } = await alerts(service(WITH_SETTING));
@@ -284,6 +283,16 @@ describe('a message that would not be in force anyway is not counted', () => {
     expect(text).not.toContain('could not be loaded');
     expect(impossibleWarns()).toEqual([]);
   });
+});
+
+it.each([['with', true], ['without', false]])('a Test is not counted but named for those 24 hours, %s the setting', async (_label, isSet) => {
+  serve({ 'early-1': capDoc('early-1', { expires: EARLY_EXPIRES, status: 'Test' }) });
+  const cap = service(isSet ? WITH_SETTING : { ...WITH_SETTING, discloseImpossibleExpiry: undefined });
+  const { text } = await alerts(cap);
+  expect(text).toContain('feed is marked as a test');
+  expect(text).not.toContain('could not be loaded');
+  expect(text).not.toContain('✅');
+  expect(impossibleWarns()).toEqual([]);
 });
 
 describe('under an index envelope that is not quiet', () => {

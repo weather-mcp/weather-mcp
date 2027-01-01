@@ -625,6 +625,7 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
         const text = await call(feed, feed.inside);
 
         expectQuiet(feed, text);
+        expect(text).not.toContain('not listed as a warning');
         expect(text).not.toContain('could not be loaded');
         // Every document was read, so the answer comes from the lifecycle rules.
         expect(requested()).toEqual([indexUrl(feed), ...docs.map((_, n) => docUrl(feed, n))]);
