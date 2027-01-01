@@ -2765,7 +2765,9 @@ the request can come later. The failure is not cached, so the next call asks aga
 request that is still under way.
 
 **The French tide gauge part** prints its line when a reading request fails, or when the part has no answer after 12
-seconds or cannot send its request in that time, for a place in France with a gauge within 25 km. It prints nothing when:
+seconds or cannot send its request in that time, for a place in France with a gauge within 25 km. When a gauge sends a
+file that cannot be used, such as one with a value from the future, the next gauge is asked, and the line stands only when
+none has a level. It prints nothing when:
 
 - the national gauge list cannot be read, or the country lookup of plain coordinates fails;
 - no gauge lies within 25 km, or none of the four that are asked has a level to show: no value in the last 3 hours, a

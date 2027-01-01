@@ -1124,11 +1124,16 @@ forecast.
     doubtful (two heights, no height, a sensor that stands still), the level stays and the change is left out.
   - The age limit is tested again when the answer is written, after the last wait, and the age shown is of that instant.
     The time is in the zone that the report prints.
-  - One header, before the rows. An answer with a second one is refused and not kept.
+    Rows of one minute are read as one, in any order; two heights or none make a hole, which neither ends the run of a
+    sensor that stands still nor counts for it. No change from a run of one height with which the answer begins.
+  - One header, before the rows. An answer with a second one is refused and not kept. So is one with a value more than 5
+    minutes later than the clock at its arrival: kept, it would pass the same test some minutes later.
+  - An answer that cannot be used is a fault of one gauge: the next one is asked, and the failure is stated only when none
+    has a level. Any other failure ends the part.
   - 12 s wait, 10 s for each request, starts 1 s apart, no retry. The clock decides before each step, and a request that
     waits for its turn is not sent when no caller would still wait for it. A failed reading is one stated line. A failed list, no
     gauge in reach and no gauge with a level are silent.
-  - The list is kept a day, but only 10 minutes when it is short or has a damaged row: a gauge missing from it must not be
+  - The list is kept a day, but only 10 minutes when it is short or has a damaged row (a blank network or state too): a gauge missing from it must not be
     missed for a day. Its good rows are used meanwhile.
   - Shom's tide predictions have another licence and are never read.
 - **Modelled section** (worldwide, below the observed one): garnish, 12 s wait. Sea surface temperature, and the next 48
