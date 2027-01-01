@@ -74,12 +74,12 @@ function normalizeDayNight(raw: string | undefined): FIRMSDayNight {
  * (a hotspot detection is still meaningful without a usable FRP — dropping
  * it would discard real satellite data over one malformed field) but
  * reports `frp: 0` rather than `NaN`, so downstream max/sort logic never
- * has to special-case a non-finite number.
+ * has to special-case a non-finite number. `frpMissing` marks it, so that
+ * the 0 is never printed as a reading.
  */
-function parseFrpDefensive(raw: string | undefined): number {
-  if (raw === undefined) return 0;
-  const value = Number(raw.trim());
-  return Number.isFinite(value) ? value : 0;
+function parseFrpDefensive(raw: string | undefined): Pick<FIRMSDetection, 'frp' | 'frpMissing'> {
+  const value = parseRequiredNumber(raw);
+  return value === undefined ? { frp: 0, frpMissing: true } : { frp: value };
 }
 
 /** Parse a required numeric field strictly; `undefined` signals "drop this row". */
@@ -187,7 +187,7 @@ export function parseFIRMSCsv(csv: string): FIRMSDetection[] {
     detections.push({
       latitude,
       longitude,
-      frp: parseFrpDefensive(field(cols, idx.frp)),
+      ...parseFrpDefensive(field(cols, idx.frp)),
       confidence: normalizeConfidence(field(cols, idx.confidence)),
       acquiredAt,
       daynight: normalizeDayNight(field(cols, idx.daynight)),
@@ -399,6 +399,34 @@ export function filterByRadius(
   };
 }
 
+/** The detections inside the radius that the time window left out: how many, and when the newest was acquired. */
+export interface OlderDetections {
+  count: number;
+  newestAcquiredAt: string;
+}
+
+/**
+ * The detections within `radiusKm` of `(lat, lon)` that were acquired before `cutoffMs`, or `undefined` for none.
+ * A satellite passes at about the same time each day and its data arrive about 3 hours later, so for a while
+ * yesterday's pass is over 24 hours old and today's is not in the file yet. They are named, never counted or banded.
+ */
+export function olderDetections(
+  detections: readonly FIRMSDetection[],
+  cutoffMs: number,
+  lat: number,
+  lon: number,
+  radiusKm: number
+): OlderDetections | undefined {
+  let older: OlderDetections | undefined;
+  for (const { acquiredAt, latitude, longitude } of detections) {
+    if (new Date(acquiredAt).getTime() >= cutoffMs || calculateDistance(lat, lon, latitude, longitude) > radiusKm) continue;
+    // ISO 8601 UTC strings of one shape compare as times.
+    const newestAcquiredAt = older && older.newestAcquiredAt > acquiredAt ? older.newestAcquiredAt : acquiredAt;
+    older = { count: (older?.count ?? 0) + 1, newestAcquiredAt };
+  }
+  return older;
+}
+
 // ---------------------------------------------------------------------------
 // Clustering
 // ---------------------------------------------------------------------------
@@ -415,6 +443,8 @@ interface MutableCluster {
   nearestLat: number;
   nearestLon: number;
   maxFrp: number;
+  /** No member so far has a usable FRP. */
+  frpMissing: boolean;
   newestAcquiredAt: string;
   dayCount: number;
   nightCount: number;
@@ -512,6 +542,7 @@ export function clusterDetections(
         nearestLat: detection.latitude,
         nearestLon: detection.longitude,
         maxFrp: detection.frp,
+        frpMissing: detection.frpMissing === true,
         newestAcquiredAt: detection.acquiredAt,
         dayCount: detection.daynight === 'D' ? 1 : 0,
         nightCount: detection.daynight === 'N' ? 1 : 0,
@@ -536,6 +567,7 @@ export function clusterDetections(
     if (detection.acquiredAt > cluster.newestAcquiredAt) {
       cluster.newestAcquiredAt = detection.acquiredAt;
     }
+    if (!detection.frpMissing) cluster.frpMissing = false;
     if (detection.daynight === 'D') cluster.dayCount += 1;
     if (detection.daynight === 'N') cluster.nightCount += 1;
     cluster.confidenceCounts[detection.confidence] += 1;
@@ -555,6 +587,7 @@ export function clusterDetections(
       distanceKm: cluster.nearestKm,
       bearing,
       maxFrp: cluster.maxFrp,
+      ...(cluster.frpMissing ? { frpMissing: true as const } : {}),
       newestAcquiredAt: cluster.newestAcquiredAt,
       dayCount: cluster.dayCount,
       nightCount: cluster.nightCount,
