@@ -64,9 +64,29 @@ describe('a METAR sky without cloud layers', () => {
     ['two codes', 'METAR LFPG 010100Z 07004KT CAVOK NSC 02/01 Q1014'],
     ['a cloud in the remarks', 'METAR MMMX 010040Z 14007KT 8SM SKC 20/M04 A3029 NOSIG RMK HZY CI'],
     ['clouds with amounts in the remarks', 'METAR CYXH 010100Z 22012KT 15SM SKC 02/M04 A2970 RMK CI1AC1 SLP080'],
+    ['a cloud in the remarks, closed with =', 'METAR MMMX 010040Z 14007KT 8SM SKC 20/M04 A3029 NOSIG RMK HZY CI='],
+    ['a layer in the remarks', 'METAR MMMX 010040Z 14007KT 8SM SKC 20/M04 A3029 NOSIG RMK SCT020'],
+    ['a ceiling in the remarks', 'METAR KNYL 010057Z AUTO 12005KT 10SM CLR 19/11 A2992 RMK AO2 CIG 013V017'],
+    ['a code beside a hidden sky', 'METAR KNYL 010057Z AUTO 12005KT 10SM CLR VV/// 19/11 A2992'],
+    ['a code beside clouds not measured', 'METAR KNYL 010057Z AUTO 12005KT 10SM CLR ////// 19/11 A2992'],
+    ['the code only in a second report', 'METAR KNYL 010057Z AUTO 12005KT 10SM 19/11 A2992 METAR KDEN 010057Z AUTO 18005KT 10SM CLR 10/08 A2992'],
+    ['a second report with no space before it', 'METAR KNYL 010057Z AUTO 12005KT 10SM CLR 19/11 A2992=KDEN010057Z AUTO 18005KT 10SM 10/08 A2992'],
+    ['no header', 'METAR KNYL AUTO 12005KT 10SM CLR 19/11 A2992'],
     ['a runway that is cleared', 'METAR UUEE 010100Z 07004KT 9999 02/01 Q1014 R24/CLRD70']
   ])('no line: %s', async (_name, rawOb) => {
     expect(await skyOf(rawOb)).toBeNull();
+  });
+
+  it('no line when the report is of another station than the one shown', async () => {
+    expect(await skyOf('METAR KNYL 010057Z AUTO 12005KT 10SM CLR 19/11 A2992', { icaoId: 'CZPC' })).toBeNull();
+  });
+
+  it.each([
+    'KNYL 010057Z AUTO 12005KT 10SM CLR 19/11 A2992=',
+    'SPECI COR KNYL 010057Z 12005KT 10SM CLR= ',
+    'METAR KNYL 010057Z 12005KT 10SM CLR 19/11 A2992 RMK AO2 LAST STFD OBS NEXT 010600Z'
+  ])('the line stays: %s', async rawOb => {
+    expect(await skyOf(rawOb, { icaoId: 'KNYL' })).toBe('No cloud reported below 12000ft (automatic station)');
   });
 
   it('no line when the feed gives no cloud list', async () => {

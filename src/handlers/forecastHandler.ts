@@ -1525,7 +1525,9 @@ async function formatNOAAForecast(
   // The rain amounts come from the gridpoint, so they are asked for here only when the
   // forecast itself prints nothing, and only when a period can get one: a wait for them could
   // otherwise lose the race to another source. The read that decides is the one printed below,
-  // because with the cache off a second read can fail.
+  // because with the cache off a second read can fail. The summary never makes this read: its
+  // second try for the alerts starts when the sections before them have ended, so a slow one
+  // would cost the alerts their time. Another source answers there instead, where one can.
   let decidingRead: GridpointRead | undefined;
   if (leftOut + notPrinted + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
     if (periodPrecipitation === true && granularity === 'daily' && periods.some(period => period.startTime && period.endTime)) {

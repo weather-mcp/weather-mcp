@@ -258,13 +258,18 @@ describe('NOAA daily period precipitation amount', () => {
     };
     const wet = gridpoint({ quantitativePrecipitation: qpf([7.62, 0]) });
 
-    it.each([{}, { precipitation_unit: 'mm' }])('prints the amount line of get_forecast, with one read (%j)', async (units) => {
-      const noaa = fakeNoaa(periods(2), () => Promise.resolve(wet));
-      const text = await summary(noaa, units);
-      const own = await render(fakeNoaa(periods(2), () => Promise.resolve(wet)), units);
-      const lines = (answer: string): string[] => answer.split('\n').filter((line) => line.startsWith(LINE));
-      expect(lines(text)).toHaveLength(1);
-      expect(lines(text)).toEqual(lines(own));
+    it.each([
+      { units: {}, values: [7.62, 0], wetPeriod: 'Wednesday', dryPeriod: 'Wednesday Night', amount: '0.30 in' },
+      { units: {}, values: [0, 7.62], wetPeriod: 'Wednesday Night', dryPeriod: 'Wednesday', amount: '0.30 in' },
+      { units: { precipitation_unit: 'mm' }, values: [7.62, 0], wetPeriod: 'Wednesday', dryPeriod: 'Wednesday Night', amount: '7.6 mm' },
+      { units: { precipitation_unit: 'mm' }, values: [0, 7.62], wetPeriod: 'Wednesday Night', dryPeriod: 'Wednesday', amount: '7.6 mm' }
+    ])('prints the amount of get_forecast under its own period, with one read ($amount, $wetPeriod)', async ({ units, values, wetPeriod, dryPeriod, amount }) => {
+      const grid = () => Promise.resolve(gridpoint({ quantitativePrecipitation: qpf(values) }));
+      const noaa = fakeNoaa(periods(2), grid);
+      for (const text of [await summary(noaa, units), await render(fakeNoaa(periods(2), grid), units)]) {
+        expect(block(text, wetPeriod)).toContain(`${LINE} ${amount}\n`);
+        expect(block(text, dryPeriod)).not.toContain(LINE);
+      }
       expect(noaa.getGridpointData).toHaveBeenCalledTimes(1);
       expect(noaa.getGridpointDataByCoordinates).not.toHaveBeenCalled();
     });

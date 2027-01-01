@@ -124,6 +124,8 @@ request, but a failure is one stated line. A validation error with minutely, sea
 - *Liquid precipitation amount*: per period on the NOAA daily path, from the NWS gridpoint, shared out by the overlap of
   the intervals, shown when the display value is not zero. Not hourly. Also in the summary, from the gridpoint read
   that the winter section makes anyway: no request more and no wait for it. When that read fails, no line and no word.
+  A forecast whose periods print nothing else: `get_forecast` waits for the amounts before it gives up, the summary never
+  does, because a longer forecast section makes the second try for the alerts later.
 - *NWS snow level*, on the same periods: lowest and highest while it is wet and still ahead, above sea level, with the
   point's own elevation. All or nothing over the wet part. An all-zero series is a fill. Not shown above 1,000 m over
   the point (a project limit), nor where NWS's printed text names one. One note. Its absence never means no snow. Not
@@ -316,7 +318,8 @@ has `Sea-Level Pressure`.
   limit is another one; the same for `SKC` in an `AUTO` report. `SKC` by a person: `No cloud reported`.
 - `CAVOK`: below 5,000 ft only. `NSC`: no significant cloud. `NCD`: none detected, automatic station.
 - No code, two codes, a code beside a layer, `VV` or `//////`: no line. None either when the
-  remarks name a cloud (Mexico: `SKC` with `RMK ISOL CI`). The trend is not read. The sun wording of the heat line does
+  remarks name a cloud or a layer (Mexico: `SKC` with `RMK ISOL CI`), when the header is not that of the station shown, or
+  when a second report header follows. The trend is not read. The sun wording of the heat line does
   not use this line.
 
 **`include_fire_weather`**
