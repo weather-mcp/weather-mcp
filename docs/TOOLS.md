@@ -363,7 +363,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 | Place | Source | Matched to | ✅ possible |
 |---|---|---|---|
 | United States, Puerto Rico, Guam, Northern Mariana Islands, US Virgin Islands, American Samoa | National Weather Service (NWS) | The point | Yes; not on the land of Wake Island |
-| Canada | Environment Canada: public alerts, and marine warnings within 10 km | The point | Yes, for public alerts only, and only where a public forecast zone reaches |
+| Canada | Environment Canada: public alerts, and marine warnings within 10 km | The point; alerts for areas within about 25 km are listed and counted apart | Yes, for public alerts only, and only where a public forecast zone reaches |
 | 38 European countries (MeteoAlarm) | The national weather service | The country; in mainland Norway, Sweden, Switzerland, the United Kingdom, Estonia and Latvia the warnings for the point come first | Yes; not for the Netherlands, Malta and the Golan Heights |
 | Great Britain, also | Environment Agency flood warnings, **England only** | Flood areas within 1 km | |
 | Norway, also | MET Norway's own list; NVE landslide warnings and avalanche danger | The point; the region | |
@@ -396,7 +396,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 #### United States
 
 - Each alert has severity, urgency, certainty, times, affected zones and instructions. `Expires` is the end of the message, `Ends` the end of the hazard: NWS often renews a message in between. An alert whose name does not say the hazard, such as a Special Weather Statement, has a `**Hazard:**` or `**From the description:**` line.
-- **Cancelled** alerts are marked ✖️ and listed last; updates are marked `(update)`.
+- **Cancelled** alerts are marked ✖️, listed last and counted apart; updates are marked `(update)`.
 - **Tests.** `ℹ️ **TEST, not a real alert: …**` (or `EXERCISE`, `SYSTEM MESSAGE`, `DRAFT`) marks a message that NWS sent as not real. It is counted apart, and a list with only such messages has no ✅. A message whose status is unclear is shown as real.
 - With `active_only: false`, NWS sends at most 500 messages. A line then says that older ones can be missing and can still be in force.
 - **A point that NWS refuses** (Midway, most of Wake Island) gets a not-covered answer.
@@ -404,8 +404,15 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 #### Canada
 
 - Alerts are ordered by type (warning, watch, advisory, statement) and colour. There is no severity.
-- **`## Marine warnings — Environment Canada`** is a section of its own for each marine zone within 10 km of the point, with the time the zone's page was updated. **The ✅ covers the public alerts only.** A point at sea with no country, in Canadian waters, can get this section below another answer.
+- **The count tells the point from its surroundings**: `1 active alert for this point, and 7 for areas within about 25 km`. The point's own stand first. None for your point is not an all-clear. An alert whose area cannot be read counts as one for the point.
+- **`## Marine warnings — Environment Canada`** is a section of its own for each marine zone within 10 km of the point, with the time the zone's page was updated. A page over 24 hours old, or with no readable time, does not show whether a warning is in effect now, and the answer says so. In winter that is usual on lakes and in the north. **The ✅ covers the public alerts only.** A point at sea with no country, in Canadian waters, can get this section below another answer.
 - **No ✅ where no public forecast zone reaches**: most of the Arctic between the settlements, and parts of Nunavik, Labrador, northern British Columbia and the Northwest Territories, with Alert, Eureka and Sable Island.
+
+#### Japan
+
+- **Urgent Warning (`危険警報`, Level 4)** stands between a warning and an emergency warning. JMA names it only in the texts of its bulletin, so they are printed above the list. They speak for the whole area of the office: read whether your town is named. The list below can show the same hazard as an ordinary warning.
+- `**Notes:**` are JMA's words on what can come with a warning, such as a tornado or hail.
+- A drill, a test or a cancelled bulletin is named and not used. The one before it answers, without a ✅.
 
 #### Europe (MeteoAlarm)
 
@@ -768,7 +775,7 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 "Get wave height and swell for surfing in Hawaii"
 ```
 
-**Sources.** NOAA for the five Great Lakes and some US waters (Chesapeake Bay, San Francisco Bay, Tampa Bay, Puget Sound, Lake Okeechobee) where it has a wave forecast. Open-Meteo Marine, a model, everywhere else. The answer names its source.
+**Sources.** NOAA for the five Great Lakes, Lake St. Clair and some US waters (Chesapeake Bay, San Francisco Bay, Tampa Bay, Puget Sound, Lake Okeechobee) where it has a wave forecast. Open-Meteo Marine, a model, everywhere else. The answer names its source.
 
 **The answer:**
 
@@ -827,6 +834,7 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 - **Heights are against global mean sea level, not chart datum.** Use them to compare tides, not to read a depth.
 - Highs and lows less than 0.08 m apart are left out, so a gap is not a missing tide. With a range under 0.20 m one line says so and there is no list.
 - Where the observed section lists official predictions, the modelled tides are left out.
+- When hours have no value, a last line says that a high or low water may be missing. The list of official predictions has it too.
 - **A missing part is never a statement about the tide.**
 
 ### 10. get_weather_imagery
@@ -855,7 +863,7 @@ Radar, precipitation and satellite pictures of a place.
 - **Look at the age.** From 30 minutes, or when the age is not known, the heading reads `Latest Radar Frame Received`, because the picture does not show the present state.
 - The radar links are transparent layers without a map, and they expire after about 2 hours. For a picture to keep, use `composite`.
 
-**Satellite** is the latest scan of the satellite nearest to the place, with its scan time:
+**Satellite** is the latest scan of the satellite nearest to the place, with its scan time. From 3 hours on the heading reads `Latest Satellite Picture Received`, and a line says that the picture is old:
 
 | Satellite | Shows | Covers |
 |---|---|---|

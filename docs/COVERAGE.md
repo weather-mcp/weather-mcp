@@ -221,7 +221,7 @@ In Tierra del Fuego, a warning that names the place is shown even when it draws 
 
 ### Japan
 
-Japan resolves to one of the 143 areas JMA itself publishes warnings for; a point outside all of them, or one whose area is missing from the office's own bulletin, says so rather than reporting an all-clear.
+Japan resolves to one of the 143 areas JMA itself publishes warnings for; a point outside all of them, or one whose area is missing from the office's own bulletin, says so rather than reporting an all-clear. Only JMA's general bulletin of warnings (VPWW53) is read, not the separate one for each hazard that JMA also publishes since May 2026. The level Urgent Warning comes from the texts of the general one.
 
 ### Malaysia
 
