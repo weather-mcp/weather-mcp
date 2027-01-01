@@ -218,7 +218,7 @@ const SAFETY_RADIUS_KM = 50.05;
  */
 const NO_RECENT_DATA_HEADING = { icon: '⚪', status: 'UNKNOWN (NO RECENT DATA)' };
 /**
- * With no strike, `safe` is not said before the area was watched this long. 15 minutes is the longest delay of the data
+ * `safe` is not said before the area was watched this long. 15 minutes is the longest delay of the data
  * that the disclaimer names, so until then a silence can be the delay. It is half of `SAFETY_LOOKBACK_MINUTES`, so
  * an area that was watched for most of any window is not touched. As a limit it is this project's own.
  */
@@ -455,7 +455,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // Counted from the first watch: a reconnect or a full buffer in the first minutes must not bring `safe` back,
   // and in an area that was watched for hours it is no fresh start. With no start at all nothing was watched.
   const watchedFrom = coverageBound.firstWatchedAt ?? coverageStart;
-  const justStarted = !feedUnavailable && safety.level === 'safe' && safetyStrikes.length === 0 &&
+  // A strike beyond 50 km does not lift it: it says nothing about nearer ones.
+  const justStarted = !feedUnavailable && safety.level === 'safe' &&
     (watchedFrom === null ||
       displayValue((now.getTime() - watchedFrom.getTime()) / (1000 * 60), 1) < JUST_STARTED_MINUTES);
   const coverage: LightningMonitoringCoverage = {
@@ -536,7 +537,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     }
     if (justStarted) {
       safety.message +=
-        ` The watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge by. ` +
+        ` The watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge ` +
+        `${safety.nearestStrikeDistance === null ? 'by' : 'nearer lightning'}. ` +
         'This is not an all-clear.';
       // Before the coverage line is put on top, so it stands right under it
       safety.recommendations.unshift(

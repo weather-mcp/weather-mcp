@@ -176,8 +176,10 @@ const OUTAGE_WHY =
 describe.each(PATHS)('Lightning sentences under limited coverage, through the %s', path => {
   it('a strike at 80 km after a first lookup', async () => {
     expect(sentences(await firstLookupText(path, FAR))).toEqual({
-      heading: '🟢 Safety Status: SAFE (LIMITED DATA)',
-      message: 'The nearest strike in this report is 80.0 km away. A closer strike may have been missed.',
+      heading: '⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)',
+      message:
+        'The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The watch of this ' +
+        'area covers only 0.2 minutes, which is too short to judge nearer lightning. This is not an all-clear.',
       caveat:
         '⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 0.2 of the requested ' +
         '60 minutes (since 2026-06-15T18:00:00.000Z). The nearest-strike distance below is therefore an upper ' +

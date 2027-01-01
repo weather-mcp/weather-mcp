@@ -154,9 +154,9 @@ const DEFAULT_LIMITED = `# ⚡ Lightning Activity Report
 **Search Radius:** 100 km
 **Time Window:** 60 minutes (2026-06-15T17:00:00.000Z to 2026-06-15T18:00:00.000Z)
 
-## 🟢 Safety Status: SAFE (LIMITED DATA)
+## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)
 
-The nearest strike in this report is 80.0 km away. A closer strike may have been missed.
+The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The watch of this area covers only 6.0 minutes, which is too short to judge nearer lightning. This is not an all-clear.
 
 ⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 6.0 of the requested 60 minutes (since 2026-06-15T17:54:00.000Z). The nearest-strike distance below is therefore an upper limit — a closer strike could have occurred during the minutes that were not monitored. Re-check in a few minutes or consult official weather services before making safety decisions.
 
@@ -165,6 +165,7 @@ The nearest strike in this report is 80.0 km away. A closer strike may have been
 ### Safety Recommendations
 
 - Live monitoring of this area covers only 6.0 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
+- Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.
 - Active thunderstorm detected in the region. Conditions may change rapidly.
 - Continue to monitor weather conditions.
 - Lightning can strike from distant storms, so stay alert to changing conditions.

@@ -1,6 +1,6 @@
 /**
- * The lightning answer in the first 15 minutes of watching an area, with no strike: UNKNOWN (JUST STARTED
- * WATCHING), never SAFE. Every other state keeps its heading.
+ * The lightning answer in the first 15 minutes of watching an area, with no strike within 50 km: UNKNOWN (JUST
+ * STARTED WATCHING), never SAFE. Every other state keeps its heading.
  *
  * The real service and handlers run over the shared fake client, from one module registry (G21). Fake timers go
  * on before the import (G133), and `setImmediate` stays real. `vi.setSystemTime` moves the clock and fires no timer.
@@ -159,8 +159,7 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
   it.each([
     { km: 3, heading: '## 🔴 Safety Status: EXTREME' },
     { km: 12, heading: '## 🟠 Safety Status: HIGH' },
-    { km: 30, heading: '## 🟡 Safety Status: ELEVATED' },
-    { km: 80, heading: LIMITED }
+    { km: 30, heading: '## 🟡 Safety Status: ELEVATED' }
   ])('a strike $km km away in the first minute keeps its heading', async ({ km, heading }) => {
     const { report, send } = await arrange();
     await report(T0 + 10_000);
@@ -169,6 +168,24 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     expect(headingOf(text)).toBe(heading);
     expect(text).not.toContain('too short to judge by');
     expect(text).not.toContain('Look at the sky');
+  });
+
+  it('a strike 80 km away is named and does not lift it, until 15 minutes', async () => {
+    const { report, send } = await arrange();
+    await report(T0 + 10_000);
+    send(north(80));
+    const text = await report(T0 + 5 * MINUTE);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain(
+      '\nThe nearest strike in this report is 80.0 km away. A closer strike may have been missed. The watch of this ' +
+      'area covers only 5.0 minutes, which is too short to judge nearer lightning. This is not an all-clear.\n'
+    );
+    expect(text).toContain('- Look at the sky and listen for thunder.');
+    expect(text).toContain('**Nearest Strike:** 80.0 km away\n');
+    expect(text).not.toMatch(/no (lightning )?strikes? (observed|detected)|no immediate/i);
+    const later = await report(T0 + 15 * MINUTE);
+    expect(headingOf(later)).toBe(LIMITED);
+    expect(later).not.toContain('too short to judge');
   });
 
   it('a place that was pre-warmed 3 minutes ago has only 3 minutes', async () => {
