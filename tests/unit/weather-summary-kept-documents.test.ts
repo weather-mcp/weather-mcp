@@ -459,6 +459,19 @@ describe('the document of a warning fails at the second try', () => {
     expect(text).toContain('Land M');
   });
 
+  it.each([[['Orange', 'Yellow']], [['Yellow', 'Orange']]])('New Zealand: copies of one warning read at different tries, %j, keep the higher colour', async colours => {
+    const [one, two] = colours.map((colour, nth): Doc => ({
+      id: `A${nth}`, says: 'A', ring: 'over',
+      edit: body => body.replace(`<identifier>A${nth}`, '<identifier>A').replace('<area>', `<parameter><valueName>ColourCode</valueName><value>${colour}</value></parameter><area>`)
+    }));
+    const phases: Phase[] = [[0, [one, down(two, 503)]], [5_000, [down(one, 503), two]]];
+    const { text } = await run('nz', phases);
+    expect(text.match(/^\S+ \*\*event A\*\*$/gm)).toEqual(['🟠 **event A**']);
+    expect(text).toContain('**Area:** Land A0; Land A1\n');
+    // Without the document of the first try there is one copy only
+    expect((await run('nz', phases, { isToday: true })).text).toContain(`${colours[1] === 'Orange' ? '🟠' : '🟡'} **event A**`);
+  });
+
   it('Argentina: the entry of two equal texts keeps the time, the sender and the link that it has today', async () => {
     const says = 'Tierra del Fuego';
     const first: Doc = { ...A, sentMs: ISSUED - 3_600_000 };

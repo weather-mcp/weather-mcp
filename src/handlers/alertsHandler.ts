@@ -2779,13 +2779,15 @@ type WarningOrder = (warnings: readonly NationalCapWarning[]) => NationalCapWarn
 /**
  * What an answer from a national feed notes of `list`. An `issued` that is printed and decides nothing
  * (`sentUtcStampedAs`) is left out: its proof can end between two tries of a summary, and the warning is the same one.
+ * So is `colour`: a copy that only an earlier try read can raise it (`mergeCapCopies`), and the answer with that copy
+ * would count as one that lacks the warning.
  */
 const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFeed | undefined): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
   contents: contentsOf(
     list, capMessageSignature,
-    ({ polygons, polygonUnavailable, senderName, web, issued, colour }) => [
-      polygons, polygonUnavailable, senderName, web, feed?.sentUtcStampedAs === undefined ? issued : undefined, colour
+    ({ polygons, polygonUnavailable, senderName, web, issued }) => [
+      polygons, polygonUnavailable, senderName, web, feed?.sentUtcStampedAs === undefined ? issued : undefined
     ]
   )
 });

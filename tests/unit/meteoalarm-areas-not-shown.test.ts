@@ -116,6 +116,22 @@ describe('the areas of the gravest MeteoAlarm warnings that are not shown', () =
     ]);
   });
 
+  it('nor by the colour of the first when a later one has another or none', async () => {
+    const [line] = naming(await ask([...districts(11, 'orange').map(entry => ({ ...entry, severity: 'Severe' })), { area: 'Lienz', severity: 'Severe' }]));
+    expect(line).toMatch(/^\*2 warnings of the highest level among these, .* Areas: District 11; Lienz\. /);
+  });
+
+  it('does not repeat a colour that is no level', async () => {
+    const [line] = naming(await ask([...districts(10, 'red'), { area: 'Lienz', colour: 'violet', severity: 'Severe' }]));
+    expect(line).toMatch(/^\*1 warning of the highest level among these, .* Area: Lienz\. /);
+  });
+
+  it.each([[25, 'Use detail="full" to see them.'], [26, 'detail="full" shows 25 warnings at most; all are on https://www.meteoalarm.org.']])(
+    'says that "full" shows them only when it shows them all: %i warnings', async (count, where) => {
+      expect(naming(await ask(districts(count, 'orange')))[0].endsWith(`; District ${count}. ${where}*`)).toBe(true);
+    }
+  );
+
   it('at "full" names what is beyond 25', async () => {
     expect(naming(await ask(districts(26, 'orange'), 'full'))).toEqual([
       '*1 orange warning, in force or still to come, is not shown above. Area: District 26. ' +
