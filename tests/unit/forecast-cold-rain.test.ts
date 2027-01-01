@@ -45,6 +45,14 @@ describe('the limit', () => {
   });
 });
 
+describe('each code for drizzle, rain or rain showers', () => {
+  it.each([51, 53, 55, 61, 63, 65, 80, 81, 82])('%i, in an hour and in a day without a rain part', code => {
+    expect(isRainInTheCold(code, -5, METRIC_PREFERENCES)).toBe(true);
+    expect(coldRainDayLine({ temperature_2m_max: [-5], weather_code: [code] }, 0, METRIC_PREFERENCES)).toBe(DAY_C);
+    expect(coldRainDayLine({ temperature_2m_max: [-1], weather_code: [code] }, 0, METRIC_PREFERENCES)).toBe('');
+  });
+});
+
 describe('the number that is printed decides', () => {
   it.each([
     [METRIC_PREFERENCES, [-2.4, -2, -1.9, -1.6], [-1.5, -1.4, -1]],
@@ -86,7 +94,10 @@ describe('the answers', () => {
     const imperial = { ...answer, daily: { ...answer.daily, temperature_2m_max: [26, 39] } };
     const text = textOf(await handleGetForecast({ ...POINT, source: 'openmeteo', units: 'imperial', days: 2 }, NONE,
       { getForecast: async () => imperial, getWeatherDescription: describeCode } as never, NONE, NONE));
-    expect(text.match(/the whole day is at 28°F or colder/g)).toHaveLength(1);
+    const [, first, second] = text.split(/^## /m);
+    expect(first).toMatch(/^Friday, January 1\n[\s\S]*the whole day is at 28°F or colder/);
+    expect(second).toMatch(/^Saturday, January 2\n/);
+    expect(second).not.toContain('Rain Below Freezing');
   });
 
   it('hourly: one line above the rows counts the shown hours', async () => {
@@ -109,7 +120,10 @@ describe('the answers', () => {
 
   it('the summary has the daily line', async () => {
     const text = textOf(await handleGetWeatherSummary({ ...POINT, include: ['forecast'], source: 'openmeteo', units: 'metric' }, NONE, service, NONE, NONE, NONE));
-    expect(text).toContain(DAY_C.trim());
+    const day = (date: string): string => text.split(`## ${date}\n`)[1].split('\n## ')[0];
+    expect(day('Friday, January 1')).toContain(DAY_C.trim());
+    expect(day('Saturday, January 2')).toContain('High 4°C');
+    expect(day('Saturday, January 2')).not.toContain('Rain Below Freezing');
   });
 
   it.each([[-6, true], [-1, false]])('current conditions at %s °C: %s', async (temperature, expected) => {

@@ -90,16 +90,22 @@ describe('the first hour of the air-quality forecast', () => {
     expect(text.replace(/[\u202F\u00A0]/g, ' ')).toContain('**Modelled Values For:** Jan 10, 2025, 12:00 PM\n');
   });
 
-  it('is the reading hour when the clock is in it, behind it, past the series or unreadable', async () => {
+  it('is the reading hour when the clock is in it, behind it or past the series', async () => {
     const data = series({ 12: 160 });
     const today = await render(data, '2025-01-10T12:00', PAST_THE_SERIES);
     expect(firstPeriod(today)).toBe('- **12 PM – 5 PM:** US AQI 50-160 (Unhealthy)');
     expect(hours(today)).toBe(36);
     expect(await render(data, '2025-01-10T12:00', '2025-01-10T18:59:00Z')).toBe(today);
     expect(await render(data, '2025-01-10T12:00', '2025-01-10T17:10:00Z')).toBe(today);
+  });
+
+  it('is the hour of the clock also when the zone name cannot be read', async () => {
+    const data = series({ 12: 160 });
+    const named = await render(data, '2025-01-10T12:00', '2025-01-11T14:00:00Z');
+    expect(hours(named)).toBe(16);
     for (const timezone of ['Not/AZone', 'local', null]) {
       const text = await render(data, '2025-01-10T12:00', '2025-01-11T14:00:00Z', { timezone });
-      expect(hours(text)).toBe(36);
+      expect(text.slice(text.indexOf('### '))).toBe(named.slice(named.indexOf('### ')));
     }
   });
 

@@ -57,11 +57,11 @@ import { intervalSpanMsAt, isAllZero, sampleGridpointHourly } from '../utils/gri
 import { heatRiskLevelAt, heatRiskLine } from '../utils/nwsHeatRisk.js';
 import { isSunUp } from '../utils/astronomy.js';
 import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
-import { periodSpanMs } from '../utils/noaaForecastPeriod.js';
+import { isCalendarDate, periodSpanMs } from '../utils/noaaForecastPeriod.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
-import { endsBeforeLocalMidnight, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
+import { endsBeforeLocalMidnight, hoursOfRequest, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
 import { localHourOf } from '../utils/pastDays.js';
 import { clockZoneOfAnswer } from '../utils/timezone.js';
 
@@ -239,6 +239,20 @@ function withoutPassed(values: readonly (number | null)[], clock: PlaceClock | n
 const NWS_SOURCED = new WeakSet<Map<string, string>>();
 
 /**
+ * The dates of the daily series that the hourly list can show, up to the last day of `hoursOfRequest`: when a day ended
+ * on the way, the day more stands in for it. The ended day is still in it; the handler leaves it out. A daily list is
+ * asked for no day more, so it has all its dates.
+ */
+function datesOfRequest(
+  time: readonly string[], request: { zone: unknown; askedMs: number; nowMs: number; days: number; daysAsked: number }
+): string[] {
+  const asked = time.slice(0, request.daysAsked);
+  const labels = asked.map(date => `${date}T00:00`);
+  const { lastDate } = hoursOfRequest({ block: { time: labels }, sourceTime: labels }, request);
+  return lastDate === undefined ? asked.slice(0, request.days) : asked.filter(date => !isCalendarDate(date) || date <= lastDate);
+}
+
+/**
  * Local date ('YYYY-MM-DD') → the rendered line(s) for that day, each ending `\n`.
  * Empty when no day passes a gate, the fetch fails, or the zones disagree. Never rejects.
  */
@@ -250,22 +264,27 @@ export async function resolveForecastThermalStress(
   forecast: OpenMeteoForecastResponse,
   prefs: UnitPreferences,
   // Read once, after the wait for the hours: a slow read can cross the hour.
-  clock: () => number = () => Date.now()
+  clock: () => number = () => Date.now(),
+  // When the forecast was asked for, and for how many days; absent, now and `days`.
+  { askedMs = Date.now(), daysAsked = days }: { askedMs?: number; daysAsked?: number } = {}
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
     const daily = forecast.daily;
     if (!Array.isArray(daily?.time)) return lines;
-    const passing: string[] = [];
-    const count = Math.min(daily.time.length, days);
-    for (let i = 0; i < count; i++) {
+    const datesAt = (nowMs: number): string[] => datesOfRequest(daily.time, {
+      zone: clockZoneOfAnswer(forecast.timezone, forecast.utc_offset_seconds, latitude, longitude, forecast.receivedAt ?? nowMs),
+      askedMs, nowMs, days, daysAsked
+    });
+    const passesGate = (date: string): boolean => {
+      const i = daily.time.indexOf(date);
       const max = daily.temperature_2m_max?.[i];
       const min = daily.temperature_2m_min?.[i];
       const hot = max != null && Number.isFinite(max) && toF(max, prefs) >= FORECAST_HEAT_DAY_GATE_F;
       const cold = min != null && Number.isFinite(min) && toF(min, prefs) <= FORECAST_COLD_DAY_GATE_F;
-      if (hot || cold) passing.push(daily.time[i]);
-    }
-    if (passing.length === 0) return lines;
+      return hot || cold;
+    };
+    if (!datesAt(Date.now()).some(passesGate)) return lines;
 
     let hours: OpenMeteoForecastResponse;
     try {
@@ -314,9 +333,11 @@ export async function resolveForecastThermalStress(
     const placeHours = hoursOnPlaceClock(sourceSeries, hours.utc_offset_seconds, zone, process.versions.tz);
     // Then the last hour of a day of the source can be the next local day, so every shown day is looked at. No hour of
     // a day that fails the gates can reach a band.
-    const dates = placeHours.block === sourceSeries ? passing : daily.time.slice(0, count);
+    // The days are read again: midnight can have passed while these hours were on their way.
+    const shownDates = datesAt(nowMs);
+    const dates = placeHours.block === sourceSeries ? shownDates.filter(passesGate) : shownDates;
 
-    const missing = missingRows(sourceSeries.time, daily.time.slice(0, count), {
+    const missing = missingRows(sourceSeries.time, shownDates, {
       offsetSeconds: hours.utc_offset_seconds, zone, zoneData: process.versions.tz
     });
     const peaks = pickDailyThermalPeaks(placeHours.block, dates, DisplayThresholds.temperature.showHeatIndex);
