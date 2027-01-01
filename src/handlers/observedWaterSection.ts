@@ -41,7 +41,7 @@ import type { CoopsService } from '../services/coops.js';
 import type { ImosService } from '../services/imos.js';
 import type { NdbcService } from '../services/ndbc.js';
 import type { ShomService } from '../services/shom.js';
-import { withinSectionWait } from '../utils/boundedSection.js';
+import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import type { CountryLookup } from '../utils/locationResolver.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -332,18 +332,23 @@ async function fetchTideGaugeFr(
 
   // True once a gauge is in reach of a place in France: only then may a failure be stated.
   let gaugeInReach = false;
-  let over = false;
   try {
-    return await withinSectionWait(TIDE_GAUGE_FR_WAIT_MS, async (): Promise<TideGaugeFrOutcome> => {
-      const gauges: ShomGauge[] = await source.getGauges();
+    return await withinSectionWait(TIDE_GAUGE_FR_WAIT_MS, async (remainingMs): Promise<TideGaugeFrOutcome> => {
+      // The clock decides before each step: the timer cannot fire while other work holds the event loop (G293).
+      const nextStep = (): void => {
+        if (remainingMs() <= 0) throw new SectionWaitExpiredError();
+      };
+      const gauges: ShomGauge[] = await source.getGauges(remainingMs);
       const candidates = shomGaugesNear(gauges, lat, lon);
-      if (candidates.length === 0 || over) return NONE_NEARBY;
-      if (known === undefined && !isShomCountry((await lookupCountry()).countryCode)) return NONE_NEARBY;
+      if (candidates.length === 0) return NONE_NEARBY;
+      if (known === undefined) {
+        nextStep();
+        if (!isShomCountry((await lookupCountry()).countryCode)) return NONE_NEARBY;
+      }
       gaugeInReach = true;
       for (const near of candidates) {
-        // No request is started after the wait has ended.
-        if (over) break;
-        const readings = await source.getReadings(near.gauge.id);
+        nextStep();
+        const readings = await source.getReadings(near.gauge.id, remainingMs);
         const level = shomLevelNow(near.gauge, readings, nowMs);
         if (level !== null) {
           return { kind: 'shown', near, level, ...(readings.operators !== undefined ? { operators: readings.operators } : {}) };
@@ -354,8 +359,6 @@ async function fetchTideGaugeFr(
   } catch (error) {
     if (!wasLogged(error)) logPartFailure('tideGaugeFr');
     return gaugeInReach ? FAILED : NONE_NEARBY;
-  } finally {
-    over = true;
   }
 }
 

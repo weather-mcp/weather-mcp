@@ -108,7 +108,7 @@ describe('the French tide gauge part', () => {
     );
     expect(text).toContain('- **Observed:** Jan 1, 2027, 8:29 AM GMT+1 (4 minutes ago)');
     expect(text).not.toContain('US-centred');
-    expect(s.getReadings.mock.calls).toEqual([['3']]);
+    expect(s.getReadings.mock.calls.map(([id]) => id)).toEqual(['3']);
     expect(s.lookupCountry).not.toHaveBeenCalled();
   });
 
@@ -141,7 +141,7 @@ describe('the French tide gauge part', () => {
     const s = stub('fr');
     s.getReadings.mockResolvedValue(SILENT);
     expect(await section(BREST, s.request)).toBe(OLD_TEXT);
-    expect(s.getReadings.mock.calls).toEqual([['3'], ['152']]);
+    expect(s.getReadings.mock.calls.map(([id]) => id)).toEqual(['3', '152']);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -158,6 +158,50 @@ describe('the French tide gauge part', () => {
     expect(warn.mock.calls).toEqual(
       Array.from({ length: 2 }, () => ['Observed water section part failed', { part: 'tideGaugeFr', securityEvent: false }])
     );
+  });
+
+  it('starts no step after 12 seconds, also when the timer could not fire', async () => {
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const at = async (readingEndsAt: number): Promise<{ text: string; asked: string[] }> => {
+      clock = 0;
+      const s = stub('fr');
+      s.getReadings.mockImplementation(async (id) => {
+        if (id === '3') clock = readingEndsAt;
+        return SILENT;
+      });
+      return { text: await section(BREST, s.request), asked: s.getReadings.mock.calls.map(([id]) => id) };
+    };
+    expect(await at(11_999)).toEqual({ text: OLD_TEXT, asked: ['3', '152'] });
+    const late = await at(12_000);
+    expect(late.asked).toEqual(['3']);
+    expect(late.text).toContain('French tide gauge readings could not be retrieved.');
+
+    clock = 0;
+    const list = stub(undefined);
+    list.getGauges.mockImplementation(async () => {
+      clock = 12_000;
+      return GAUGES;
+    });
+    expect(await section(BREST, list.request)).toBe(OLD_TEXT);
+    expect(list.lookupCountry).not.toHaveBeenCalled();
+    expect(list.getReadings).not.toHaveBeenCalled();
+  });
+
+  it('hands the service what is left of the 12 seconds', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    const s = stub('fr');
+    const left: Array<number | undefined> = [];
+    s.getGauges.mockImplementation(async (remainingMs) => {
+      left.push(remainingMs?.());
+      return GAUGES;
+    });
+    s.getReadings.mockImplementation(async (_id, remainingMs) => {
+      left.push(remainingMs?.());
+      return BREST_READINGS;
+    });
+    await section(BREST, s.request);
+    expect(left).toEqual([12_000, 12_000]);
   });
 
   it('without the source the section is as before', async () => {

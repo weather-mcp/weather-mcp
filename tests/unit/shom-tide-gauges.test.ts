@@ -105,6 +105,7 @@ describe('the gauges near a point', () => {
     expect(near.slice(1).map((n) => n.distanceKm)).toEqual(near.slice(1).map((n) => n.distanceKm).sort((a, b) => a - b));
     expect(shomGaugesNear(GAUGES, 48.8566, 2.3522)).toEqual([]);
   });
+
 });
 
 describe('the box and the country', () => {
@@ -330,6 +331,62 @@ describe('ShomService', () => {
     const shom = new ShomService();
     await Promise.all([shom.getReadings('3'), shom.getReadings('4')]);
     expect((starts[1] ?? 0) - (starts[0] ?? 0)).toBeGreaterThanOrEqual(999);
+  });
+
+  describe('a caller whose wait ends', () => {
+    let asked: string[];
+    /** What is left of a wait that ends `ms` from now. */
+    const waitOf = (ms: number): (() => number) => {
+      const end = performance.now() + ms;
+      return () => Math.max(0, end - performance.now());
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ now: NOW });
+      asked = [];
+      mockGet.mockImplementation((path: string) => {
+        asked.push(path.split('/').pop() ?? '');
+        return ok(text('brest'));
+      });
+    });
+
+    it('is refused at once when its turn comes too late, and takes no turn from the others', async () => {
+      const shom = new ShomService();
+      const wait = waitOf(12_000);
+      const ids = Array.from({ length: 16 }, (_v, i) => String(100 + i));
+      const failedAt: number[] = [];
+      const start = performance.now();
+      const all = ids.map((id) => shom.getReadings(id, wait).catch(() => void failedAt.push(performance.now() - start)));
+      const patient = shom.getReadings('900');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(failedAt).toEqual([0, 0, 0, 0]);
+      await vi.advanceTimersByTimeAsync(11_999);
+      expect(asked).toEqual(ids.slice(0, 12));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(asked).toEqual([...ids.slice(0, 12), '900']);
+      await Promise.all([...all, patient]);
+    });
+
+    it('starts no request after it, unless another caller still waits for the same gauge', async () => {
+      const shom = new ShomService();
+      let left = 12_000;
+      await shom.getReadings('100');
+      const gone = shom.getReadings('101', () => left).then(() => 'read', () => 'refused');
+      const first = shom.getReadings('102', () => left);
+      const second = shom.getReadings('102', waitOf(12_000));
+      left = 0;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await gone).toBe('refused');
+      expect(asked).toEqual(['100', '102']);
+      expect((await second).station).toBe('BREST');
+      expect((await first).station).toBe('BREST');
+    });
+
+    it('holds for the list as well', async () => {
+      const shom = new ShomService();
+      await shom.getReadings('100');
+      await expect(shom.getGauges(() => 1_000)).rejects.toThrow();
+      expect(asked).toEqual(['100']);
+    });
   });
 
   it.each<[string, () => Promise<unknown>, string]>([

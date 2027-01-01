@@ -1,6 +1,6 @@
 /** The shared bounded wait: one line for a missing section, by the clock as well as by the timer (G293). */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { runBoundedSection, type WaitState } from '../../src/utils/boundedSection.js';
+import { runBoundedSection, withinSectionWait, type WaitState } from '../../src/utils/boundedSection.js';
 
 const LIMIT = 6000;
 let now: number;
@@ -119,5 +119,20 @@ describe('the timer fires', () => {
     // A whole turn of the event loop: one microtask is too early for the late catch to have run.
     await new Promise(resolve => setImmediate(resolve));
     expect(lines).toEqual(['expired']);
+  });
+});
+
+describe('what is left of a section wait', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('follows the clock, and is never negative', async () => {
+    let clock = 500;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const seen = await withinSectionWait(12_000, async (remainingMs) => {
+      const left = [remainingMs()];
+      for (clock of [12_499, 12_500, 20_000]) left.push(remainingMs());
+      return left;
+    });
+    expect(seen).toEqual([12_000, 1, 0, 0]);
   });
 });

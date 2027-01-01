@@ -38,6 +38,10 @@ import {
   type ShomReadings
 } from '../utils/shomTideGauges.js';
 
+/** What is left of a caller's wait, in ms. `0`: it has ended. */
+type RemainingMs = () => number;
+const FOREVER: RemainingMs = () => Infinity;
+
 const SHOM_BASE_URL = 'https://services.data.shom.fr';
 const LIST_PATH = '/maregraphie/service/tidegauges';
 const READINGS_PATH = '/maregraphie/observation/txt';
@@ -61,6 +65,8 @@ export class ShomService {
   private listReader: GarnishJsonReader<ShomGaugeList>;
   private readingReader: GarnishJsonReader<ShomReadings>;
   private spacer: RequestSpacer;
+  /** The callers of each pull: what is left of the wait of each one. */
+  private waiting = new Map<string, Set<RemainingMs>>();
 
   constructor(config: ShomServiceConfig = {}) {
     const {
@@ -112,17 +118,43 @@ export class ShomService {
     });
   }
 
-  /** Every usable gauge of the national list. Tells Shom nothing about the place. */
-  async getGauges(): Promise<ShomGauge[]> {
-    const { gauges } = await this.listReader.pull(
+  /**
+   * Runs `pull` with the caller on the list of those that wait for `key`. `start` reserves the slot of its request, and
+   * refuses one that no caller would still wait for: callers share a pull, so the end of one wait does not stop it.
+   */
+  private async whileWaiting<T>(
+    key: string,
+    remainingMs: RemainingMs,
+    pull: (start: () => Promise<void>) => Promise<T>
+  ): Promise<T> {
+    const callers = this.waiting.get(key) ?? new Set<RemainingMs>();
+    // A function of its own, so that two callers with the same one count as two.
+    const caller = (): number => remainingMs();
+    callers.add(caller);
+    this.waiting.set(key, callers);
+    try {
+      return await pull(() => this.spacer.reserve(undefined, (ms) => [...callers].some((left) => left() > ms)));
+    } finally {
+      callers.delete(caller);
+      if (callers.size === 0 && this.waiting.get(key) === callers) this.waiting.delete(key);
+    }
+  }
+
+  /**
+   * Every usable gauge of the national list. Tells Shom nothing about the place. `remainingMs` is what is left of the
+   * caller's wait; without it the caller waits to the end.
+   */
+  async getGauges(remainingMs: RemainingMs = FOREVER): Promise<ShomGauge[]> {
+    const key = Cache.generateKey('shom', 'gauges');
+    const { gauges } = await this.whileWaiting(key, remainingMs, (start) => this.listReader.pull(
       'getGauges',
-      Cache.generateKey('shom', 'gauges'),
+      key,
       (list) =>
         list.damagedRows > 0 || list.gauges.length < SHOM_SHORT_LIST
           ? CacheConfig.ttl.shomShortList
           : CacheConfig.ttl.shomGauges,
       async () => {
-        await this.spacer.reserve();
+        await start();
         const list = await this.listReader.read('getGauges', LIST_PATH, {});
         if (list.damagedRows > 0) {
           logger.warn('Shom tide gauge list has damaged rows; held for a short time', {
@@ -134,20 +166,21 @@ export class ShomService {
         }
         return list;
       }
-    );
+    ));
     return gauges;
   }
 
-  /** The last 4 hours of one gauge. `id` comes from `getGauges`, which keeps digits only. */
-  async getReadings(id: string): Promise<ShomReadings> {
-    return this.readingReader.pull(
+  /** The last 4 hours of one gauge. `id` comes from `getGauges`, which keeps digits only. `remainingMs` as there. */
+  async getReadings(id: string, remainingMs: RemainingMs = FOREVER): Promise<ShomReadings> {
+    const key = Cache.generateKey('shom', 'readings', id);
+    return this.whileWaiting(key, remainingMs, (start) => this.readingReader.pull(
       'getReadings',
-      Cache.generateKey('shom', 'readings', id),
+      key,
       CacheConfig.ttl.shomReadings,
       async () => {
-        await this.spacer.reserve();
+        await start();
         return this.readingReader.read('getReadings', `${READINGS_PATH}/${id}`, shomReadingParams(Date.now()));
       }
-    );
+    ));
   }
 }

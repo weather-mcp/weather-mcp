@@ -88,13 +88,17 @@ export class RequestSpacer {
    * Not `async`: the read of the clock, the read of the budget, the decision
    * and the write of `nextSlot` must be one synchronous run, with no `await`
    * above the write (G20).
+   *
+   * `isWantedIn(ms)` says whether anybody still waits for the answer `ms` from
+   * now. A start that nobody would wait for is refused in the same way as one
+   * past the budget, here and again after each sleep. Without it nothing changes.
    */
-  reserve(onWait?: (waitMs: number) => void): Promise<void> {
+  reserve(onWait?: (waitMs: number) => void, isWantedIn: (ms: number) => boolean = () => true): Promise<void> {
     const now = this.now();
     const slot = Math.max(now, this.nextSlot);
     const wait = slot - now;
     const remaining = remainingToolBudgetMs();
-    if (wait > 0 && remaining !== undefined && wait >= remaining) {
+    if ((wait > 0 && remaining !== undefined && wait >= remaining) || !isWantedIn(wait)) {
       return Promise.reject(budgetTimeoutError());
     }
     this.nextSlot = slot + this.minIntervalMs;
@@ -103,7 +107,7 @@ export class RequestSpacer {
       return Promise.resolve();
     }
     onWait?.(wait);
-    return this.sleep(wait).then(() => this.recheck(now));
+    return this.sleep(wait).then(() => this.recheck(now, isWantedIn));
   }
 
   /**
@@ -118,7 +122,7 @@ export class RequestSpacer {
    * waiter's nominal slot is not returned: later reservations already sit
    * behind it, and moving `nextSlot` back could hand two callers one slot.
    */
-  private recheck(before: number): Promise<void> {
+  private recheck(before: number, isWantedIn: (ms: number) => boolean): Promise<void> {
     const now = this.now();
     if (now === before) {
       return Promise.reject(
@@ -127,11 +131,14 @@ export class RequestSpacer {
     }
     const due = this.lastStart + this.minIntervalMs;
     const remaining = remainingToolBudgetMs();
+    if (!isWantedIn(Math.max(0, due - now))) {
+      return Promise.reject(budgetTimeoutError());
+    }
     if (now < due) {
       if (remaining !== undefined && due - now >= remaining) {
         return Promise.reject(budgetTimeoutError());
       }
-      return this.sleep(due - now).then(() => this.recheck(now));
+      return this.sleep(due - now).then(() => this.recheck(now, isWantedIn));
     }
     // The interval is clear, but a spent budget means the seam refuses this request before it is
     // sent. Recording it as a start would space the next caller behind a request that never went
