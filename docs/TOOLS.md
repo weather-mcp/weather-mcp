@@ -214,7 +214,7 @@ For US places the answer also has the record high and low of the date with their
 
 #### Model comparison
 
-**`compare_models: true`** answers "how sure is this forecast?". It compares GFS, ECMWF IFS, ICON, GEM and UKMO, and gives for each day the temperature spread with an agreement word, how many models have measurable precipitation, the wind range, and at `standard` and `full` the most common condition with every model that differs.
+**`compare_models: true`** answers "how sure is this forecast?". It compares GFS, ECMWF IFS, ICON, GEM and UKMO, and gives for each day the temperature spread with an agreement word, how many models have measurable precipitation, the wind range, and at `standard` and `full` the most common condition with every model that differs. A day on which some models give rain and others snow says so beside its agreement word, and is never `Good`.
 
 - **Agreement across models is only a sign of certainty.** A tight spread can still be wrong.
 - `Good`, `Moderate` or `Low` rests on the daily high and on precipitation. When at most half of the models give an amount, the word is for temperature only, and the day says so. When all models are wet but the highest amount is at least three times the lowest and 5 mm (0.2 in) more, the word is never `Good`.
@@ -1366,7 +1366,7 @@ Snow is depth (inches or centimetres), rain is rain plus showers (inches or mill
 
 `**Rain Below Freezing:** The model gives rain, but the whole day is at -2°C or colder (a limit set by this server): expect snow or ice.`
 
-It stands under the day, above an hourly list (with the number of such hours) and in current conditions from Open-Meteo. The amount stays as the model gives it, as water. The limit of -2 °C (28 °F) is this project's own, and the temperature as it is printed decides. No line does not mean that rain will not freeze.
+It stands under the day, above an hourly list (with the number of such hours), in current conditions from Open-Meteo, beside an amount in past weather, and in `compare_models` and `ensemble_spread` when every high is that low. The amount stays as the model gives it, as water. The limit of -2 °C (28 °F) is this project's own, and the temperature as it is printed decides. No line does not mean that rain will not freeze.
 
 ## Hours with precipitation line
 

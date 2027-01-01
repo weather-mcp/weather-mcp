@@ -366,6 +366,8 @@ export interface EnsembleDay {
   precipitation: PrecipitationSpread;
   /** Members with precipitation in their weather code and an amount under the threshold. */
   lightCount: number;
+  /** The weather codes of the members that gave one. */
+  codes: number[];
   wind: WindSpread;
   conditions: ConditionsSpread;
   /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
@@ -399,7 +401,8 @@ function buildDay(
 
   const precipitation = computePrecipitationSpread(values('precipitation_sum'), precipUnit);
   const wind: WindSpread = { max: computeSpreadStats(values('wind_speed_10m_max')) };
-  const conditions = computeConditionsSpread(values('weather_code'));
+  const codes = values('weather_code');
+  const conditions = computeConditionsSpread(codes);
   const precipitationCompared = enoughToCompare(precipitation.participantCount, members.length);
   const confidence = computeConfidence(band, precipitationCompared ? precipitation.fraction : 0);
 
@@ -423,6 +426,7 @@ function buildDay(
       })),
       precipUnit
     ),
+    codes,
     wind,
     conditions,
     confidence,

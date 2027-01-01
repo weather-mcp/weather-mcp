@@ -40,7 +40,7 @@ import {
   resolveNoaaForecastThermalStress,
 } from './forecastThermalStress.js';
 import { dailySkyCode } from '../utils/dailySky.js';
-import { coldRainDayLine, coldRainHoursNote, isRainInTheCold, precipitationTypeLine } from '../utils/precipType.js';
+import { coldRainDayLine, coldRainHoursNote, coldRainSpreadLine, isRainCode, isRainInTheCold, precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
 import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
@@ -73,6 +73,7 @@ import type { SpcService } from '../services/spc.js';
 import type { CpcService } from '../services/cpc.js';
 import type { CpcOutlookService } from '../services/cpcOutlook.js';
 import { renderSeasonalOutlook } from './seasonalOutlookSection.js';
+import { toolText } from '../utils/toolMention.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
 import {
@@ -2525,6 +2526,9 @@ async function openMeteoWithMetnoFallback(
   }
 }
 
+/** From this local hour on, today's block of the daily list says that its values are for the whole day (project limit). */
+const LATE_IN_THE_DAY_HOUR = 18;
+
 async function formatOpenMeteoForecast(
   openMeteoService: OpenMeteoService,
   nceiService: NCEIService | undefined,
@@ -2549,7 +2553,8 @@ async function formatOpenMeteoForecast(
   const precipU = precipitationLabel(prefs);
 
   // Get forecast data from Open-Meteo in the requested units. In a zone with a part hour the last hour of the last
-  // day can be in the source's next day, so an hourly list asks for that day too. The source has 16 days at most.
+  // day can be in the source's next day, and in every zone after the clock went back inside the range, so an hourly list
+  // asks for that day too. The source has 16 days at most.
   const askedMs = Date.now();
   const daysAsked = granularity === 'hourly' && days < 16 &&
     endsBeforeLocalMidnight(zoneNameFromCoords(latitude, longitude), askedMs, days, process.versions.tz)
@@ -2717,7 +2722,7 @@ async function formatOpenMeteoForecast(
       if (shown > 0) output += NO_FORECAST_VALUES_LINE;
     } else if (numHours === remaining) {
       // Only below a list that reaches the cut, counted against the hours that `full` would list.
-      output += missingRowsLine(hourly.time.length - start - remaining + hoursAfterLastRow(hourly.time), 'hour');
+      output += missingRowsLine(hourly.time.length - start - remaining + hoursAfterLastRow(placeHours), 'hour');
     }
 
     // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
@@ -2749,11 +2754,16 @@ async function formatOpenMeteoForecast(
     const astronomyZone = (date: string): string =>
       presentZone(timezone, DateTime.fromISO(`${date}T12:00`, { zone: timezone }).toMillis(), process.versions.tz);
     let astronomyIncomplete = false;
+    const clockHour = localHourOf(nowMs, timezone) ?? '';
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
       // forecast timezone to avoid a double offset shift via the server's zone
       const dt = DateTime.fromISO(dates[i], { zone: timezone });
       output += `## ${dates[i] ? dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' }) : DATE_NOT_GIVEN}\n`;
+      if (dates[i] !== '' && dates[i] === clockHour.slice(0, 10) && Number(clockHour.slice(11)) >= LATE_IN_THE_DAY_HOUR) {
+        const ahead = toolText(' For the hours ahead, use `get_forecast` with `granularity: "hourly"`.');
+        output += `*These values are for the whole day, and part of it is over.${ahead}*\n`;
+      }
 
       // A day the model did not publish drops only its own half; the survivor
       // still renders, and the separator appears only when both are present.
@@ -3026,6 +3036,11 @@ function shortBasis(compared: boolean, reason: string): string {
 /** Said beside the agreement word of a day on which all models are wet with amounts far apart. */
 const AMOUNTS_DIFFER = 'precipitation amounts differ widely';
 
+/** What the agreement word of a day says about its precipitation: amounts far apart, rain against snow, both, or `''`. */
+function precipitationDifference({ amountsDiffer, kindsDiffer }: DayComparison['precipitation']): string {
+  return [amountsDiffer && AMOUNTS_DIFFER, kindsDiffer && 'some models give rain and others snow'].filter(Boolean).join('; ');
+}
+
 /**
  * The end of a precipitation line when at least a tenth of the models or members have rain or snow in their
  * weather code but too little to count: without it the line contradicts the Conditions line below it.
@@ -3075,7 +3090,8 @@ function overallAgreementLine(
   const partial = assessable.filter(d => !d.precipitationCompared).length;
   if (partial > 0) {
     return `**Model agreement:** ${partialBasisSummary('models', partial, assessable.length,
-      `${good} good, ${moderate} moderate, ${low} low`)} (${spreadText}).\n`;
+      `${good} good, ${moderate} moderate, ${low} low`,
+      assessable.some(d => !d.precipitationCompared && d.precipitation.kindsDiffer))} (${spreadText}).\n`;
   }
 
   let summary: string;
@@ -3105,9 +3121,9 @@ function overallAgreementLine(
 }
 
 /** The summary of a range in which some or all days could be compared on temperature alone. */
-function partialBasisSummary(who: string, partial: number, total: number, counts: string): string {
+function partialBasisSummary(who: string, partial: number, total: number, counts: string, countsKinds = false): string {
   return `Not known for the whole. Precipitation could not be compared on ${partial} of ${total} ${plural(total, 'day', 'days')} ` +
-    `because too few ${who} gave an amount; there the word is for temperature only. By day: ${counts}`;
+    `because too few ${who} gave an amount; there the word ${countsKinds ? 'does not count the amounts' : 'is for temperature only'}. By day: ${counts}`;
 }
 
 /** The label of a day whose date cannot be read, as in the daily forecast. The day's values stay. */
@@ -3153,9 +3169,10 @@ function summaryDayLine(
     : blend !== null ? describeCode(blend) : BUCKET_LABELS[day.conditions.bucket];
   const highs = rangeText(day.temperature.high.min, day.temperature.high.max, tempU);
   const models = shortCount(day.participantCount, day.totalModels, 'model');
-  const basis = day.precipitation.amountsDiffer
-    ? `, ${AMOUNTS_DIFFER}`
-    : shortBasis(day.precipitationCompared, modelsWithAmount(day));
+  const difference = precipitationDifference(day.precipitation);
+  const basis = !difference
+    ? shortBasis(day.precipitationCompared, modelsWithAmount(day))
+    : `, ${difference}${day.precipitationCompared ? '' : `; amounts not known (${modelsWithAmount(day)})`}`;
   return `- **${label}:** ${conditions}, high ${highs}${models} — ${day.agreement} agreement${basis}\n`;
 }
 
@@ -3200,12 +3217,13 @@ function standardDayBlock(
   } else if (day.temperature.outlierUnnamed) {
     agreementLine += ` — models broadly split`;
   }
-  if (day.precipitation.amountsDiffer) {
+  const difference = precipitationDifference(day.precipitation);
+  if (difference) {
     const named = day.temperature.outlierModel !== undefined || day.temperature.outlierUnnamed;
-    agreementLine += `${named ? ';' : ' —'} ${AMOUNTS_DIFFER}`;
+    agreementLine += `${named ? ';' : ' —'} ${difference}`;
   }
   if (!day.precipitationCompared) {
-    agreementLine += ` (temperature only; agreement on precipitation is not known, because ${modelsWithAmount(day)})`;
+    agreementLine += ` (${difference ? 'agreement on the amounts' : 'temperature only; agreement on precipitation'} is not known, because ${modelsWithAmount(day)})`;
   }
   output += `${agreementLine}\n`;
 
@@ -3264,6 +3282,12 @@ function standardDayBlock(
   } else {
     output += '**Conditions:** not given\n';
   }
+  // Only beside an amount above zero, here and in the ensemble view.
+  output += coldRainSpreadLine(
+    precip.wetCount > 0 && (isRainCode(day.bestMatch?.code) || day.conditions.perModel.some(({ code }) => isRainCode(code))),
+    Math.max(high.max, day.bestMatch?.high ?? -Infinity),
+    prefs
+  );
 
   // detail="full" adds the per-model values behind each range — still one
   // compact line per variable group, never six full forecasts (D1).
@@ -3586,6 +3610,15 @@ function ensembleDayBlock(
   } else {
     output += '**Conditions:** not given\n';
   }
+  // Only where the lines above name rain: for the control run, or as the first or second kind of the members. That kind
+  // holds freezing rain too, whose words say it already.
+  const { bucket, runnerUp } = day.conditions;
+  output += coldRainSpreadLine(
+    precip.wetCount > 0 &&
+      (isRainCode(day.control?.code) || ([bucket, runnerUp?.bucket].includes('rain') && day.codes.some(isRainCode))),
+    Math.max(high.max, day.control?.high ?? -Infinity),
+    prefs
+  );
 
   // detail="full" adds the absolute envelope behind the interquartile bands —
   // still one compact line, never fifty member forecasts (D1).

@@ -61,6 +61,7 @@ import {
 } from './stationHistorySection.js';
 import { buildEaRainSection } from './eaRainSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
+import { coldRainHoursNote, coldRainPastDayLine, isRainInTheCold } from '../utils/precipType.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
 import { cutToNow, offsetLabel, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
 import {
@@ -653,6 +654,13 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
+          const { weather_code: codes, temperature_2m: degrees, precipitation: amounts } = weatherData.hourly;
+          output += coldRainHoursNote(
+            Array.from({ length: maxObservations }, (_, i) => i).filter(i => (amounts?.[i] ?? 0) > 0 && isRainInTheCold(codes?.[i], degrees?.[i], prefs)).length,
+            prefs,
+            true
+          );
+
           // As in the hourly forecast: the note names only what the rows print.
           const head = output;
           const shownForHour: HourEndingShown = {};
@@ -785,12 +793,15 @@ export async function handleGetHistoricalWeather(
               output += `- **Average Temperature:** ${Math.round(meanTemp)}${tempU}\n`;
             }
 
+            const precipitationSum = weatherData.daily.precipitation_sum?.[i];
             const dailyWeatherCode = weatherData.daily.weather_code?.[i];
             if (dailyWeatherCode != null) {
               output += `- **Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
+              // Only beside an amount above zero, as in the hourly rows.
+              const coldRain = (precipitationSum ?? 0) > 0 ? coldRainPastDayLine(dailyWeatherCode, highTemp, prefs) : '';
+              if (coldRain) output += `- ${coldRain}`;
             }
 
-            const precipitationSum = weatherData.daily.precipitation_sum?.[i];
             if (precipitationSum != null) {
               output += `- **Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
             }
