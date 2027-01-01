@@ -820,13 +820,13 @@ describe('lightning feed-outage — render contracts (lightningHandler.ts)', () 
 
     const out = format(result);
 
-    expect(out).toContain('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    expect(out).toContain('## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)');
     expect(out).toContain('⚠️ **Limited monitoring coverage:**');
     expect(out).toContain('Re-check in a few minutes');
     expect(out).toContain('only begins buffering');
-    expect(out).not.toContain('UNKNOWN');
+    expect(out).not.toContain('UNKNOWN (LIVE FEED UNAVAILABLE)');
     expect(out).not.toContain('Live feed unavailable');
-    expect(out).not.toContain('not an all-clear');
+    expect(out).toContain('covers only 2.0 minutes, which is too short to judge by. This is not an all-clear.');
   });
 
   it('contract 8: an outage with a buffered strike at 4 km keeps the EXTREME heading and verdict, with the outage caveat beneath it', async () => {

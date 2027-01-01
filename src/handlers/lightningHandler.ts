@@ -217,6 +217,14 @@ const SAFETY_RADIUS_KM = 50.05;
  * The only place that sets it: the text below it does not depend on the choice.
  */
 const NO_RECENT_DATA_HEADING = { icon: '⚪', status: 'UNKNOWN (NO RECENT DATA)' };
+/**
+ * With no strike, `safe` is not said before the area was watched this long. 15 minutes is the longest delay of the data
+ * that the disclaimer names, so until then a silence can be the delay. It is half of `SAFETY_LOOKBACK_MINUTES`, so
+ * an area that was watched for most of any window is not touched. As a limit it is this project's own.
+ */
+const JUST_STARTED_MINUTES = 15;
+/** The heading, after `Safety Status: `, in those first minutes. */
+const JUST_STARTED_HEADING = { icon: '⚪', status: 'UNKNOWN (JUST STARTED WATCHING)' };
 
 /**
  * An active storm: a strike in the last 10 minutes, or a high strike rate. It runs on the level's
@@ -444,6 +452,12 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   const noRecentStrike = !feedUnavailable && safety.level === 'safe' && coverageMinutes >= SAFETY_LOOKBACK_MINUTES
     ? coverageBound.noRecentStrike
     : undefined;
+  // Counted from the first watch: a reconnect or a full buffer in the first minutes must not bring `safe` back,
+  // and in an area that was watched for hours it is no fresh start. With no start at all nothing was watched.
+  const watchedFrom = coverageBound.firstWatchedAt ?? coverageStart;
+  const justStarted = !feedUnavailable && safety.level === 'safe' && safetyStrikes.length === 0 &&
+    (watchedFrom === null ||
+      displayValue((now.getTime() - watchedFrom.getTime()) / (1000 * 60), 1) < JUST_STARTED_MINUTES);
   const coverage: LightningMonitoringCoverage = {
     monitoringSince: coverageStart,
     coverageMinutes,
@@ -458,7 +472,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     ...(lookbackMinutes > timeWindow ? { lookbackMinutes } : {}),
     ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
     ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {}),
-    ...(noRecentStrike !== undefined ? { noRecentStrike } : {})
+    ...(noRecentStrike !== undefined ? { noRecentStrike } : {}),
+    ...(justStarted ? { justStarted } : {})
   };
 
   if (!coverage.isComplete && safety.level === 'safe') {
@@ -518,6 +533,15 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
           'so there is no data to judge by. This is not an all-clear.'
         : 'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area ' +
           'this server watches, so there is no data to judge by. This is not an all-clear.');
+    }
+    if (justStarted) {
+      safety.message +=
+        ` The watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge by. ` +
+        'This is not an all-clear.';
+      // Before the coverage line is put on top, so it stands right under it
+      safety.recommendations.unshift(
+        'Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.'
+      );
     }
     if (coverage.feedUnavailable) {
       // No "re-check shortly": during an outage every re-check reads the same zero, so the
@@ -600,6 +624,8 @@ export function formatLightningActivityResponse(
     lines.push('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
   } else if (noRecentStrike !== undefined) {
     lines.push(`## ${NO_RECENT_DATA_HEADING.icon} Safety Status: ${NO_RECENT_DATA_HEADING.status}`);
+  } else if (response.safety.level === 'safe' && response.coverage.justStarted === true) {
+    lines.push(`## ${JUST_STARTED_HEADING.icon} Safety Status: ${JUST_STARTED_HEADING.status}`);
   } else {
     lines.push(`## ${safetyIcon} Safety Status: ${response.safety.level.toUpperCase()}${statusSuffix}`);
   }

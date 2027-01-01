@@ -819,13 +819,13 @@ describe('a strike that prints as 50.0 km', () => {
 
 describe('coverage is judged over the look-back', () => {
   it.each([
-    { watched: 6, shown: '6.0' },
-    { watched: 29.9, shown: '29.9' }
-  ])('$watched minutes watched, for a 5-minute request: limited, against the last 30 minutes', async ({ watched, shown }) => {
+    { watched: 6, shown: '6.0', status: '⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)' },
+    { watched: 29.9, shown: '29.9', status: '🟢 Safety Status: SAFE (LIMITED DATA)' }
+  ])('$watched minutes watched, for a 5-minute request: limited, against the last 30 minutes', async ({ watched, shown, status }) => {
     arrange({ watched });
     const { response, text } = await report({ timeWindow: 5 });
     expect(response.coverage).toMatchObject({ isComplete: false, lookbackMinutes: 30 });
-    expect(heading(text)).toBe('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    expect(heading(text)).toBe(`## ${status}`);
     expect(text).toContain(`Live strike collection for this area spans ${shown} of the last 30 minutes (since `);
     expect(text).toContain(`- Live monitoring of this area covers only ${shown} of the last 30 minutes — treat`);
     expect(text).toContain(`**Monitoring Coverage:** ${shown} of 30 minutes ⚠️\n`);

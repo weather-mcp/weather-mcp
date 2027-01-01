@@ -962,7 +962,7 @@ describe('Lightning Activity Handler', () => {
       expect(result.safety.message).toContain('EXTREME DANGER');
     });
 
-    it('should render LIMITED DATA warning in formatted output', async () => {
+    it('should render the limited coverage warning in formatted output', async () => {
       mockGetLightningStrikes.mockResolvedValue([]);
       mockGetCoverageStart.mockReturnValue(new Date(Date.now() - 2 * 60 * 1000));
 
@@ -973,7 +973,7 @@ describe('Lightning Activity Handler', () => {
       });
       const formatted = formatLightningActivityResponse(result);
 
-      expect(formatted).toContain('SAFE (LIMITED DATA)');
+      expect(formatted).toContain('UNKNOWN (JUST STARTED WATCHING)');
       expect(formatted).toContain('Limited monitoring coverage');
       expect(formatted).toMatch(/\*\*Monitoring Coverage:\*\* \d+\.\d of 60 minutes ⚠️/);
     });

@@ -896,8 +896,8 @@ Live lightning strikes near a place and a safety level, from the Blitzortung.org
 
 **Two more states. Neither is a plain SAFE.**
 
-- **`🟢 SAFE (LIMITED DATA)`**: the area was watched for only a part of the time. **This is normal for the first question about a place**, because strikes are collected only from then on. Ask again in a few minutes. It also follows a dropped connection or a full buffer, and the answer gives the cause. A closer strike may have been missed.
-- **`⚪ UNKNOWN`**: **not an all-clear.** `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed, messages that cannot be used, or a wrong clock on the server's computer look the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
+- **`🟢 SAFE (LIMITED DATA)`**: the area was watched for only a part of the time. It also follows a dropped connection or a full buffer, and the answer gives the cause. A closer strike may have been missed.
+- **`⚪ UNKNOWN`**: **not an all-clear.** `JUST STARTED WATCHING` means that the place has been watched for less than 15 minutes, with no strike so far. **This is normal for the first question about a place**, because strikes are collected only from then on. Look at the sky, and ask again in some minutes. `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed, messages that cannot be used, or a wrong clock on the server's computer look the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
 
 With limited data the nearest distance is an upper limit. When the buffer is full, asking again soon does not help: ask an official weather service. **ELEVATED, HIGH and EXTREME keep their level in all these states.**
 

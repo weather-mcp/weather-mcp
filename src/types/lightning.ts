@@ -91,6 +91,8 @@ export interface LightningMonitoringCoverage {
   // Set only at the level `safe`, after 30 watched minutes with no usable strike of the last 30 minutes
   // from any watched area. `refused`: messages came, and none could be used.
   noRecentStrike?: 'silent' | 'refused';
+  // Set only at the level `safe`, with no strike, when the area was first watched only minutes ago
+  justStarted?: true;
 }
 
 /**

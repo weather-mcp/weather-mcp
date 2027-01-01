@@ -78,8 +78,8 @@ afterAll(async () => {
 
 describe('get_lightning_activity against a silent broker', () => {
   it('is not SAFE until a usable strike has come in', async () => {
-    // Connected and accepted, nothing sent, and not yet watched for 30 minutes
-    expect((await ask(5_000)).heading).toBe('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    // Connected and accepted, nothing sent, and watched for some seconds
+    expect((await ask(5_000)).heading).toBe('## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)');
 
     vi.setSystemTime(Date.now() + 31 * MINUTE);
     const silent = await ask(1_000);

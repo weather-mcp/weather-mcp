@@ -74,6 +74,11 @@ export interface CoverageStartBound {
    * used, else `silent`. An open connection proves the broker, not the detection behind it; only a strike does.
    */
   noRecentStrike?: 'silent' | 'refused';
+  /**
+   * When the whole area was first watched, set only when a reconnect or the full buffer decided the start.
+   * It tells an area that was watched for hours from one that is new.
+   */
+  firstWatchedAt?: Date;
 }
 
 /**
@@ -1358,9 +1363,9 @@ export class BlitzortungService {
    * strike the full buffer dropped (never later than now). No strike was received while the link
    * was down, so after a reconnect the watched time restarts when the broker accepts the tiles
    * again. A dropped strike is gone, so the buffer cannot back a claim for its time or earlier.
-   * `bound`, when given, receives what decided the start, and `noRecentStrike` when the feed shows no
-   * sign of life; it is written only when the result is non-null. The start itself does not depend on
-   * that: the minutes were watched.
+   * `bound`, when given, receives what decided the start, `firstWatchedAt` when that is not the first
+   * acceptance, and `noRecentStrike` when the feed shows no sign of life; it is written only when the
+   * result is non-null. The start itself does not depend on that: the minutes were watched.
    */
   getCoverageStart(
     latitude: number,
@@ -1375,12 +1380,14 @@ export class BlitzortungService {
     const geohashes = calculateGeohashSubscriptions(latitude, longitude, radiusKm);
     let acceptedAt = 0;
     let everyLatestRepeated = false;
+    let firstWatchedAt = 0;
 
     for (const geohash of geohashes) {
       const acceptance = this.geohashAccepted.get(geohash);
       if (acceptance === undefined) {
         return null;
       }
+      firstWatchedAt = Math.max(firstWatchedAt, this.geohashFirstSubscribed.get(geohash) ?? acceptance.at);
       if (acceptance.at > acceptedAt) {
         acceptedAt = acceptance.at;
         everyLatestRepeated = acceptance.repeated;
@@ -1405,6 +1412,10 @@ export class BlitzortungService {
       } else {
         // A tie between a first and a repeated acceptance reads as a first one.
         bound.boundedBy = everyLatestRepeated ? 'connection' : 'subscription';
+      }
+      if (bound.boundedBy !== 'subscription') {
+        // Never after the start: a clock that was set back can stamp the first acceptance later than a repeated one.
+        bound.firstWatchedAt = new Date(Math.min(firstWatchedAt, start));
       }
       const now = Date.now();
       const isRecent = (at: number | null): boolean => at !== null && at <= now && now - at <= FEED_SILENCE_MS;

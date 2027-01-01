@@ -181,7 +181,7 @@ describe('getCoverageStart says when no recent strike has come in', () => {
     client.emit('close');
     client.emit('connect');
     vi.setSystemTime(T0 + 49 * MINUTE);
-    expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection' } });
+    expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection', firstWatchedAt: new Date(T0) } });
   });
 
   it('keeps a recent strike when a message is refused after it', async () => {
