@@ -631,6 +631,13 @@ line. After a failed country lookup the answer says to ask again, because the po
   order of the list. 40 names and 1,000 characters at most, the rest counted. It says that they are in force or still to
   come, and how to see them. It changes no order, count or limit. Not at `summary`, which lists none, and not in the
   countries with `nearKm`.
+- *Equal warnings are listed and counted once*, the one issued last (`newestOfEqual`; an Austrian `Update` can name the
+  old message with an identifier and a time one second off, and Bosnia sends one again with no reference, so each stays in
+  force). Equal is every field that an answer prints or that decides place, order, colour or count, and the `sender`; only
+  the time of issue may differ. Anything else keeps them apart, and no identifier or reference is read for it. The
+  lifecycle, the match with the lists of MET Norway and NVE, the choice between two tries and the block on what only
+  another try had (`withOtherReads`) still have each message, so that block can name such a copy. Entries marked green are
+  counted as published.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own
   `awareness_type` word.
 - *The Netherlands* is read from the short Atom list and its CAP documents, because its JSON feed is 38 MB. That list

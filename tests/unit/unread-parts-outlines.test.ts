@@ -1,7 +1,12 @@
-/** `printsAllOf` compares what a warning also shows, such as its outline, entry by entry (src/utils/unreadParts.ts). */
+/**
+ * `printsAllOf` compares what a warning also shows, such as its outline, entry by entry (src/utils/unreadParts.ts), and
+ * `newestOfEqual` the outlines of warnings that are equal in the rest (src/services/meteoalarm.ts).
+ */
 
 import { describe, expect, it, vi } from 'vitest';
+import { newestOfEqual } from '../../src/services/meteoalarm.js';
 import { printsAllOf, type NotedAnswer, type WarningContent } from '../../src/utils/unreadParts.js';
+import { madeWarning } from '../helpers/meteoAlarmAnswer.js';
 
 const answer = (...contents: Array<Partial<WarningContent>>): NotedAnswer => ({
   lookupFailed: false,
@@ -42,5 +47,32 @@ describe('what a warning also shows', () => {
     const both = { areas: ['A', 'B'], alsoShown: [outline()] };
     expect(holds([a, b], both)).toBe(true);
     expect(holds([a, { ...b, alsoShown: ['x'] }], both)).toBe(false);
+  });
+});
+
+describe('equal warnings with an outline', () => {
+  const drawn = (identifier: string, last = 4) =>
+    madeWarning({ identifier, rings: [[[1, 2], [3, last], [1, 2]]], outlineComplete: true });
+
+  it('no outline is written out, neither alone in a warning nor inside another value', () => {
+    const wrote = vi.fn();
+    const watched = (identifier: string, last?: number) => {
+      const warning = drawn(identifier, last);
+      // `JSON.stringify` asks each value for its `toJSON`, at any depth
+      Object.defineProperty(warning.rings, 'toJSON', { value: wrote });
+      return warning;
+    };
+    expect(newestOfEqual([watched('a'), watched('b'), watched('c', 5)]).map(({ identifier }) => identifier)).toEqual(['a', 'c']);
+    expect(wrote).not.toHaveBeenCalled();
+  });
+
+  it('three outlines under one text stay three, each with its own newest, in the order of the first', () => {
+    const late = { sent: '2026-12-25T08:16:10+01:00' };
+    const list = [drawn('a'), drawn('b', 5), madeWarning({ identifier: 'c', outlineComplete: true }), { ...drawn('b2', 5), ...late }, { ...drawn('a2'), ...late }];
+    expect(newestOfEqual(list).map(({ identifier }) => identifier)).toEqual(['a2', 'b2', 'c']);
+  });
+
+  it('a field that the type does not know yet keeps two apart', () => {
+    expect(newestOfEqual([drawn('a'), { ...drawn('b'), laterField: 1 } as ReturnType<typeof drawn>])).toHaveLength(2);
   });
 });

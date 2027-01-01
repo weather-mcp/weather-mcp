@@ -516,6 +516,15 @@ describe('a warning that only MET Norway has', () => {
     }
   });
 
+  it('with the identifier of either of two equal warnings in MeteoAlarm it is not shown again', async () => {
+    const equal = [made('Ice', OSLO, { identifier: 'met.Ice' }), made('Ice', OSLO, { identifier: 'met.Ice.2', sent: '2026-12-25T08:16:10+01:00' })];
+    for (const meteoAlarm of [equal, [...equal].reverse()]) {
+      const text = await ask(OSLO, { meteoAlarm: planted(meteoAlarm), metAlerts: metList([feature('Ice', OSLO)]) });
+      expect(text).toContain('**For your point: 1** (Yellow: 1)');
+      expect(text).not.toContain("Only in MET Norway's own list");
+    }
+  });
+
   it('with the same identifier it is shown once; with none, or an empty one, it is shown', async () => {
     const both = made('Ice', OSLO, { identifier: 'met.Ice' });
     expect(await ask(OSLO, { meteoAlarm: planted([both]), metAlerts: metList([ice]) })).not.toContain('Only in');
@@ -635,13 +644,13 @@ describe('a warning drawn beside the point', () => {
       }
     });
     const [away, more] = [area('Away', FINNMARK), area('More', { latitude: 66, longitude: 14 })];
-    const eleven = Array.from({ length: 11 }, (_value, index) => entry(`Language ${index}`, 'orange', [away], [away, more]));
+    const eleven = Array.from({ length: 11 }, (_value, index) => entry(`Language ${index}`, 'orange', [{ ...away, areaDesc: `Away ${index}` }], [away, more]));
     const text = await ask(OSLO, {
       meteoAlarm: fromFeed(...eleven, entry('Over', 'yellow', [area('Oslo', OSLO)], [area('Oslo', OSLO)])),
       metAlerts: metList()
     });
     expect(text).toContain('**For your point: 12** (Orange: 11 | Yellow: 1)\n\n*11 of them have no usable area published');
-    expect(forPoint(text)).toEqual([...Array.from({ length: 10 }, () => 'Away'), 'Oslo']);
+    expect(forPoint(text)).toEqual([...Array.from({ length: 10 }, (_value, index) => `Away ${index}`), 'Oslo']);
     expect(text.match(/\*…and .*\*/g)).toEqual(['*…and 1 more warning (1 orange), mostly Moderate. Use detail="full" to see more.*']);
   });
 

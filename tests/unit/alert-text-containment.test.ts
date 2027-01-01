@@ -560,8 +560,8 @@ describe('MeteoAlarm alerts', () => {
   for (const detail of ['standard', 'full'] as const) {
     it(`contains the CAP severity in the remainder note at detail "${detail}"`, async () => {
       const n = (detail === 'full' ? 25 : 10) + 1;
-      const adv = Array.from({ length: n }, (_, i) => meteoAlarmWarning('adversarial', `w-${i}`));
-      const ctl = Array.from({ length: n }, (_, i) => meteoAlarmWarning('benign', `w-${i}`));
+      const adv = Array.from({ length: n }, (_, i) => ({ ...meteoAlarmWarning('adversarial', `w-${i}`), sender: `s-${i}` }));
+      const ctl = Array.from({ length: n }, (_, i) => ({ ...meteoAlarmWarning('benign', `w-${i}`), sender: `s-${i}` }));
       const walk = assertContained(
         await runMeteoAlarm({ ...BERLIN, detail }, adv),
         await runMeteoAlarm({ ...BERLIN, detail }, ctl),

@@ -109,6 +109,7 @@ import {
   isMeteoAlarmCountry,
   isMeteoAlarmNonWarning,
   meteoAlarmCopySignature,
+  newestOfEqual,
   MeteoAlarmRequestError,
   NEAR_OUTLINE_KM
 } from '../services/meteoalarm.js';
@@ -2085,15 +2086,17 @@ async function handleMeteoAlarmAlerts(
   // Partition once, before any cap: only warnings are listed or counted. The
   // service keeps every active entry (its cache stays unfiltered, G6), so the
   // disclosure below has its count.
-  const listed: typeof warnings = [];
+  const messages: MeteoAlarmWarning[] = [];
   let nonWarningCount = 0;
   for (const warning of warnings) {
     if (isMeteoAlarmNonWarning(warning)) {
       nonWarningCount++;
     } else {
-      listed.push(warning);
+      messages.push(warning);
     }
   }
+  // Listed and counted. By identifier and for the private note, `messages` has each one.
+  const listed = newestOfEqual(messages);
   const metOutcome = await metNorway;
   // The service has logged every other failure itself.
   if (metOutcome?.ok === false && metOutcome.error instanceof SectionWaitExpiredError) {
@@ -2110,10 +2113,10 @@ async function handleMeteoAlarmAlerts(
     ? { reads: regionalReads, answer: regionalAnswer(pendingRegional.place, regionalReads, nowMs) }
     : undefined;
   const avalanche = nveAvalanche ?? (slf && slfParts(slf, detail, nowMs, timeFormat)) ?? (regional && regionalAvalancheParts(regional.answer, detail, nowMs, timeFormat));
-  const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm, nowMs);
+  const met = metOutcome && metNorwayParts(metOutcome, messages, resolved, detail, nearKm, nowMs);
   const landslide = landslideAnswer(
     landslides,
-    new Set(listed.flatMap(({ identifier }) => identifier ?? [])),
+    new Set(messages.flatMap(({ identifier }) => identifier ?? [])),
     nowMs
   );
 
@@ -2293,15 +2296,15 @@ async function handleMeteoAlarmAlerts(
   }
 
   return noteParts(
-    withAlertNote(locatedAnswer(output, resolved, verdictAt), { parts: [], meteoAlarm: listed, named: [...(met?.named ?? []), ...nveNamed] }),
+    withAlertNote(locatedAnswer(output, resolved, verdictAt), { parts: [], meteoAlarm: messages, named: [...(met?.named ?? []), ...nveNamed] }),
     [
       readPart('meteoalarm', {
-        shown: warningIds(listed, ({ identifier }) => identifier),
-        contents: contentsOf(listed, warning =>
+        shown: warningIds(messages, ({ identifier }) => identifier),
+        contents: contentsOf(messages, warning =>
           JSON.stringify([meteoAlarmCopySignature(warning), warning.headline, warning.description]),
           ({ rings, outlineComplete, instruction, urgency, certainty, senderName }) =>
             [rings, outlineComplete, instruction, urgency, certainty, senderName]
-        ).map((content, index) => ({ ...content, ...awayMark(listed[index], resolved, nearKm) })),
+        ).map((content, index) => ({ ...content, ...awayMark(messages[index], resolved, nearKm) })),
         over: [
           ...(warnings.ended ?? []),
           ...warnings.filter(isMeteoAlarmNonWarning).flatMap(({ identifier, references }) => [identifier, ...references])
@@ -2313,7 +2316,7 @@ async function handleMeteoAlarmAlerts(
       ...(floodService ? [readPart('nve-flood', { shown: [], whole: allRead })] : [])
     ],
     [
-      floodPart(floods), besidePart('metalerts', metNorway, list => metAlertsPartView(list, resolved, listed, nearKm)),
+      floodPart(floods), besidePart('metalerts', metNorway, list => metAlertsPartView(list, resolved, messages, nearKm)),
       avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved), slfPart(pendingSlf),
       regionalAvalanchePart(regional)
     ],

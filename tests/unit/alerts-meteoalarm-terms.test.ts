@@ -70,7 +70,7 @@ describe('the national service', () => {
 
 describe('the times of issue at detail="summary"', () => {
   const answer = (...sent: Array<string | undefined>): Promise<string> =>
-    alertsAnswer('at', warningList(sent.map((time, i) => madeWarning({ identifier: `made.${i}`, sent: time }))), {
+    alertsAnswer('at', warningList(sent.map((time, i) => madeWarning({ identifier: `made.${i}`, sent: time, areaDesc: [`Valley ${i}`] }))), {
       detail: 'summary'
     });
 
@@ -123,7 +123,7 @@ describe('the times of issue at detail="summary"', () => {
 
   it('is not at the other levels, where each warning has its own', async () => {
     for (const detail of ['standard', 'full']) {
-      const list = warningList([madeWarning(), madeWarning({ identifier: 'made.2', sent: '2026-12-25T08:16:10+01:00' })]);
+      const list = warningList([madeWarning(), madeWarning({ identifier: 'made.2', sent: '2026-12-25T08:16:10+01:00', areaDesc: ['Hills'] })]);
       const text = await alertsAnswer('ch', list, { detail });
       expect(text.match(/\*\*Issued:\*\*/g)).toHaveLength(2);
       expect(text).not.toContain(' to 2026-12-25');

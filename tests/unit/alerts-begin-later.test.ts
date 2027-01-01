@@ -100,7 +100,7 @@ describe('MeteoAlarm', () => {
 
   it('counts the certain starts alone: a message with a second part can have begun with it', async () => {
     const line = '⚠️ **3 active warnings for Germany**';
-    expect(headlineOf(await feed([warning(BEGUN), warning(LATER), warning(LATER)]))).toEqual([`${line} (2 of them begin later)`]);
+    expect(headlineOf(await feed([warning(BEGUN), warning(LATER), warning(LATER, { areaDesc: ['Eifel'] })]))).toEqual([`${line} (2 of them begin later)`]);
     expect(headlineOf(await feed([warning(BEGUN), warning(undefined), warning(LATER, { otherBlocks: [] })]))).toEqual([line]);
   });
 

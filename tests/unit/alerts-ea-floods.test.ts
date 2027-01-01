@@ -512,7 +512,7 @@ describe('get_alerts gb with the EA section: the MeteoAlarm head names its sourc
     const text = textOf(
       await callAlerts({
         ea: eaFake(),
-        meteoAlarm: meteoAlarmFake(async () => [UK_WARNING, { ...UK_WARNING, identifier: 'uk-wind-2' }]),
+        meteoAlarm: meteoAlarmFake(async () => [UK_WARNING, { ...UK_WARNING, identifier: 'uk-wind-2', headline: 'Another wind warning' }]),
         args: { detail }
       })
     );
