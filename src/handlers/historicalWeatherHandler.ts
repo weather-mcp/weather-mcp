@@ -654,9 +654,10 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
-          const { weather_code: codes, temperature_2m: degrees, precipitation: amounts } = weatherData.hourly;
+          const { weather_code: codes, temperature_2m: degrees } = weatherData.hourly;
+          const amountOfHour = (i: number): number | undefined => finiteSampleAt(weatherData.hourly?.precipitation, i);
           output += coldRainHoursNote(
-            Array.from({ length: maxObservations }, (_, i) => i).filter(i => (amounts?.[i] ?? 0) > 0 && isRainInTheCold(codes?.[i], degrees?.[i], prefs)).length,
+            Array.from({ length: maxObservations }, (_, i) => i).filter(i => (amountOfHour(i) ?? 0) > 0 && isRainInTheCold(codes?.[i], degrees?.[i], prefs)).length,
             prefs,
             true
           );
@@ -684,8 +685,8 @@ export async function handleGetHistoricalWeather(
               shownForHour.wetConditions ||= isPrecipitationCode(weatherCode);
             }
 
-            const precipitation = weatherData.hourly.precipitation?.[i];
-            if (precipitation != null && precipitation > 0) {
+            const precipitation = amountOfHour(i);
+            if (precipitation !== undefined && precipitation > 0) {
               output += `- **Precipitation:** ${formatAmount(precipitation, precipU, 2)}\n`;
               shownForHour.precipitation = true;
             }
@@ -793,7 +794,7 @@ export async function handleGetHistoricalWeather(
               output += `- **Average Temperature:** ${Math.round(meanTemp)}${tempU}\n`;
             }
 
-            const precipitationSum = weatherData.daily.precipitation_sum?.[i];
+            const precipitationSum = finiteSampleAt(weatherData.daily.precipitation_sum, i);
             const dailyWeatherCode = weatherData.daily.weather_code?.[i];
             if (dailyWeatherCode != null) {
               output += `- **Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
@@ -802,7 +803,7 @@ export async function handleGetHistoricalWeather(
               if (coldRain) output += `- ${coldRain}`;
             }
 
-            if (precipitationSum != null) {
+            if (precipitationSum !== undefined) {
               output += `- **Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
             }
 

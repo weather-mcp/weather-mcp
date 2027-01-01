@@ -52,6 +52,7 @@ import {
   precipitationLabel,
   distanceLabel,
   withLabel,
+  formatSnowfallDepth,
   snowfallToPrecipUnit,
 } from '../utils/unitFormat.js';
 import { isInUS } from '../utils/geography.js';
@@ -81,7 +82,7 @@ import {
   metersToFeet,
   extractValue
 } from '../utils/units.js';
-import { finiteOrNull } from '../utils/finiteSample.js';
+import { finiteOrNull, finiteSampleAt } from '../utils/finiteSample.js';
 import {
   calculateWindChillF,
   getFrostbiteRisk,
@@ -2078,11 +2079,10 @@ async function formatOpenMeteoCurrentConditions(
   const traceFloor = DisplayThresholds.precipitation.traceFloor[prefs.precipitation];
   // Snowfall is the other field (besides pressure_msl) that Open-Meteo does
   // not convert to the caller's precipitation unit — it reports cm unless
-  // precipitation_unit=inch was requested. Convert before display/comparison
-  // so the label and the trace-floor check both operate on the shown value.
-  const snowfall = current.snowfall != null
-    ? snowfallToPrecipUnit(current.snowfall, prefs)
-    : undefined;
+  // precipitation_unit=inch was requested. The trace floor is in that unit, so
+  // the check needs the converted value. It prints as a depth: cm, as in the
+  // forecast, or inches with the two decimals of the amounts beside it.
+  const snowfall = finiteSampleAt([current.snowfall ?? null], 0);
   if (current.precipitation != null && current.precipitation >= traceFloor) {
     output += `\n## Recent Precipitation\n`;
     output += `**${precipitationPeriodLabel(current.interval, response.current_units?.interval)}:** ${withLabel(current.precipitation, precipU, precipDecimals)}\n`;
@@ -2093,8 +2093,9 @@ async function formatOpenMeteoCurrentConditions(
     if (current.showers != null && current.showers >= traceFloor) {
       output += `**Showers:** ${withLabel(current.showers, precipU, precipDecimals)}\n`;
     }
-    if (snowfall !== undefined && snowfall >= traceFloor) {
-      output += `**Snowfall:** ${withLabel(snowfall, precipU, precipDecimals)}\n`;
+    if (snowfall !== undefined && snowfallToPrecipUnit(snowfall, prefs) >= traceFloor) {
+      const depth = prefs.precipitation === 'mm' ? formatSnowfallDepth(snowfall, prefs) : withLabel(snowfall, precipU, precipDecimals);
+      output += `**Snowfall:** ${depth}\n`;
     }
   }
 

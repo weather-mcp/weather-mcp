@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { pointInRing, pointInAnyRing, distanceToRingKm } from '../../src/utils/pointInPolygon.js';
+import { pointInRing, pointInAnyRing, distanceToRingAcrossAntimeridianKm, distanceToRingKm } from '../../src/utils/pointInPolygon.js';
 
 // Simple 10x10 square, corners at (0,0), (0,10), (10,10), (10,0) in [lat, lon].
 // Edges: bottom lat=0 (lon 0->10), right lon=10 (lat 0->10),
@@ -249,5 +249,42 @@ describe('distanceToRingKm', () => {
       [45, 10],
     ];
     expect(Math.abs(distanceToRingKm(45.1, 10.0, ring) - 11.1195)).toBeLessThan(1e-9);
+  });
+});
+
+describe('distanceToRingAcrossAntimeridianKm', () => {
+  /** A fixed sequence of numbers from 0 to 1, so that every run asks the same points. */
+  const sequence = (): (() => number) => {
+    let state = 20270101;
+    return () => (state = (state * 48271) % 2147483647) / 2147483647;
+  };
+
+  it('is the plain distance, to the last bit, for a ring beside a point that is away from the line', () => {
+    const next = sequence();
+    let near = 0;
+    for (let i = 0; i < 20_000; i++) {
+      const latitude = next() * 160 - 80;
+      const longitude = next() * 340 - 170;
+      const ring = Array.from({ length: 5 }, () => [latitude + next() * 0.4 - 0.2, longitude + next() * 0.4 - 0.2] as const);
+      const plain = distanceToRingKm(latitude, longitude, ring);
+      expect(distanceToRingAcrossAntimeridianKm(latitude, longitude, ring)).toBe(plain);
+      if (plain <= 5) near++;
+    }
+    expect(near).toBeGreaterThan(1_000);
+  });
+
+  it('is the same for a picture moved over the line, whatever the signs', () => {
+    const next = sequence();
+    const signed = (longitude: number): number => (longitude > 180 ? longitude - 360 : longitude);
+    for (let i = 0; i < 5_000; i++) {
+      const latitude = next() * 160 - 80;
+      const offsets = Array.from({ length: 5 }, () => [next() * 0.4 - 0.2, next() * 0.4 - 0.2] as const);
+      const east = 179.9 + next() * 0.2;
+      const here = distanceToRingKm(latitude, 10, offsets.map(([dLat, dLon]) => [latitude + dLat, 10 + dLon] as const));
+      const there = offsets.map(([dLat, dLon]) => [latitude + dLat, signed(east + dLon)] as const);
+      const before = JSON.stringify(there);
+      expect(Math.abs(distanceToRingAcrossAntimeridianKm(latitude, signed(east), there) - here)).toBeLessThan(1e-6);
+      expect(JSON.stringify(there)).toBe(before);
+    }
   });
 });

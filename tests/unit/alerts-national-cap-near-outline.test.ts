@@ -282,6 +282,39 @@ describe('a ring across the 180° line', () => {
     expect(text).not.toContain('✅');
   });
 
+  /** Degrees of longitude for `km` at 43.5° south. */
+  const east = (km: number): number => km / (DEGREE_KM * Math.cos(radians(43.5)));
+  const box = (west: number, right: number): Ring => [[-43, west], [-43, right], [-44, right], [-44, west], [-43, west]];
+
+  // Each place is beside the ring by the kilometres given; the ring crosses the line, or stands on its other side.
+  const beside = (km: number): Array<[string, Point, Ring]> => [
+    ['north of the edge, west of the line', { latitude: -43 + km / DEGREE_KM, longitude: 179.5 }, across],
+    ['north of the edge, east of the line', { latitude: -43 + km / DEGREE_KM, longitude: -179.5 }, across],
+    ['west of it', { latitude: -43.5, longitude: 179 - east(km) }, across],
+    ['east of it', { latitude: -43.5, longitude: -179 + east(km) }, across],
+    ['on the west side, the ring begins at -180', { latitude: -43.5, longitude: 180 - east(km) }, box(-180, -179)],
+    ['on the east side, the ring ends at 180', { latitude: -43.5, longitude: -180 + east(km) }, box(179, 180)],
+    ['1 km from the line, the ring on the other side', { latitude: -43.5, longitude: 180 - east(1) }, box(-180 + east(km - 1), -179)]
+  ];
+
+  it.each(beside(4.9))('4.9 km, %s: listed beside the point, no ✅', async (_where, point, ring) => {
+    const text = await ask('nz', point, [{ event: 'Gale', rings: [ring] }]);
+    expect(text).toContain(ONE_NEAR + HEADING + block('Gale', { note: NOTE }));
+    expect(text).not.toContain('✅');
+  });
+
+  it.each(beside(5.1))('5.1 km, %s: elsewhere, with the ✅ as before', async (_where, point, ring) => {
+    const text = await ask('nz', point, [{ event: 'Gale', rings: [ring] }]);
+    expect(text).toContain('✅');
+    expect(text).not.toContain('beside');
+  });
+
+  it('a point inside, near the edge, is still over the point', async () => {
+    const text = await ask('nz', { latitude: -43.01, longitude: -179.99 }, [{ event: 'Gale', rings: [across] }]);
+    expect(text).toContain('⚠️ **1 active warning matched to your location**');
+    expect(text).not.toContain('beside');
+  });
+
   it.each([180, -180])('a ring that ends on +180, asked at %s', async longitude => {
     const ring: Ring = [
       [-43, 179],

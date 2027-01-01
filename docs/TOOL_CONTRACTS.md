@@ -788,7 +788,7 @@ When the country is not known, or the point is in an overseas place that this se
   loaded.
 - An expiry on a date that does not exist, or with no time zone, never ends a warning. In NG, SB, Thailand, TZ, CM, EG,
   DO and DZ the ✅ is then withheld for the whole country as long as it is listed.
-- Close to 180° longitude, a warning beyond that line is not seen as beside the point.
+- The 5 km margin is measured across 180° longitude too, for an area that crosses the line or lies on its other side.
 - Philippines: warnings are listed for the whole country, so Davao also gets those for Luzon.
 - Thailand: a reference without the `-en` ending is also looked up with it, with the same sender and time.
 - **Argentina**: SMN lets one address read 180 warnings in 10 minutes. The first answer reads some of every kind, counts
@@ -824,7 +824,8 @@ Historical weather`.
 - **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates. The NOAA rows have no precipitation
   amounts and no gusts, and one line above them says so and that it does not mean there were none.
 - **Snowfall** is a depth: cm with `mm`, inches with `inch`, in the hourly and daily rows, as in the forecast and in the
-  station record. It is never printed in mm, which would read like water.
+  station record. It is never printed in mm, which would read like water. Current conditions
+  from Open-Meteo do the same, with the two decimals of the other amounts for inches.
 - **Hours without reports** (NOAA rows): a hole at the start or between two reports is named below the rows, 8 at most,
   when it is longer than 3.5 usual steps of the station (`REPORT_GAP_RULE`, `src/utils/reportGaps.ts`; the step is the
   median, 1 to 3 hours). Only reports inside the asked range, up to now, count. Not at the start of an answer that `limit` can have cut. The end has its own older line, from 2
