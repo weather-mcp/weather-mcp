@@ -1634,7 +1634,7 @@ The default Open-Meteo answer ends with the latest reading of one station of the
 | Netherlands | KNMI | No wind, no precipitation. No stated quality check |
 | Norway with Svalbard | MET Norway | No wind. Some stations stand beside a road. No stated quality check |
 | South Tyrol (Italy) | The province | Temperature and humidity only. Raw values. Nearby places in Belluno and Lombardy can get it too |
-| Trentino (Italy) | The province (Meteotrentino) | Temperature and humidity only. Raw values. Places just outside it, south of 46° N, can get it too; the rest of Italy has no section |
+| Trentino (Italy) | The province (Meteotrentino) | Temperature and humidity only. Raw values. Places just outside it, south of 46° N, can get it too; the rest of Italy has no provincial station |
 
 ```
 ## Measured nearby (GeoSphere Austria)
