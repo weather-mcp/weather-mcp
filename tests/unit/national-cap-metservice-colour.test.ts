@@ -31,22 +31,25 @@ interface Doc {
   /** Each is the value of a `ColourCode`. */
   colours?: string[];
   parameter?: string;
+  area?: string;
+  /** The number in the message, so that two entries of the list can be copies of one message. */
+  message?: number;
 }
 
-const capDocument = ({ severity, colours = [], parameter = 'ColourCode' }: Doc, index = 0): string =>
+const capDocument = ({ severity, colours = [], parameter = 'ColourCode', area = 'Wellington' }: Doc, index = 0): string =>
   '<?xml version="1.0" encoding="UTF-8"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' +
   `<identifier>nz-${index}</identifier><sender>https://www.metservice.com</sender><sent>2027-01-01T09:13:08+13:00</sent>` +
   `<status>Actual</status><msgType>Alert</msgType><scope>Public</scope><info><category>Met</category><event>rain ${index}</event>` +
   `<urgency>Future</urgency>${severity === undefined ? '' : `<severity>${severity}</severity>`}<certainty>Likely</certainty>` +
   `<expires>2027-01-03T0${index}:00:00+13:00</expires><headline>Heavy Rain ${index}</headline>` +
   colours.map(value => `<parameter><valueName>${parameter}</valueName><value>${value}</value></parameter>`).join('') +
-  `<area><areaDesc>Wellington</areaDesc><polygon>${AREA}</polygon></area></info></alert>`;
+  `<area><areaDesc>${area}</areaDesc><polygon>${AREA}</polygon></area></info></alert>`;
 
 const warningOf = (doc: Doc, code = 'nz') => flattenCapAlert(parseCapDocument(capDocument(doc)), NATIONAL_CAP_FEEDS[code], code);
 
 async function ask(docs: Doc[], detail = 'standard'): Promise<string> {
   const url = (i: number): string => `https://alerts.metservice.com/cap/alert?id=nz-${i}`;
-  const bodies = new Map(docs.map((doc, i) => [url(i), capDocument(doc, i)]));
+  const bodies = new Map(docs.map((doc, i) => [url(i), capDocument(doc, doc.message ?? i)]));
   bodies.set(NATIONAL_CAP_FEEDS.nz.indexUrl,
     '<?xml version="1.0"?><rss version="2.0"><channel><title>MetService</title><link>https://www.metservice.com</link>' +
     docs.map((_, i) => `<item><title>Rain</title><link>${url(i)}</link><guid>nz-${i}</guid></item>`).join('') + '</channel></rss>');
@@ -111,6 +114,36 @@ describe('the circle of a New Zealand warning', () => {
     const counted = await ask(docs, 'summary');
     expect(counted).toContain('**Matched to your location:** Severe: 1 | Moderate: 2\n');
     expect(counted).toContain('- Severe: rain 2 — ');
+  });
+});
+
+describe('equal copies of one warning with different colours', () => {
+  const copies = (first: string[], second: string[]): Doc[] => [
+    { severity: 'Moderate', colours: first, area: 'Area 0', message: 0 },
+    { severity: 'Moderate', colours: second, area: 'Area 1', message: 0 }
+  ];
+
+  it.each([
+    ['Yellow', 'Orange', '🟠'],
+    ['Yellow', 'Red', '🔴'],
+    ['Orange', 'Red', '🔴'],
+    [undefined, 'Orange', '🟠'],
+    [undefined, 'Yellow', '🟡'],
+    [undefined, undefined, '🟡']
+  ])('%s and %s are one warning with %s, in both orders', async (one, other, circle) => {
+    const [a, b] = [one, other].map(colour => (colour === undefined ? [] : [colour]));
+    for (const docs of [copies(a, b), copies(b, a)]) {
+      const text = await ask(docs);
+      expect(circles(text)).toEqual([circle]);
+      expect(text).toContain('**Area:** Area 0; Area 1\n');
+      expect(text).toContain('**Severity:** Moderate |');
+    }
+  });
+
+  it('stay at their place, by the severity', async () => {
+    const text = await ask([...copies(['Yellow'], ['Red']), { severity: 'Severe', message: 2 }]);
+    expect([...text.matchAll(/\*\*rain (\d)\*\*/g)].map(([, n]) => n)).toEqual(['2', '0']);
+    expect(circles(text)).toEqual(['🟠', '🔴']);
   });
 });
 

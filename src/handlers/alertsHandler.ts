@@ -126,7 +126,7 @@ import {
   isRationed
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
-import type { CapWarningColour, KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, NationalCapWarning } from '../types/cap.js';
+import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
@@ -206,7 +206,7 @@ import type { LandslideList, LandslideWarning } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { capMessageSignature } from '../utils/capActiveFilter.js';
+import { capMessageSignature, type CapWarningColour } from '../utils/capActiveFilter.js';
 import { alertNoteOf, warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';

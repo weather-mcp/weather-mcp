@@ -1,4 +1,4 @@
-import type { CapOtherBlock, CapReference } from '../utils/capActiveFilter.js';
+import type { CapOtherBlock, CapReference, CapWarningColour } from '../utils/capActiveFilter.js';
 import type { LargeOutline } from '../utils/largeOutline.js';
 
 /**
@@ -123,9 +123,6 @@ export interface CapAlertDocument {
   /** Array of info blocks (one per language). */
   info?: CapAlertInfo[];
 }
-
-/** The colours that a feed with `colourParameter` can give a warning. */
-export type CapWarningColour = 'Red' | 'Orange' | 'Yellow';
 
 /**
  * A warning normalized to a single language variant and flat shape —

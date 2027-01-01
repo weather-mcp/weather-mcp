@@ -763,8 +763,9 @@ function hasDrawnArea(record: CapMessageFields): boolean {
  *
  * `references` and `referenceIdentities` are left out because `mergeCapCopies`
  * joins them. Use the two together: with another merge, the references of every
- * copy but the first are lost. `senderName` and `web` decide nothing, so the
- * first copy's values stay. The area itself is joined too.
+ * copy but the first are lost. So is the publisher's `colour`, of which the merge
+ * keeps the highest. `senderName` and `web` decide nothing, so the first copy's
+ * values stay. The area itself is joined too.
  */
 export function capMessageSignature(record: CapMessageFields): string {
   return JSON.stringify([
@@ -949,12 +950,22 @@ export function mergeCapAreas<T extends CapAreaFields>(first: T, duplicate: T): 
   return merged;
 }
 
+/** The publisher's own colours that count (`NationalCapFeed.colourParameter`), the highest first. */
+const CAP_WARNING_COLOURS = ['Red', 'Orange', 'Yellow'] as const;
+export type CapWarningColour = (typeof CAP_WARNING_COLOURS)[number];
+
+/** The highest colour among `published`; undefined when none of them is exactly one of the three words. */
+export function highestCapColour(published: readonly unknown[]): CapWarningColour | undefined {
+  return CAP_WARNING_COLOURS.find(colour => published.includes(colour));
+}
+
 /** The fields `mergeCapCopies` reads beside the area. */
 export interface CapMergeFields extends CapAreaFields {
   references: string[];
   referenceIdentities?: CapReference[];
   linkedPolygonUrl?: string;
   largeOutline?: LargeOutline;
+  colour?: CapWarningColour;
 }
 
 /** Both lists in order, `first` first, with exact duplicates (by `keyOf`) dropped. */
@@ -982,7 +993,8 @@ function joinDistinct<V>(first: V[], second: V[], keyOf: (value: V) => string): 
  * Two copies may link different polygon documents. If one is still waiting for
  * its rings, the merged set is partial, so it is flagged `polygonUnavailable`
  * and never excludes a point (G8). Copies with one URL wait for the same rings
- * and need no flag. Large drawings are joined (`joinLargeOutlines`). Returns a new record and never mutates either input.
+ * and need no flag. Large drawings are joined (`joinLargeOutlines`). Of two
+ * colours the higher one stays, whichever copy has it. Returns a new record and never mutates either input.
  */
 export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T): T {
   const merged: T = {
@@ -997,6 +1009,10 @@ export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T)
   const largeOutline = joinLargeOutlines(first.largeOutline, duplicate.largeOutline);
   if (largeOutline !== undefined) {
     merged.largeOutline = largeOutline;
+  }
+  const colour = highestCapColour([first.colour, duplicate.colour]);
+  if (colour !== undefined) {
+    merged.colour = colour;
   }
   const isWaiting = (copy: T): boolean => copy.linkedPolygonUrl !== undefined && copy.polygons.length === 0;
   if (first.linkedPolygonUrl !== duplicate.linkedPolygonUrl && (isWaiting(first) || isWaiting(duplicate))) {

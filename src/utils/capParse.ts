@@ -73,6 +73,7 @@ import {
   capTextSignature,
   chooseInfo,
   countOtherBlocks,
+  highestCapColour,
   hasInfoContent,
   judgeCapLifecycle,
   namesEarlierMessage,
@@ -96,7 +97,6 @@ import type {
   CapAlertInfo,
   CapAlertParameter,
   CapIndexEntry,
-  CapWarningColour,
   NationalCapFeed,
   NationalCapWarning,
   NormalizedCapIndexEntry
@@ -2023,9 +2023,6 @@ function holdsUnreadShape(block: CapAlertInfo): boolean {
   return (block.area ?? []).some(({ polygon = [], circle }) => circle !== undefined || polygon.includes(''));
 }
 
-/** The publisher's colours that count (`NationalCapFeed.colourParameter`), the highest first. */
-const CAP_WARNING_COLOURS: readonly CapWarningColour[] = ['Red', 'Orange', 'Yellow'];
-
 /**
  * Flatten a parsed CAP document to a single-language-variant warning.
  * Returns `undefined` when there is no identifier, or no info block and it is not
@@ -2125,8 +2122,9 @@ export function flattenCapAlert(
   };
 
   if (feed.colourParameter !== undefined) {
-    const published = (info.parameter ?? []).filter(({ valueName }) => valueName === feed.colourParameter).map(({ value }) => value);
-    const colour = CAP_WARNING_COLOURS.find(name => published.includes(name));
+    const colour = highestCapColour(
+      (info.parameter ?? []).filter(({ valueName }) => valueName === feed.colourParameter).map(({ value }) => value)
+    );
     if (colour !== undefined) {
       warning.colour = colour;
     }
