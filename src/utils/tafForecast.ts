@@ -291,8 +291,8 @@ function rawWeatherGroups(words: readonly string[]): WeatherGroup[] {
 /** The codes of neighbouring tokens as one list. A descriptor that AWC repeats (`-SHSN -SHRA`) counts once. */
 function joinedCodes(tokens: readonly WeatherGroup[]): string {
   const codes: string[] = [];
-  for (const token of tokens) {
-    for (const code of token.codes) {
+  for (const piece of tokens) {
+    for (const code of piece.codes) {
       if (!WEATHER_DESCRIPTORS.includes(code) || !codes.includes(code)) codes.push(code);
     }
   }
@@ -303,7 +303,7 @@ function joinedCodes(tokens: readonly WeatherGroup[]): string {
  * The weather of one group, no less than the raw text and nothing that is not in it.
  *
  * AWC sends a mixed group in parts (`-SNRA` as `-SN -RA`). Neighbouring parts whose codes are together those of one raw
- * group give that raw group, the longest run first. A token alone is kept when it stands whole in the raw text or is a
+ * group give that raw group, the longest run first. A piece alone is kept when it stands whole in the raw text or is a
  * part of a raw group. Any other is dropped: AWC can invent one (the "GRID" of an NZSP remark read as "GR").
  */
 function weatherText(wxString: string, rawWords: readonly string[]): string | undefined {
@@ -316,7 +316,7 @@ function weatherText(wxString: string, rawWords: readonly string[]): string | un
   while (i < tokens.length) {
     let used = 0;
     for (let end = tokens.length; end > i + 1 && used === 0; end--) {
-      const run = parsed.slice(i, end).filter((token): token is WeatherGroup => token !== undefined);
+      const run = parsed.slice(i, end).filter((piece): piece is WeatherGroup => piece !== undefined);
       if (run.length !== end - i) continue;
       const codes = joinedCodes(run);
       const source = rawGroups.find(group => group.prefix === run[0].prefix && group.codes.join('') === codes);
@@ -326,8 +326,8 @@ function weatherText(wxString: string, rawWords: readonly string[]): string | un
       }
     }
     if (used === 0) {
-      const token = parsed[i];
-      const isPart = token !== undefined && rawGroups.some(group => token.codes.every(code => group.codes.includes(code)));
+      const piece = parsed[i];
+      const isPart = piece !== undefined && rawGroups.some(group => piece.codes.every(code => group.codes.includes(code)));
       if (whole.has(tokens[i]) || isPart) kept.push(tokens[i]);
       used = 1;
     }
