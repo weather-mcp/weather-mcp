@@ -26,7 +26,8 @@
  * **One file holds the high, the low and the precipitation,** so a file is asked for at most once
  * in a section, whatever the service's cache does. A failed one is remembered too. A failed file
  * ends its product, with no second station. One exception: a `recent` file read only for days of last
- * year is a try, so when it fails the section goes on with the history alone. A station whose file lacks the days is one of the tries.
+ * year is a try (`meteoSwissRecentNeed`), so when it fails the product goes on with the history alone. After a
+ * 429 on any file the section sends no further request and reads only what the cache holds (G469). A station whose file lacks the days is one of the tries.
  *
  * **One request at a time.** Each `await` below is deliberate: no two requests of one section overlap.
  *
@@ -59,6 +60,7 @@ import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { expectedDates } from '../utils/acisObserved.js';
 import {
+  METEOSWISS_RATE_LIMITED_MESSAGE,
   METEOSWISS_SECTION_WAIT_MS,
   formatMeteoSwissSection,
   isInMeteoSwissBox,
@@ -66,7 +68,7 @@ import {
   listMeteoSwissCandidates,
   meteoSwissFirstPeriod,
   meteoSwissHasCoverage,
-  meteoSwissRecentNeeded,
+  meteoSwissRecentNeed,
   meteoSwissTableDates,
   selectMeteoSwissDays,
   type MeteoSwissCandidate,
@@ -173,13 +175,18 @@ async function prepare(
   return countryCode?.toLowerCase() === 'ch' ? prepared : undefined;
 }
 
-/** A reader that asks for each file once in the section and warns once for one that fails. */
+/**
+ * A reader that asks for each file once in the section and warns once for one that fails. After a 429
+ * it takes files from the service's cache only, for both products.
+ */
 function fileReader({ service, state }: SectionContext): FileReader {
+  let rateLimited = false;
   const read = async (code: string, period: MeteoSwissPeriod): Promise<MeteoSwissFile | null> => {
     if (isStopped(state)) return null;
     try {
-      return await service.getFile(code, period);
+      return await service.getFile(code, period, rateLimited);
     } catch (error) {
+      if (error instanceof Error && error.message === METEOSWISS_RATE_LIMITED_MESSAGE) rateLimited = true;
       warnOmitted(state, error);
       return null;
     }
@@ -204,7 +211,6 @@ async function findProduct(
   readFile: FileReader
 ): Promise<MeteoSwissSectionProduct | undefined> {
   const { startDate, lastDate, nowMs } = context;
-  const thisYearStart = `${new Date(nowMs).getUTCFullYear()}-01-01`;
   for (const { station, distanceKm, span } of candidates) {
     const first = meteoSwissFirstPeriod(span, startDate, lastDate, nowMs);
     if (first === null) continue;
@@ -213,10 +219,11 @@ async function findProduct(
     if (file === null) return undefined;
     const historical = first === 'historical' ? file : null;
     let recent = first === 'recent' ? file : null;
-    if (historical !== null && meteoSwissRecentNeeded(historical, span, lastDate, nowMs)) {
+    const need = historical === null ? 'none' : meteoSwissRecentNeed(historical, span, lastDate, nowMs);
+    if (need !== 'none') {
       recent = await readFile(station.code, 'recent');
-      // For a range that ended last year the file is only a try: without it the history decides.
-      if (recent === null && lastDate >= thisYearStart) return undefined;
+      // Without a file that was only a try, the history decides.
+      if (recent === null && need === 'needed') return undefined;
     }
 
     const days = selectMeteoSwissDays(historical, recent, startDate, lastDate);

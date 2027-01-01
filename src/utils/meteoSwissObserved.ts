@@ -74,6 +74,12 @@ export const METEOSWISS_OWNER = 'MeteoSchweiz';
 /** The fixed text of every refused body. It names no station, place or URL. */
 export const METEOSWISS_UNUSABLE_MESSAGE = 'MeteoSwiss returned an unusable response';
 
+/** The fixed text of a 429, after which a section asks for no further file. */
+export const METEOSWISS_RATE_LIMITED_MESSAGE = 'MeteoSwiss rate limit exceeded';
+
+/** What `recent` is after `historical`: not read, read as a try for last year, or needed for this year. */
+export type MeteoSwissRecentNeed = 'none' | 'try' | 'needed';
+
 export type MeteoSwissProduct = 'temperature' | 'precip';
 export type MeteoSwissPeriod = 'historical' | 'recent';
 
@@ -647,31 +653,31 @@ export function meteoSwissFirstPeriod(
 }
 
 /**
- * Whether `recent` is needed after `historical`: the range's end, or the series' closing day when that
- * is earlier, lies in this year or last year, UTC, and the history does not reach it (it is null, has
- * no kept day, or ends before it). In January `recent` can still hold last year while `historical` ends
- * with the year before; on another day it has started again and holds this year only (G280). So a read
- * for last year is a try: the file may lack the days, or, for a closed series, not be there.
+ * What `recent` is after `historical`. One day decides: the range's end, or the series' closing day when
+ * that is earlier. The file is read when that day lies in this year or last year, UTC, and the history
+ * does not reach it (it is null, has no kept day, or ends before it). A day of this year makes it
+ * needed: when it fails, the product ends. A day of last year makes it a try. In January `recent` can still hold last year while `historical` ends
+ * with the year before; on another day it has started again and holds this year only (G280). So the
+ * file may lack the days of last year, or, for a closed series, not be there, and then the product goes on
+ * as if it had not been asked for.
  */
-export function meteoSwissRecentNeeded(
+export function meteoSwissRecentNeed(
   historical: MeteoSwissFile | null,
   span: MeteoSwissSpan,
   endDate: string,
   nowMs: number
-): boolean {
+): MeteoSwissRecentNeed {
   const lastYearStart = yearStartDay(nowMs, 1);
   const endDay = isoDayNumber(endDate);
   if (endDay === undefined) {
     throw new Error('Invalid observed date range');
   }
   const lastDay = span.toDay === null ? endDay : Math.min(endDay, span.toDay);
-  if (lastDay < lastYearStart) {
-    return false;
+  const historyEnd = historical?.days.at(-1);
+  if (lastDay < lastYearStart || (historyEnd !== undefined && historyEnd >= lastDay)) {
+    return 'none';
   }
-  if (historical === null || historical.days.length === 0) {
-    return true;
-  }
-  return (historical.days[historical.days.length - 1] as number) < lastDay;
+  return lastDay >= yearStartDay(nowMs) ? 'needed' : 'try';
 }
 
 // ---------------------------------------------------------------------------

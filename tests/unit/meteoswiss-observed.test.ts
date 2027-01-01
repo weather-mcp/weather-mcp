@@ -28,7 +28,7 @@ import {
   meteoSwissFirstPeriod,
   meteoSwissHasCoverage,
   meteoSwissLastDueDate,
-  meteoSwissRecentNeeded,
+  meteoSwissRecentNeed,
   meteoSwissTableDates,
   parseMeteoSwissFile,
   parseMeteoSwissInventory,
@@ -1179,56 +1179,64 @@ describe('which files', () => {
     });
   });
 
-  describe('meteoSwissRecentNeeded', () => {
+  describe('meteoSwissRecentNeed', () => {
     const history = (): MeteoSwissFile => parseMeteoSwissFile(fx('ber-historical.csv'), 'BER');
 
     it('needs recent when the range goes past the last day of the history and into this year', () => {
-      expect(meteoSwissRecentNeeded(history(), open('1864-01-01'), '2026-01-20', now)).toBe(true);
-      expect(meteoSwissRecentNeeded(history(), open('1864-01-01'), '2026-01-01', now)).toBe(true);
+      expect(meteoSwissRecentNeed(history(), open('1864-01-01'), '2026-01-20', now)).toBe('needed');
+      expect(meteoSwissRecentNeed(history(), open('1864-01-01'), '2026-01-01', now)).toBe('needed');
     });
 
     it('needs recent for a range that ended last year only when the history does not reach its end', () => {
-      expect(meteoSwissRecentNeeded(history(), open('1864-01-01'), '2025-12-31', now)).toBe(false);
-      expect(meteoSwissRecentNeeded(parseMeteoSwissFile(fx('ber-historical-2024.csv'), 'BER'), open('1864-01-01'), '2025-06-10', now)).toBe(true);
+      expect(meteoSwissRecentNeed(history(), open('1864-01-01'), '2025-12-31', now)).toBe('none');
+      expect(meteoSwissRecentNeed(parseMeteoSwissFile(fx('ber-historical-2024.csv'), 'BER'), open('1864-01-01'), '2025-06-10', now)).toBe('try');
     });
 
     it('can need recent from 1 January of last year on, in UTC, and never for an older day', () => {
       const short = parseMeteoSwissFile(dayRowsToBuffer({ '2024-06-30': ['1', '0', '0'] }), 'BER');
-      expect(meteoSwissRecentNeeded(short, open('1864-01-01'), '2025-01-01', now)).toBe(true);
-      expect(meteoSwissRecentNeeded(short, open('1864-01-01'), '2024-12-31', now)).toBe(false);
-      expect(meteoSwissRecentNeeded(short, open('1864-01-01'), '2024-12-31', at('2025-12-31T23:59:59.999Z'))).toBe(true);
-      expect(meteoSwissRecentNeeded(short, open('1864-01-01'), '2024-12-31', at('2026-01-01T00:00:00Z'))).toBe(false);
+      expect(meteoSwissRecentNeed(short, open('1864-01-01'), '2025-01-01', now)).toBe('try');
+      expect(meteoSwissRecentNeed(short, open('1864-01-01'), '2024-12-31', now)).toBe('none');
+      expect(meteoSwissRecentNeed(short, open('1864-01-01'), '2024-12-31', at('2025-12-31T23:59:59.999Z'))).toBe('try');
+      expect(meteoSwissRecentNeed(short, open('1864-01-01'), '2024-12-31', at('2026-01-01T00:00:00Z'))).toBe('none');
     });
 
     it('asks a series that closed last year only for the days up to its closing', () => {
       const newYear = at('2027-01-01T13:00:00Z');
       const span = closed('1992-12-12', '2026-11-25');
       const rewritten = parseMeteoSwissFile(dayRowsToBuffer({ '2026-11-25': ['1', '0', '0'] }), 'BER');
-      expect(meteoSwissRecentNeeded(history(), span, '2026-11-30', newYear)).toBe(true);
-      expect(meteoSwissRecentNeeded(rewritten, span, '2026-11-30', newYear)).toBe(false);
-      expect(meteoSwissRecentNeeded(history(), closed('1992-12-12', '2025-12-31'), '2026-01-10', newYear)).toBe(false);
+      expect(meteoSwissRecentNeed(history(), span, '2026-11-30', newYear)).toBe('try');
+      expect(meteoSwissRecentNeed(rewritten, span, '2026-11-30', newYear)).toBe('none');
+      expect(meteoSwissRecentNeed(history(), closed('1992-12-12', '2025-12-31'), '2026-01-10', newYear)).toBe('none');
+    });
+
+    it('is a try up to 31 December of last year and needed from 1 January, by the earlier of the two ends', () => {
+      const newYear = at('2027-01-02T08:12:00Z');
+      expect(meteoSwissRecentNeed(history(), open('1864-01-01'), '2026-12-31', newYear)).toBe('try');
+      expect(meteoSwissRecentNeed(history(), open('1864-01-01'), '2027-01-01', newYear)).toBe('needed');
+      expect(meteoSwissRecentNeed(history(), closed('1864-01-01', '2026-12-31'), '2027-01-01', newYear)).toBe('try');
+      expect(meteoSwissRecentNeed(history(), closed('1864-01-01', '2027-01-01'), '2027-01-05', newYear)).toBe('needed');
     });
 
     it('does not need recent when the history already has the last day of the range', () => {
       const long = parseMeteoSwissFile(dayRowsToBuffer({ '2025-12-31': ['1', '0', '0'], '2026-01-05': ['1', '0', '0'] }), 'BER');
-      expect(meteoSwissRecentNeeded(long, open('1864-01-01'), '2026-01-05', now)).toBe(false);
-      expect(meteoSwissRecentNeeded(long, open('1864-01-01'), '2026-01-06', now)).toBe(true);
+      expect(meteoSwissRecentNeed(long, open('1864-01-01'), '2026-01-05', now)).toBe('none');
+      expect(meteoSwissRecentNeed(long, open('1864-01-01'), '2026-01-06', now)).toBe('needed');
     });
 
     it('needs recent when there is no history file, or one with no kept day', () => {
-      expect(meteoSwissRecentNeeded(null, open('2026-03-01'), '2026-04-10', now)).toBe(true);
+      expect(meteoSwissRecentNeed(null, open('2026-03-01'), '2026-04-10', now)).toBe('needed');
       const empty = parseMeteoSwissFile(dayCsv([{ date: swiss('1939-12-31'), high: '1' }]), 'BER');
-      expect(meteoSwissRecentNeeded(empty, open('1864-01-01'), '2026-01-10', now)).toBe(true);
+      expect(meteoSwissRecentNeed(empty, open('1864-01-01'), '2026-01-10', now)).toBe('needed');
     });
 
     it('never needs a file that cannot exist: a closed series', () => {
-      expect(meteoSwissRecentNeeded(null, closed('1992-01-17', '2010-12-05'), '2026-01-10', now)).toBe(false);
-      expect(meteoSwissRecentNeeded(null, closed('1992-12-12', '2026-11-25'), '2026-11-30', now)).toBe(true);
+      expect(meteoSwissRecentNeed(null, closed('1992-01-17', '2010-12-05'), '2026-01-10', now)).toBe('none');
+      expect(meteoSwissRecentNeed(null, closed('1992-12-12', '2026-11-25'), '2026-11-30', now)).toBe('needed');
     });
 
     it('throws for a range or a clock it cannot read', () => {
-      expect(() => meteoSwissRecentNeeded(null, open('1864-01-01'), '2026-02-30', now)).toThrow('Invalid observed date range');
-      expect(() => meteoSwissRecentNeeded(null, open('1864-01-01'), '2026-01-02', NaN)).toThrow('Invalid observed date range');
+      expect(() => meteoSwissRecentNeed(null, open('1864-01-01'), '2026-02-30', now)).toThrow('Invalid observed date range');
+      expect(() => meteoSwissRecentNeed(null, open('1864-01-01'), '2026-01-02', NaN)).toThrow('Invalid observed date range');
     });
   });
 });
@@ -1471,7 +1479,7 @@ describe('the turn of the year, clock 2026-02-10', () => {
   it('has no coverage for a range inside the year that is in neither file', () => {
     expect(meteoSwissFirstPeriod(span, '2025-06-01', '2025-06-10', now)).toBe('historical');
     // `recent` can still hold last year, so it is read; this one has started again.
-    expect(meteoSwissRecentNeeded(history, span, '2025-06-10', now)).toBe(true);
+    expect(meteoSwissRecentNeed(history, span, '2025-06-10', now)).toBe('try');
     const days = selectMeteoSwissDays(history, recent, '2025-06-01', '2025-06-10');
     expect(days).toEqual([]);
     expect(meteoSwissHasCoverage(days, 'temperature', '2025-06-01', '2025-06-10', now)).toBe(false);
@@ -1480,7 +1488,7 @@ describe('the turn of the year, clock 2026-02-10', () => {
 
   it('has 20 of 22 days for 30 December to 20 January, the two days of 2025 with no value', () => {
     expect(meteoSwissFirstPeriod(span, '2025-12-30', '2026-01-20', now)).toBe('historical');
-    expect(meteoSwissRecentNeeded(history, span, '2026-01-20', now)).toBe(true);
+    expect(meteoSwissRecentNeed(history, span, '2026-01-20', now)).toBe('needed');
     const days = selectMeteoSwissDays(history, recent, '2025-12-30', '2026-01-20');
     expect(days).toHaveLength(20);
     expect(days[0]?.date).toBe('2026-01-01');
