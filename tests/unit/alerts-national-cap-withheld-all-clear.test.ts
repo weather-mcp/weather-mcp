@@ -4,7 +4,7 @@
  * in a note directly under the header, also above a list of warnings.
  *
  * The field is set on copies of shipped entries, which are put back after each test, because the
- * renderer reads the shipped map (G225): Botswana (one language), Qatar (two languages), New Zealand
+ * renderer reads the shipped map (G225): Belize (one language), Qatar (two languages), New Zealand
  * (areas are read, and it has remote places), Mexico (warnings drawn elsewhere are listed) and
  * Argentina (a warning that names Tierra del Fuego is listed there). Each row runs with the field and without it. Without it, the answer must have no trace of the rule.
  */
@@ -29,11 +29,11 @@ const REASON = 'This publisher sends few warnings, so a warning can be missing h
 const NOTE = `⚠️ *${REASON} This is not a complete list.*`;
 const HEADLINE = 'ℹ️ **No active weather alert found for this point. This is not an all-clear.**';
 
-type Code = 'bw' | 'qa' | 'nz' | 'mx' | 'ar';
+type Code = 'bz' | 'qa' | 'nz' | 'mx' | 'ar';
 type Detail = 'summary' | 'standard' | 'full';
 const DETAILS: Detail[] = ['summary', 'standard', 'full'];
 const POINTS: Record<Code, { latitude: number; longitude: number }> = {
-  bw: { latitude: -24.6282, longitude: 25.9231 },
+  bz: { latitude: 17.251, longitude: -88.759 },
   qa: { latitude: 25.2854, longitude: 51.531 },
   nz: { latitude: -41.2866, longitude: 174.7756 },
   mx: { latitude: 19.4326, longitude: -99.1332 },
@@ -74,7 +74,7 @@ interface Row {
 }
 
 const ROWS: Row[] = [
-  { label: 'an empty list', code: 'bw', answer: result(), inScope: 'no active warnings nationwide' },
+  { label: 'an empty list', code: 'bz', answer: result(), inScope: 'no active warnings nationwide' },
   { label: 'both editions empty', code: 'qa', answer: result(), inScope: 'no active warnings nationwide' },
   {
     label: 'a warning drawn elsewhere',
@@ -82,11 +82,11 @@ const ROWS: Row[] = [
     answer: result({ warnings: [drawnElsewhere('nz')] }),
     inScope: '1 active warning elsewhere in New Zealand, none covering this point'
   },
-  { label: 'an unread document beside a read one', code: 'bw', answer: result({ unavailableCount: 1, documentOutcomes: outcomes(1, 1) }) },
-  { label: 'nothing loaded', code: 'bw', answer: result({ unavailableCount: 2, documentOutcomes: outcomes(0, 2) }) },
+  { label: 'an unread document beside a read one', code: 'bz', answer: result({ unavailableCount: 1, documentOutcomes: outcomes(1, 1) }) },
+  { label: 'nothing loaded', code: 'bz', answer: result({ unavailableCount: 2, documentOutcomes: outcomes(0, 2) }) },
   { label: 'an unread edition', code: 'qa', answer: result({ unreadLanguages: ['Arabic'] }) },
-  { label: 'a list cut at its limit', code: 'bw', answer: result({ indexTrimmed: true }) },
-  { label: 'a warning in force', code: 'bw', answer: result({ warnings: [warning('bw')] }) },
+  { label: 'a list cut at its limit', code: 'bz', answer: result({ indexTrimmed: true }) },
+  { label: 'a warning in force', code: 'bz', answer: result({ warnings: [warning('bz')] }) },
   {
     label: 'a warning elsewhere with an uncertain end',
     code: 'nz',
@@ -184,7 +184,7 @@ describe.each<[string, Caller]>([['get_alerts', getAlerts], ['get_weather_summar
       if (row.inScope === undefined) {
         expect(text.replace(`${NOTE}\n\n`, '')).toBe(plain);
       } else {
-        const phrase = { bw: 'Botswana', qa: 'Qatar', nz: 'New Zealand', mx: 'Mexico', ar: 'Argentina' }[row.code];
+        const phrase = { bz: 'Belize', qa: 'Qatar', nz: 'New Zealand', mx: 'Mexico', ar: 'Argentina' }[row.code];
         expect(plain).toContain(`✅ **No active weather alerts for your location in ${phrase}.**\n\n`);
         expect(
           text.replace(HEADLINE, `✅ **No active weather alerts for your location in ${phrase}.**`).replace(`. ${REASON}*`, '.*')

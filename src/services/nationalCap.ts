@@ -141,7 +141,7 @@
  * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
  *
  * **No all-clear at all.** A feed may set `withholdAllClear`, the reason why its empty list proves nothing
- * (a publisher that sends few warnings, or ends some before their own text does, or lists only its newest
+ * (a publisher that sends few warnings, or not all of them, or ends some before their own text does, or lists only its newest
  * messages). The rule is in the renderer (`handleNationalCapAlerts`). This
  * service does not read the field and still reports what it read: a full list is never called trimmed
  * or unread to get the same effect.
@@ -565,7 +565,15 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // 2 of the 636 documents of 2025 and 2026 (read 2026-12-19) are new warnings that expired before they
     // were sent. One expired 42 minutes before, and the correct message followed after 3 min 42 s. The
     // other had the date of the year before, and the next message came 24.6 hours later.
-    discloseImpossibleExpiry: true
+    discloseImpossibleExpiry: true,
+    // The service does not put every warning into this feed. On 2027-01-01, 06:10 UTC, its own page
+    // (https://met.gov.sb/heavy-rain-alert/) had heavy rain warning number nine, issued 7:00 AM local time that
+    // day, current for all provinces. The feed had one, two, three, five and eight of that event, and eight had
+    // expired; four, six, seven and nine were missing.
+    withholdAllClear:
+      'The Solomon Islands Meteorological Service does not put every warning into this feed, so a warning can be missing here (its own site: https://met.gov.sb/).',
+    // "No active warnings nationwide" was false that day, so an empty answer speaks for the feed alone.
+    scopeEmptyAnswerToFeed: true
   },
   tc: {
     name: 'Turks and Caicos Islands',
@@ -635,7 +643,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is often only "Most Districts.", and the districts are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // One case. The feed's history has a message of 10 January 2025 and then none until 25 June 2025, and a press
+    // report of 20 February 2025 (APA) quotes the ministry's warning of heavy rain and flash floods. The limits: a
+    // press report, and an old one; the feed is used more now (eight messages in December 2026); and the office's
+    // own site did not answer on 2027-01-01, so it is not known whether that site lists the warnings.
+    withholdAllClear:
+      'The Botswana Department of Meteorological Services has left warnings out of this feed before (floods of February 2025), so a warning can be missing here (its own site: https://www.meteo.gov.bw).',
+    scopeEmptyAnswerToFeed: true
   },
   bz: {
     name: 'Belize',
@@ -674,7 +689,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text can name the wrong half of the island, and only the description corrects it.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // Strong evidence, not proof. Gezani struck Toamasina on 10 February 2026, and the feed held no message from
+    // 31 January to 21 April. The service's vigilance page says that cyclones have a specific alert system. Of 345
+    // messages only those on Ewetse and Fytia (January 2026) name a cyclone. The limit: no dated warning of the
+    // service itself from those days of February was read.
+    withholdAllClear:
+      'Météo Madagascar has a separate alert system for cyclones, and this feed held no message when cyclone Gezani struck in February 2026, so a warning can be missing here (its own page: https://www.meteomadagascar.mg/vigilance/).',
+    scopeEmptyAnswerToFeed: true
   },
   ng: {
     name: 'Nigeria',
@@ -719,7 +741,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is often only "Costa Rica", and the places are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // IMN does not put every warning into this feed, or puts it there late. Its own list against the feed, December
+    // 2026: on eight days its warning was not there that day. After that of 30 December 17:40 (gusts to 95 km/h in
+    // the north of Guanacaste) the first message came at 16:58 the next day; until then the newest one had ended
+    // on 29 December (own list read 2027-01-01, feed copy of 2026-12-31 22:12 UTC).
+    withholdAllClear:
+      "IMN does not put every warning into this feed, or puts it there hours later, so a warning can be missing here (IMN's own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos).",
+    scopeEmptyAnswerToFeed: true
   },
   ec: {
     name: 'Ecuador',

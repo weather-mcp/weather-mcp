@@ -247,7 +247,13 @@ Warnings are in Spanish for Costa Rica, Ecuador, Panama, Paraguay and the Domini
 
 Six countries send each language through a feed of its own: the Turks and Caicos Islands (English, Haitian Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili) and Cameroon (French and English). The server reads every feed, a ✅ needs every feed, and a feed that could not be read is named. In Qatar, Tanzania, Cameroon and Egypt each message is listed on its own, so one warning can appear once in each language.
 
-The Philippines, Cameroon, Egypt, the Dominican Republic and Algeria never get a ✅: only flood advisories and tropical cyclone warnings have been seen in PAGASA's list, Cameroon ends some warnings hours before their own text does, Egypt sends few warnings through its feeds, INDOMET's list for the Dominican Republic holds only its recent messages, 50 at most, almost all about floods and heavy rain, and the Algerian list could not be compared with the weather office's own warning map (https://ametvigilance.meteo.dz). When more Dominican or Algerian warnings are in force than an answer shows, it names the areas of the rest.
+The Philippines, the Solomon Islands, Cameroon, Egypt, the Dominican Republic and Algeria never get a ✅: only flood advisories and tropical cyclone warnings have been seen in PAGASA's list, the Solomon Islands service does not put every warning into its feed (its own site: https://met.gov.sb/), Cameroon ends some warnings hours before their own text does, Egypt sends few warnings through its feeds, INDOMET's list for the Dominican Republic holds only its recent messages, 50 at most, almost all about floods and heavy rain, and the Algerian list could not be compared with the weather office's own warning map (https://ametvigilance.meteo.dz). When more Dominican or Algerian warnings are in force than an answer shows, it names the areas of the rest.
+
+These countries never get a ✅ either:
+
+- **Costa Rica:** IMN does not put every warning into its feed, or puts it there hours later. Its own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos
+- **Madagascar:** Météo Madagascar has a separate alert system for cyclones, and its feed held no message when cyclone Gezani struck in February 2026. Its own page: https://www.meteomadagascar.mg/vigilance/
+- **Botswana:** the service has left warnings out of its feed before (floods of February 2025). Its own site: https://www.meteo.gov.bw
 
 ### Warnings whose area cannot be loaded
 

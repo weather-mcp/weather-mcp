@@ -462,8 +462,26 @@ const COUNTRY_LEVEL_LINE =
 const notLoaded = (feed: Feed): string =>
   `1 alert in the ${feed.publisher} feed could not be loaded and is not shown — this is not an all-clear for those alerts.`;
 
-/** The all-clear for a feed with no warning in force. */
+/** Why no answer of a feed is an all-clear: a warning of the service can be missing from it. */
+const WITHHELD: Record<string, string> = {
+  bw: 'The Botswana Department of Meteorological Services has left warnings out of this feed before (floods of February 2025), so a warning can be missing here (its own site: https://www.meteo.gov.bw).',
+  mg: 'Météo Madagascar has a separate alert system for cyclones, and this feed held no message when cyclone Gezani struck in February 2026, so a warning can be missing here (its own page: https://www.meteomadagascar.mg/vigilance/).'
+};
+
+/** The answer for a feed with no warning in force: the all-clear, but for a feed in `WITHHELD`. */
 function expectQuiet(feed: Feed, text: string): void {
+  const reason = WITHHELD[feed.code];
+  if (reason !== undefined) {
+    expect(text).toContain(
+      `\n\nℹ️ **No active warning found in ${feed.publisher}'s feed. This is not an all-clear.**\n\n` +
+        `*Checked against ${feed.publisher}'s public CAP feed. ${reason}*\n\n`
+    );
+    expect(count(text, reason)).toBe(1);
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('nationwide');
+    expect(text).not.toContain(COUNTRY_LEVEL_LINE);
+    return;
+  }
   expect(text).toContain(`✅ **No active weather alerts for your location in ${feed.country}.**`);
   expect(text).toContain(`Checked against ${feed.publisher}'s public CAP feed — no active warnings nationwide.`);
   expect(text).not.toContain(COUNTRY_LEVEL_LINE);
@@ -546,7 +564,8 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
         checkQuietLinkPath: true,
         descriptionAtStandard: true,
         // Of these four, only Nigeria has sent warnings that expired before they were sent.
-        ...(code === 'ng' ? { discloseImpossibleExpiry: true } : {})
+        ...(code === 'ng' ? { discloseImpossibleExpiry: true } : {}),
+        ...(WITHHELD[code] === undefined ? {} : { withholdAllClear: WITHHELD[code], scopeEmptyAnswerToFeed: true })
       });
     });
 
@@ -756,6 +775,47 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
             expect(logged).not.toContain(placeholder);
           }
         });
+      });
+    });
+  });
+
+  describe.each(FEEDS.filter(([, feed]) => WITHHELD[feed.code] !== undefined))('%s can lack a warning in its feed, so no answer is whole', (_code, feed) => {
+    const reason = WITHHELD[feed.code];
+    const header =
+      `\n**Location:** ${feed.outside.latitude.toFixed(4)}, ${feed.outside.longitude.toFixed(4)}\n\n` +
+      `⚠️ *${reason} This is not a complete list.*\n\n`;
+
+    beforeEach(() => {
+      vi.setSystemTime(feed.now);
+    });
+
+    describe.each(CALLERS)('through %s', (_name, call) => {
+      it.each<Detail>(['summary', 'standard', 'full'])('at detail %s', async detail => {
+        serveDocs(feed, [{ ...feed.active, expires: feed.expired }]);
+        expectQuiet(feed, await call(feed, feed.outside, detail));
+
+        // A warning in force stays, under the note.
+        serveDocs(feed, [feed.active]);
+        const listed = await call(feed, feed.outside, detail);
+        expect(listed).toContain(header);
+        expect(count(listed, reason)).toBe(1);
+        expect(listed).toContain(detail === 'summary' ? '**Country-level (no usable geometry):** Moderate: 1' : `**${feed.event}**`);
+        expect(listed).not.toContain('✅');
+
+        // One document expired, and one could not be read.
+        serve({
+          [indexUrl(feed)]: channel(
+            channelHead(feed),
+            item(feed, feed.active.id, docUrl(feed, 0)) + item(feed, feed.earlier.id, docUrl(feed, 1))
+          ),
+          [docUrl(feed, 0)]: docXml(feed, { ...feed.active, expires: feed.expired })
+        });
+        const unread = await call(feed, feed.outside, detail);
+        expect(unread).toContain(header);
+        expect(unread).toContain(notLoaded(feed));
+        expect(unread).toContain(`ℹ️ **No alert in force among those of ${feed.publisher}'s feed that could be read.**`);
+        expect(unread).not.toContain('✅');
+        expect(unread).not.toContain('nationwide');
       });
     });
   });

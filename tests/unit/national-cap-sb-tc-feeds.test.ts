@@ -390,11 +390,27 @@ function withoutLocation(text: string): string {
 const COUNTRY_LEVEL_LINE =
   '**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*';
 
+/** Why no answer for the Solomon Islands is an all-clear: the service leaves warnings out of its feed. */
+const SB_REASON =
+  'The Solomon Islands Meteorological Service does not put every warning into this feed, so a warning can be missing here (its own site: https://met.gov.sb/).';
+const SB_NOTE = `⚠️ *${SB_REASON} This is not a complete list.*`;
+
 const notLoaded = (feed: Feed): string =>
   `1 alert in the ${feed.publisher} feed could not be loaded and is not shown — this is not an all-clear for those alerts.`;
 
-/** The all-clear for a feed with no warning in force. */
+/** The answer for a feed with no warning in force: the all-clear for `tc`, never one for `sb`. */
 function expectQuiet(feed: Feed, text: string): void {
+  if (feed.code === 'sb') {
+    expect(text).toContain(
+      "\n\nℹ️ **No active warning found in Solomon Islands Meteorological Service's feed. This is not an all-clear.**\n\n" +
+        `*Checked against Solomon Islands Meteorological Service's public CAP feed. ${SB_REASON}*\n\n`
+    );
+    expect(count(text, SB_REASON)).toBe(1);
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('nationwide');
+    expect(text).not.toContain(COUNTRY_LEVEL_LINE);
+    return;
+  }
   expect(text).toContain(`✅ **No active weather alerts for your location in ${feed.phrase}.**`);
   const feeds = feed.code === 'tc' ? 'public CAP feeds in English, Haitian Creole and Spanish' : 'public CAP feed';
   expect(text).toContain(`Checked against ${feed.publisher}'s ${feeds} — no active warnings nationwide.`);
@@ -447,7 +463,9 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         allowedPathPrefixes: ['/sb-met-en/'],
         strictIndexShape: true,
         checkQuietLinkPath: true,
-        discloseImpossibleExpiry: true
+        discloseImpossibleExpiry: true,
+        withholdAllClear: SB_REASON,
+        scopeEmptyAnswerToFeed: true
       });
     });
 
@@ -539,6 +557,59 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       expect(text).not.toContain(SB.description);
       expect(count(text, DESCRIPTION_AT_FULL_CLOSING_LINE)).toBe(1);
       expect(text).not.toContain(DESCRIPTION_SHOWN_CLOSING_LINE);
+    });
+  });
+
+  describe.each(CALLERS)('sb leaves warnings out of its feed, so no answer is whole, through %s', (_name, call) => {
+    const header = `\n**Location:** ${SB.outside.latitude.toFixed(4)}, ${SB.outside.longitude.toFixed(4)}\n\n${SB_NOTE}\n\n`;
+    const details: Detail[] = ['summary', 'standard', 'full'];
+
+    beforeEach(() => {
+      vi.setSystemTime(SB.now);
+    });
+
+    it.each(details)('with every warning expired: no all-clear, the reason once, at %s', async detail => {
+      serveDocs(SB, [{ ...SB.active, expires: SB.expired }]);
+      expectQuiet(SB, await call(SB, SB.outside, detail));
+    });
+
+    it.each(details)('a warning in force stays, and the note says that the list is not complete, at %s', async detail => {
+      serveDocs(SB, [SB.active]);
+      const text = await call(SB, SB.outside, detail);
+      expect(text).toContain(header);
+      expect(count(text, SB_REASON)).toBe(1);
+      expect(text).not.toContain('✅');
+      expect(text).toContain(
+        detail === 'summary' ? `**Country-level (no usable geometry):** ${SB.severity}: 1` : `**Headline:** ${SB.headline}`
+      );
+    });
+
+    it.each(details)('beside an expired warning, a document that could not be read, at %s', async detail => {
+      serve({
+        [indexUrl(SB)]: channel(
+          channelHead(SB),
+          item(SB, SB.active.id, docUrl(SB, 0)) + item(SB, SB.earlier.id, docUrl(SB, 1))
+        ),
+        [docUrl(SB, 0)]: docXml(SB, { ...SB.active, expires: SB.expired })
+      });
+      const text = await call(SB, SB.outside, detail);
+      expect(text).toContain(header);
+      expect(text).toContain(notLoaded(SB));
+      expect(text).toContain(
+        "ℹ️ **No alert in force among those of Solomon Islands Meteorological Service's feed that could be read.**"
+      );
+      expect(text).not.toContain('✅');
+      expect(text).not.toContain('nationwide');
+    });
+
+    it('a list cut at its limit: what was read is not called nationwide', async () => {
+      const docs = Array.from({ length: 201 }, (_, n) => ({ ...SB.active, id: `${SB.active.id}.${n}`, expires: SB.expired }));
+      serveDocs(SB, docs);
+      const text = await call(SB, SB.outside);
+      expect(text).toContain(header);
+      expect(text).toContain('no active warnings among the first 200 alerts; the rest of the feed was not checked.');
+      expect(text).not.toContain('✅');
+      expect(text).not.toContain('nationwide');
     });
   });
 

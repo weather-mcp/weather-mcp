@@ -7,6 +7,9 @@
  * Drives the real `NationalCapService` on the shipped rows, axios mocked (G70), cache on (G21), clock
  * injected. `Date` reads each uncertain expiry as a moment before `SENT` and before the clock, so a
  * rule that reads it with `Date` ends or miscounts it (G272).
+ *
+ * The last block holds the note of a feed with `withholdAllClear` beside such an end, and beside an end
+ * before the issue: the Solomon Islands, Costa Rica, Madagascar and Botswana.
  */
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,7 +48,8 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
-type Code = 'th' | 'sb' | 'ng' | 'tz';
+type Code = 'th' | 'sb' | 'ng' | 'tz' | 'cr' | 'mg' | 'bw';
+type Detail = 'summary' | 'standard' | 'full';
 type Point = { latitude: number; longitude: number };
 
 const SENDER = 'forecaster@example.invalid';
@@ -64,7 +68,10 @@ const INSIDE: Record<Code, Point> = {
   th: { latitude: 13.7563, longitude: 100.5018 },
   sb: { latitude: -9.43, longitude: 159.95 },
   ng: { latitude: 9.06, longitude: 7.5 },
-  tz: { latitude: -6.8, longitude: 39.28 }
+  tz: { latitude: -6.8, longitude: 39.28 },
+  cr: { latitude: 9.9281, longitude: -84.0907 },
+  mg: { latitude: -18.8792, longitude: 47.5079 },
+  bw: { latitude: -24.6282, longitude: 25.9231 }
 };
 /** Chiang Mai, outside the ring of every document here. */
 const OUTSIDE: Point = { latitude: 18.79, longitude: 98.99 };
@@ -73,13 +80,19 @@ const PUBLISHER: Record<Code, string> = {
   th: 'TMD',
   sb: 'Solomon Islands Meteorological Service',
   ng: 'NiMet',
-  tz: 'Tanzania Meteorological Authority'
+  tz: 'Tanzania Meteorological Authority',
+  cr: 'IMN',
+  mg: 'Météo Madagascar',
+  bw: 'Botswana Department of Meteorological Services'
 };
 const DOC_BASE: Record<Code, string> = {
   th: 'https://www.tmd.go.th/uploads/CAP/en/',
   sb: 'https://cap-sources.s3.amazonaws.com/sb-met-en/',
   ng: 'https://cap-sources.s3.amazonaws.com/ng-nimet-en/',
-  tz: 'https://cap-sources.s3.amazonaws.com/tz-tma-en/'
+  tz: 'https://cap-sources.s3.amazonaws.com/tz-tma-en/',
+  cr: 'https://cap-sources.s3.amazonaws.com/cr-imn-es/',
+  mg: 'https://cap-sources.s3.amazonaws.com/mg-meteo-en/',
+  bw: 'https://cap-sources.s3.amazonaws.com/bw-met-en/'
 };
 const SWAHILI = 'https://cap-sources.s3.amazonaws.com/tz-tma-sw/';
 
@@ -149,7 +162,7 @@ async function alerts(
   cap: NationalCapService,
   code: Code,
   point: Point = INSIDE[code],
-  detail?: 'summary' | 'full'
+  detail?: Detail
 ): Promise<string> {
   const out = await handleGetAlerts(
     { ...point, ...(detail ? { detail } : {}) },
@@ -159,9 +172,9 @@ async function alerts(
   return out.content[0].text;
 }
 
-async function summary(cap: NationalCapService, code: Code, point: Point): Promise<string> {
+async function summary(cap: NationalCapService, code: Code, point: Point, detail?: Detail): Promise<string> {
   const out = await handleGetWeatherSummary(
-    { ...point, include: ['alerts'] },
+    { ...point, include: ['alerts'], ...(detail ? { detail } : {}) },
     noaa, {} as unknown as OpenMeteoService, {} as unknown as NCEIService, store, geocoding, meteoAlarm,
     undefined, nominatimAnswering(code), undefined, cap
   );
@@ -346,5 +359,67 @@ describe('Tanzania, two language editions', () => {
     expect(text).toContain(TWO_UNCERTAIN('tz'));
     expect(text).toContain('Headline a');
     expect(text).toContain('Headline b');
+  });
+});
+
+const WITHHELD: Array<[Code, string]> = [
+  ['sb', 'Solomon Islands'],
+  ['cr', 'Costa Rica'],
+  ['mg', 'Madagascar'],
+  ['bw', 'Botswana']
+];
+const TOOLS = [['get_alerts', alerts], ['get_weather_summary', summary]] as const;
+const DETAILS: Detail[] = ['summary', 'standard', 'full'];
+
+describe.each(WITHHELD)('a feed that leaves warnings out, %s: the note stands beside a doubtful end', (code, country) => {
+  const reason = NATIONAL_CAP_FEEDS[code].withholdAllClear ?? 'no reason is set';
+  const top =
+    `# Weather Alerts — ${country}\n\n` +
+    `**Location:** ${INSIDE[code].latitude.toFixed(4)}, ${INSIDE[code].longitude.toFixed(4)}\n\n`;
+  const noteAtTop = `${top}⚠️ *${reason} This is not a complete list.*\n\n`;
+  const count = (text: string, part: string): number => text.split(part).length - 1;
+  /** Of the four, only the Solomon Islands entry discloses a doubtful end. The other three run with the setting too, on a copy. */
+  const disclosing = (): NationalCapService =>
+    service({ [code]: { ...NATIONAL_CAP_FEEDS[code], discloseImpossibleExpiry: true } });
+
+  describe.each(TOOLS)('%s', (_tool, call) => {
+    it.each(DETAILS)('an end that cannot be read, disclosed, at detail %s', async detail => {
+      serve(code, { a: { expires: 'soon' } });
+      const text = await call(disclosing(), code, INSIDE[code], detail);
+      expect(count(text, `${noteAtTop}${ONE_UNCERTAIN(code)}\n\n`)).toBe(1);
+      expect(count(text, reason)).toBe(1);
+      expect(text).toContain(detail === 'summary' ? 'Severe: 1' : '**Headline:** Headline a');
+      expect(text).not.toContain('✅');
+    });
+
+    it.each(DETAILS)('an end before the issue, within 24 hours, disclosed, at detail %s', async detail => {
+      serve(code, { a: { expires: BEFORE_SENT } });
+      const text = await call(disclosing(), code, INSIDE[code], detail);
+      expect(count(text, `${noteAtTop}${ONE_NOT_SHOWN(code)}\n\n`)).toBe(1);
+      expect(count(text, reason)).toBe(1);
+      expect(text).not.toContain('Headline a');
+      expect(text).not.toContain('✅');
+    });
+
+    it.each(DETAILS)('the shipped entry, both ends, at detail %s', async detail => {
+      const discloses = code === 'sb';
+      serve(code, { a: { expires: 'soon' } });
+      const unreadable = await call(service(), code, INSIDE[code], detail);
+      expect(count(unreadable, noteAtTop)).toBe(1);
+      expect(count(unreadable, reason)).toBe(1);
+      expect(unreadable.includes(ONE_UNCERTAIN(code))).toBe(discloses);
+      expect(unreadable).toContain(detail === 'summary' ? 'Severe: 1' : '**Headline:** Headline a');
+      expect(unreadable).not.toContain('✅');
+
+      serve(code, { a: { expires: BEFORE_SENT } });
+      const early = await call(service(), code, INSIDE[code], detail);
+      // Without the setting such a warning has ended, so the answer is the empty one, with the reason in its scope line.
+      const quiet =
+        `${top}ℹ️ **No active warning found in ${PUBLISHER[code]}'s feed. This is not an all-clear.**\n\n` +
+        `*Checked against ${PUBLISHER[code]}'s public CAP feed. ${reason}*\n\n`;
+      expect(count(early, discloses ? `${noteAtTop}${ONE_NOT_SHOWN(code)}\n\n` : quiet)).toBe(1);
+      expect(count(early, reason)).toBe(1);
+      expect(early).not.toContain('✅');
+    });
   });
 });
