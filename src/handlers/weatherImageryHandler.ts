@@ -627,7 +627,8 @@ export async function handleGetWeatherImagery(
       if (outcome.ok) {
         const rendered = outcome.rendered;
         if (rendered.kind === 'no-coverage') {
-          formatted += SATELLITE_NO_COVERAGE_NOTE;
+          // Out of view, the text says so already.
+          formatted += answer.noFrameReason === undefined ? SATELLITE_NO_COVERAGE_NOTE : '';
         } else {
           formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime, resolved.latitude);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });

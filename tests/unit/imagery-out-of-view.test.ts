@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatWeatherImageryResponse, getWeatherImagery, handleGetWeatherImagery } from '../../src/handlers/weatherImageryHandler.js';
 import { basemapService } from '../../src/services/basemap.js';
-import { isInSatelliteView } from '../../src/services/gibs.js';
+import { isInSatelliteView, SATELLITE_VIEW_LIMIT_DEGREES } from '../../src/services/gibs.js';
 
 const satellite = async (latitude: number, longitude: number): Promise<string> =>
   formatWeatherImageryResponse(await getWeatherImagery({ latitude, longitude, type: 'satellite' }));
@@ -35,6 +35,9 @@ describe('satellite picture and the edge of the view', () => {
     expect(isInSatelliteView(0, -75 + edge)).toBe(true);
     expect(isInSatelliteView(0, -75.2 + 81.99)).toBe(true);
     expect(isInSatelliteView(0, -75.2 + 82.01)).toBe(false);
+    expect(SATELLITE_VIEW_LIMIT_DEGREES).toBe(82);
+    expect(isInSatelliteView(82, -75.2)).toBe(true);
+    expect(isInSatelliteView(82.004, -75.2)).toBe(false);
   });
 
   it('asks for no tile and no scan time, with composite too', async () => {
@@ -46,6 +49,8 @@ describe('satellite picture and the edge of the view', () => {
     expect(window).not.toHaveBeenCalled();
     expect(scan).not.toHaveBeenCalled();
     expect(result.content).toHaveLength(1);
-    expect((result.content[0] as { text: string }).text).toContain('No geostationary satellite coverage at this location');
+    const { text } = result.content[0] as { text: string };
+    expect(text).toContain('No satellite that this tool uses can see this place');
+    expect(text).not.toContain('No geostationary satellite coverage at this location');
   });
 });
