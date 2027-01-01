@@ -5050,8 +5050,16 @@ const WMO_POINTER =
   'Not every country takes part, so an empty map is not an all-clear.\n\n';
 
 /**
- * The clean not-covered message (D1): names the region, states the current
- * coverage, and never surfaces a wrong-country upstream error. The one-line
+ * Links the full list of covered countries in place of printing it: it was the longest part of the answer. A new source
+ * gets its row in that table; `tests/unit/alerts-coverage-page.test.ts` compares the table with the routing above.
+ */
+const COVERED_COUNTRIES_LINE =
+  'The countries whose official warnings this server reads are listed here: ' +
+  'https://github.com/weather-mcp/weather-mcp/blob/main/docs/COVERAGE.md#countries-with-official-warnings\n';
+
+/**
+ * The clean not-covered message (D1): names the region, links the list of covered
+ * countries, and never surfaces a wrong-country upstream error. The one-line
  * note appears only when a real reverse lookup *failed* — an absent lookup
  * service falls back silently. The answer always says that nothing was checked and that it is no
  * all-clear; after a failed lookup also that asking again can help, because the point can lie in a
@@ -5088,16 +5096,11 @@ function notCoveredResult(
     // "Public", because a marine section can follow.
     output += `No public weather warnings were checked here. **This is not an all-clear.**`;
     output += reverseLookupFailed
-      ? ` The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n`
+      ? ` The country of this point could not be looked up. Ask again in a few minutes: the point may be in a country whose warnings this server reads.\n\n`
       : `\n\n`;
   }
   output += WMO_POINTER;
-  output += `Current alert coverage: the United States (NOAA National Weather Service), `;
-  output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
-  output += `member countries (matched at country level), and — via their national CAP feeds — `;
-  output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and `;
-  output += `the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), `;
-  output += `matched to your point by warning area.\n`;
+  output += COVERED_COUNTRIES_LINE;
 
   if (reverseLookupFailed) {
     output += `\n${LOOKUP_FAILED_NOTE}\n`;

@@ -40,6 +40,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -320,17 +321,14 @@ describe('Brazil through get_weather_summary', () => {
 // ---------------------------------------------------------------------------
 
 describe('Brazil in the coverage sentence and the description', () => {
-  it('the not-covered sentence names Brazil (INMET) once, inside the polygon-matched CAP group', async () => {
+  it('the not-covered answer links to the page that has Brazil once, matched by drawn area', async () => {
     const text = await callAlerts(PRETORIA, {
       nominatim: nominatimAnswering('za'),
       google: makeGoogleFake(false)
     });
 
-    expect(text).toContain(
-      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon,'
-    );
-    expect(count(text, 'Brazil')).toBe(1);
-    expect(count(text, 'Brazil (INMET)')).toBe(1);
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Brazil')).toBe('INMET — by drawn area');
   });
 
   it('the get_alerts description names Brazil (INMET) once, in the CAP group, and not in the Google parenthesis', () => {

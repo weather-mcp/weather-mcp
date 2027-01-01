@@ -35,6 +35,7 @@ import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
 import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates
@@ -246,28 +247,17 @@ describe('national CAP routing', () => {
     });
 
     expect(text).toContain('not yet available for India');
-    expect(text).toContain('India (NDMA SACHET)');
-    expect(text).toContain('the Philippines (PAGASA)');
-    expect(text).toContain('Indonesia (BMKG)');
-    // The keyless coverage sentence must never name Google.
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    // The keyless coverage line must never name Google.
     expect(text).not.toContain('Google');
   });
 
-  it('attributes polygon matching to Indonesia but not to the Philippines or India', async () => {
-    const { text } = await callAlerts(NEW_DELHI, {
-      country: 'in',
-      google: makeGoogleFake(false),
-      passNational: false
-    });
-
-    // SACHET serves geometry from an endpoint that 403s server-side clients,
-    // so Indian warnings are listed at country level with a note. Claiming
-    // uniform point-level precision for all three feeds overstates the answer.
-    expect(text).toContain('Thailand (TMD) and Indonesia (BMKG), matched by alert polygon');
-    expect(text).toContain('the Philippines (PAGASA)');
-    expect(text.indexOf('the Philippines (PAGASA)')).toBeGreaterThan(text.indexOf('matched by alert polygon'));
-    expect(text).toContain('and India (NDMA SACHET), matched at country level');
-    expect(text).not.toContain('matched by alert polygon — India (NDMA SACHET)');
+  it('the coverage page gives each of the three its own way of matching', () => {
+    // Uniform point-level precision for all three feeds would overstate the answer: PAGASA's drawings are not used,
+    // and a SACHET drawing can fail to load.
+    expect(coverageOf('Indonesia')).toBe('BMKG — by drawn area');
+    expect(coverageOf('Philippines')).toBe('PAGASA-DOST — for the whole country');
+    expect(coverageOf('India')).toBe('NDMA SACHET — by drawn area, where it can be loaded');
   });
 });
 

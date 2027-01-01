@@ -30,6 +30,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 const PRETORIA = { latitude: -25.7479, longitude: 28.2293 };
 
@@ -156,22 +157,19 @@ async function callAlerts(
 
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 
-describe('the not-covered sentence', () => {
-  it('names each country once, in the country-level group and not in the polygon group', async () => {
+describe('the not-covered answer', () => {
+  it('links to the page that has each country once, for the whole country', async () => {
     const fakes = makeFakes([], false);
     const text = await callAlerts(PRETORIA, nominatimAnswering('za'), fakes);
 
     expect(text).toContain('Weather alerts are not yet available for South Africa.');
     expect(fakes.national.getWarnings).not.toHaveBeenCalled();
     expect(fakes.google.getPublicAlerts).not.toHaveBeenCalled();
-    expect(text).toContain(
-      'matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), matched to your point by warning area.'
-    );
-    // One publisher's name holds its country's name, so it is removed before the count.
-    const withoutPublisher = text.replace(' (Météo Madagascar)', '');
-    for (const { name } of COUNTRIES) {
-      expect(count(withoutPublisher, name), name).toBe(1);
-    }
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Botswana')).toBe('Botswana Department of Meteorological Services — for the whole country');
+    expect(coverageOf('Belize')).toBe('National Meteorological Service of Belize — for the whole country');
+    expect(coverageOf('Madagascar')).toBe('Météo Madagascar — for the whole country');
+    expect(coverageOf('Nigeria')).toBe('NiMet — for the whole country');
   });
 });
 

@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A US station that reports neither weather nor precipitation says so.** Road and citizen stations send nothing about rain or snow, and the silence read as dry. A line now says `**Rain or snow:** not in the report of this station. This does not mean that it is dry.`
 - **The time of a Japanese warning bulletin is easier to read.** Beside the published `2027-01-01T04:59:00+09:00` stands `(Jan 1, 2027, 4:59 AM GMT+9)`, in the 12-hour or 24-hour form of your setting.
 - **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
+- **The answer for a place with no source of warnings is shorter.** In Mauritius, Chile or French Polynesia, `get_alerts` and `get_weather_summary` listed every covered country in about ten lines. One line now links to [that list](./docs/COVERAGE.md#countries-with-official-warnings), which also names each European country. That it is not an all-clear, the map of the World Meteorological Organization and the official service of an overseas place stay. When the country lookup failed, the answer now says to ask again because the point may be in a covered country.
 
 ## [1.152.4] - 2026-12-31
 

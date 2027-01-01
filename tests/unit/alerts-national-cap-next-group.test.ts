@@ -30,6 +30,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 const PRETORIA = { latitude: -25.7479, longitude: 28.2293 };
 
@@ -162,22 +163,20 @@ async function callAlerts(
 
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 
-describe('the not-covered sentence', () => {
-  it('names each country once, in the country-level group and not in the polygon group', async () => {
+describe('the not-covered answer', () => {
+  it('links to the page that has each country once, for the whole country', async () => {
     const fakes = makeFakes([], false);
     const text = await callAlerts(PRETORIA, nominatimAnswering('za'), fakes);
 
     expect(text).toContain('Weather alerts are not yet available for South Africa.');
     expect(fakes.national.getWarnings).not.toHaveBeenCalled();
     expect(fakes.google.getPublicAlerts).not.toHaveBeenCalled();
-    // The group's own bounds, so a name in the polygon group before it cannot satisfy the rows below.
-    const group = /matched by alert polygon, and ([^;]*), matched at country level; Malaysia \(MET Malaysia, its national list\), matched at country level; and Japan \(JMA\)/.exec(text)?.[1];
-    expect(group).toContain(
-      'Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET)'
-    );
-    for (const { name } of COUNTRIES) {
-      expect(count(text, name), name).toBe(1);
-    }
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Costa Rica')).toBe('IMN — for the whole country');
+    expect(coverageOf('Ecuador')).toBe('INAMHI — for the whole country');
+    expect(coverageOf('Panama')).toBe('IMHPA — for the whole country');
+    expect(coverageOf('Paraguay')).toBe('DMH-DINAC — for the whole country');
+    expect(coverageOf('Libya')).toBe('Libyan National Meteorological Center — for the whole country');
   });
 });
 

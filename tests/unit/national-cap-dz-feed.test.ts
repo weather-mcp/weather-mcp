@@ -49,6 +49,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 const HOST = 'https://ametvigilance.meteo.dz';
 const INDEX = `${HOST}/rss/rss_meteo_dz.xml`;
@@ -280,7 +281,7 @@ describe('the coverage texts', () => {
     expect(description).toContain('At country level, like the Philippines: Algeria, Bahrain, ');
   });
 
-  it('the not-covered answer names Algeria once, among the countries at country level', async () => {
+  it('the not-covered answer links to the page that has Algeria once, at country level', async () => {
     const d = deps(newService());
     const place = { name: 'Nairobi', latitude: -1.29, longitude: 36.82, country_code: 'KE' };
     const store = { get: () => place, getAll: () => ({ x: place }) } as unknown as LocationStore;
@@ -288,9 +289,8 @@ describe('the coverage texts', () => {
       { location_name: 'x' }, d.noaa, store, d.geocoding, d.meteoAlarm, d.geoMet, d.nominatim, undefined, d.cap
     );
     const { text } = out.content[0];
-    expect(count(text, 'Algeria')).toBe(1);
-    const group = /matched by alert polygon, and (.*), matched at country level;/.exec(text)?.[1] ?? '';
-    expect(group).toContain('the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET)');
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Algeria')).toBe('Office National de la Météorologie — for the whole country');
   });
 
   it('check_service_status names the publisher among the sources that it does not check', () => {

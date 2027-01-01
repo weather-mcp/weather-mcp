@@ -39,6 +39,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -358,17 +359,14 @@ describe('Thailand through get_weather_summary', () => {
 // ---------------------------------------------------------------------------
 
 describe('Thailand in the coverage sentence and the description', () => {
-  it('the not-covered sentence names Thailand (TMD) once, inside the polygon-matched CAP group', async () => {
+  it('the not-covered answer links to the page that has Thailand once, matched by drawn area', async () => {
     const text = await callAlerts(PRETORIA, {
       nominatim: nominatimAnswering('za'),
       google: makeGoogleFake(false)
     });
 
-    expect(text).toContain(
-      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), matched to your point by warning area.'
-    );
-    expect(count(text, 'Thailand')).toBe(1);
-    expect(count(text, 'Thailand (TMD)')).toBe(1);
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Thailand')).toBe('TMD — by drawn area');
   });
 
   it('the get_alerts description names Thailand (TMD) once, in the CAP group, and not in the Google parenthesis', () => {
