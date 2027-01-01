@@ -59,4 +59,15 @@ describe('the line on the forecast that detail "full" has', () => {
   ])('is not there with %s', async (_, points, more) => {
     expect(await answer(points, undefined, more)).not.toContain('use detail="full"');
   });
+
+  it('goes by the times that full lists, not by those that it cuts', async () => {
+    const shown = '2027-01-01T12:00:00Z';
+    const later: Point = ['2027-01-01T18:00:00Z', 3, 128];
+    const same = (count: number): Point[] => Array.from({ length: count }, () => [shown, 3, 128]);
+    const status = { forecastTime: shown };
+    expect(await answer([...same(80), later], 'full', status)).toContain('1 more forecast point');
+    expect(await answer([...same(80), later], 'full', status)).not.toContain('12:00 PM');
+    expect(await answer([...same(80), later], undefined, status)).not.toContain(LINE);
+    expect(await answer([...same(79), later], undefined, status)).toContain(LINE);
+  });
 });
