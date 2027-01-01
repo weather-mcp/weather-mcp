@@ -1,6 +1,6 @@
 /**
  * The reader of BUFR station reports, against the values that ECMWF's ecCodes 2.50.2 read from the same bytes:
- * 189 recorded reports of 2026-12-30, about four from each country served, with every layout seen there, plain and compressed.
+ * 193 recorded reports of 2026-12-30, about four from each country served, with every layout seen there, plain and compressed.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -28,9 +28,9 @@ function random(seed: number): (below: number) => number {
 }
 
 describe('recorded reports', () => {
-  it('holds reports of 48 services, with and without a temperature, in both forms', () => {
-    expect(ROWS).toHaveLength(189);
-    expect(new Set(ROWS.map(([centre]) => centre)).size).toBe(48);
+  it('holds reports of 50 services, with and without a temperature, in both forms', () => {
+    expect(ROWS).toHaveLength(193);
+    expect(new Set(ROWS.map(([centre]) => centre)).size).toBe(50);
     expect(ROWS.some((row) => row[6] === null)).toBe(true);
   });
 

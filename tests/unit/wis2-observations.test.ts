@@ -63,12 +63,12 @@ afterEach(() => {
 });
 
 describe('countries', () => {
-  it('48 countries, France with its five overseas codes, and none that has a section of its own', () => {
-    expect(new Set(WIS2_COUNTRY_CODES.map(wis2CentreOf)).size).toBe(48);
-    expect(WIS2_COUNTRY_CODES).toHaveLength(53);
+  it('50 countries, France with its five overseas codes, and none that has a section of its own', () => {
+    expect(new Set(WIS2_COUNTRY_CODES.map(wis2CentreOf)).size).toBe(50);
+    expect(WIS2_COUNTRY_CODES).toHaveLength(55);
     for (const code of WIS2_COUNTRY_CODES) {
       expect(MEASURED_PROVIDERS.some((id) => isCodeOfProvider(code, id))).toBe(false);
-      expect(['us', 'ca', 'sg', 'ro', 'mr', 'bf', 'rw', 'ly', 'hk']).not.toContain(code);
+      expect(['us', 'ca', 'sg', 'ro', 'mr', 'bf', 'rw', 'ly', 'hk', 'pg']).not.toContain(code);
     }
   });
 
@@ -113,6 +113,11 @@ describe('routing', () => {
     ['Edmonton, no code', 53.55, -113.49, undefined, 'America/Edmonton', 'none'],
     ['Singapore, no code', 1.35, 103.82, undefined, 'Asia/Singapore', 'none'],
     ['Batam by code, in the Singapore box', 1.13, 104.05, 'id', 'Asia/Jakarta', 'ask'],
+    ['Niue by code', -19.06, -169.92, 'NU', 'Pacific/Niue', 'ask'],
+    ['Niue, no code', -19.06, -169.92, undefined, 'Pacific/Niue', 'ask'],
+    ['Tokelau by code', -9.2, -171.85, 'tk', 'Pacific/Fakaofo', 'ask'],
+    ['Tokelau, no code', -9.2, -171.85, undefined, 'Pacific/Fakaofo', 'ask'],
+    ['Papua New Guinea by code', -9.44, 147.18, 'pg', 'Pacific/Port_Moresby', 'none'],
     ['open sea', 0, -30, undefined, 'Etc/GMT+2', 'none'],
     ['the sea in the Finnish box', 60, 21, undefined, 'Etc/GMT-1', 'none'],
     ['Chukotka, across 180°', 66, 179.95, 'ru', 'Asia/Anadyr', 'none'],
@@ -268,6 +273,41 @@ describe('messages', () => {
   it('an empty answer and 200 messages are usable', () => {
     expect(read()).toEqual([]);
     expect(read(...Array<null>(WIS2_MAX_MESSAGES).fill(null))).toEqual([]);
+  });
+});
+
+describe('Niue and Tokelau', () => {
+  const recorded = (centre: string): TestMessage | undefined =>
+    loadWis2('one-per-country').features.find((f) => f.properties.topic.includes(`/${centre}/`));
+  const at = (centre: string, latitude: number, longitude: number): MeasuredReading | null =>
+    selectMeasuredReading(read(recorded(centre)), latitude, longitude, 10, NOW, 27, WIS2_MAX_AGE_MS);
+
+  it('the recorded report of Niue, as shown in Alofi', () => {
+    const shown = at('nu-metservice', -19.055, -169.918);
+    if (shown === null) throw new Error('no station');
+    expect(formatWis2Section('NU', shown, { ...METRIC_PREFERENCES, timeFormat: '24h' }, 'Pacific/Niue').split('\n\n').slice(0, 2)).toEqual([
+      '## Measured nearby (MetService (NZ), Niue)',
+      [
+        '- **Station:** NIUE AIRPORT AWS, 2.6 km (1.6 mi) away, elevation 59 m (194 ft)',
+        '- **Time of the report:** Dec 29, 2026, 17:00 GMT-11 (48 minutes ago)',
+        '- **Temperature:** 26.5°C (79.7°F)',
+        '- **Dew point:** 21.2°C (70.2°F)',
+        '- **Wind:** 26 km/h from the ESE (10-minute average)'
+      ].join('\n')
+    ]);
+  });
+
+  it('the recorded report of Tokelau, on Nukunonu only', () => {
+    const shown = at('tk-metservice', -9.2, -171.848);
+    if (shown === null) throw new Error('no station');
+    const text = formatWis2Section('tk', shown, { ...METRIC_PREFERENCES, timeFormat: '24h' }, 'Pacific/Fakaofo');
+    expect(text).toContain('## Measured nearby (MetService (NZ), Tokelau)');
+    expect(text).toContain('- **Station:** NUKUNONU, 0.5 km (0.3 mi) away, elevation 3 m (10 ft)');
+    expect(text).toContain('- **Time of the report:** Dec 30, 2026, 17:00 GMT+13 (48 minutes ago)');
+    expect(text).toContain('- **Temperature:** 27.7°C (81.9°F)');
+    // Fakaofo and Atafu.
+    expect(at('tk-metservice', -9.38, -171.25)).toBeNull();
+    expect(at('tk-metservice', -8.56, -172.49)).toBeNull();
   });
 });
 

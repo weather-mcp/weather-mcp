@@ -45,7 +45,7 @@ In Canada, it ends with the latest hourly reading from a nearby Environment and 
 
 In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway and South Tyrol (Italy), the default answer ends with the latest reading of one national weather station (in South Tyrol, one of the province) within 25 km and near the elevation of your point.
 
-In [48 more countries](./TOOLS.md#station-reports-in-48-more-countries), Brazil, Japan, South Africa, Thailand and Poland among them, it ends with the latest report of such a station, at most 2 hours old, where there is one.
+In [50 more countries](./TOOLS.md#station-reports-in-50-more-countries), Brazil, Japan, South Africa, Thailand and Poland among them, it ends with the latest report of such a station, at most 2 hours old, where there is one.
 
 ## Aviation weather
 

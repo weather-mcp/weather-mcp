@@ -63,7 +63,7 @@ How the server gets its data (waits, retries, station choice, caching, failure r
 
 **Parts of `get_forecast`**: [heat stress and frostbite](#forecast-heat-stress-and-frostbite) · [conditions word](#conditions-word-of-a-day) · [precipitation type](#precipitation-type-line) · [hours with precipitation](#hours-with-precipitation-line) · [solar](#solar-radiation-section) · [SPC outlook](#spc-convective-outlook-line) · [CPC outlooks](#cpc-6-10-and-8-14-day-outlook-section) · [hourly rows](#hourly-forecast-start-hour-pressure-and-visibility) · [hourly snow and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level) · [MET Malaysia](#met-malaysia-district-forecast-section) · [Environment Canada](#environment-canada-city-forecast-section) · [Singapore](#singapore-two-hour-forecast-section)
 
-**Parts of `get_current_conditions`**: [US Drought Monitor](#us-drought-monitor-line) · [drought outlook](#drought-outlook) · [mountain snowpack](#mountain-snowpack-section) · [Singapore readings](#singapore-readings-section) · [Canadian stations](#canadian-station-readings-section) · [Europe and Greenland](#measured-station-readings-in-europe-and-greenland) · [48 more countries](#station-reports-in-48-more-countries)
+**Parts of `get_current_conditions`**: [US Drought Monitor](#us-drought-monitor-line) · [drought outlook](#drought-outlook) · [mountain snowpack](#mountain-snowpack-section) · [Singapore readings](#singapore-readings-section) · [Canadian stations](#canadian-station-readings-section) · [Europe and Greenland](#measured-station-readings-in-europe-and-greenland) · [50 more countries](#station-reports-in-50-more-countries)
 
 **For all tools**: [alert banner](#life-threatening-alert-banner) · [titles and approval hints](#tool-titles-and-approval-hints) · [prompts](#prompts-and-server-instructions) · [finding coordinates](#finding-coordinates) · [using saved locations](#using-saved-locations-with-weather-tools) · [units](#units--localization) · [errors and service status](#error-handling--service-status)
 
@@ -1652,11 +1652,11 @@ The default Open-Meteo answer ends with the latest reading of one station of the
 - Pressure, dew point, visibility and snow depth are not shown. That says nothing about snow on the ground.
 - **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 
-## Station reports in 48 more countries
+## Station reports in 50 more countries
 
 In these countries the default Open-Meteo answer ends with the latest report of one station of the national weather service, received through the WMO Information System (WIS2):
 
-Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia, the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras, India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia, New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia.
+Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia, the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras, India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia, New Zealand, Nigeria, Niue, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South Africa, South Korea, Tanzania, Thailand, Tokelau, Ukraine, Uruguay, Venezuela and Zambia.
 
 ```
 ## Measured nearby (South African Weather Service)
@@ -1672,6 +1672,7 @@ Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, 
 - Humidity when the report has it, else the dew point. Wind only as a 10-minute average, with no gust.
 - **Precipitation is never shown.** That does not mean that it was dry.
 - This server does not check the values, and a nearer station can be missing.
+- Niue and Tokelau have one station each, published by New Zealand's MetService. Tokelau's is on Nukunonu, out of reach of Atafu and Fakaofo.
 - Station names are cut at 20 characters, and lost letters show as `?`.
 - **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 

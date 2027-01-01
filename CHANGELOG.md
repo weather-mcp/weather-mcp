@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_current_conditions` ends with a measured report in Niue and Tokelau.** Below the model values stands the latest report of Niue's airport, or of Nukunonu in Tokelau: temperature, dew point and wind, with its time. New Zealand's MetService publishes both every hour through the WMO Information System, as for 48 countries before. Tokelau has this one station, so Atafu and Fakaofo get no report.
+
 ### Fixed
 
 - **`get_alerts` shows the right issue time for new Brazilian warnings.** INMET writes the time of issue in UTC but labels it as Brasília time, so `**Issued:**` was three hours late and could lie in the future. It is now corrected when the read itself proves the fault, which is in about the first two and a half hours after the issue, and the answer says so. Later it is shown as published. The start and end times were always right.

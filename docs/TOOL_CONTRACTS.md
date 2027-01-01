@@ -282,7 +282,7 @@ is refused by name.
 ## get_current_conditions
 
 In TOOLS.md: `### 2. get_current_conditions`, and the sections from `## US Drought Monitor line` to
-`## Station reports in 48 more countries`.
+`## Station reports in 50 more countries`.
 
 **Sources**
 
@@ -417,13 +417,15 @@ are in `measuredNearby.ts`. Easy to break:
   so. The newest row decides, usable or not, so an older value never comes back. A station list under 100 stations or an
   answer under 50 temperatures is refused, and a list under 220 is held for 10 minutes only.
 
-**Station reports in 48 more countries (WIS2)**: the same garnish section, on the Open-Meteo path only. The country
+**Station reports in 50 more countries (WIS2)**: the same garnish section, on the Open-Meteo path only. The country
 table is in `src/utils/wis2Observations.ts`.
 
 - The latest SYNOP report of one station from ECCC's Global Replay: one request with a box around the 2 dp point, 5 s
   cap, 6 s wait, a circuit breaker of its own. Core data only.
 - The report must match the hash in its message, because BUFR has no check of its own.
-- The publisher must be the resolved country (a positive test). At most 120 min old, within 25 km, 200 m and 25 °C.
+- The publisher must be the resolved country (a positive test). Niue and Tokelau have centres of their own
+  (`nu-metservice`, `tk-metservice`), so New Zealand's reports never stand for theirs, nor theirs for New Zealand's.
+- At most 120 min old, within 25 km, 200 m and 25 °C.
 - Humidity or dew point as sent, wind only as a 10-minute mean, no rain.
 - A known other country, the open sea, and the US, Canadian and Singapore boxes make no request. A point with no country
   code, in a country outside the table, costs one request and, except in a border strip, no lookup.
@@ -477,7 +479,7 @@ table is in `src/utils/wis2Observations.ts`.
   line says so. There the ten nearest stations with a temperature in the last three hours are looked at. Norway's list
   has road stations. They have no wind line there, because MeteoGate does not say what time the wind covers. LVĢMC's
   readings can be incomplete for some minutes while they are written.
-- **48 more countries**: names from Chile lose their accented letters (`Jard?n Bot?nic`). Raw coordinates cost at most
+- **50 more countries**: names from Chile lose their accented letters (`Jard?n Bot?nic`). Raw coordinates cost at most
   one country lookup, and none at open sea.
 
 ## get_alerts
