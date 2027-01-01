@@ -2563,7 +2563,7 @@ async function formatOpenMeteoForecast(
   let readAtMs: number | undefined;
   const clock = (): number => (readAtMs ??= Date.now());
   const thermalLines = thermalStress
-    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs, clock)
+    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs, clock, { askedMs, daysAsked })
     : new Map<string, string>();
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;

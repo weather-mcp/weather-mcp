@@ -526,6 +526,8 @@ export interface OpenMeteoAirQualityResponse {
   hourly?: OpenMeteoAirQualityHourlyData;
   /** Days that ended since the stored body arrived, cut at read. Set by this server, never by the upstream. */
   pastDaysDropped?: number;
+  /** When a stored body arrived (epoch ms), only where Node cannot read its zone name. Set by this server. */
+  receivedAt?: number;
 }
 
 /**

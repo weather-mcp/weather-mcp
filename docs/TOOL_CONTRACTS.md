@@ -240,7 +240,8 @@ is refused by name.
   cold lines are asked for in the same way. Zones of whole hours are asked for and printed as before.
 - Hourly list, its two ends (Open-Meteo): from the running row to the end of the local days of the call, by the clock
   after the last wait, never by the daily series. When midnight passes while the answer is on its way, no row of the day
-  before is shown, and a line says when fewer days are left, also when none is. No second request.
+  before is shown, and a line says when fewer days are left, also when none is. No second request. The heat and
+  frostbite lines are for the same days.
 - Hourly list: 24 rows (`summary`) or 48 (`standard`); `full` has them all. In spring a list has one row less at the
   clock change. In autumn it ends at 10:00 PM in a zone of whole hours, and has 25 rows for the day where one day more
   was asked for. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
@@ -989,6 +990,8 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
   that runs. In Newfoundland, the Marquesas and, over the end of summer time, Adelaide one day more is asked for in the
   same request, and it is not shown. With 7 days the model has no more, and the last line counts the missing hour. A
   midnight on the way is treated as there. A list that begins after today and after the reading counts as incomplete.
+  Without a zone name that can be read, the offset and the coordinates give the clock; without a readable time of the
+  reading, the clock alone chooses the first hour.
 - **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak
   under 3 of an incomplete day is not shown. When hours of the forecast are missing, a line at the top says that a peak
   can be too low.

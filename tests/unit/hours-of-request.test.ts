@@ -20,7 +20,7 @@ const ADELAIDE: Place = { latitude: -34.9285, longitude: 138.6007, zone: 'Austra
 const CHATHAM: Place = { latitude: -43.95, longitude: -176.55, zone: 'Pacific/Chatham', offsetSeconds: 49500 };
 const DENVER: Place = { latitude: 39.7392, longitude: -104.9903, zone: 'America/Denver', offsetSeconds: -25200 };
 
-interface Case { place: Place; from: string; now: string; days: number; lateBy?: number; change?: (body: Body) => void; thermal?: boolean; detail?: string }
+interface Case { place: Place; from: string; now: string; days: number; lateBy?: number; change?: (body: Body) => void; thermal?: boolean; thermalLateBy?: number; thermalFrom?: string; detail?: string }
 
 function bodyOf({ place, from, change }: Case, days: number, series: string[], readAt: string): Body & Record<string, unknown> {
   const range: OneOffset = { ...place, from, days };
@@ -35,6 +35,7 @@ function bodyOf({ place, from, change }: Case, days: number, series: string[], r
   return body;
 }
 
+let thermalRequests = 0;
 /** Headings, each with the value of its row, and the whole text. */
 async function forecast(a: Case): Promise<{ text: string; rows: string[] }> {
   vi.setSystemTime(Date.parse(a.now));
@@ -46,9 +47,11 @@ async function forecast(a: Case): Promise<{ text: string; rows: string[] }> {
       return body;
     },
     getThermalStressHours: async (_lat: number, _lon: number, days: number) => {
-      const body = bodyOf(a, days, [], a.now);
-      // -40 in the hour of 17:00 UTC on the first day; every other hour is mild.
-      body.hourly.temperature_2m = body.hourly.time.map((_, i) => (i === 14 ? -40 : 32));
+      const body = bodyOf({ ...a, from: a.thermalFrom ?? a.from }, days, [], a.now);
+      vi.setSystemTime(Date.now() + (a.thermalLateBy ?? 0));
+      thermalRequests++;
+      // -40 in the hour of 14:00 of the source on each day; every other hour is mild.
+      body.hourly.temperature_2m = body.hourly.time.map((_, i) => (i % 24 === 14 ? -40 : 32));
       body.hourly.wind_speed_10m = body.hourly.time.map(() => 10);
       return body;
     },
@@ -142,6 +145,26 @@ describe('midnight passes while the answer is on its way', () => {
     expect(quality).not.toContain('Jan 10');
   });
 
+  const coldDays = (text: string): string[] => [...text.matchAll(/^- \*\*.*(January \d+):\*\*.*Frostbite risk/gm)].map(m => m[1]);
+
+  it.each<[string, Partial<Case>]>([
+    ['the forecast, and the source then has hours from the new day', { thermalFrom: '2027-01-11' }],
+    ['the hours for the line', { lateBy: 0, thermalLateBy: 2000 }]
+  ])('Newfoundland, the frostbite line is for the new day: on its way was %s', async (_name, change) => {
+    const { text, rows } = await forecast({ ...LATE, thermal: true, ...change });
+    expect(rows[0]).toBe('Jan 11, 2027, 00:30 | 4');
+    expect(coldDays(text)).toEqual(['January 11']);
+  });
+
+  it('Newfoundland: with no midnight the day more has no line, and asks for nothing when only it is cold', async () => {
+    expect(coldDays((await forecast({ ...MIDDAY, thermal: true })).text)).toEqual(['January 10']);
+    const onlyLater = ({ daily }: Body): void => { daily.temperature_2m_max[0] = 20; daily.temperature_2m_min[0] = 10; };
+    thermalRequests = 0;
+    expect((await forecast({ ...MIDDAY, thermal: true, change: onlyLater })).text).not.toContain('Frostbite');
+    expect(thermalRequests).toBe(0);
+    expect(coldDays((await forecast({ ...LATE, thermal: true, thermalFrom: '2027-01-11', change: onlyLater })).text)).toEqual(['January 11']);
+  });
+
   it('Denver, two days: one is left, and a line says so', async () => {
     const { text, rows } = await forecast({ ...LATE_DENVER, days: 2, thermal: true });
     expect([rows.length, rows[0]]).toEqual([24, 'Jan 11, 2027, 00:00 | 7']);
@@ -188,6 +211,25 @@ describe('Chatham, where the clock goes back at 3:45', () => {
   ])('%s', async (now, first, range) => {
     expect((await forecast(at(now))).rows[0]).toBe(first);
     expect(await air(at(now))).toContain(range);
+  });
+});
+
+describe('the reading and the zone of an air quality answer', () => {
+  it.each<[string, unknown]>([['a number', 123], ['an object', {}], ['null', null], ['30 February', '2027-02-30T14:00']])(
+    'a time that is %s does not stop the forecast: the clock chooses the hours', async (_name, time) => {
+      const change = (body: Body): void => { Object.assign(body, { current: { interval: 3600, us_aqi: 30, time } }); };
+      const list = (text: string): string => text.slice(text.indexOf('### '));
+      expect(list(await air({ ...MIDDAY, change }))).toBe(list(await air(MIDDAY)));
+    }
+  );
+
+  it.each([undefined, 'Not/AZone'])('with the zone name %s and midnight on the way the list is the new day', async zone => {
+    const late: Case = { ...MIDDAY, now: '2027-01-11T03:29:59Z', lateBy: 2000 };
+    const change = (body: Body): void => { Object.assign(body, { timezone: zone }); };
+    const text = await air({ ...late, change });
+    expect(text).toBe(await air(late));
+    expect(text).toContain('### Monday, Jan 11');
+    expect(text).toContain('*Forecast covers 23 hours across 1 day(s).');
   });
 });
 
