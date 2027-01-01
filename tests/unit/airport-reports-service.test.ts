@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AIRPORT_REPORTS_TIMEOUT_MS, AviationWeatherService } from '../../src/services/aviationWeather.js';
+import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 
@@ -12,8 +12,8 @@ const ROW = { icaoId: 'NFNA', name: 'Nausori', lat: -18.043, lon: 178.559, obsTi
 const SUVA = [-18.1416, 178.4419] as const;
 
 /** A service whose transport is `answer`; the service's own error mapper stays in place. */
-function serviceWith(answer: () => Promise<unknown>) {
-  const service = new AviationWeatherService();
+function serviceWith(answer: () => Promise<unknown>, timeout?: number) {
+  const service = new AviationWeatherService({ timeout });
   const inner = service as unknown as {
     client: { get: unknown };
     handleError: (error: unknown) => Promise<never>;
@@ -35,7 +35,7 @@ describe('getAirportReportsNear', () => {
   it('one box of 26 km round the 2 dp point, with its own cap; a second call near by is served from the cache', async () => {
     const { service, get } = serviceWith(async () => [ROW]);
     expect((await service.getAirportReportsNear(...SUVA)).map((row) => row.icaoId)).toEqual(['NFNA']);
-    expect(get.mock.calls).toEqual([['/metar', { params: { bbox: '-18.38,178.19,-17.9,178.69', format: 'json' }, timeout: AIRPORT_REPORTS_TIMEOUT_MS }]]);
+    expect(get.mock.calls).toEqual([['/metar', { params: { bbox: '-18.38,178.19,-17.9,178.69', format: 'json' }, timeout: 5_000 }]]);
     // An empty list is kept too.
     const whole = serviceWith(async () => '');
     expect(await whole.service.getAirportReportsNear(...SUVA)).toEqual([]);
@@ -66,6 +66,12 @@ describe('getAirportReportsNear', () => {
     const { service, get } = serviceWith(async () => []);
     await service.getAirportReportsNear(-16.8, 179.95);
     expect(get.mock.calls.map(([, config]) => config.params.bbox.split(',').filter((_, i) => i % 2 === 1))).toEqual([['179.7', '180'], ['-180', '-179.8']]);
+  });
+
+  it.each([[100, 100], [4_999, 4_999], [5_001, 5_000], [30_000, 5_000], [0, 5_000]])('with a client timeout of %i ms the cap is %i ms', async (timeout, cap) => {
+    const { service, get } = serviceWith(async () => [], timeout);
+    await service.getAirportReportsNear(...SUVA);
+    expect(get.mock.calls[0][1].timeout).toBe(cap);
   });
 
   it('a failure is not tried again, and its one log line is marked', async () => {

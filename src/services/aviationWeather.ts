@@ -289,6 +289,8 @@ export class AviationWeatherService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
   private maxRetries: number;
+  /** The cap of `getAirportReportsNear`: the client's own timeout when that is shorter. `0` is none to axios. */
+  private readonly airportReportsTimeoutMs: number;
   /** In-flight world-feed pulls by cache key, so concurrent callers share one request. */
   private inFlight = new Map<string, Promise<unknown>>();
   /** For `getAirportReportsNear` alone: a contract request never meets it. */
@@ -302,6 +304,7 @@ export class AviationWeatherService {
     } = config;
 
     this.maxRetries = maxRetries;
+    this.airportReportsTimeoutMs = timeout > 0 ? Math.min(timeout, AIRPORT_REPORTS_TIMEOUT_MS) : AIRPORT_REPORTS_TIMEOUT_MS;
     this.cache = new Cache(CacheConfig.maxSize);
 
     this.client = axios.create({
@@ -382,7 +385,7 @@ export class AviationWeatherService {
       }
     };
     try {
-      const rows = await this.fetchMetars(entry, false, undefined, Math.min(CacheConfig.apiTimeoutMs, AIRPORT_REPORTS_TIMEOUT_MS));
+      const rows = await this.fetchMetars(entry, false, undefined, this.airportReportsTimeoutMs);
       settle({ kind: 'success' });
       return rows;
     } catch (error) {
