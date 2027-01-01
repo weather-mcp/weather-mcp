@@ -154,6 +154,26 @@ describe('the record', () => {
     expect(xml).toContain(`<valueName>ColourCode</valueName><value>${warning?.colour}</value>`);
   });
 
+  // The name as it stands in the XML. The reader trims each piece of a split text, so a space beside the split is lost.
+  it.each([
+    ['ColourCode', '🔴'],
+    ['Colour<![CDATA[Code]]>', '🔴'],
+    ['<![CDATA[ColourCode]]>', '🔴'],
+    [' ColourCode ', '🔴'],
+    ['Colour Code', '🟡'],
+    ['Colour <![CDATA[Code]]>', '🟡'],
+    ['Colour<![CDATA[ Code]]>', '🟡'],
+    // A name with an instruction in it is no plain text, and so no name at all, for every parameter
+    ['Colour<?p x?>Code', '🟡'],
+    ['Colour <?p x?>Code', '🟡']
+  ])('a parameter with the name %s gives %s', async (parameter, circle) => {
+    expect(circles(await ask([{ severity: 'Moderate', colours: ['Red'], parameter }]))).toEqual([circle]);
+  });
+
+  it.each([['R<![CDATA[ed]]>', '🔴'], ['R <![CDATA[ed]]>', '🟡']])('the value %s gives %s', async (value, circle) => {
+    expect(circles(await ask([{ severity: 'Moderate', colours: [value] }]))).toEqual([circle]);
+  });
+
   it('has no colour from another parameter, and none in any other feed', () => {
     expect(warningOf({ severity: 'Moderate', colours: ['Red'], parameter: 'ColourCodeHex' })).not.toHaveProperty('colour');
     for (const code of Object.keys(NATIONAL_CAP_FEEDS).filter(name => name !== 'nz')) {

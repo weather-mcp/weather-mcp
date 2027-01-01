@@ -45,7 +45,7 @@
  *   `Can <![CDATA[cel]]>` reads `Cancel` (seen 2026-12-24 against 5.12.1). So there are two parsers with
  *   the same options, and `parseCapDocument` reads a document that holds such a piece a second time
  *   without trimming. Where the two readings of a lifecycle field differ, the field is unreadable. The value
- *   of a `parameter`, the name `awareness_level` and a `polygon` take the text of the second reading there
+ *   of a `parameter`, the names `awareness_level` and `ColourCode`, and a `polygon` take the text of the second reading there
  *   (`withoutSplitValues`). Every other value stays trimmed: the strict index checks need it.
  *
  * SACHET's HTML index (`parseSachetHtmlIndex`), probed 2026-12-03: SACHET's India index URL
@@ -1556,9 +1556,13 @@ function writtenText(trimmed: unknown, kept: unknown): unknown {
   return kept.trim();
 }
 
+/** The parameter names that a split can make out of another name, and that then say something false (`writtenParameter`). */
+const NAMES_READ_AS_WRITTEN: readonly unknown[] = ['awareness_level', 'ColourCode'];
+
 /**
  * One `parameter` with its value as it was published. Its name is read so only where the joined name is
- * `awareness_level`, because a false one can say "no warning". An entry with that name and no value then
+ * `awareness_level`, because a false one can say "no warning", or `ColourCode`, because a false one can give a warning a
+ * colour that it does not have. An entry with that name and no value then
  * stands before it: a reader that takes the first level finds one that it cannot read, and not a later green
  * one in the place of a warning that it read before. Every other split name stays joined, as it always was: a
  * recovered `Polygon URL` could take the place of the link that is used, and an empty entry that of a real text.
@@ -1568,7 +1572,7 @@ function writtenParameter(node: unknown, keptNode: unknown): unknown[] {
     return [node];
   }
   const valueName =
-    node.valueName === 'awareness_level' ? writtenText(node.valueName, keptNode.valueName) : node.valueName;
+    NAMES_READ_AS_WRITTEN.includes(node.valueName) ? writtenText(node.valueName, keptNode.valueName) : node.valueName;
   const written = { ...node, valueName, value: writtenText(node.value, keptNode.value) };
   return valueName === node.valueName ? [written] : [{ valueName: node.valueName, value: '' }, written];
 }
@@ -1600,7 +1604,7 @@ function writtenArea(node: RawRecord, keptNode: RawRecord): RawRecord {
  *   split `sent` does the same, because it says when the message came, and so what it may end. The time
  *   itself stays as read: with none, a full reference to this message would fall back to its identifier,
  *   and `countImpossibleExpiries` would lose its count.
- * A parameter's `value`, the name `awareness_level` and a `polygon` take the text of `kept` instead
+ * A parameter's `value`, the names `awareness_level` and `ColourCode`, and a `polygon` take the text of `kept` instead
  * (`writtenParameter`, `writtenArea`): `1; Gre <![CDATA[en]]>; Minor` is no green, and `1 <![CDATA[0,10]]>`
  * closes no ring.
  * Blocks, parameters, areas and polygons are paired by position before any reader drops an empty one. Every
@@ -1668,7 +1672,7 @@ function alertReadings(xml: string, canBeSplit: (xml: string) => boolean, maxByt
  * had zero, one, or many. `status` is read by `statusText`: absent only when
  * the element is absent. A `status`, `msgType`, `expires` or `responseType` that
  * CDATA splits is read as unreadable, a split `references` or `sent` makes the message name no other, and a
- * split `value` of a parameter, `awareness_level` as its name, or `polygon` is read as it was published
+ * split `value` of a parameter, `awareness_level` or `ColourCode` as its name, or `polygon` is read as it was published
  * (`withoutSplitValues`). `keepUnusableAreas` keeps a place for each area and polygon that cannot be read
  * (`parseAreaArray`). It is set for every document whose outline can exclude a point: the national feeds with
  * `polygonSource: 'inline'`, MeteoAlarm's documents of a country whose outlines are read, and NVE's.
