@@ -35,10 +35,10 @@ export const FREEZING_RAIN_CODES: ReadonlySet<number> = new Set([66, 67]);
 const RAIN_CODES: ReadonlySet<number> = new Set([51, 53, 55, 61, 63, 65, 80, 81, 82]);
 
 /**
- * At or below this temperature rain gets a line (project limit). Two degrees under the freezing point, because a
+ * At or below this temperature, as it is printed, rain gets a line (project limit). Two degrees under the freezing point, because a
  * model value near 0 °C can stand for a thaw. Freezing rain falls in such cold too, so the line says "snow or ice".
  */
-const COLD_RAIN_MAX_C = -2;
+const COLD_RAIN_MAX = { C: -2, F: 28 } as const;
 
 /** The daily series this line reads; every sample may be a JSON null. */
 export interface PrecipTypeDaily {
@@ -85,16 +85,15 @@ function isNonZero(rounded: string): boolean {
   return Number(rounded) > 0;
 }
 
-/** Whether a temperature, in the caller's unit, is at or below the limit. 28.4 °F is -2 °C, but for the last digit. */
+/** Whether a temperature, as it is printed in the caller's unit, is at or below the limit: two days that read alike get the same line. */
 function isTooColdForRain(temperature: number | null | undefined, prefs: UnitPreferences): boolean {
   if (temperature == null || !Number.isFinite(temperature)) return false;
-  const celsius = prefs.temperature === 'C' ? temperature : ((temperature - 32) * 5) / 9;
-  return celsius <= COLD_RAIN_MAX_C + 1e-6;
+  return Math.round(temperature) <= COLD_RAIN_MAX[prefs.temperature];
 }
 
 /** The limit as the caller reads it. */
 function limitText(prefs: UnitPreferences): string {
-  return `${prefs.temperature === 'C' ? '-2°C' : '28°F'} or colder (a limit set by this server)`;
+  return `${COLD_RAIN_MAX[prefs.temperature]}°${prefs.temperature} or colder (a limit set by this server)`;
 }
 
 /** Whether a weather code names rain or drizzle at a temperature, in the caller's unit, that does not fit it. */

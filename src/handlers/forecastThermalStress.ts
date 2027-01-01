@@ -61,9 +61,9 @@ import { periodSpanMs } from '../utils/noaaForecastPeriod.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
-import { clockHourBegan, endsBeforeLocalMidnight, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
+import { endsBeforeLocalMidnight, hoursOnPlaceClock, missingRows, sourceInstants } from '../utils/answerClock.js';
 import { localHourOf } from '../utils/pastDays.js';
-import { clockZoneOfAnswer, zoneAtInstant } from '../utils/timezone.js';
+import { clockZoneOfAnswer } from '../utils/timezone.js';
 
 const FROSTBITE_MARK = '🥶 **Frostbite risk';
 
@@ -78,7 +78,7 @@ const PASSED_HOUR_NOTE = '*That hour has passed.*';
 interface PlaceClock {
   /** The local date now. */
   date: string;
-  /** Whether hour `i` of the series is one of today's and began before the clock hour that runs now. */
+  /** Whether hour `i` of the series is one of today's and is over. */
   isPassed: (i: number) => boolean;
 }
 
@@ -86,18 +86,18 @@ interface PlaceClock {
  * The clock for the hours of a series, or `null` when the zone cannot be read: Luxon would take this computer's zone
  * for a missing one (G297), and then no hour is called passed. With the present rules of the zone.
  *
- * An hour is judged by its instant, because in autumn two hours have one label. Without the instants the labels
+ * An hour is judged by its instant: in autumn two hours have one label, and in a zone with a part hour the row that runs
+ * can have the hour before in its label. The row is over when the hourly list leaves it out. Without the instants the labels
  * decide, and then neither of two such hours has passed while the second one runs.
  */
 function placeClock(nowMs: number, zone: string, time: readonly string[], instants: readonly number[] | undefined): PlaceClock | null {
   const hour = localHourOf(nowMs, zone);
   if (hour === undefined) return null;
   const date = hour.slice(0, 10);
-  const began = clockHourBegan(nowMs, zoneAtInstant(zone, nowMs));
   return {
     date,
     isPassed: (i) => typeof time[i] === 'string' && time[i].slice(0, 10) === date &&
-      (instants ? instants[i] < began : time[i] < `${hour}:00`)
+      (instants ? instants[i] + HOUR_MS <= nowMs : time[i] < `${hour}:00`)
   };
 }
 

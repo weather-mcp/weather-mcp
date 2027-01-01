@@ -36,12 +36,22 @@ afterEach(() => vi.useRealTimers());
 describe('the limit', () => {
   it.each([
     [61, -2, true], [51, -9, true], [82, -20, true],
-    [61, -1.9, false], [61, 0, false], [61, null, false], [null, -9, false],
+    [61, -1.4, false], [61, 0, false], [61, null, false], [null, -9, false],
     // Freezing drizzle and freezing rain say it themselves; snow and thunderstorms are no rain word.
     [56, -9, false], [67, -9, false], [75, -9, false], [95, -9, false], [3, -9, false]
   ])('code %s at %s °C: %s', (code, celsius, expected) => {
     expect(isRainInTheCold(code, celsius, METRIC_PREFERENCES)).toBe(expected);
     expect(isRainInTheCold(code, celsius === null ? null : (celsius * 9) / 5 + 32, IMPERIAL_PREFERENCES)).toBe(expected);
+  });
+});
+
+describe('the number that is printed decides', () => {
+  it.each([
+    [METRIC_PREFERENCES, [-2.4, -2, -1.9, -1.6], [-1.5, -1.4, -1]],
+    [IMPERIAL_PREFERENCES, [27.6, 28, 28.4, 28.49], [28.5, 28.6, 29]]
+  ])('%#', (prefs, cold, mild) => {
+    expect(cold.map(value => isRainInTheCold(61, value, prefs))).toEqual(cold.map(() => true));
+    expect(mild.map(value => isRainInTheCold(61, value, prefs))).toEqual(mild.map(() => false));
   });
 });
 
@@ -84,6 +94,17 @@ describe('the answers', () => {
     expect(text.split('## ')[0]).toContain(
       '*The model gives rain at -2°C or colder (a limit set by this server) in 10 of these hours: expect snow or ice then.*\n\n'
     );
+  });
+
+  it('hourly: an hour that is over, and one past the limit of the rows, is not counted', async () => {
+    vi.setSystemTime(Date.parse('2027-01-01T06:10Z'));
+    const time = Array.from({ length: 72 }, (_, i) => new Date(Date.UTC(2027, 0, 1, i)).toISOString().slice(0, 16));
+    // Cold before 9:00, at 10:00 and 11:00, and again after the 24 rows from 9:00 on.
+    const hourly = { time, weather_code: time.map(() => 61), temperature_2m: time.map((_, i) => (i < 9 || i === 10 || i === 11 || i >= 33 ? -7 : 3)) };
+    const text = textOf(await handleGetForecast({ ...POINT, source: 'openmeteo', units: 'metric', granularity: 'hourly', days: 3, detail: 'summary' }, NONE,
+      { getForecast: async () => ({ ...answer, hourly }), getWeatherDescription: describeCode } as never, NONE, NONE));
+    expect(text.match(/^## /gm)).toHaveLength(24);
+    expect(text).toContain('in 2 of these hours');
   });
 
   it('the summary has the daily line', async () => {

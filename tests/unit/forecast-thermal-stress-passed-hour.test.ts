@@ -189,11 +189,12 @@ describe('the clock that says an hour has passed', () => {
     expect(text).not.toContain(PASSED);
   });
 
-  it('a zone of UTC+5:30: rows at half past, and the one that began before this clock hour has passed', async () => {
+  it('a zone of UTC+5:30: rows at half past, and one has passed when its own hour is over', async () => {
     const india = { zone: 'Asia/Kolkata', offset: 19800, day: '2026-07-15', at: [28.6, 77.2] as [number, number], values: hotAt(12, 16) };
     // The source labels rows by the 5 whole hours: its 12:00 is 12:30 there.
     expect(await placeLines({ ...india, now: '2026-07-15T07:25:00Z' })).toContain('around 12:30 PM');
-    expect(await placeLines({ ...india, now: '2026-07-15T07:35:00Z' })).toContain('around 4:30 PM');
+    expect(await placeLines({ ...india, now: '2026-07-15T07:59:59Z' })).toContain('around 12:30 PM');
+    expect(await placeLines({ ...india, now: '2026-07-15T08:00:00Z' })).toContain('around 4:30 PM');
     const late = await placeLines({ ...india, now: '2026-07-15T12:05:00Z' });
     expect(late).toContain('around 12:30 PM');
     expect(late).toContain(PASSED);
@@ -242,12 +243,12 @@ describe('the clock that says an hour has passed', () => {
       expect(text).toContain(CAVEAT);
     });
 
-    it('Adelaide: rows on the half hour, and the first 2:30 AM is over when the second 2 AM begins', async () => {
+    it('Adelaide: rows on the half hour, and the first 2:30 AM is over when the second one begins', async () => {
       // 4 April 2027 there: the clock goes from 3:00 back to 2:00 at 16:30Z. Row 2 of the source is 16:00Z.
       const adelaide = { zone: 'Australia/Adelaide', offset: 37800, day: '2027-04-04', at: [-34.93, 138.6] as [number, number] };
       const values = peaks([2, 106], [6, 95]);
-      expect(await placeLines({ ...adelaide, now: '2027-04-03T16:29:59Z', values })).toContain('around 2:30 AM');
-      expect(await placeLines({ ...adelaide, now: '2027-04-03T16:30:00Z', values })).toContain('around 5:30 AM');
+      expect(await placeLines({ ...adelaide, now: '2027-04-03T16:59:59Z', values })).toContain('around 2:30 AM');
+      expect(await placeLines({ ...adelaide, now: '2027-04-03T17:00:00Z', values })).toContain('around 5:30 AM');
     });
 
     it('NOAA, New York: the first 1 AM is over in the second one', async () => {

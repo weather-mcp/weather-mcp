@@ -1364,7 +1364,7 @@ Snow is depth (inches or centimetres), rain is rain plus showers (inches or mill
 
 `**Rain Below Freezing:** The model gives rain, but the whole day is at -2°C or colder (a limit set by this server): expect snow or ice.`
 
-It stands under the day, above an hourly list (with the number of such hours) and in current conditions from Open-Meteo. The amount stays as the model gives it, as water. The limit of -2 °C (28 °F) is this project's own. No line does not mean that rain will not freeze.
+It stands under the day, above an hourly list (with the number of such hours) and in current conditions from Open-Meteo. The amount stays as the model gives it, as water. The limit of -2 °C (28 °F) is this project's own, and the temperature as it is printed decides. No line does not mean that rain will not freeze.
 
 ## Hours with precipitation line
 

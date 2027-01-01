@@ -26,16 +26,6 @@ export const POOR_VISIBILITY_NOTE =
   'It can disagree with the Conditions line; both come from the forecast model.*';
 
 /**
- * The first row at or after the running local hour (`YYYY-MM-DDTHH`, from `localHourOf`). 0 when the hour is
- * not known or every row has ended. An autumn day has one hour twice; this is the first of the two.
- */
-export function firstHourIndex(times: readonly unknown[], clockHour: string | undefined): number {
-  if (clockHour === undefined) return 0;
-  const index = times.findIndex((time) => typeof time === 'string' && time.slice(0, 13) >= clockHour);
-  return Math.max(0, index);
-}
-
-/**
  * The pressure line and its note, or `''`. `series` is `pressure_msl`: hPa in every unit setting. The end row
  * must stand 24 hours after the first on the answer's own clock, so a list with an hour missing has no line.
  */

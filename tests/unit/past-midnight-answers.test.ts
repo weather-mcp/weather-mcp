@@ -127,10 +127,10 @@ function air(
   } as OpenMeteoAirQualityResponse;
 }
 
-function airText(body: OpenMeteoAirQualityResponse): Promise<string> {
+function airText(body: OpenMeteoAirQualityResponse, days?: number): Promise<string> {
   const service = { getAirQuality: vi.fn().mockResolvedValue(body) } as never;
   return handleGetAirQuality(
-    { ...BERLIN, forecast: true },
+    { ...BERLIN, forecast: true, ...(days !== undefined && { forecast_days: days }) },
     service,
     emptyStore,
     geocodingService,
@@ -165,7 +165,7 @@ describe('air-quality forecast with a day dropped at midnight', () => {
   });
 
   it('names midnight for the first day only when whole days are also trimmed from the end', async () => {
-    const text = await airText(air(DATES.slice(1, 7), 1, { nullHours: 48 }));
+    const text = await airText(air(DATES.slice(1, 7), 1, { nullHours: 48 }), 7);
     expect(text).toContain(`${AIR_HEADING}${FIRST_DAY_LINE}\n\n### `);
     expect(text).not.toContain('so it covers');
     expect(text.match(/^### /gm)).toHaveLength(4);

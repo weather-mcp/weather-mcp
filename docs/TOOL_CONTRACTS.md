@@ -111,8 +111,8 @@ request, but a failure is one stated line. A validation error with minutely, sea
   decides. All are project limits. Every other code, and a day with no mean, keeps the published code. `compare_models`,
   `ensemble_spread`, past weather and the hourly list are not changed by this.
 - *Precipitation type* (snow, rain, freezing rain): per day, on the Open-Meteo path.
-- *Rain in the cold* (Open-Meteo): when the model gives rain or drizzle at -2 °C (28.4 °F) or colder, one line says to
-  expect snow or ice. Daily: the day's high is at or under the limit and the code is one for rain, or the rain part is
+- *Rain in the cold* (Open-Meteo): when the model gives rain or drizzle at -2 °C (28 °F) or colder, as the
+  temperature is printed, one line says to expect snow or ice. Daily: the day's high is at or under the limit and the code is one for rain, or the rain part is
   not zero. Hourly: one line above the rows with the number of shown hours. Also in current conditions. The limit is of
   this project; no amount is changed. A code for freezing rain or drizzle gives no line, because its words say it. The
   line never says that a place is safe, and its absence says nothing. Not in `compare_models`, `ensemble_spread` and
@@ -238,8 +238,12 @@ is refused by name.
   hour (Newfoundland, the Marquesas; Adelaide over the end of summer time) the request has one day more, which is not
   shown. With 16 days the source has no more: the last hour is missing and a line says so. The hours for the heat and
   cold lines are asked for in the same way. Zones of whole hours are asked for and printed as before.
-- Hourly list: 24 rows (`summary`) or 48 (`standard`). In spring a list has one row less at the clock change; in autumn
-  it ends at 10:00 PM. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
+- Hourly list, its two ends (Open-Meteo): from the running row to the end of the local days of the call, by the clock
+  after the last wait, never by the daily series. When midnight passes while the answer is on its way, no row of the day
+  before is shown, and a line says when fewer days are left, also when none is. No second request.
+- Hourly list: 24 rows (`summary`) or 48 (`standard`); `full` has them all. In spring a list has one row less at the
+  clock change. In autumn it ends at 10:00 PM in a zone of whole hours, and has 25 rows for the day where one day more
+  was asked for. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
   falls as snow shows only when the model has it for the whole day and it differs from the freezing level. The limits on
   hourly rows are of this project.
 
@@ -983,7 +987,8 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
 - **Bands** go by the figures as shown: the rounded AQI, and the UV index with one decimal.
 - **Hours of the forecast in a zone with a part hour**: as in the hourly list of `get_forecast`. It starts with the row
   that runs. In Newfoundland, the Marquesas and, over the end of summer time, Adelaide one day more is asked for in the
-  same request, and it is not shown. With 7 days the model has no more, and the last line counts the missing hour.
+  same request, and it is not shown. With 7 days the model has no more, and the last line counts the missing hour. A
+  midnight on the way is treated as there. A list that begins after today and after the reading counts as incomplete.
 - **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak
   under 3 of an incomplete day is not shown. When hours of the forecast are missing, a line at the top says that a peak
   can be too low.

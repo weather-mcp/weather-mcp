@@ -20,7 +20,7 @@ import {
   AQI_SCALE_LOOKUP_WAIT_MS
 } from '../utils/airQuality.js';
 import type { AQICategory, UVIndexCategory } from '../utils/airQuality.js';
-import { addCalendarDays, localHourOf, pastMidnightLine } from '../utils/pastDays.js';
+import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import { displayValue } from '../utils/displayBanding.js';
 import type {
   OpenMeteoAirQualityResponse,
@@ -41,10 +41,10 @@ import {
   endsBeforeLocalMidnight,
   hoursAfterLastRow,
   hoursOnPlaceClock,
-  hoursThrough,
+  hoursOfRequest,
   isWholeHourlyAxis,
   runningHourRow,
-  type PlaceHours
+  type RequestedHours
 } from '../utils/answerClock.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
 import { singleLineText } from '../utils/upstreamText.js';
@@ -372,13 +372,15 @@ export async function handleGetAirQuality(
 
   // Get air quality data. As in the hourly forecast: in a zone with a part hour the last hour of the last day can be in
   // the source's next day, so that day is asked for too. The model has 7 days at most.
+  const askedMs = Date.now();
   const asksDayMore = forecast && forecastDays < 7 &&
-    endsBeforeLocalMidnight(zoneNameFromCoords(latitude, longitude), Date.now(), forecastDays, process.versions.tz);
+    endsBeforeLocalMidnight(zoneNameFromCoords(latitude, longitude), askedMs, forecastDays, process.versions.tz);
+  const daysAsked = asksDayMore ? forecastDays + 1 : forecastDays;
   const airQualityData = await openMeteoService.getAirQuality(
     latitude,
     longitude,
     forecast,
-    asksDayMore ? forecastDays + 1 : forecastDays
+    daysAsked
   );
 
   // Optional keyed global pollen fallback (design plan D1/D6). Fires only
@@ -438,6 +440,7 @@ export async function handleGetAirQuality(
     forecast,
     useUSAQI,
     nowMs,
+    { askedMs, days: forecastDays, daysAsked },
     pollenToday,
     googleKeyRejected,
     aqhiSectionText(aqhiParts, latitude, longitude, nowMs),
@@ -452,8 +455,7 @@ export async function handleGetAirQuality(
       nowMs,
       timeFormat ?? resolveUnitPreferences(undefined).timeFormat
     ),
-    distanceUnit,
-    asksDayMore ? forecastDays : undefined
+    distanceUnit
   );
 
   return prependLocationLine({
@@ -483,15 +485,15 @@ function formatAirQuality(
   includeForecast: boolean,
   useUSAQI: boolean,
   nowMs: number,
+  // When the forecast was asked for, the days of the call, and the days that the source was asked for.
+  request: { askedMs: number; days: number; daysAsked: number },
   googlePollen?: GooglePollenDailyInfo,
   googleKeyRejected?: boolean,
   aqhiSection?: string,
   singaporeSection?: string,
   timeFormat: '12h' | '24h' = resolveUnitPreferences(undefined).timeFormat,
   smokeSection = '',
-  distanceUnit?: UnitPreferences['distance'],
-  // The days of the call, where the answer holds one day more for its first hours.
-  daysOfLongerAnswer?: number
+  distanceUnit?: UnitPreferences['distance']
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -667,16 +669,21 @@ function formatAirQuality(
   if (includeForecast && data.hourly && data.hourly.time && data.hourly.time.length > 0) {
     output += `---\n\n`;
     output += `## Air Quality Forecast\n\n`;
-    const isWhole = isWholeHourlyAxis(data.hourly.time);
+    const sourceHours = isWholeHourlyAxis(data.hourly.time) ? data.hourly : readableHours(data.hourly);
+    const requested = hoursOfRequest(
+      hoursOnPlaceClock(sourceHours, data.utc_offset_seconds, data.timezone, process.versions.tz),
+      { zone: data.timezone, nowMs, ...request }
+    );
+    // A list that begins after today has lost its first days. Today is the latest that the zone, the offset of the
+    // answer and the reading say, because near midnight they can differ by a day with nothing missing.
+    const offsetMs = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds * 1000 : NaN;
+    const todays = [localHourOf(nowMs, data.timezone), localHourOf(nowMs + offsetMs, 'UTC'), current.time]
+      .filter(time => isReadable(time?.slice(0, 10), 'YYYY-MM-DD'));
+    const begins = sourceHours.time[0]?.slice(0, 10) ?? '';
+    const isWhole = sourceHours === data.hourly && !(todays.length === 3 && todays.every(time => begins > String(time).slice(0, 10)));
     if (!isWhole) output += '*Hours are missing from this forecast, so a peak below can be too low.*\n\n';
-    const sourceHours = isWhole ? data.hourly : readableHours(data.hourly);
-    const allHours = hoursOnPlaceClock(sourceHours, data.utc_offset_seconds, data.timezone, process.versions.tz);
-    const lastDate = daysOfLongerAnswer === undefined
-      ? sourceHours.time[sourceHours.time.length - 1]?.slice(0, 10)
-      : addCalendarDays(sourceHours.time[0] ?? '', daysOfLongerAnswer - 1);
-    const isCut = daysOfLongerAnswer !== undefined && lastDate !== undefined;
     output += formatHourlyForecast(
-      isCut ? hoursThrough(allHours, lastDate) : allHours,
+      requested,
       useUSAQI,
       current.time,
       nowMs,
@@ -686,8 +693,7 @@ function formatAirQuality(
       isWhole,
       timeFormat,
       // A day that ended since the answer came is made good by the day more.
-      isCut ? Math.max(0, (data.pastDaysDropped ?? 0) - 1) : data.pastDaysDropped,
-      lastDate
+      Math.max(0, (data.pastDaysDropped ?? 0) + requested.endedDays - (request.daysAsked - request.days))
     );
   }
 
@@ -815,7 +821,7 @@ const NO_AQI_FORECAST = '*No AQI forecast data available for this location.*\n';
  * peak of it can be too low and says so, and the hours of strong sun of a day are not known.
  */
 function formatHourlyForecast(
-  placeHours: PlaceHours<OpenMeteoAirQualityHourlyData>,
+  { hours: placeHours, start: firstNotOver, endedDays }: RequestedHours<OpenMeteoAirQualityHourlyData>,
   useUSAQI: boolean,
   currentTime: string,
   nowMs: number,
@@ -824,8 +830,7 @@ function formatHourlyForecast(
   primaryIsUs: boolean,
   isWhole: boolean,
   timeFormat: '12h' | '24h',
-  pastDaysDropped: number | undefined,
-  lastDate: string | undefined
+  pastDaysDropped: number
 ): string {
   const hourly = placeHours.block;
   const times = hourly.time;
@@ -847,7 +852,10 @@ function formatHourlyForecast(
   // The body can be an hour old, and so can its reading: skip the hours that ended since.
   // Never back: a slow clock, or an hour the series does not hold, leaves the reading's hour.
   const notOver = runningHourRow(placeHours, nowMs, clockHour);
-  if (notOver !== undefined) {
+  if (endedDays > 0) {
+    // Midnight passed while the answer was on its way: no row of the day before is left.
+    startIdx = Math.max(startIdx, firstNotOver);
+  } else if (notOver !== undefined) {
     startIdx = Math.max(startIdx, notOver);
   } else if (clockHour !== undefined && clockHour > nowHour) {
     if (isWhole) startIdx = Math.max(startIdx, times.findIndex((t) => t.slice(0, 13) === clockHour));
@@ -888,7 +896,7 @@ function formatHourlyForecast(
     lastIdx--;
   }
   if (lastIdx < startIdx) {
-    return NO_AQI_FORECAST;
+    return endedDays > 0 && startIdx === times.length ? pastMidnightLine(endedDays, 0, endedDays).trimEnd() + '\n' : NO_AQI_FORECAST;
   }
 
   // Group remaining hourly indices by local calendar date
@@ -906,7 +914,7 @@ function formatHourlyForecast(
   }
 
   // First, before the scale note, once the shown days are known.
-  output += midnightNote(times, dayOrder.length, pastDaysDropped) + scaleNote;
+  output += midnightNote(endedDays > 0 ? times.slice(startIdx) : times, dayOrder.length, pastDaysDropped) + scaleNote;
 
   const aqiScale = scaleIsUs ? 'US' : 'EU';
   let uvLinePrinted = false;
@@ -1013,7 +1021,7 @@ function formatHourlyForecast(
   output += `*Forecast covers ${hoursKnown} hours across ${dayOrder.length} day(s). `;
   output += `Each period's category reflects its peak AQI.*\n`;
   // With the hours that stand in no row: the source's day ends before that of the place.
-  const missing = times.length - 1 - lastIdx + hoursAfterLastRow(times, lastDate);
+  const missing = times.length - 1 - lastIdx + hoursAfterLastRow(times);
   if (missing > 0) {
     output += `*The air quality model provided no data for the final ${missing} requested hour(s).*\n`;
   }
