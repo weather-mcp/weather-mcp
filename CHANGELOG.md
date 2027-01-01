@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.152.4] - 2026-12-31
+
 ### Fixed
 
 - **`get_river_conditions` in Canada no longer fails when one station cannot be read.** One failed reading made the whole answer an error, so the good stations nearby were lost. They are now shown, and the station that could not be read keeps its place in the list and says so, with a line above that this is not an all-clear. When no station has a reading and one could not be read, the answer is still an error.
@@ -5896,7 +5898,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.4...HEAD
+[1.152.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...v1.152.4
 [1.152.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...v1.152.3
 [1.152.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...v1.152.2
 [1.152.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.0...v1.152.1
