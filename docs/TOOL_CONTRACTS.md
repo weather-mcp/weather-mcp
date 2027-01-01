@@ -321,7 +321,7 @@ has `Sea-Level Pressure`.
   `(wind speed not reported)`; the cold and fire weather lines do not use it.
   That line stands only for a unit of km/h or m/s and a figure that prints above 0.
 - *No temperature, or no wind.* A report with some reading but no readable temperature says so in the temperature line
-  and names `source: "openmeteo"`. One with neither a wind speed nor such a gust says so in the wind line. Both speak of
+  and names `source: "openmeteo"`, without a tool name, so that it also holds in the summary. One with neither a wind speed nor such a gust says so in the wind line. Both speak of
   what NWS gives, because its raw text can have the value. Nothing is filled in. A report with no reading at all has its
   one note and neither line.
 - *Visibility word.* `fog`, `dense fog` and `haze/mist` come from the number, but never beside a report that names
@@ -1188,8 +1188,8 @@ forecast.
     Juneau.
 - **Modelled sea temperature**: 0.38 °C low on average against 54 buoys, up to 4.3 °C off in shallow bays.
 - **Unit of a temperature** (model, buoy, CO-OPS): both units always, the server's setting first. The tool has no unit
-  parameter, but `units` or `temperature_unit` decide the order when a caller sends them. One that cannot be read is
-  ignored and never costs the answer.
+  parameter, but `units` or `temperature_unit` decide the order when a caller sends them. No other unit
+  argument is read. One that cannot be read is ignored: it costs neither the answer nor the other one.
 
 ## get_weather_imagery
 

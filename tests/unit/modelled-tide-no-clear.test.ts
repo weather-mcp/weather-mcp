@@ -42,7 +42,8 @@ describe('a model series with no clear tide', () => {
     const tide = read(NOISY);
     const text = render(tide, (tide.stamps[0] ?? 0) + HOUR, 6.2);
     expect(text).toContain('**Sea surface temperature (modelled):** ');
-    expect(text).toMatch(/^The model shows no clear tide here: it gives 2[12] highs and lows for the next 48 hours, more than a tide has, so they are not listed\. For tide times, use an official tide table\.$/m);
+    expect(text.split('\n')).toContain('The model shows no clear tide here: it gives 21 highs and lows for the next 48 hours, more than a tide has, so they are not listed. For tide times, use an official tide table.');
+    expect(render(tide, (tide.stamps[0] ?? 0) + 2 * HOUR)).toContain('it gives 22 highs and lows');
     expect(listed(text)).toBe(0);
     expect(text).not.toContain('### Modelled high and low tide');
   });
@@ -53,6 +54,19 @@ describe('a model series with no clear tide', () => {
     expect(render(zigzag(17), T0 + HOUR)).not.toContain('no clear tide');
     expect(listed(render(zigzag(18), T0 + HOUR))).toBe(0);
     expect(render(zigzag(18), T0 + HOUR)).toContain('it gives 18 highs and lows');
+  });
+
+  it('counts the turns of the window, not those of the whole series', () => {
+    // 18 turns, and the hour of the first one ends at T0 + 2 h.
+    const tide = zigzag(18);
+    const ends = T0 + 2 * HOUR;
+    expect(render(tide, ends - 1)).toContain('it gives 18 highs and lows');
+    expect(statedBandCheck(tide, [], ends - 1).windows).toEqual([]);
+    for (const now of [ends, ends + 1]) {
+      expect(findTideExtrema(tide)).toHaveLength(18);
+      expect(listed(render(tide, now))).toBe(17);
+      expect(statedBandCheck(tide, [], now).windows).toHaveLength(17);
+    }
   });
 
   it('the live guard lists no row either', () => {

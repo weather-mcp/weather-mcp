@@ -61,14 +61,18 @@ interface MarineConditionsArgs {
 
 /**
  * The unit that stands first in a water or air temperature, which is always given in both. The tool has no unit
- * parameter, but a caller can send the ones of the other tools. One that cannot be read must not cost the answer.
+ * parameter, but a caller can send `units` and `temperature_unit` as to the other tools. Each is read for itself, so
+ * one that cannot be read costs neither the answer nor the other.
  */
 function temperatureUnitOf(args: unknown): TemperatureUnit {
-  try {
-    return resolveUnitPreferences(args as UnitArgs | undefined).temperature;
-  } catch {
-    return defaultUnitPreferences.temperature;
-  }
+  const { units, temperature_unit } = (args ?? {}) as UnitArgs;
+  return [{ units }, { temperature_unit }].reduce((prefs, one) => {
+    try {
+      return resolveUnitPreferences(one, prefs);
+    } catch {
+      return prefs;
+    }
+  }, defaultUnitPreferences).temperature;
 }
 
 const DEFAULT_FORECAST_DAYS = 5;

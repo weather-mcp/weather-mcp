@@ -187,10 +187,12 @@ const noCoreReadingsNote = (): string =>
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.**' +
   toolText(' For an airport report, call get_current_conditions with source "metar".');
 
-/** Stands for the temperature when the report has other readings but not this one. */
-const noTemperatureLine = (): string =>
-  '**Temperature:** NWS gives no readable value for this report.' +
-  toolText(' For a model value at your place, call get_current_conditions with source "openmeteo".');
+/**
+ * Stands for the temperature when the report has other readings but not this one. It names no tool, because
+ * `get_weather_summary` shows it too and takes the same `source`.
+ */
+const NO_TEMPERATURE_LINE =
+  '**Temperature:** NWS gives no readable value for this report. For a model value at your place, use `source: "openmeteo"`.';
 
 /** Stands for the wind in the same way. NWS can leave out a wind that the raw text has, so it says whose gap it is. */
 const NO_WIND_LINE = '**Wind:** NWS gives no readable wind speed for this report';
@@ -1458,7 +1460,7 @@ async function formatNOAACurrentConditions(
       wbgtSunExposure({ sunUp: noaaSunUp, overcast: noaaOvercast })
     );
   } else if (!coreEmpty) {
-    output += `${noTemperatureLine()}\n`;
+    output += `${NO_TEMPERATURE_LINE}\n`;
   }
 
   // 24-hour temperature range. A side whose display value overflows is
