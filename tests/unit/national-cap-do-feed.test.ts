@@ -291,9 +291,9 @@ describe('the shipped entry', () => {
     expect(isNationalCapCountry('do')).toBe(true);
   });
 
-  it('is, with the Philippines, the Solomon Islands, Costa Rica and Algeria, the only feed whose empty answer speaks for the feed alone', () => {
+  it('is, with the Philippines, the Solomon Islands, Costa Rica, Madagascar and Algeria, the only feed whose empty answer speaks for the feed alone', () => {
     const scoped = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].scopeEmptyAnswerToFeed !== undefined);
-    expect(scoped).toEqual(['ph', 'sb', 'cr', 'do', 'dz']);
+    expect(scoped).toEqual(['ph', 'sb', 'mg', 'cr', 'do', 'dz']);
   });
 });
 

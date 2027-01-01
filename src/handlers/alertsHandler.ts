@@ -2797,10 +2797,10 @@ const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFee
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
- * A feed with `withholdAllClear` (the Philippines, the Solomon Islands, Costa Rica, Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
+ * A feed with `withholdAllClear` (the Philippines, the Solomon Islands, Costa Rica, Madagascar, Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
  * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
  * the header, also above a list of warnings, which must not look complete either. With `scopeEmptyAnswerToFeed`
- * (the Philippines, the Solomon Islands, Costa Rica, the Dominican Republic, Algeria) an answer with no warning speaks for the feed alone, because an
+ * (the Philippines, the Solomon Islands, Costa Rica, Madagascar, the Dominican Republic, Algeria) an answer with no warning speaks for the feed alone, because an
  * alert of Google can stand below it, or a warning in force is known to be missing in the feed. With `nameAreasNotShown` (the Dominican Republic, Algeria) the warnings beyond the display
  * limit are named by area, and so are all of them at `summary`.
  *

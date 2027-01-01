@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_alerts` no longer gives an all-clear for the Solomon Islands.** On 1 January it said that there were no active warnings nationwide while heavy rain warning number nine was in force for all provinces. The Solomon Islands Meteorological Service had not put that warning into the feed that this server reads, nor three earlier ones. No answer has a ✅ there now: it says that a warning can be missing and gives the service's own site, https://met.gov.sb/. Warnings that are in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
 - **`get_alerts` no longer gives an all-clear for more countries where a warning can be missing from the feed that this server reads.** An answer there says why and gives the service's own page. Warnings in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
   - **Costa Rica:** after IMN's warning of strong wind of 30 December, the feed had nothing about it for about 23 hours, and on eight earlier days of December IMN's warning was not in the feed that day.
+  - **Madagascar:** the weather service has a separate alert system for cyclones, and the feed held no message when cyclone Gezani struck in February 2026.
 
 ### Changed
 

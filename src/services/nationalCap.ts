@@ -682,7 +682,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text can name the wrong half of the island, and only the description corrects it.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // Strong evidence, not proof. Gezani struck Toamasina on 10 February 2026, and the feed held no message from
+    // 31 January to 21 April. The service's vigilance page says that cyclones have a specific alert system. Of 345
+    // messages only those on Ewetse and Fytia (January 2026) name a cyclone. The limit: no dated warning of the
+    // service itself from those days of February was read.
+    withholdAllClear:
+      'Météo Madagascar has a separate alert system for cyclones, and this feed held no message when cyclone Gezani struck in February 2026, so a warning can be missing here (its own page: https://www.meteomadagascar.mg/vigilance/).',
+    scopeEmptyAnswerToFeed: true
   },
   ng: {
     name: 'Nigeria',
