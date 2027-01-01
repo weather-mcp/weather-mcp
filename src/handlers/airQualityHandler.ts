@@ -115,6 +115,16 @@ function mainPollutantLine(
   return names.length > 0 ? `**Main pollutant:** ${names.join(' and ')}\n` : '';
 }
 
+/**
+ * The US AQI's particle part is a 24-hour mean, and the PM2.5 printed below it is the hour's, so fresh smoke can
+ * stand under a mild category. Under the US AQI as the main index only: the European one follows the hour.
+ */
+function particleMeanLine(current: OpenMeteoAirQualityCurrentData): string {
+  if (!Number.isFinite(current.us_aqi_pm2_5 ?? NaN)) return '';
+  const hour = current.pm2_5 == null ? '' : ' The PM2.5 below is for this hour.';
+  return `*The particle part of this index is a 24-hour mean, so it lags when smoke arrives or clears.${hour}*\n\n`;
+}
+
 /** Same for UV: `decimals` is what the render site passes to toFixed (0 => Math.round). */
 function bandUv(raw: number, decimals: 0 | 1): { shown: number; category: UVIndexCategory } {
   const shown = decimals === 0 ? Math.round(raw) : displayValue(raw, decimals);
@@ -123,6 +133,9 @@ function bandUv(raw: number, decimals: 0 | 1): { shown: number; category: UVInde
 
 /** The heading's displayed UV from which an hour counts as strong (the WHO protection level). */
 const STRONG_UV_SHOWN = 3;
+
+/** The UV of a day whose known peak is low and whose hours are not all there. */
+const UV_NOT_KNOWN = ' · UV not known (data incomplete)';
 
 /** One-line footnote for the UV hours line, printed once per response. */
 const UV_HOURS_FOOTNOTE =
@@ -534,6 +547,7 @@ function formatAirQuality(
     output += `**Category:** ${category.level} (${category.color})\n`;
     output += mainPollutantLine(current, true, shown);
     output += `**Description:** ${category.description}\n\n`;
+    output += particleMeanLine(current);
     output += `**Health Implications:**\n${category.healthImplications}\n\n`;
     if (category.cautionaryStatement !== 'None') {
       output += `⚠️ **Caution:** ${category.cautionaryStatement}\n\n`;
@@ -554,6 +568,10 @@ function formatAirQuality(
     if (category.cautionaryStatement !== 'None') {
       output += `⚠️ **Caution:** ${category.cautionaryStatement}\n\n`;
     }
+  }
+
+  if (current.us_aqi == null && current.european_aqi == null) {
+    output += `*No US or European air quality index is available for this point and hour. This says nothing about the air.*\n\n`;
   }
 
   // primaryIsUs differs from useUSAQI only when a block rendered on the other scale
@@ -959,12 +977,17 @@ function formatHourlyForecast(
       const { shown: uvShown, category: uvCategory } = bandUv(dayPeakUV, 0);
       const peak = ` · UV ${uvShown} (${uvCategory.level})`;
       if (daylight.known) uvClause = peak;
-      else uvClause = uvShown < STRONG_UV_SHOWN ? ' · UV not known (data incomplete)' : `${peak} or higher (data incomplete)`;
+      else uvClause = uvShown < STRONG_UV_SHOWN ? UV_NOT_KNOWN : `${peak} or higher (data incomplete)`;
       dayPeakUvShown = uvShown;
     }
 
+    // Hours that ended before the first one shown are not in `dayEntries`, so they are not missing.
+    const isPeakKnown = isWhole && dayEntries.every((i) => aqiAt(i) !== undefined);
+    // A heading that says "data incomplete" of its UV has the words on the AQI in a line of their own.
+    const isSaidBelow = isWhole && !isPeakKnown && uvClause === UV_NOT_KNOWN;
     const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
-    output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${isWhole ? '' : ' or higher (data incomplete)'}${uvClause}\n\n`;
+    output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${isPeakKnown || isSaidBelow ? '' : ' or higher (data incomplete)'}${uvClause}\n\n`;
+    if (isSaidBelow) output += `*The AQI peak is ${peakShown} or higher (data incomplete).*\n\n`;
 
     const uvLine = uvStrongHoursLine(times, dayEntries, uvAt, daylight, dayPeakUvShown, timeFormat);
     if (uvLine) {
