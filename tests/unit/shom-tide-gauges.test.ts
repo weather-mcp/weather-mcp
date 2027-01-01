@@ -239,6 +239,14 @@ describe('the readings', () => {
     });
   });
 
+  it('gives no change from a run of one height that the start of the answer cuts off', () => {
+    const rows = (flat: number): Array<[number, string]> =>
+      Array.from({ length: 76 }, (_v, i) => [240 - i, i >= flat && i < 20 ? '5.825' : (4 + i / 100).toFixed(3)]);
+    expect(shomLevelNow(BREST, answer(rows(0)), NOW)).toEqual({ timeMs: NOW - 165 * MINUTE, metres: 4.75 });
+    // The same height for 19 minutes, and another one before it: a slack tide, which has a change.
+    expect(shomLevelNow(BREST, answer(rows(1)), NOW)?.changeMetres).toBeCloseTo(-1.075, 6);
+  });
+
   it('gives one result for any order of the rows, also with three rows of one minute', () => {
     const times: Array<[number, string]> = [[63, '3.00'], [63, '6.00'], [63, '3.00'], [20, '4.10'], [3, '4.00'], [3, '4.00']];
     for (const rows of [times, [...times].reverse(), [...times.slice(1), ...times.slice(0, 1)]]) {

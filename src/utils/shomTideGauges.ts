@@ -306,7 +306,7 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
   if (newest === undefined) return null;
   if (!isShomLevelCurrent(newest, nowMs)) return null;
   const { timeMs } = newest;
-  const sound = soundHeights(rows);
+  const { sound, opening } = soundHeights(rows);
   const metres = sound.get(timeMs);
   if (metres === undefined) return null;
 
@@ -314,7 +314,7 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
   const hourBefore = timeMs - HOUR_MS;
   const gapOf = (row: { timeMs: number }): number => Math.abs(row.timeMs - hourBefore);
   const smallestGap = Math.min(...rows.map(gapOf));
-  const references = rows.filter((row) => gapOf(row) === smallestGap).map((row) => sound.get(row.timeMs));
+  const references = rows.filter((row) => gapOf(row) === smallestGap).map((row) => (opening.has(row.timeMs) ? undefined : sound.get(row.timeMs)));
   const before = smallestGap <= CHANGE_TOLERANCE_MS && !references.includes(undefined) ? references[0] : undefined;
   return { timeMs, metres, ...(before !== undefined ? { changeMetres: metres - before } : {}) };
 }
@@ -324,21 +324,26 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
  * are first made one instant each, so their order says nothing. An instant with a row that has no height, or with two
  * heights, is a hole: it has no height, and it neither ends the run of a sensor that stood still nor counts for it.
  * Every instant of such a run is out.
+ *
+ * `opening`: the instants of a shorter run with which the answer begins. It can have begun before the answer, so nobody
+ * knows whether the sensor stood still, and the change does not use it.
  */
-function soundHeights(rows: ShomReadings['rows']): Map<number, number> {
+function soundHeights(rows: ShomReadings['rows']): { sound: Map<number, number>; opening: ReadonlySet<number> } {
   const instants = new Map<number, number | undefined>();
   for (const { timeMs, metres } of rows) {
     instants.set(timeMs, !instants.has(timeMs) || instants.get(timeMs) === metres ? metres : undefined);
   }
   const heights = [...instants].filter((instant): instant is [number, number] => instant[1] !== undefined);
   const sound = new Map(heights);
+  let opening: ReadonlySet<number> = new Set();
   for (let start = 0, end = 0; start < heights.length; start = end) {
     while (end < heights.length && heights[end]?.[1] === heights[start]?.[1]) end++;
     const times = heights.slice(start, end).map(([timeMs]) => timeMs);
     const lasted = (times[times.length - 1] ?? 0) - (times[0] ?? 0);
     if (times.length >= SHOM_STUCK_MIN_ROWS && lasted >= SHOM_STUCK_MS) times.forEach((timeMs) => sound.delete(timeMs));
+    else if (start === 0 && times.length > 1 && lasted < SHOM_STUCK_MS) opening = new Set(times);
   }
-  return sound;
+  return { sound, opening };
 }
 
 // ---------------------------------------------------------------------------
