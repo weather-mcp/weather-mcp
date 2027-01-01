@@ -44,7 +44,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
-import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 
 type Code = 'ph' | 'th' | 'tc';
 
@@ -189,7 +189,7 @@ function expectOnlyCounted(text: string): void {
   expect(text).not.toContain('Headline');
 }
 
-usePlainPhilippineFeed();
+usePlainFeeds('ph', 'tc');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -258,7 +258,7 @@ describe('a national warning whose status cannot be read', () => {
     ['an ended warning', { a: { status: DAMAGED, expires: ENDED } }],
     ['a Cancel', { a: { status: DAMAGED, msgType: 'Cancel', names: 'x' } }],
     ['a warning that a readable Cancel ends', { a: { status: DAMAGED }, c: { msgType: 'Cancel', names: 'a' } }],
-    ['a readable test', { a: { status: 'Test' } }]
+    ['a readable test that has ended', { a: { status: 'Test', expires: ENDED } }]
   ])('%s leaves the ✅', async (_name, docs) => {
     serve('ph', docs);
     const text = await alerts(service());

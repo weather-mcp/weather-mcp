@@ -291,9 +291,9 @@ describe('the shipped entry', () => {
     expect(isNationalCapCountry('do')).toBe(true);
   });
 
-  it('is, with the Philippines, the Solomon Islands, Costa Rica, Madagascar, Botswana and Algeria, the only feed whose empty answer speaks for the feed alone', () => {
+  it('is one of these feeds, the only ones whose empty answer speaks for the feed alone', () => {
     const scoped = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].scopeEmptyAnswerToFeed !== undefined);
-    expect(scoped).toEqual(['ph', 'sb', 'bw', 'mg', 'cr', 'do', 'dz']);
+    expect(scoped).toEqual(['ph', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'cr', 'pa', 'ly', 'qa', 'bh', 'tz', 'do', 'dz']);
   });
 });
 
@@ -306,8 +306,7 @@ describe.each(CALLERS)('the Dominican Republic with no key, through %s', (_name,
   describe('with no warning in force, the whole answer is that INDOMET lists none, and why that is no all-clear', () => {
     it.each<[string, Doc[]]>([
       ['an empty index', []],
-      ['only an expired warning', [{ ...IN_FORCE, expires: '2026-10-20T15:00:00-04:00' }]],
-      ['only a test message', [{ ...IN_FORCE, status: 'Test' }]]
+      ['only an expired warning', [{ ...IN_FORCE, expires: '2026-10-20T15:00:00-04:00' }]]
     ])('%s', async (_label, docs) => {
       for (const detail of DETAILS) {
         serve(NOW, docs);
@@ -316,6 +315,15 @@ describe.each(CALLERS)('the Dominican Republic with no key, through %s', (_name,
         expect(text).not.toMatch(/nationwide|for this point|This is not a complete list/);
       }
     });
+  });
+
+  it('with only a test message, one line names it above the same answer', async () => {
+    for (const detail of DETAILS) {
+      serve(NOW, [{ ...IN_FORCE, status: 'Test' }]);
+      const [before, after] = (await textOf(call, detail)).split(EMPTY);
+      expect(after).toBeDefined();
+      expect(before).toMatch(/18\.4700, -69\.9000\n\n⚠️ \*1 message in the INDOMET feed is marked as a test, so it is not listed as a warning: ".+"\. Some services have sent real warnings marked this way — this is not an all-clear\.\*\n\n$/);
+    }
   });
 
   it('June 2026: a warning in force that has left the index of 50 is not denied', async () => {

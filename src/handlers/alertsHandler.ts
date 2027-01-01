@@ -129,6 +129,7 @@ import {
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { filterActiveCapWarnings } from '../utils/capParse.js';
+import { capTestWord, type CapTestWord } from '../utils/capTestWord.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
 import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, isForPointZone, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
@@ -2733,6 +2734,40 @@ function unservedPlaceHeadline(alertKind: 'weather alert' | 'public weather aler
   return `ℹ️ **No active ${alertKind} found for this point. This is not an all-clear.**\n\n`;
 }
 
+/** What a service calls a message that is not real, by its CAP status. */
+const TEST_KINDS: Record<CapTestWord, string> = {
+  Test: 'a test',
+  Exercise: 'an exercise',
+  System: 'a system message',
+  Draft: 'a draft'
+};
+
+/** `as a test`, or `as a test or an exercise`, for these messages. */
+function testKinds(messages: readonly NationalCapWarning[]): string {
+  const words = new Set(messages.map(({ status }) => capTestWord(status) ?? 'Test'));
+  return `as ${[...words].map(word => TEST_KINDS[word]).join(' or ')}`;
+}
+
+/** How many messages marked as a test the line names. */
+const TEST_NAMES_CAP = 3;
+
+/**
+ * The line on messages that the service marked as a test and that would be in force now if they were real. It gives
+ * their headlines, without which a reader could not look the matter up, as a line of hazards prints a name. Those that
+ * read the same after the cut are named once.
+ */
+function testMessagesLine(messages: readonly NationalCapWarning[], publisher: string, hasEditions: boolean): string {
+  const many = messages.length > 1;
+  const names = [...new Set(messages.flatMap(({ headline, event }) => hazardName(headline) ?? hazardName(event) ?? []).map(cutHazardName))];
+  const further = names.length - TEST_NAMES_CAP;
+  const named = names.slice(0, TEST_NAMES_CAP).map(name => `"${name}"`).join(', ');
+  let line = `⚠️ *${messages.length} message${many ? 's' : ''} in the ${publisher} feed ${many ? 'are' : 'is'} marked ${testKinds(messages)}, `;
+  line += `so ${many ? 'they are' : 'it is'} not listed as ${many ? 'warnings' : 'a warning'}`;
+  line += named === '' ? '. ' : `: ${named}${further > 0 ? ` and ${further} more` : ''}. `;
+  line += many && hasEditions ? "Each language's message is counted on its own. " : '';
+  return `${line}Some services have sent real warnings marked this way — this is not an all-clear.*\n\n`;
+}
+
 /** The headline when nothing is drawn over the point, but `count` warnings name the place in their text. */
 function namingHeadline(count: number, name: string): string {
   return count > 1
@@ -2870,12 +2905,16 @@ function withColoursOf(
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
- * A feed with `withholdAllClear` (the Philippines, the Solomon Islands, Costa Rica, Madagascar, Botswana, Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
+ * A feed with `withholdAllClear` never gives a ✅ for any place. Its sentence is printed once in every
  * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
  * the header, also above a list of warnings, which must not look complete either. With `scopeEmptyAnswerToFeed`
- * (the Philippines, the Solomon Islands, Costa Rica, Madagascar, Botswana, the Dominican Republic, Algeria) an answer with no warning speaks for the feed alone, because an
+ * an answer with no warning speaks for the feed alone, because an
  * alert of Google can stand below it, or a warning in force is known to be missing in the feed. With `nameAreasNotShown` (the Dominican Republic, Algeria) the warnings beyond the display
  * limit are named by area, and so are all of them at `summary`.
+ *
+ * A message that the service marked as a test is no warning here, and is in no list or count. One that would be in force
+ * for this point if it were real is named in a line above the headline (`testMessagesLine`), and then there is no ✅,
+ * because some services have sent real warnings so.
  *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
@@ -2923,6 +2962,7 @@ async function handleNationalCapAlerts(
     unavailableCount,
     limitedCount = 0,
     uncertainEndCount = 0,
+    testMessages = [],
     indexTrimmed,
     documentOutcomes,
     unreadLanguages = [],
@@ -3094,6 +3134,20 @@ async function handleNationalCapAlerts(
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
+  // Messages marked as a test that could be a real warning for this point. One that is wholly drawn elsewhere is left
+  // out where a real warning drawn there would leave the ✅ too. A linked area file is never fetched for a test, so the
+  // area of such a test is not known.
+  const testsHere = testMessages.filter(
+    message =>
+      listUndrawn ||
+      message.polygons.length === 0 ||
+      message.polygonUnavailable === true ||
+      message.isReread === true ||
+      pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, message.polygons) ||
+      isDrawnNear(message.polygons, resolved.latitude, resolved.longitude) ||
+      namesThisPlace(message)
+  );
+
   // Why no answer of this feed is an all-clear. It is printed once: in the scope line where everything
   // was read and nothing is listed, else in the note under the header.
   const withheldReason = feed?.withholdAllClear;
@@ -3163,6 +3217,11 @@ async function handleNationalCapAlerts(
     // them. It stands here also when their drawn areas leave out this point.
     output += `⚠️ *${capitalize(uncertainEndClause(uncertainEndCount, ` in the ${publisher} feed`))}, `;
     output += `so the ${uncertainEndCount > 1 ? 'warnings count' : 'warning counts'} as still in force — this is not an all-clear.*\n\n`;
+  }
+
+  if (testsHere.length > 0) {
+    // One line at every detail level: none of them is a warning of this answer, and none is in a count.
+    output += testMessagesLine(testsHere, publisher, hasEditions);
   }
 
   // The naming warnings where nothing else is shown: they follow the scope sentence.
@@ -3284,7 +3343,9 @@ async function handleNationalCapAlerts(
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${statesHint}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
-      const quiet = 'no active warnings nationwide';
+      const quiet = testsHere.length > 0
+        ? `no active warnings nationwide apart from the message${testsHere.length > 1 ? 's' : ''} above marked ${testKinds(testsHere)}`
+        : 'no active warnings nationwide';
       if (unserved) {
         const scope = warnings.length > 0 ? notDrawnScope : quiet;
         output += namedAs !== undefined && naming.length > 0
@@ -3305,7 +3366,9 @@ async function handleNationalCapAlerts(
         output += `*Checked against ${checkedAgainst} — ${scope}. ${withheldReason}*\n\n`;
       } else {
         const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
-        output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
+        output += testsHere.length > 0
+          ? unservedPlaceHeadline('weather alert')
+          : `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
         output += `*Checked against ${checkedAgainst} — ${scope}.*\n\n`;
       }
     }

@@ -966,6 +966,7 @@ export interface CapMergeFields extends CapAreaFields {
   linkedPolygonUrl?: string;
   largeOutline?: LargeOutline;
   colour?: CapWarningColour;
+  furtherTexts?: unknown[];
 }
 
 /** Both lists in order, `first` first, with exact duplicates (by `keyOf`) dropped. */
@@ -1013,6 +1014,9 @@ export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T)
   const colour = highestCapColour([first.colour, duplicate.colour]);
   if (colour !== undefined) {
     merged.colour = colour;
+  }
+  if (first.furtherTexts || duplicate.furtherTexts) {
+    merged.furtherTexts = [...(first.furtherTexts ?? []), ...(duplicate.furtherTexts ?? [])];
   }
   const isWaiting = (copy: T): boolean => copy.linkedPolygonUrl !== undefined && copy.polygons.length === 0;
   if (first.linkedPolygonUrl !== duplicate.linkedPolygonUrl && (isWaiting(first) || isWaiting(duplicate))) {

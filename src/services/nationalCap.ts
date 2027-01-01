@@ -221,6 +221,7 @@ import {
   countOtherCapBlocks,
   filterActiveCapWarnings,
   judgeActiveCapWarnings,
+  testMessagesInForce,
   flattenCapAlert,
   isAllowedFeedUrl,
   isHtmlIndexBody,
@@ -539,7 +540,12 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // no `-en`: 6 of the 6 references in the 18 readable English documents of 2026 (read 2026-12-20). The
     // same reference in the Thai copy is correct. The old message is saved for three of the six, and its
     // sender and send time match the reference exactly.
-    referenceIdentifierSuffix: '-en'
+    referenceIdentifierSuffix: '-en',
+    // Likely, not proven. All 40 saved messages are about heavy rain. A press report (search text only) names a warning
+    // of TMD's southern centre for waves of 2 to 4 m, 26 to 29 December 2026; the list of those days was not saved.
+    withholdAllClear:
+      "Only heavy rain warnings have been seen in this list, so a warning of another kind (strong wind, high waves, storms) can be missing here (TMD's own site: https://www.tmd.go.th).",
+    scopeEmptyAnswerToFeed: true
   },
   sb: {
     name: 'Solomon Islands',
@@ -623,7 +629,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     omitSenderName: true,
     // 82 of 84 area texts say only "Turks and Caicos Islands" (test messages not counted, history read
     // 2026-12-19). Which waters or coasts are meant is in the description, where the warning says it.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // One case in 88 English messages: the advisory of 19 October 2026 says "to 8 PM October 21st" and its `expires` is
+    // 19 October 20:00, in all three languages. So nothing was in force in the feed for 48 hours. No page of the
+    // government with its warnings was found, so the sentence does not say that the site has them.
+    withholdAllClear:
+      "TCI Emergency Alerts has ended a warning in this feed two days before its own text did (October 2026), so a warning can be missing here (the government's site: https://www.gov.tc/).",
+    scopeEmptyAnswerToFeed: true
   },
   bw: {
     name: 'Botswana',
@@ -673,7 +685,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is a broad zone, and the districts are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // The next message on a hazard often comes after the last one has ended: 88 gaps of 5 minutes to 2.5 hours in
+    // 2026, 49 hours together, most of them on small craft cautions. On 10 November 2026 one message of such a
+    // run has the status `Test`, between two `Actual` ones with the same headline.
+    withholdAllClear:
+      'The National Meteorological Service of Belize often renews a warning in this feed only after the earlier one has ended, so a warning can be missing here (its own site: https://nms.gov.bz/).',
+    scopeEmptyAnswerToFeed: true
   },
   mg: {
     name: 'Madagascar',
@@ -787,7 +805,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is a broad coast or slope, and the description says more.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // IMHPA marked a real warning as a test. The message of 17 September 2026 (72 hours of rain and storms, until
+    // 20 September 23:59) has the status `Test`. The next one, of 21 September, calls itself its extension, and the
+    // press of 18 September gives the warning with the same end (Telemetro). No `Actual` message covers that time.
+    // The note "No se colocó el estatus" proves nothing: it stands on `Actual` messages too. IMHPA's own site was not read.
+    withholdAllClear:
+      'IMHPA has sent a real warning through this feed marked as a test (rain and storms, 17 to 20 September 2026), so a warning can be missing here (its own site: https://www.imhpa.gob.pa).',
+    scopeEmptyAnswerToFeed: true
   },
   py: {
     name: 'Paraguay',
@@ -826,7 +851,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is a broad part of the country, and the towns are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // Likely, not proven. A message on wind of 30 to 40 knots and waves of 5 to 6 m was sent twice on 29 November 2026,
+    // both times with the status `Test` and never as `Actual`. Nothing outside the feed confirms it, and no site of
+    // the service was found, so none is named.
+    withholdAllClear:
+      'A message about strong wind and high waves (29 November 2026) stood in this feed only marked as a test, so a warning can be missing here.',
+    scopeEmptyAnswerToFeed: true
   },
   qa: {
     name: 'Qatar',
@@ -857,7 +888,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is always the whole country, and the description says which waters are meant.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // Likely, not proven. Headlines of The Peninsula name warnings of the department for strong wind and high seas (17
+    // and 18 March, 6 May, 9 July 2026). The feed had nothing in either language from 10 to 23 March, from 22 April to
+    // 10 May and from 6 June to 16 July. The articles were not read, and the department's site did not answer.
+    withholdAllClear:
+      "Press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in this feed, so a warning can be missing here (the department's own site: https://www.qweather.gov.qa).",
+    scopeEmptyAnswerToFeed: true
   },
   bh: {
     name: 'Bahrain',
@@ -888,7 +925,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // The English `senderName` is a user account and not an office.
     omitSenderName: true,
     // The area text is always the kingdom "and nearby areas".
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // 42 messages in each language since January 2025 have the status `Test` and the wording of a usual warning
+    // ("Strong NW'ly winds reaching 25kt at times"). Eight of them, 6 July to 19 December 2026, had no `Actual` one beside
+    // them. The limit: the service's own page of those days was not seen, so the sentence says what the feed shows.
+    withholdAllClear:
+      'The Bahrain Meteorological Directorate has sent messages with the text of a usual warning through this feed marked as tests, so a warning can be missing here (its own site: https://www.bahrainweather.gov.bh/).',
+    scopeEmptyAnswerToFeed: true
   },
   tz: {
     name: 'Tanzania',
@@ -919,7 +962,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     descriptionAtStandard: true,
     // 2 of the 580 documents of 2025 and 2026, one in each language, are new warnings that expired before
     // they were sent.
-    discloseImpossibleExpiry: true
+    discloseImpossibleExpiry: true,
+    // Likely, not proven. Press reports, seen as search results only, name advisories of heavy rain for the coast and
+    // the islands for 25 to 30 December 2026. The newest messages of the feeds were then of 12 December (English) and
+    // 16 November (Swahili).
+    withholdAllClear:
+      'Press reports name advisories of heavy rain for late December 2026 that were not in this feed, so a warning can be missing here (its own page: https://www.meteo.go.tz/pages/severe-weather-alerts).',
+    scopeEmptyAnswerToFeed: true
   },
   cm: {
     name: 'Cameroon',
@@ -1932,7 +1981,7 @@ export class NationalCapService {
     });
     let joined: NationalCapResult;
     try {
-      joined = this.joinEditions(editions, outcomes);
+      joined = this.joinEditions(editions, outcomes, this.now());
     } catch (error) {
       throw noteRefused(error, remember);
     }
@@ -2011,7 +2060,7 @@ export class NationalCapService {
     if (added.length === 0) {
       return undefined;
     }
-    const joined = this.joinEditions(editions, filledOutcomes);
+    const joined = this.joinEditions(editions, filledOutcomes, this.now());
     const asRead = this.earlierWarnings(editions, outcomes, new Map(earlierLists));
     const completed = this.earlierWarnings(editions, filledOutcomes, filledLists);
     const earlierRead = asRead.concat(completed.filter(({ language }) => !asRead.some(entry => entry.language === language)))
@@ -2058,11 +2107,13 @@ export class NationalCapService {
    * Join the settled reads of a feed's language editions, in edition order. Nothing is filtered here:
    * each edition's lifecycle filter has run over its own messages only, so an `Update` or `Cancel`
    * cannot retire a message of another language. Each warning is a copy, so `editionLanguage` never
-   * reaches a cached record. What an edition gave to an earlier read is not joined here (`earlierWarnings`).
+   * reaches a cached record. The messages marked as a test are judged here, all at `now`, because an edition that was
+   * read first can hold one that has ended since. What an edition gave to an earlier read is not joined here (`earlierWarnings`).
    */
   private joinEditions(
     editions: FeedEdition[],
-    outcomes: PromiseSettledResult<EditionRead>[]
+    outcomes: PromiseSettledResult<EditionRead>[],
+    now: Date
   ): NationalCapResult {
     const [main] = outcomes;
     if (main.status === 'rejected' && outcomes.every(outcome => outcome.status === 'rejected')) {
@@ -2071,6 +2122,7 @@ export class NationalCapService {
     }
 
     const warnings: NationalCapWarning[] = [];
+    const testMessages: NationalCapWarning[] = [];
     const documentOutcomes = { loaded: 0, unusable: 0, refused: 0, unreachable: 0, unsettled: 0 };
     const unreadLanguages: string[] = [];
     let unavailableCount = 0;
@@ -2084,8 +2136,9 @@ export class NationalCapService {
         unreadLanguages.push(editions[index].languageName);
         return;
       }
-      const { result } = outcome.value;
+      const { result, list } = outcome.value;
       warnings.push(...copiesOfEdition(result.warnings, editions[index], editions));
+      testMessages.push(...testMessagesInForce(list.warnings, now));
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;
@@ -2107,6 +2160,7 @@ export class NationalCapService {
       documentOutcomes,
       ...(limitedCount > 0 ? { limitedCount } : {}),
       ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
+      ...(testMessages.length > 0 ? { testMessages } : {}),
       ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
     };
   }
@@ -3435,6 +3489,7 @@ function viewAt(list: CachedList, now: Date, feed: NationalCapFeed): NationalCap
       : warning
   );
   const uncertainEndCount = feed.discloseImpossibleExpiry === true ? warnings.filter(hasUncertainExpiry).length : 0;
+  const testMessages = testMessagesInForce(list.warnings, now);
   return {
     warnings,
     unavailableCount: unavailableAt(list, now, feed),
@@ -3446,7 +3501,8 @@ function viewAt(list: CachedList, now: Date, feed: NationalCapFeed): NationalCap
     // A copy: the cached counts are never handed to a caller to mutate.
     documentOutcomes: { ...list.documentOutcomes },
     ...(list.limitedCount > 0 ? { limitedCount: list.limitedCount } : {}),
-    ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
+    ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
+    ...(testMessages.length > 0 ? { testMessages } : {})
   };
 }
 

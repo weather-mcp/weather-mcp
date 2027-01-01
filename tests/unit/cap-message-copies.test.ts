@@ -276,6 +276,25 @@ describe('mergeCapCopies: joined references', () => {
   });
 });
 
+describe('mergeCapCopies: further texts of a message marked as a test', () => {
+  const A = { headline: 'A' };
+  const B = { headline: 'B' };
+  const holding = (...furtherTexts: Array<typeof A>): NationalCapWarning =>
+    deepFreeze(makeWarning({ status: 'Test', ...(furtherTexts.length > 0 && { furtherTexts }) }));
+
+  it.each([
+    ['only the first copy', holding(A), holding(), [A]],
+    ['only the second copy', holding(), holding(B), [B]],
+    ['both copies', holding(A), holding(B), [A, B]]
+  ])('keeps those of %s', (_name, first, second, expected) => {
+    expect(mergeCapCopies(first, second).furtherTexts).toEqual(expected);
+  });
+
+  it('adds no field when neither copy has one', () => {
+    expect(mergeCapCopies(holding(), holding())).not.toHaveProperty('furtherTexts');
+  });
+});
+
 describe('mergeCapCopies: linked polygons', () => {
   const loaded = (url: string, ring: Ring): NationalCapWarning =>
     makeWarning({ linkedPolygonUrl: url, polygons: [ring] });

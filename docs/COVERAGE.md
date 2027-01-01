@@ -251,7 +251,7 @@ In every country in this list except the Philippines, the Solomon Islands and Al
 
 Warnings are in Spanish for Costa Rica, Ecuador, Panama, Paraguay and the Dominican Republic and in Arabic for Libya, shown as published with no translation. The Algerian service sends each warning in French, English and Arabic, and its English text is shown.
 
-Six countries send each language through a feed of its own: the Turks and Caicos Islands (English, Haitian Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili) and Cameroon (French and English). The server reads every feed, a ✅ needs every feed, and a feed that could not be read is named. In Qatar, Tanzania, Cameroon and Egypt each message is listed on its own, so one warning can appear once in each language.
+Six countries send each language through a feed of its own: the Turks and Caicos Islands (English, Haitian Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili) and Cameroon (French and English). The server reads every feed, and a feed that could not be read is named. In Qatar, Tanzania, Cameroon and Egypt each message is listed on its own, so one warning can appear once in each language.
 
 The Philippines, the Solomon Islands, Cameroon, Egypt, the Dominican Republic and Algeria never get a ✅: only flood advisories and tropical cyclone warnings have been seen in PAGASA's list, the Solomon Islands service does not put every warning into its feed (its own site: https://met.gov.sb/), Cameroon ends some warnings hours before their own text does, Egypt sends few warnings through its feeds, INDOMET's list for the Dominican Republic holds only its recent messages, 50 at most, almost all about floods and heavy rain, and the Algerian list could not be compared with the weather office's own warning map (https://ametvigilance.meteo.dz). When more Dominican or Algerian warnings are in force than an answer shows, it names the areas of the rest.
 
@@ -260,6 +260,18 @@ These countries never get a ✅ either:
 - **Costa Rica:** IMN does not put every warning into its feed, or puts it there hours later. Its own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos
 - **Madagascar:** Météo Madagascar has a separate alert system for cyclones, and its feed held no message when cyclone Gezani struck in February 2026. Its own page: https://www.meteomadagascar.mg/vigilance/
 - **Botswana:** the service has left warnings out of its feed before (floods of February 2025). Its own site: https://www.meteo.gov.bw
+- **Panama:** IMHPA has sent a real warning through its feed marked as a test (rain and storms, 17 to 20 September 2026). Its own site: https://www.imhpa.gob.pa
+- **Turks and Caicos Islands:** a warning ended in the feed two days before its own text did (October 2026). The government's site: https://www.gov.tc/
+- **Belize:** the service often renews a warning in its feed only after the earlier one has ended. Its own site: https://nms.gov.bz/
+- **Bahrain:** the service has sent messages with the text of a usual warning through its feeds marked as tests. Its own site: https://www.bahrainweather.gov.bh/
+- **Thailand** (matched by area): only heavy rain warnings have been seen in TMD's list, so a warning of strong wind, high waves or storms can be missing. Its own site: https://www.tmd.go.th
+
+### Messages marked as a test
+
+National weather services mark some messages in their CAP feeds as a test. They are not listed as warnings. Some of them were real warnings (Panama, September 2026), so in every country with a national CAP feed, one that would be in force now is named in a line, and the answer is then no all-clear. India and Argentina were not looked at for such messages; the same rule holds there.
+- **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in its feeds. The department's own site: https://www.qweather.gov.qa
+- **Tanzania:** press reports name advisories of heavy rain for late December 2026 that were not in its feeds. Its own page: https://www.meteo.go.tz/pages/severe-weather-alerts
+- **Libya:** a message about strong wind and high waves (29 November 2026) stood in its feed only marked as a test. No site of the service was found.
 
 ### Warnings whose area cannot be loaded
 

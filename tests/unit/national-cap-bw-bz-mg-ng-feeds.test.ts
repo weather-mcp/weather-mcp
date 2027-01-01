@@ -464,6 +464,7 @@ const notLoaded = (feed: Feed): string =>
 
 /** Why no answer of a feed is an all-clear: a warning of the service can be missing from it. */
 const WITHHELD: Record<string, string> = {
+  bz: 'The National Meteorological Service of Belize often renews a warning in this feed only after the earlier one has ended, so a warning can be missing here (its own site: https://nms.gov.bz/).',
   bw: 'The Botswana Department of Meteorological Services has left warnings out of this feed before (floods of February 2025), so a warning can be missing here (its own site: https://www.meteo.gov.bw).',
   mg: 'Météo Madagascar has a separate alert system for cyclones, and this feed held no message when cyclone Gezani struck in February 2026, so a warning can be missing here (its own page: https://www.meteomadagascar.mg/vigilance/).'
 };
@@ -618,15 +619,26 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
           [{ ...feed.active, msgType: 'Cancel', references: tripleOf(target) }, target]
         ],
         ['an expired warning', [{ ...feed.active, expires: feed.expired }]],
-        ['a Test message', [{ ...feed.active, status: 'Test' }]]
+        ['an expired Test message', [{ ...feed.active, status: 'Test', expires: feed.expired }]]
       ])('does not show %s, and reads the rest as quiet', async (_label, docs) => {
         serveDocs(feed, docs);
         const text = await call(feed, feed.inside);
 
         expectQuiet(feed, text);
+        expect(text).not.toContain('not listed as a warning');
         expect(text).not.toContain('could not be loaded');
         // Every document was read, so the answer comes from the lifecycle rules.
         expect(requested()).toEqual([indexUrl(feed), ...docs.map((_, n) => docUrl(feed, n))]);
+      });
+
+      it('a Test message alone is no warning: one line names it, and there is no all-clear', async () => {
+        serveDocs(feed, [{ ...feed.active, status: 'Test' }]);
+        const text = await call(feed, feed.inside);
+
+        expect(text).toContain(`⚠️ *1 message in the ${feed.publisher} feed is marked as a test, so it is not listed as a warning`);
+        expect(text).not.toContain('✅');
+        expect(text).not.toContain(COUNTRY_LEVEL_LINE);
+        expect(text).not.toContain('**Severity:**');
       });
 
       it('shows the new half of an Update pair and not the old one', async () => {

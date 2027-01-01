@@ -51,6 +51,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 type Code = 'th' | 'sb' | 'ar' | 'tc';
@@ -405,6 +406,9 @@ function impossibleWarns(): unknown[] {
     .map(call => call[1]);
 }
 
+// The rules below hold on any feed; what the shipped entry says itself is in `national-cap-thailand-feed.test.ts`.
+usePlainFeeds('th');
+
 beforeEach(() => {
   vi.useFakeTimers();
   mockGet.mockReset();
@@ -609,6 +613,8 @@ describe('ar does not count an ended period that was sent again', () => {
 });
 
 describe('tc does not count its test message', () => {
+  usePlainFeeds('tc');
+
   it.each(CALLERS)('through %s: the all-clear', async (_name, call) => {
     vi.setSystemTime(new Date('2025-07-03T18:10:00-04:00'));
     serve('tc', [TC_TEST_MESSAGE]);

@@ -327,9 +327,22 @@ const requested = (): string[] => mockGet.mock.calls.map(call => call[0] as stri
 
 const JOINED_NOTE = '*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*';
 const SEPARATE_NOTE = "*Each language's message is counted on its own, so one warning can be counted more than once.*";
-const allClear = (c: Country): string => `✅ **No active weather alerts for your location in ${c.name}.**`;
+/** Why no answer of a feed is an all-clear. */
+const WITHHELD: Record<string, string> = {
+  tz: 'Press reports name advisories of heavy rain for late December 2026 that were not in this feed, so a warning can be missing here (its own page: https://www.meteo.go.tz/pages/severe-weather-alerts).',
+  qa: "Press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in this feed, so a warning can be missing here (the department's own site: https://www.qweather.gov.qa).",
+  bh: 'The Bahrain Meteorological Directorate has sent messages with the text of a usual warning through this feed marked as tests, so a warning can be missing here (its own site: https://www.bahrainweather.gov.bh/).'
+};
+const withheldFields = (code: string): object =>
+  WITHHELD[code] === undefined ? {} : { withholdAllClear: WITHHELD[code], scopeEmptyAnswerToFeed: true };
+/** The two lines of a quiet answer: the all-clear, but for a feed in `WITHHELD`. */
+const quietHeadline = (c: Country): string =>
+  WITHHELD[c.code] === undefined
+    ? `✅ **No active weather alerts for your location in ${c.name}.**`
+    : `ℹ️ **No active warning found in ${c.publisher}'s feed. This is not an all-clear.**`;
 const checkedBoth = (c: Country): string =>
-  `*Checked against ${c.publisher}'s public CAP feeds in English and ${c.other.name} — no active warnings nationwide.*`;
+  `*Checked against ${c.publisher}'s public CAP feeds in English and ${c.other.name}` +
+  (WITHHELD[c.code] === undefined ? ' — no active warnings nationwide.*' : `. ${WITHHELD[c.code]}*`);
 const unread = (c: Country, edition: Edition): string =>
   `⚠️ *The ${languageOf(c, edition)} edition of the ${c.publisher} feed could not be read. A warning sent only in that language is not shown — this is not an all-clear.*`;
 const oneNotLoaded = (c: Country): string =>
@@ -390,9 +403,9 @@ describe('the shipped entries', () => {
   });
 
   it('carry these values and set no other option', () => {
-    expect(NATIONAL_CAP_FEEDS.qa).toStrictEqual(common(QA));
-    expect(NATIONAL_CAP_FEEDS.bh).toStrictEqual({ ...common(BH), matchTranslations: true, omitSenderName: true });
-    expect(NATIONAL_CAP_FEEDS.tz).toStrictEqual({ ...common(TZ), discloseImpossibleExpiry: true });
+    expect(NATIONAL_CAP_FEEDS.qa).toStrictEqual({ ...common(QA), ...withheldFields('qa') });
+    expect(NATIONAL_CAP_FEEDS.bh).toStrictEqual({ ...common(BH), matchTranslations: true, omitSenderName: true, ...withheldFields('bh') });
+    expect(NATIONAL_CAP_FEEDS.tz).toStrictEqual({ ...common(TZ), discloseImpossibleExpiry: true, ...withheldFields('tz') });
   });
 
   it.each(['qa', 'bh', 'tz'])('%s is a national CAP country', code => {
@@ -401,11 +414,11 @@ describe('the shipped entries', () => {
 });
 
 describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) => {
-  it.each(COUNTRIES)('%s: both feeds quiet is an all-clear that names both languages', async (_code, c) => {
+  it.each(COUNTRIES)('%s: the answer of two quiet feeds names both languages', async (_code, c) => {
     start(c);
     for (const detail of DETAILS) {
       const text = await textOf(call, c, detail);
-      expect(lines(text)).toContain(allClear(c));
+      expect(lines(text)).toContain(quietHeadline(c));
       expect(lines(text)).toContain(checkedBoth(c));
       expect(text).not.toContain('could not be read');
     }
@@ -415,6 +428,12 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
     beforeEach(() => {
       start(c);
       serve(c, edition, [c.doc[edition]]);
+    });
+
+    it.each(DETAILS)('stands under the note that the list is not complete, where the service leaves warnings out, at %s', async detail => {
+      const text = await textOf(call, c, detail);
+      const note = `⚠️ *${WITHHELD[c.code]} This is not a complete list.*`;
+      expect(lines(text).filter(line => line === note)).toHaveLength(WITHHELD[c.code] === undefined ? 0 : 1);
     });
 
     it('is counted once at summary, with no all-clear', async () => {
@@ -447,7 +466,11 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
     it.each(DETAILS)('and nothing in force: it is named and there is no all-clear, at %s', async detail => {
       const text = await textOf(call, c, detail);
       expect(lines(text)).toContain(unread(c, edition));
-      expect(lines(text)).toContain('ℹ️ **No alert in force among those that could be read.**');
+      expect(lines(text)).toContain(
+        WITHHELD[c.code] === undefined
+          ? 'ℹ️ **No alert in force among those that could be read.**'
+          : `ℹ️ **No alert in force among those of ${c.publisher}'s feed that could be read.**`
+      );
       expect(lines(text)).toContain(
         `*Checked against ${c.publisher}'s public CAP feed in ${languageOf(c, otherOf(edition))}. The ${languageOf(c, edition)} edition was not read, so this is not a full all-clear.*`
       );
@@ -602,13 +625,22 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
 
     it.each<[string, Doc[]]>([
       ['an expired one', [{ ...d, expires: d.onset, onset: d.sent }]],
-      ['a test', [{ ...d, status: 'Test' }]],
+      ['an expired test', [{ ...d, status: 'Test', expires: d.onset, onset: d.sent }]],
       ['a cancelled one', [{ ...later, msgType: 'Cancel', references: tripleOf(d) }, d]]
     ])('%s is not shown', async (label, docs) => {
-      if (label === 'an expired one') vi.setSystemTime(new Date(Date.parse(d.onset) + 60_000));
+      if (label.startsWith('an expired')) vi.setSystemTime(new Date(Date.parse(d.onset) + 60_000));
       serve(c, edition, docs);
       const text = await textOf(call, c, 'full');
-      expect(lines(text)).toContain(allClear(c));
+      expect(lines(text)).toContain(quietHeadline(c));
+      expect(text).not.toContain('not listed as a warning');
+      expect(text).not.toContain(d.description);
+    });
+
+    it('a test is not shown, and one line names it in place of an all-clear', async () => {
+      serve(c, edition, [{ ...d, status: 'Test' }]);
+      const text = await textOf(call, c, 'full');
+      expect(text).toContain(`⚠️ *1 message in the ${c.publisher} feed is marked as a test, so it is not listed as a warning`);
+      expect(text).not.toContain('✅');
       expect(text).not.toContain(d.description);
     });
 
@@ -644,14 +676,14 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
       expect(lines(text)).toContain(oneNotLoaded(TZ));
       expect(text).not.toContain('✅');
       vi.setSystemTime(new Date(Date.parse(times.sent) + 24 * 3_600_000 + 60_000));
-      expect(lines(await textOf(call, TZ, 'standard'))).toContain(allClear(TZ));
+      expect(lines(await textOf(call, TZ, 'standard'))).toContain(quietHeadline(TZ));
     });
 
     it.each(early)('control: the same dates in Qatar, %s, are only an expired warning', async (edition, times) => {
       start(QA);
       serve(QA, edition, [{ ...QA.doc[edition], ...times }]);
       vi.setSystemTime(new Date(Date.parse(times.sent) + 3_600_000));
-      expect(lines(await textOf(call, QA, 'standard'))).toContain(allClear(QA));
+      expect(lines(await textOf(call, QA, 'standard'))).toContain(quietHeadline(QA));
     });
   });
 

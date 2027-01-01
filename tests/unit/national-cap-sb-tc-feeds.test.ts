@@ -398,22 +398,21 @@ const SB_NOTE = `⚠️ *${SB_REASON} This is not a complete list.*`;
 const notLoaded = (feed: Feed): string =>
   `1 alert in the ${feed.publisher} feed could not be loaded and is not shown — this is not an all-clear for those alerts.`;
 
-/** The answer for a feed with no warning in force: the all-clear for `tc`, never one for `sb`. */
+const TC_REASON =
+  "TCI Emergency Alerts has ended a warning in this feed two days before its own text did (October 2026), so a warning can be missing here (the government's site: https://www.gov.tc/).";
+
+/** The answer for a feed with no warning in force: never an all-clear for these two. */
 function expectQuiet(feed: Feed, text: string): void {
-  if (feed.code === 'sb') {
-    expect(text).toContain(
-      "\n\nℹ️ **No active warning found in Solomon Islands Meteorological Service's feed. This is not an all-clear.**\n\n" +
-        `*Checked against Solomon Islands Meteorological Service's public CAP feed. ${SB_REASON}*\n\n`
-    );
-    expect(count(text, SB_REASON)).toBe(1);
-    expect(text).not.toContain('✅');
-    expect(text).not.toContain('nationwide');
-    expect(text).not.toContain(COUNTRY_LEVEL_LINE);
-    return;
-  }
-  expect(text).toContain(`✅ **No active weather alerts for your location in ${feed.phrase}.**`);
-  const feeds = feed.code === 'tc' ? 'public CAP feeds in English, Haitian Creole and Spanish' : 'public CAP feed';
-  expect(text).toContain(`Checked against ${feed.publisher}'s ${feeds} — no active warnings nationwide.`);
+  const [reason, feeds] = feed.code === 'sb'
+    ? [SB_REASON, 'public CAP feed']
+    : [TC_REASON, 'public CAP feeds in English, Haitian Creole and Spanish'];
+  expect(text).toContain(
+    `\n\nℹ️ **No active warning found in ${feed.publisher}'s feed. This is not an all-clear.**\n\n` +
+      `*Checked against ${feed.publisher}'s ${feeds}. ${reason}*\n\n`
+  );
+  expect(count(text, reason)).toBe(1);
+  expect(text).not.toContain('✅');
+  expect(text).not.toContain('nationwide');
   expect(text).not.toContain(COUNTRY_LEVEL_LINE);
 }
 
@@ -499,7 +498,9 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         strictIndexShape: true,
         checkQuietLinkPath: true,
         omitSenderName: true,
-        descriptionAtStandard: true
+        descriptionAtStandard: true,
+        withholdAllClear: TC_REASON,
+        scopeEmptyAnswerToFeed: true
       });
     });
 
@@ -558,6 +559,17 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       expect(count(text, DESCRIPTION_AT_FULL_CLOSING_LINE)).toBe(1);
       expect(text).not.toContain(DESCRIPTION_SHOWN_CLOSING_LINE);
     });
+  });
+
+  it.each(CALLERS)('tc: a warning in force stands under the note that the list is not complete, through %s', async (_name, call) => {
+    vi.setSystemTime(TC.now);
+    serveDocs(TC, [TC.active]);
+    for (const detail of ['summary', 'standard', 'full'] as const) {
+      const text = await call(TC, TC.outside, detail);
+      expect(count(text, `\n\n⚠️ *${TC_REASON} This is not a complete list.*\n\n`)).toBe(1);
+      expect(text).toContain(detail === 'summary' ? `${TC.severity}: 1` : `**${TC.event}**`);
+      expect(text).not.toContain('✅');
+    }
   });
 
   describe.each(CALLERS)('sb leaves warnings out of its feed, so no answer is whole, through %s', (_name, call) => {

@@ -122,6 +122,8 @@ export interface CapAlertDocument {
   references?: string;
   /** Array of info blocks (one per language). */
   info?: CapAlertInfo[];
+  /** An `<info/>` with nothing in it was left out of `info`. */
+  hasEmptyInfo?: true;
 }
 
 /**
@@ -194,6 +196,11 @@ export interface NationalCapWarning {
    * (`onlyIfNotShown`). Present only when there is one.
    */
   otherBlocks?: CapOtherBlock[];
+  /**
+   * Only on a message marked as a test: each text (`info`) besides the chosen one that is not its plain translation, and an
+   * empty entry for what cannot be read. `testMessagesInForce` alone reads it, so no count of real warnings changes.
+   */
+  furtherTexts?: Array<Pick<NationalCapWarning, 'expires' | 'responseType' | 'headline' | 'event'>>;
   /** URL with additional information. */
   web?: string;
   /** Polygons as rings of [lat, lon] coordinate pairs. */
@@ -580,6 +587,12 @@ export interface NationalCapResult {
    * field is never an all-clear, also for a point outside their areas. Present only when above 0.
    */
   uncertainEndCount?: number;
+  /**
+   * The messages marked as not real (`Test`, `Exercise`, `System`, `Draft`) that would be in force now if they were
+   * (`testMessagesInForce`, `src/utils/capParse.ts`). Not in `warnings`, nor in any count. Some services have sent real
+   * warnings so, so an answer that names one is never an all-clear. Present only when there is one.
+   */
+  testMessages?: NationalCapWarning[];
   /**
    * The names of the language editions that could not be read. A warning sent only in one of them is
    * missing from `warnings`, so a result with this field is never an all-clear. Absent when every

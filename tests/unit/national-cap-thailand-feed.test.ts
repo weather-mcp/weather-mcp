@@ -290,6 +290,10 @@ function count(text: string, needle: string): number {
   return text.split(needle).length - 1;
 }
 
+/** Why no answer of this feed is an all-clear: the warning kinds seen in it. */
+const REASON =
+  "Only heavy rain warnings have been seen in this list, so a warning of another kind (strong wind, high waves, storms) can be missing here (TMD's own site: https://www.tmd.go.th).";
+
 describe('Thailand national CAP feed (the shipped TMD map entry)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -386,24 +390,27 @@ describe('Thailand national CAP feed (the shipped TMD map entry)', () => {
       expect(s.getPublicAlerts).not.toHaveBeenCalled();
     });
 
-    it('states the all-clear with the elsewhere count for a point outside the ring', async () => {
+    it('gives no all-clear, with the elsewhere count, for a point outside the ring', async () => {
       setRoutes(TWO_ITEMS, { [URL_ACTIVE]: ACTIVE_DOC, [URL_EXPIRED]: EXPIRED_DOC });
       const s = stubs();
       const text = await call(service(), POINT_OUTSIDE, s);
 
-      expect(text).toContain('✅');
-      expect(text).toContain('1 active warning elsewhere in Thailand, none covering this point');
+      expect(text).not.toContain('✅');
+      expect(text).toContain('ℹ️ **No active weather alert found for this point. This is not an all-clear.**');
+      expect(text).toContain(`1 active warning elsewhere in Thailand, none covering this point. ${REASON}*`);
       expect(text).not.toContain('**Heavy Rain**');
       expect(s.getPublicAlerts).not.toHaveBeenCalled();
     });
 
-    it('reads a quiet live-shape channel as no active warnings nationwide, requesting only the index', async () => {
+    it('reads a quiet live-shape channel as a list with no warning, requesting only the index', async () => {
       setRoutes(QUIET);
       const s = stubs();
       const text = await call(service(), POINT_OUTSIDE, s);
 
-      expect(text).toContain('✅');
-      expect(text).toContain('no active warnings nationwide');
+      expect(text).not.toContain('✅');
+      expect(text).not.toContain('nationwide');
+      expect(text).toContain("ℹ️ **No active warning found in TMD's feed. This is not an all-clear.**");
+      expect(text).toContain(`*Checked against TMD's public CAP feed. ${REASON}*`);
       expect(requested()).toEqual([INDEX_URL]);
       expect(s.getPublicAlerts).not.toHaveBeenCalled();
     });

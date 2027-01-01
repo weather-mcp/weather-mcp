@@ -370,8 +370,8 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 | Svalbard, Jan Mayen and the sea around them | MET Norway's own list; NVE avalanche danger (Svalbard) | The point | Never |
 | Switzerland, Austria, Italian Alps, also | Avalanche danger | The region | |
 | India (NDMA SACHET), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Thailand (TMD), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService) | National CAP feed | The area each warning draws, with a 5 km margin | Yes, with [exceptions](#national-cap-feeds) |
-| Turks and Caicos Islands (TCI Emergency Alerts), Belize, Nigeria (NiMet), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya, Qatar, Bahrain, Tanzania | National CAP feed | The country | Yes: nothing in force in the whole country |
-| Philippines (PAGASA), Solomon Islands, Costa Rica (IMN), Madagascar (Météo Madagascar), Botswana, Cameroon, Egypt, Dominican Republic (INDOMET), Algeria | National CAP feed | The country | Never |
+| Nigeria (NiMet), Ecuador (INAMHI), Paraguay (DMH-DINAC) | National CAP feed | The country | Yes: nothing in force in the whole country |
+| Philippines (PAGASA), Solomon Islands, Costa Rica (IMN), Madagascar (Météo Madagascar), Botswana, Cameroon, Egypt, Dominican Republic (INDOMET), Algeria, Panama (IMHPA), Turks and Caicos Islands (TCI Emergency Alerts), Belize, Bahrain, Qatar, Tanzania, Libya | National CAP feed | The country | Never |
 | Malaysia (MET Malaysia) | National list on data.gov.my | The country | Never |
 | Japan (JMA) | Disaster-prevention feed | The warning area of the point | Yes |
 | ~45 more territories, with `GOOGLE_WEATHER_API_KEY` | Official services, through the Google Weather API | The provider's areas | Yes, when the country is known |
@@ -457,6 +457,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
 - **Mexico.** The areas cover only parts of the states that a warning names. While any warning is in force, a point outside all areas gets no ✅, and the others are listed in one line each. Read the states (`JAL` and so on).
 - **New Zealand.** The circle shows MetService's own colour when that is stronger than the severity: an orange warning is published as `Moderate`, a red one as `Severe`.
 - **India.** When an area could not be loaded or is too large, the warning is listed for the whole country.
+- **Thailand.** Never a ✅: only heavy rain warnings have been seen in TMD's list, so a warning of strong wind, high waves or storms can be missing. See [its own site](https://www.tmd.go.th).
 - **Argentina.** On a busy day not all warnings can be read at once. The answer says so, has no ✅, and asks you to call again in about 15 minutes. Its times are published three hours late; where a warning proves this, the server corrects them and says so.
 - **No ✅ in some remote places**, because it was not seen that the feed serves them: Fernando de Noronha and Rocas, Saint Peter and Saint Paul, Trindade and Martim Vaz (Brazil); the Kermadec and subantarctic islands (New Zealand); Guadalupe Island and the Revillagigedo Islands (Mexico); San Andrés and Providencia (Colombia); Tierra del Fuego (Argentina, where a warning that names it is shown wherever its area is drawn); Isla del Coco (Costa Rica, a country-level feed).
 
@@ -477,10 +478,17 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
   | Egypt | Few warnings are sent through the feed |
   | Dominican Republic | The list holds only recent messages, 50 at most, almost all on floods and rain |
   | Algeria | The list could not be compared with the service's own [warning map](https://ametvigilance.meteo.dz) |
+  | Panama | IMHPA has sent a real warning marked as a test (rain and storms, 17 to 20 September 2026). Its own site is https://www.imhpa.gob.pa |
+  | Turks and Caicos Islands | A warning ended in the feed two days before its own text did (October 2026). The government's site is https://www.gov.tc/ |
+  | Belize | The service often renews a warning only after the earlier one has ended. See [its own site](https://nms.gov.bz/) |
+  | Bahrain | The service has sent messages with the text of a usual warning marked as tests. See [its own site](https://www.bahrainweather.gov.bh/) |
+  | Qatar | Press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed. The department's own site is https://www.qweather.gov.qa |
+  | Tanzania | Press reports name advisories of heavy rain for late December 2026 that were not in the feed. See [its own page](https://www.meteo.go.tz/pages/severe-weather-alerts) |
+  | Libya | A message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test. No site of the service was found |
 
 - In the Dominican Republic and Algeria a line names the areas of the warnings that are not shown.
 - Belize also sends tsunami and earthquake statements; some say that there is no threat.
-- **More than one language.** The ✅ needs every feed of the country, and a feed that failed is named. A warning sent only in that language is then not shown.
+- **More than one language.** Every feed of the country is read, and a feed that failed is named. A warning sent only in that language is then not shown.
 
   | Country | Languages | A warning and its translation |
   |---|---|---|
@@ -492,6 +500,8 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
   | Egypt | English, Arabic | An entry each |
 
 **All national feeds.** A message that may be a warning but cannot be trusted (unreadable, an unclear status, an "all clear" that names no earlier message) is counted as not loaded, and takes the ✅ away. In Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria the same holds for 24 hours for a warning whose end is not after its time of issue. At most 200 entries are checked (600 in Argentina), and the answer says when a list is longer.
+
+**Messages marked as a test.** When a service marked a message as a test, an exercise, a system message or a draft, it is not listed as a warning and is in no count. Some services have sent real warnings marked this way. So while such a message would be in force, one line gives its number and its headline, and there is no ✅: `⚠️ *1 message in the DMH-DINAC feed is marked as a test, so it is not listed as a warning: "…".` A test drawn wholly elsewhere, one that has ended and one that a real warning in force repeats word for word are not named; when that is not certain, it is.
 
 #### Malaysia
 

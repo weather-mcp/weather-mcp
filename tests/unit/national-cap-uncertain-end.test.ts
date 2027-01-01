@@ -46,6 +46,7 @@ import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 type Code = 'th' | 'sb' | 'ng' | 'tz' | 'cr' | 'mg' | 'bw';
@@ -188,6 +189,9 @@ function warnsFor(reason: string): unknown[] {
     .map(call => call[1] as Record<string, unknown> | undefined)
     .filter(context => context?.reason === reason);
 }
+
+// The rules below hold on any feed; what the shipped entry says itself is in `national-cap-thailand-feed.test.ts`.
+usePlainFeeds('th');
 
 beforeEach(() => {
   clock = START_MS;

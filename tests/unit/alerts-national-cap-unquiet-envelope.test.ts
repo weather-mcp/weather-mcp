@@ -53,6 +53,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 const START_MS = Date.parse('2026-12-11T12:00:00Z');
@@ -221,6 +222,9 @@ async function rejection(promise: Promise<unknown>): Promise<string> {
   }
   throw new Error('expected a rejection');
 }
+
+// The rules below hold on any feed; what the shipped entry says itself is in `national-cap-thailand-feed.test.ts`.
+usePlainFeeds('th');
 
 beforeEach(() => {
   clock = START_MS;

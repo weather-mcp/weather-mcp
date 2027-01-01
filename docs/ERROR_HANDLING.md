@@ -175,6 +175,21 @@ warning into its feed, so its answers have no ✅ either and name its own site, 
 The same holds for Costa Rica, where IMN leaves warnings out or sends them hours later.
 It holds for Madagascar too, where cyclones have a separate alert system.
 It also holds for Botswana, whose service has left warnings out of its feed before.
+It holds for Panama, whose service has sent a real warning marked as a test.
+It holds for the Turks and Caicos Islands, where a warning ended two days before its own text did.
+It holds for Belize, whose service often renews a warning only after the earlier one has ended.
+It holds for Bahrain, whose service has sent messages with the text of a usual warning marked as tests.
+It holds for Thailand, in whose list only heavy rain warnings have been seen.
+
+In any national feed, a message that the service marked as a test takes the ✅ away while it would be in force. It is not
+an error result. The line above the headline is, for example:
+
+```
+⚠️ 1 message in the DMH-DINAC feed is marked as a test, so it is not listed as a warning: "Lluvias y tormentas". Some services have sent real warnings marked this way — this is not an all-clear.
+```
+It holds for Qatar, where press headlines name warnings that were not in the feeds.
+It holds for Tanzania, where press reports name advisories that were not in the feeds.
+It holds for Libya, where a message about strong wind and high waves stood in the feed only marked as a test.
 
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
 `INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:

@@ -560,6 +560,31 @@ caller cannot forget it. All other times print as published (`formatPublishedTim
   a message marked `AllClear` that names no earlier message. One that names an earlier message is an end: hidden, not
   counted.
 
+**Messages marked Test, Exercise, System or Draft, on the national feeds** (`testMessagesInForce`, `testMessagesLine`)
+
+- Never listed, in no count of warnings, and they end no real warning. What real warnings do is the same with and without
+  the test line: it reads a field of its own (`furtherTexts`).
+- One that would be in force now if it were real is named in one line: how many, marked as what, and three headlines at
+  most. Any answer with the line has no ✅. Reason: IMHPA sent a real three-day warning as `Test` (September 2026).
+- Same line at each `detail` and in `get_weather_summary`. Each language edition's message counts on its own, and the
+  line says so.
+- Not named: one whose texts have all ended, a `Cancel`, an `AllClear` that names an earlier message, one that a later
+  message ended (a real one or a test), one that a real warning in force repeats in text, area and drawing, and one with
+  a whole drawing that is not within 5 km of the point. In Mexico the drawing leaves none out, because the drawings
+  there are only parts.
+- What is not known for certain leaves it named, for the whole country where that is the area: a drawing with a part that
+  cannot be read (on the real side of a repeat too), a further text in force, or a translation with another end or
+  drawing. An end that is not after the time of issue is none for 24 hours, on every feed.
+- Only a message that was certainly sent later ends a test. A test marked `AllClear` is an end only when it names a message
+  that was certainly sent before it.
+- One whose texts are all empty is named without a headline and ends no other test. An empty text beside another one is an
+  unclear text. One with no `info` at all, or no identifier, counts as not loaded, as any such message does. The further
+  texts of one past the 200 that a read judges also count so (`countOtherBlocks`); none of these answers has a ✅.
+- With a feed for each language, the tests of all feeds are judged at one moment, after the last feed is read.
+- There is no rule for routine tests: in the saved documents of 2026 no feed has one always in force.
+- No request is made for one: a linked area file (India) is not fetched, so there it is named for the whole country.
+- MeteoAlarm, NWS, ECCC and JMA are not changed by this.
+
 **`By hazard` line (`summary` only)**: MeteoAlarm, MET Norway (each group, those of uncertain area and elsewhere
 too), national CAP, Canada and Japan
 
@@ -767,6 +792,14 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 | The same two rules (`withholdAllClear`, `scopeEmptyAnswerToFeed`) | CR | IMN leaves warnings out of its feed or sends them hours later (December 2026: on eight days its warning was not there that day, and after that of 30 December the feed had nothing for about 23 hours). At Isla del Coco the reason of the place comes first |
 | The same two rules | MG | Météo Madagascar has a separate alert system for cyclones, and the feed held no message from 31 January to 21 April 2026, when Gezani struck (10 February). Strong, not proven: no dated warning of the service from those days was read |
 | The same two rules | BW | The service has left warnings out of its feed before. One case, from a press report: the floods of February 2025. The answer claims no more, and does not say that the service's site lists the warnings |
+| The same two rules | PA | IMHPA sent a real warning with the status `Test` (17 to 20 September 2026): its next message calls itself the extension, and the press had the same end. 82.7 hours with no `Actual` message |
+| The same two rules | TC | The advisory of 19 October 2026 runs "to 8 PM October 21st" and ended in the feed on 19 October at 20:00, in all three languages. One case in 88 messages |
+| The same two rules | BZ | Renewals often come after the end: 88 gaps of 5 minutes to 2.5 hours in 2026. One message of such a run was marked `Test` (10 November) |
+| The same two rules | BH | 42 messages in each language since January 2025 have the status `Test` and the text of a usual warning. Proven from the feed; the service's own page of those days was not seen |
+| The same two rules | QA | Likely, not proven: headlines of 17 and 18 March, 6 May and 9 July 2026 name warnings of wind and sea; the feed had nothing in either language on those days. The articles were not read |
+| The same two rules | TZ | Likely, not proven: search results on press articles name advisories of heavy rain for 25 to 30 December 2026; the newest message in either feed was of 12 December |
+| The same two rules | LY | Likely, not proven: a full text on wind and waves was sent twice on 29 November 2026 as `Test`, never as `Actual`. Nothing outside the feed confirms it |
+| The same two rules | Thailand (matched by the drawn area) | Likely, not proven: all 40 saved messages are about heavy rain. The press named a sea warning for 26 to 29 December 2026; the list of those days was not saved |
 | The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, SB, DO, DZ | SB: "none nationwide" was false when a warning was missing |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |
@@ -780,7 +813,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
   coverage there is in doubt (`GOOGLE_UNCONFIRMED_COUNTRIES`). INDOMET's failure stays an error unless Google has an
   alert.
 - *One feed per language*: TC (English, Haitian Creole, Spanish); QA, BH and EG (English, Arabic); TZ (English,
-  Swahili); CM (French, English). A ✅ needs every feed. A failed one is named, and is not `isError` unless all fail.
+  Swahili); CM (French, English). None of them gives a ✅ (above). A failed one is named, and is not `isError` unless all fail.
   - In TC and BH, a translation is one headline line under its original when onset, expiry and severity agree, else an
     entry of its own.
   - In QA, TZ, CM and EG, every message is an entry of its own, because equal times there do not prove one warning.

@@ -11,8 +11,8 @@ import { capTestWord } from './capTestWord.js';
  *  - `'not-actual'`: one of the four other words (`CAP_TEST_WORDS`).
  *  - `'unreadable'`: anything else, `null`, `''` and `actual` in lower case included.
  *
- * Only the four exact words may drop a message in silence. A damaged word can be `Actual` or `Test`,
- * so such a message is neither shown as real nor forgotten: the caller counts it as not loaded.
+ * Only the four exact words may take a message off the list without a count. A damaged word can be `Actual` or
+ * `Test`, so such a message is neither shown as real nor forgotten: the caller counts it as not loaded.
  */
 export function readCapStatus(status: unknown): 'actual' | 'not-actual' | 'unreadable' {
   if (status === undefined || status === 'Actual') {
@@ -23,7 +23,7 @@ export function readCapStatus(status: unknown): 'actual' | 'not-actual' | 'unrea
 
 /**
  * The status for the record of a message whose `info` has no content. One of the four words that say "not
- * real" stays: the filter drops the message in silence. Every other status becomes `''`, which reads as
+ * real" stays: the message is no warning, and ends none. Every other status becomes `''`, which reads as
  * unreadable: the message is never shown, ends nothing as an `Update`, and counts as not loaded.
  *
  * The record is needed although it shows nothing. The filter counts messages by identifier, and without

@@ -47,6 +47,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 const BUCKET = 'https://cap-sources.s3.amazonaws.com';
@@ -226,6 +227,9 @@ const UNREAD: Array<[string, Lang[], string, string]> = [
   ['English and Spanish', ['en', 'es'], 'feed in Haitian Creole', 'The English and Spanish editions were not read'],
   ['Haitian Creole and Spanish', ['ht', 'es'], 'feed in English', 'The Haitian Creole and Spanish editions were not read']
 ];
+
+// The rules of the editions, and what takes a ✅ away.
+usePlainFeeds('tc');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

@@ -48,7 +48,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
-import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 
 type Code = 'ph' | 'th' | 'tz' | 'cm' | 'eg';
 
@@ -249,7 +249,7 @@ function expectOnlyCounted(text: string, code: Code = 'ph'): void {
   expect(text).not.toContain('Description');
 }
 
-usePlainPhilippineFeed();
+usePlainFeeds('ph', 'tz', 'th');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -339,7 +339,7 @@ describe('a first national message marked AllClear', () => {
 
   it.each<[string, Record<string, Doc>]>([
     ['one that has ended', { a: { ...FIRST, expires: ENDED } }],
-    ['a Test', { a: { ...FIRST, status: 'Test' } }],
+    ['a Test that names an earlier message', { a: { ...FIRST, status: 'Test', names: 'x', sent: '2026-12-24T11:45:00+00:00' } }],
     ['a Cancel', { a: { ...FIRST, msgType: 'Cancel' } }],
     ['one that a later Cancel ends', { a: FIRST, b: { msgType: 'Cancel', names: 'a' } }]
   ])('%s leaves the ✅', async (_name, docs) => {
@@ -347,6 +347,14 @@ describe('a first national message marked AllClear', () => {
     const text = await alerts(service());
     expect(text).toContain(ALL_CLEAR.ph);
     expect(text).not.toContain('could not be loaded');
+  });
+
+  it('a Test that names no earlier message is not counted but named, with no ✅', async () => {
+    serve('ph', { a: { ...FIRST, status: 'Test' } });
+    const text = await alerts(service());
+    expect(text).toContain('feed is marked as a test');
+    expect(text).not.toContain('could not be loaded');
+    expect(text).not.toContain('✅');
   });
 
   it('one that a later Update replaces: that Update alone, and no count', async () => {

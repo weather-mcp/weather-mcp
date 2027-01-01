@@ -371,9 +371,9 @@ describe('the shipped entries', () => {
     expect(NATIONAL_CAP_FEEDS.eg).toStrictEqual({ ...common(EG), withholdAllClear: REASON.eg });
   });
 
-  it('they, the Philippines, the Solomon Islands, Costa Rica, Madagascar, Botswana, the Dominican Republic and Algeria are the only feeds whose empty list is never an all-clear', () => {
+  it('only these feeds have an empty list that is never an all-clear', () => {
     const withheld = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].withholdAllClear !== undefined);
-    expect(withheld).toEqual(['ph', 'sb', 'bw', 'mg', 'cr', 'cm', 'eg', 'do', 'dz']);
+    expect(withheld).toEqual(['ph', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'cr', 'pa', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg', 'do', 'dz']);
   });
 
   it('both are national CAP countries, and so is the Dominican Republic', () => {
@@ -530,11 +530,14 @@ describe.each(CALLERS)('Cameroon and Egypt, through %s', (_name, call) => {
     it.each<[string, Doc[]]>([
       ['only an expired message', [{ ...d, expires: '2026-12-25T09:00:00+02:00' }]],
       ['only a test message', [{ ...d, status: 'Test' }]]
-    ])('%s', async (_label, docs) => {
+    ])('%s', async (label, docs) => {
       for (const detail of DETAILS) {
         start(EG, EG.at.main);
         serve(EG, 'main', docs);
-        expect(await textOf(call, EG, detail)).toContain(' — no active warnings nationwide. ');
+        const text = await textOf(call, EG, detail);
+        const isTest = label === 'only a test message';
+        expect(text).toContain(` — no active warnings nationwide${isTest ? ' apart from the message above marked as a test' : ''}. `);
+        expect(text.includes('feed is marked as a test, so it is not listed as a warning')).toBe(isTest);
       }
     });
 

@@ -23,6 +23,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { plainEntry } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 const REASON = 'This publisher sends few warnings, so a warning can be missing here.';
@@ -142,10 +143,12 @@ const getSummary: Caller = async ({ code, answer, point = POINTS[code] }, detail
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 const saved = { ...NATIONAL_CAP_FEEDS };
 const withhold = (code: Code): void => {
-  NATIONAL_CAP_FEEDS[code] = { ...saved[code], withholdAllClear: REASON };
+  NATIONAL_CAP_FEEDS[code] = { ...plainEntry(code), withholdAllClear: REASON };
 };
 
 beforeEach(() => {
+  // Without what the shipped entry of each country says itself.
+  for (const code of Object.keys(POINTS)) NATIONAL_CAP_FEEDS[code] = plainEntry(code);
   google.isKeyAvailable.mockClear();
   google.getPublicAlerts.mockClear();
 });

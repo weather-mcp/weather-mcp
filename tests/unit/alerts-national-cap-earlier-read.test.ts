@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { alertNoteOf, printsAllOf, withoutEarlier, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -82,6 +83,9 @@ const SEPARATE = 'Each earlier message counts separately, so the same warning ca
 const COUNTS_ONLY = 'Counts only at detail="summary"';
 
 describe('a warning from a read shortly before', () => {
+  // Bahrain stands for a feed that can give a ✅, Cameroon and Egypt for one that cannot.
+  usePlainFeeds('bh');
+
   it('stands in a block of its own at the end, below the new ones', async () => {
     const text = await textOf('bh', read([NEW], ['Arabic'], [{ language: 'Arabic', warnings: [OLD] }]));
     expect(text).toMatchInlineSnapshot(`
