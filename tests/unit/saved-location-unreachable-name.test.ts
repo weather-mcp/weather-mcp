@@ -74,9 +74,19 @@ describe('a saved name that no call can reach', () => {
       const listed = blockOf(await runWithCallerAudience(isRemote, async () => (await handleListSavedLocations(store)).content[0].text), 'Beach');
       expect(listed).toContain(`This entry cannot be shown: \`${field}\` `);
       expect(listed).toContain(`Weather tools look through the alternate names too. ${repair}`);
-      expect(listed).not.toContain('cannot be given in a tool call');
+      expect(listed).not.toContain('No tool call can use this entry');
     }
   });
+
+  it.each([['entry', null], ['latitude', { ...PLACE, latitude: 'x' }], ['longitude', { ...PLACE, longitude: 999 }]])(
+    'a damaged %s: the list speaks of the entry, because its name can find another place', async (field, damaged) => {
+      const store = storeOf({ Beach: damaged, pier: { ...PLACE, latitude: 20, alternateNames: ['Beach'] } });
+      expect(await resolveLocationAsync({ location_name: 'Beach' }, store, NO_GEOCODER)).toMatchObject({ latitude: 20 });
+      const listed = blockOf((await handleListSavedLocations(store)).content[0].text, 'Beach');
+      expect(listed).toContain(`This entry cannot be shown: \`${field}\` `);
+      expect(listed).toContain('No tool call can use this entry, so repair or remove it in the file below.');
+      expect(listed).not.toContain('name cannot');
+    });
 
   it('gives a remote caller the operator, not the file', async () => {
     const store = storeOf({ Beach: PLACE });

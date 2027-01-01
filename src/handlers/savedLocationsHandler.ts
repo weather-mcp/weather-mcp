@@ -693,7 +693,7 @@ export async function handleListSavedLocations(
         // A call naming this key would reach a different record (or none), so none is offered.
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
           (['entry', 'latitude', 'longitude'].includes(defect.field)
-            ? `Its name cannot be given in a tool call, so ` +
+            ? `No tool call can use this entry, so ` +
               (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`)
             // The position can be good, and then a weather tool finds the place by an alternate name.
             : `${UNMATCHED_NAME} ` +

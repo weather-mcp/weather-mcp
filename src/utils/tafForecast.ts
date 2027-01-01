@@ -6,7 +6,7 @@
  * it is. Fetching, including the tier widening over `SEARCH_TIERS`, is the
  * handler's job; this module only scores what it is given.
  *
- * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`. The one exception is the weather (`weatherOfRows`).
+ * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`. The one exception is the weather (`weatherReader`).
  * The three-layer split holds: the service fetches, this module computes, the
  * handler renders. Constants come from `metarStation.ts` and are not copied.
  */
@@ -197,7 +197,7 @@ export function tafSearchBox(latitude: number, longitude: number, tierDegrees: n
 export interface TafGroup {
   fromMs: number;
   toMs: number;
-  /** `initial` for a null change; `FM`, `TEMPO`, `BECMG`, `PROB`; any other string verbatim. */
+  /** `initial` for a null change; `FM`, `TEMPO`, `BECMG`, `PROB`; any other string verbatim; '' for what is no text. */
   change: string;
   probability?: number;
   /** BECMG transition end, ms. */
@@ -216,7 +216,7 @@ export interface TafGroup {
    * `ceilingFt`, or its height is not known at all when that is absent.
    */
   hasLayerWithoutHeight?: true;
-  /** True when the group carries a `clouds` array; false means the clouds were not stated. */
+  /** True when every layer of a `clouds` array and the vertical visibility can be read; false backs no word about the ceiling. */
   cloudsStated: boolean;
   weather?: string;
   /** Low-level wind shear: the wind at `heightFt`. */
@@ -298,18 +298,29 @@ function instantOf(text: string | undefined, near: number): number | undefined {
     .find(instant => Math.abs(instant - near) < 14 * 86_400);
 }
 
-/** `TAF`, the station and the issue time. */
-const HEADER = /^(?:(?:TAF|AMD|COR) )*(?:[A-Z][A-Z0-9]{3}(?!\S))?(?: ?(?:AMD|COR|\d{4,6}Z)(?!\S))*/;
+/** The station of the header. `LAST` opens a note on amendments. */
+const STATION = /^(?!LAST$)[A-Z][A-Z0-9]{3}$/;
 
 /** What ends a forecast: a remark, or the note on amendments of US bulletins (`AMD NOT SKED`, `LAST NO AMDS AFT 0103`). */
 const ENDING = /^(?:\W*(?:RMK|REMARK)|(?:AMD|LAST)$)/i;
 
-/** The words between the header and the end of the report: its first `=`, or an ending. */
-function bodyWords(rawTaf: string): string[] {
-  const report = rawTaf.split('=', 1)[0].trim().split(/\s+/).join(' ');
-  const words = report.replace(HEADER, '').split(' ').filter(word => word !== '');
-  const ending = words.findIndex(word => ENDING.test(word));
-  return ending < 0 ? words : words.slice(0, ending);
+/**
+ * The words between the header (`TAF`, `AMD` or `COR`, station, issue time) and the end of the report: its first `=`, or
+ * an ending. `hasHeader` is false when the station or the issue time is missing.
+ */
+function readReport(rawTaf: string): { hasHeader: boolean; body: string[] } {
+  const words = rawTaf.split('=', 1)[0].trim().split(/\s+/);
+  let next = 0;
+  const skip = (pattern: RegExp): boolean => pattern.test(words[next] ?? '') && ++next > 0;
+  while (skip(/^(?:TAF|AMD|COR)$/));
+  const hasStation = skip(STATION);
+  while (skip(/^(?:AMD|COR)$/));
+  const hasIssueTime = skip(/^\d{6}Z$/);
+  while (skip(/^(?:AMD|COR)$/));
+  // With no time behind it, the `AMD` was no part of the header but opened a note (`AMD NOT SKED`).
+  if (/^(?:AMD|COR)$/.test(words[next - 1] ?? '') && !/^\d/.test(words[next] ?? '')) return { hasHeader: false, body: [] };
+  const ending = words.findIndex((word, index) => index >= next && ENDING.test(word));
+  return { hasHeader: hasStation && hasIssueTime, body: words.slice(next, ending < 0 ? undefined : ending) };
 }
 
 /** Read the body in full, or not at all: one word or time that is not understood gives `undefined`. */
@@ -351,29 +362,48 @@ function countOf(keys: readonly string[]): Map<string, number> {
   return counts;
 }
 
+/** A row that AWC sent as documented: a window, and change, chance, transition end and weather of their own type. */
+function isWholeRow(row: TafForecastGroup | null): boolean {
+  const isAbsentOr = (type: string, value: unknown): boolean => value === undefined || value === null || typeof value === type;
+  return isFiniteNumber(row?.timeFrom) && isFiniteNumber(row.timeTo) &&
+    isAbsentOr('string', row.fcstChange) && isAbsentOr('number', row.probability) &&
+    isAbsentOr('number', row.timeBec) && isAbsentOr('string', row.wxString);
+}
+
 /**
- * The weather of each row, word for word from its own group of the raw text. AWC sends a mixed group in parts
- * (`-SNRA` as `-SN -RA`) and can invent one (the GRID of a remark as `GR`), so its `wxString` is not printed there.
- *
- * That needs a raw text that is read in full, with one row for each of its groups and no other row: AWC can put the
- * weather of a group that it left out into another. Else, and for groups that are alike, the words of `wxString`
- * are kept that stand whole in the body of the report.
+ * The weather words of each raw group, by key, when this forecast is certain; else `undefined`. Certain is a report with
+ * station, issue time and period, read in full, with one row for each of its groups and no other row, and every row whole
+ * and within the limit. Groups that are alike are left out of the map.
  */
-function weatherOfRows(rows: readonly TafForecastGroup[], rawTaf: unknown): Array<string | undefined> {
-  const words = typeof rawTaf === 'string' ? bodyWords(rawTaf) : [];
-  const standing = new Set(words);
-  const rawGroups = readRawGroups(words, rows[0]?.timeFrom ?? NaN) ?? [];
-  const rawByKey = new Map(rawGroups.map(raw => [raw.key, raw]));
+function certainWeather(
+  { hasHeader, body }: ReturnType<typeof readReport>,
+  rows: readonly TafForecastGroup[]
+): Map<string, string[]> | undefined {
+  if (!hasHeader || rows.length > MAX_TAF_GROUPS || !rows.every(isWholeRow)) return undefined;
+  const rawGroups = readRawGroups(body, rows[0]?.timeFrom ?? NaN);
+  if (rawGroups === undefined) return undefined;
   const rawCounts = countOf(rawGroups.map(raw => raw.key));
   const rowCounts = countOf(rows.map(rowKey));
-  const isComplete = rawCounts.size === rowCounts.size && [...rawCounts].every(([key, count]) => count === rowCounts.get(key));
+  if (rawCounts.size !== rowCounts.size || [...rawCounts].some(([key, count]) => count !== rowCounts.get(key))) return undefined;
+  return new Map(rawGroups.filter(raw => rawCounts.get(raw.key) === 1).map(raw => [raw.key, raw.weather]));
+}
 
-  return rows.map(row => {
-    const key = rowKey(row);
-    const own = isComplete && rowCounts.get(key) === 1 ? rawByKey.get(key) : undefined;
-    const weather = own?.weather ?? String(row.wxString ?? '').split(/\s+/).filter(word => standing.has(word));
+/**
+ * How to read the weather of a row, word for word from its own group of the raw text. AWC sends a mixed group in parts
+ * (`-SNRA` as `-SN -RA`) and can invent one (the GRID of a remark as `GR`), so its `wxString` is not printed there.
+ *
+ * When the forecast is not certain, and for groups that are alike, the words of `wxString` are kept that stand whole in
+ * the body of the report: AWC can put the weather of a group that it left out into another.
+ */
+function weatherReader(rows: readonly TafForecastGroup[], rawTaf: unknown): (row: TafForecastGroup) => string | undefined {
+  const report = readReport(typeof rawTaf === 'string' ? rawTaf : '');
+  const standing = new Set(report.body);
+  const certain = certainWeather(report, rows);
+  return row => {
+    const sent = typeof row.wxString === 'string' ? row.wxString.split(/\s+/) : [];
+    const weather = certain?.get(rowKey(row)) ?? sent.filter(word => word !== '' && standing.has(word));
     return weather.length > 0 ? weather.join(' ') : undefined;
-  });
+  };
 }
 
 const CLOUD_COVERS = new Set(['FEW', 'SCT', 'BKN', 'OVC', 'OVX']);
@@ -408,21 +438,21 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
   const source = truncated ? all.slice(0, MAX_TAF_GROUPS) : all;
   const groups: TafGroup[] = [];
   let skipped = 0;
-  const usable = source.filter(group => isFiniteNumber(group?.timeFrom) && isFiniteNumber(group?.timeTo));
-  const weathers = weatherOfRows(usable, taf.rawTAF);
+  const weatherOf = weatherReader(all, taf.rawTAF);
 
   for (const group of source) {
     if (!isFiniteNumber(group?.timeFrom) || !isFiniteNumber(group?.timeTo)) {
       skipped += 1;
       continue;
     }
-    const change =
-      typeof group.fcstChange === 'string' && group.fcstChange.length > 0 ? group.fcstChange : 'initial';
+    // A change of another type is not "initial": the empty text reads as not stated.
+    const change = typeof (group.fcstChange ?? '') === 'string' ? group.fcstChange || 'initial' : '';
     const decoded: TafGroup = {
       fromMs: group.timeFrom * 1000,
       toMs: group.timeTo * 1000,
       change,
-      cloudsStated: Array.isArray(group.clouds) && group.clouds.length > 0
+      cloudsStated: Array.isArray(group.clouds) && group.clouds.length > 0 &&
+        group.clouds.every(layer => typeof layer?.cover === 'string') && (group.vertVis == null || isFiniteNumber(group.vertVis))
     };
     if (isFiniteNumber(group.probability)) decoded.probability = group.probability;
     if (isFiniteNumber(group.timeBec)) decoded.becomingMs = group.timeBec * 1000;
@@ -444,7 +474,7 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
     ) {
       decoded.hasLayerWithoutHeight = true;
     }
-    const weather = weathers[groups.length];
+    const weather = weatherOf(group);
     if (weather !== undefined) decoded.weather = weather;
     const windShear = windShearOf(group);
     if (windShear !== undefined) decoded.windShear = windShear;
