@@ -362,6 +362,12 @@ function readRawGroups(words: readonly string[], near: number): RawGroup[] | und
   return groups;
 }
 
+/** How many groups a body has, also one that is not read in full. `PROB30 TEMPO` opens one. */
+function countGroups(body: readonly string[]): number {
+  return 1 + body.filter((word, index) =>
+    /^(?:FM\d|BECMG|PROB)/.test(word) || (/^(?:TEMPO|INTER)/.test(word) && !/^PROB\d+$/.test(body[index - 1] ?? ''))).length;
+}
+
 function countOf(keys: readonly string[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -382,13 +388,14 @@ function isWholeRow(row: TafForecastGroup | null): boolean {
  * and within the limit. Groups that are alike are left out of the map.
  *
  * A BECMG that states no weather does not end it: AWC carries the words of the group in force (initial, FM or BECMG) into
- * its row, and it gets the raw words of that group. When AWC carries anything else, the forecast is not certain. For CAVOK
- * AWC sends `NSW`. It carries nothing into FM, TEMPO, INTER or PROB (907 bulletins, 2027-01-01).
+ * its row, and it gets the raw words of that group. When AWC carries anything else, or nothing while there is weather, the
+ * answer is `'not carried'`: not certain, and a line lacks weather. For CAVOK AWC sends `NSW`. It carries nothing into FM,
+ * TEMPO, INTER or PROB (907 bulletins, 2027-01-01).
  */
 function certainWeather(
   { hasHeader, body }: ReturnType<typeof readReport>,
   rows: readonly TafForecastGroup[]
-): Map<string, string[]> | undefined {
+): Map<string, string[]> | 'not carried' | undefined {
   if (!hasHeader || rows.length > MAX_TAF_GROUPS || !rows.every(isWholeRow)) return undefined;
   const rawGroups = readRawGroups(body, rows[0]?.timeFrom ?? NaN);
   if (rawGroups === undefined) return undefined;
@@ -405,9 +412,10 @@ function certainWeather(
     let weather = stated;
     if (stated.length === 0 && isCavok) {
       weather = sent === 'NSW' ? [sent] : [];
-    } else if (stated.length === 0 && change === 'BECMG' && sent !== '' && isAlone) {
-      if (inForce?.sent !== sent) return undefined;
-      weather = inForce.weather;
+    } else if (stated.length === 0 && change === 'BECMG' && isAlone) {
+      const isAllCarried = sent === '' ? inForce?.weather.every(word => word === 'NSW') : inForce?.sent === sent;
+      if (inForce === undefined || !isAllCarried) return 'not carried';
+      weather = sent === '' ? [] : inForce.weather;
     }
     if (isAlone) certain.set(key, weather);
     if (/^(?:initial|FM|BECMG)$/.test(change)) inForce = isAlone ? { sent, weather } : undefined;
@@ -421,7 +429,8 @@ function certainWeather(
  *
  * When the forecast is not certain, and for groups that are alike, the words of `wxString` are kept that stand whole in
  * the body of the report: AWC can put the weather of a group that it left out into another. `isLeftOut` tells then
- * whether a word of a row was dropped, or a weather word of the body stands in fewer `shown` rows than groups.
+ * whether a word of a row was dropped, a weather word of the body stands in fewer `shown` rows than groups, or the text has
+ * weather and AWC did not carry it, or sent more or fewer rows than the text has groups.
  */
 function readWeather(
   rows: readonly TafForecastGroup[],
@@ -430,17 +439,20 @@ function readWeather(
 ): { weatherOf: (row: TafForecastGroup) => string[]; isLeftOut: boolean } {
   const report = readReport(typeof rawTaf === 'string' ? rawTaf : '');
   const standing = new Set(report.body);
-  const certain = certainWeather(report, rows);
+  const found = certainWeather(report, rows);
+  const certain = found === 'not carried' ? undefined : found;
   const sentWords = (row: TafForecastGroup): string[] =>
     (typeof row.wxString === 'string' ? row.wxString.split(/\s+/) : []).filter(word => word !== '');
   const certainOf = (row: TafForecastGroup): string[] | undefined => certain?.get(rowKey(row));
   const weatherOf = (row: TafForecastGroup): string[] => certainOf(row) ?? sentWords(row).filter(word => standing.has(word));
 
-  const isDropped = (word: string): boolean => !standing.has(word) && !(word === 'GR' && standing.has('GRID'));
+  const isDropped = (word: string): boolean => !standing.has(word) &&
+    !(word === 'GR' && standing.has('GRID')) && !(word === 'NSW' && standing.has('CAVOK'));
   const stated = countOf(report.body.flatMap(word => word.split('/')).filter(word => WEATHER_WORD.test(word)));
   const printed = countOf(shown.flatMap(weatherOf));
   const isLeftOut = shown.some(row => certainOf(row) === undefined && sentWords(row).some(isDropped)) ||
-    [...stated].some(([word, count]) => count > (printed.get(word) ?? 0));
+    [...stated].some(([word, count]) => count > (printed.get(word) ?? 0)) ||
+    ([...stated.keys()].some(word => word !== 'NSW') && (found === 'not carried' || shown.length !== countGroups(report.body)));
   return { weatherOf, isLeftOut };
 }
 
