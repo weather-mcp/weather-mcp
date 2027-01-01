@@ -1487,12 +1487,12 @@ With `granularity: "hourly"` from Open-Meteo, a block after the rows has one lin
 ```
 **Snow and freezing level by day:**
 - **Tuesday, December 22:** snow on the ground 15 in · freezing level from the ground to 5,400 ft above sea level
-- **Friday, December 25:** snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, any precipitation falls as snow above 7,400 to 8,100 ft
+- **Friday, December 25:** snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level
 ```
 
 - **Snow on the ground** is the lowest and highest depth of the day. A depth of 10 m (33 ft) or more is permanent ice and is left out.
 - **Freezing level** is the height where the air is at 0 °C. A day on which it stays more than 3,000 m (about 10,000 ft) above the ground has none.
-- **Any precipitation falls as snow above** does not say that any will fall.
+- **The freezing level is not the height down to which snow falls.** Snow can reach lower ground before it melts, and the block does not say where. Read the hourly rows for rain or snow.
 - The values are for the model's grid cell and its elevation. A summit or valley nearby can differ a lot.
 - **A missing line or part does not mean no snow.** `hours missing` says that the lowest and highest can be others.
 

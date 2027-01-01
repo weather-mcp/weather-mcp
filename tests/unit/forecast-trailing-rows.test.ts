@@ -134,10 +134,11 @@ describe('the hourly list', () => {
     expect(text).not.toContain(NO_VALUES);
   });
 
-  it('a last row with only a rain chance stays when the chance is asked for', async () => {
-    const block = hourly(24, 22, { precipitation_probability: seriesOf(24, () => 5) });
-    expect(headings(await list(block, { days: 1 }))).toHaveLength(24);
-    expect(headings(await list(block, { days: 1, include_precipitation_probability: false }))).toHaveLength(22);
+  it.each([true, false])('last rows with only a rain chance are cut and counted, include_precipitation_probability %s', async include => {
+    const block = hourly(24, 22, { precipitation_probability: seriesOf(24, () => 69) });
+    const text = await list(block, { days: 1, include_precipitation_probability: include });
+    expect(headings(text)).toHaveLength(22);
+    expect(text).toContain('*The forecast model has no values that this list shows for the last 2 hours, so they are left out.*\n');
   });
 
   it.each([
@@ -213,9 +214,29 @@ describe('the daily list', () => {
     expect(text).not.toContain('**UV Index:** 0.0');
   });
 
-  it('a last day with only a UV index of 0.5 stays', async () => {
-    const text = await range(daily(7, 6, { uv_index_max: seriesOf(7, () => 0.5) }), { days: 7 });
+  it.each<[string, Block]>([
+    ['UV index', { uv_index_max: seriesOf(7, () => 1.5) }],
+    ['rain chance', { precipitation_probability_max: seriesOf(7, () => 69) }],
+    ['UV index and rain chance', { uv_index_max: seriesOf(7, () => 1.5), precipitation_probability_max: seriesOf(7, () => 69) }]
+  ])('last days with only a %s are cut and counted, in get_weather_summary too', async (_title, more) => {
+    const text = await range(daily(7, 5, more), { days: 7 });
+    expect(headings(text)).toHaveLength(5);
+    expect(text).toContain(DAYS_2);
+    const summary = plain(textOf(await handleGetWeatherSummary(
+      { ...REGINA, include: ['forecast'], forecast_days: 7, days: 7 },
+      NONE, service({ daily: daily(7, 5, more) }), NCEI, NONE, NONE
+    )));
+    expect(summary).toContain(DAYS_2.trimEnd());
+    expect(summary).not.toContain('Friday, January 16');
+  });
+
+  it('a last day with one other value stays, with its UV index and rain chance', async () => {
+    const both = { uv_index_max: seriesOf(7, i => (i === 6 ? 1.5 : 3)), precipitation_probability_max: seriesOf(7, i => (i === 6 ? 69 : 10)) };
+    const text = await range(daily(7, 6, { ...both, precipitation_sum: seriesOf(7, () => 0) }), { days: 7 });
     expect(headings(text)).toHaveLength(7);
+    const last = text.split('\n## ').at(-1);
+    expect(last).toContain('**UV Index:** 1.5\n');
+    expect(last).toContain('**Precipitation Chance:** 69%\n');
     expect(text).not.toContain(NO_VALUES);
   });
 

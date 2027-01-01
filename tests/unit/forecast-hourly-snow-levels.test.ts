@@ -27,10 +27,10 @@ interface Body {
   hourly: Record<string, (string | number | null)[]>;
 }
 
-const METRES = { snow_depth: 'm', freezing_level_height: 'm', snowfall_height: 'm' };
+const METRES = { snow_depth: 'm', freezing_level_height: 'm' };
 
 /** Each day of `days` holds one value of each series, so a day read from the wrong hours shows. */
-function body(days: number, more: { snow?: Values; level?: Values; snowLine?: Values }): Body {
+function body(days: number, more: { snow?: Values; level?: Values }): Body {
   const time = Array.from({ length: days * 24 }, (_, i) => new Date(Date.UTC(2026, 0, 10, i)).toISOString().slice(0, 16));
   const byDay = (values: Values): Values => time.map((_, i) => values[Math.floor(i / 24)]);
   return {
@@ -42,8 +42,7 @@ function body(days: number, more: { snow?: Values; level?: Values; snowLine?: Va
       time,
       temperature_2m: time.map(() => 20),
       ...(more.snow ? { snow_depth: byDay(more.snow) } : {}),
-      ...(more.level ? { freezing_level_height: byDay(more.level) } : {}),
-      ...(more.snowLine ? { snowfall_height: byDay(more.snowLine) } : {})
+      ...(more.level ? { freezing_level_height: byDay(more.level) } : {})
     }
   };
 }
@@ -69,15 +68,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const LAST_ROW = '## Jan 10, 2026, 23:00\n**Temperature:** 20°C\n\n';
-const BLOCK = `${HEADER}${SAT}snow on the ground 30 cm · freezing level 900 m above sea level, any precipitation falls as snow above 700 m\n\n${NOTE}`;
+const BLOCK = `${HEADER}${SAT}snow on the ground 30 cm · freezing level 900 m above sea level\n\n${NOTE}`;
 
 it('stands between the last row and the footer', async () => {
-  const text = await ask(body(1, { snow: [0.3], level: [900], snowLine: [700] }), { days: 1 });
+  const text = await ask(body(1, { snow: [0.3], level: [900] }), { days: 1 });
   expect(text).toContain(`${LAST_ROW}${BLOCK}---\n`);
 });
 
 it('stands above the heat and cold block', async () => {
-  const answer = body(1, { snow: [0.3], level: [900], snowLine: [700] });
+  const answer = body(1, { snow: [0.3], level: [900] });
   answer.daily = { ...answer.daily, temperature_2m_min: [-40], temperature_2m_max: [-30] };
   const time = answer.hourly['time'];
   const hours = {

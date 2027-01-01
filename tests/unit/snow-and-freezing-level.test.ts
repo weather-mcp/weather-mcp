@@ -18,7 +18,6 @@ type Range = [number, number] | null;
 interface Day {
   snow?: Range;
   level?: Range;
-  snowLine?: Range;
 }
 
 const HEADER = '**Snow and freezing level by day:**\n';
@@ -44,12 +43,11 @@ function hours(days: Day[], unit: 'm' | 'ft' = 'm') {
     ),
     snow_depth: days.flatMap((day) => ramp(day.snow, scale)),
     freezing_level_height: days.flatMap((day) => ramp(day.level, scale)),
-    snowfall_height: days.flatMap((day) => ramp(day.snowLine, scale)),
   };
 }
 
 function unitsOf(unit: string) {
-  return { snow_depth: unit, freezing_level_height: unit, snowfall_height: unit };
+  return { snow_depth: unit, freezing_level_height: unit };
 }
 
 /** The lines without the frame, which one test below pins whole. */
@@ -130,8 +128,8 @@ describe('groupHoursByDay', () => {
 
 describe('renderSnowAndFreezingLevelByDay: the nine places', () => {
   const zermatt: Day[] = [
-    { snow: [0.4, 1.14], level: [1180, 2350], snowLine: [1180, 2250] },
-    { snow: [1.09, 1.12], level: [2260, 3380], snowLine: [2160, 3280] },
+    { snow: [0.4, 1.14], level: [1180, 2350] },
+    { snow: [1.09, 1.12], level: [2260, 3380] },
     { snow: [1.0, 1.08], level: [2500, 3780] },
   ];
 
@@ -139,13 +137,13 @@ describe('renderSnowAndFreezingLevelByDay: the nine places', () => {
     [
       'Zermatt', zermatt, 1608,
       [
-        `${THU}snow on the ground 16 to 45 in · freezing level from the ground to 7,700 ft above sea level, any precipitation falls as snow above 7,400 ft, at times down to the ground`,
-        `${FRI}snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, any precipitation falls as snow above 7,100 to 10,800 ft`,
+        `${THU}snow on the ground 16 to 45 in · freezing level from the ground to 7,700 ft above sea level`,
+        `${FRI}snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level`,
         '- **Saturday, December 26:** snow on the ground 39 to 43 in · freezing level 8,200 to 12,400 ft above sea level',
       ],
       [
-        `${THU}snow on the ground 40 to 114 cm · freezing level from the ground to 2,350 m above sea level, any precipitation falls as snow above 2,250 m, at times down to the ground`,
-        `${FRI}snow on the ground 109 to 112 cm · freezing level 2,250 to 3,400 m above sea level, any precipitation falls as snow above 2,150 to 3,300 m`,
+        `${THU}snow on the ground 40 to 114 cm · freezing level from the ground to 2,350 m above sea level`,
+        `${FRI}snow on the ground 109 to 112 cm · freezing level 2,250 to 3,400 m above sea level`,
         '- **Saturday, December 26:** snow on the ground 100 to 108 cm · freezing level 2,500 to 3,800 m above sea level',
       ],
     ],
@@ -163,17 +161,17 @@ describe('renderSnowAndFreezingLevelByDay: the nine places', () => {
     [
       'Reykjavik',
       [
-        { snow: [0.01, 0.08], level: [-150, 960], snowLine: [-320, 730] },
-        { snow: [0.01, 0.01], level: [300, 600], snowLine: [-320, -10] },
+        { snow: [0.01, 0.08], level: [-150, 960] },
+        { snow: [0.01, 0.01], level: [300, 600] },
       ],
       0,
       [
-        `${THU}snow on the ground less than 1 to 3 in · freezing level from the ground to 3,100 ft above sea level, any precipitation falls as snow above 2,400 ft, at times down to the ground`,
-        `${FRI}snow on the ground less than 1 in · freezing level 1,000 to 2,000 ft above sea level, any precipitation falls as snow down to the ground`,
+        `${THU}snow on the ground less than 1 to 3 in · freezing level from the ground to 3,100 ft above sea level`,
+        `${FRI}snow on the ground less than 1 in · freezing level 1,000 to 2,000 ft above sea level`,
       ],
       [
-        `${THU}snow on the ground 1 to 8 cm · freezing level from the ground to 950 m above sea level, any precipitation falls as snow above 750 m, at times down to the ground`,
-        `${FRI}snow on the ground 1 cm · freezing level 300 to 600 m above sea level, any precipitation falls as snow down to the ground`,
+        `${THU}snow on the ground 1 to 8 cm · freezing level from the ground to 950 m above sea level`,
+        `${FRI}snow on the ground 1 cm · freezing level 300 to 600 m above sea level`,
       ],
     ],
     [
@@ -265,7 +263,6 @@ describe('renderSnowAndFreezingLevelByDay: rules', () => {
       time: cut(data.time),
       snow_depth: cut(data.snow_depth),
       freezing_level_height: cut(data.freezing_level_height),
-      snowfall_height: cut(data.snowfall_height),
     };
     expect(linesOf(renderSnowAndFreezingLevelByDay(short, unitsOf('m'), 0, start, SI))).toEqual([
       `${THU}freezing level at or below the ground`,
@@ -300,39 +297,21 @@ describe('renderSnowAndFreezingLevelByDay: rules', () => {
     ]);
   });
 
-  it('gives no snow line for half a day of snowfall height', () => {
-    const data = hours([{ level: [1000, 1500], snowLine: [700, 1200] }]);
-    data.snowfall_height.fill(null, 12);
-    expect(linesOf(renderSnowAndFreezingLevelByDay(data, unitsOf('m'), 0, 0, SI))).toEqual([
-      `${THU}freezing level 1,000 to 1,500 m above sea level`,
-    ]);
-  });
-
-  it('compares the snow line only where the freezing level has a value', () => {
-    const data = hours([{ level: [1000, 1000], snowLine: [700, 700] }]);
-    data.freezing_level_height[23] = null;
-    data.snowfall_height[23] = 100;
-    expect(linesOf(renderSnowAndFreezingLevelByDay(data, unitsOf('m'), 0, 0, SI))).toEqual([
-      `${THU}freezing level 1,000 m above sea level, any precipitation falls as snow above 700 m`,
-    ]);
-  });
-
-  it('leaves out a snow line that prints the same as the freezing level', () => {
-    expect(render([{ level: [1000, 1500], snowLine: [990, 1490] }], 0, SI)).toEqual([
+  it('says nothing of where precipitation falls as snow, also when the answer has a snowfall height', () => {
+    const data = { ...hours([{ level: [1000, 1500] }]), snowfall_height: Array<number>(24).fill(0) };
+    const units = { ...unitsOf('m'), snowfall_height: 'm' };
+    expect(linesOf(renderSnowAndFreezingLevelByDay(data, units, 500, 0, SI))).toEqual([
       `${THU}freezing level 1,000 to 1,500 m above sea level`,
     ]);
   });
 
   it('drops only the part whose unit is unknown', () => {
-    const data = hours([{ snow: [0.3, 0.3], level: [1000, 1500], snowLine: [700, 1200] }]);
+    const data = hours([{ snow: [0.3, 0.3], level: [1000, 1500] }]);
     const lines = (units: object) => linesOf(renderSnowAndFreezingLevelByDay(data, units, 0, 0, SI));
     expect(lines({ ...unitsOf('m'), snow_depth: 'cm' })).toEqual([
-      `${THU}freezing level 1,000 to 1,500 m above sea level, any precipitation falls as snow above 700 to 1,200 m`,
+      `${THU}freezing level 1,000 to 1,500 m above sea level`,
     ]);
     expect(lines({ ...unitsOf('m'), freezing_level_height: 'km' })).toEqual([`${THU}snow on the ground 30 cm`]);
-    expect(lines({ ...unitsOf('m'), snowfall_height: undefined })).toEqual([
-      `${THU}snow on the ground 30 cm · freezing level 1,000 to 1,500 m above sea level`,
-    ]);
     expect(renderSnowAndFreezingLevelByDay(data, undefined, 0, 0, SI)).toBe('');
   });
 
