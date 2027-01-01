@@ -70,4 +70,16 @@ describe('the line on the forecast that detail "full" has', () => {
     expect(await answer([...same(80), later], undefined, status)).not.toContain(LINE);
     expect(await answer([...same(79), later], undefined, status)).toContain(LINE);
   });
+
+  it.each([
+    ['the hour that comes twice when the clock goes back', '2027-11-07T06:30:00Z', '2027-11-07T07:30:00Z', 'Nov 7, 2027, 1:30 AM', false],
+    ['the same minute', '2027-01-01T12:00:00Z', '2027-01-01T12:00:30Z', 'Jan 1, 2027, 6:00 AM', false],
+    ['the next minute', '2027-01-01T12:00:00Z', '2027-01-01T12:01:00Z', 'Jan 1, 2027, 6:01 AM', true]
+  ])('goes by the time as it is printed: %s', async (_, forecastTime, listed, label, isThere) => {
+    const points: Point[] = [[listed, 3, 128]];
+    const full = await answer(points, 'full', { forecastTime });
+    expect(full).toContain(`### Forecast Series\n- **${label}:** 3.00 ft`);
+    expect(full.includes(`**Valid Time:** ${label}\n`)).toBe(!isThere);
+    expect((await answer(points, undefined, { forecastTime })).includes(LINE)).toBe(isThere);
+  });
 });

@@ -733,15 +733,8 @@ export class NOAAService {
   }
 
   /**
-   * Set only on the stand-in of `get_weather_summary`, never on the client itself. The section of current conditions
-   * hands over the note on its station's height, and the summary reads it when all sections have ended: the forecast
-   * section can still be reading the height of the point.
-   */
-  takeHeightNote?: (note: () => string) => void;
-
-  /**
    * The height of the point's forecast cell in metres, from the forecast and gridpoint answers that are in the cache.
-   * `null` when there is none, and when two of them differ by more than 1 m: one of them may stand in the same answer.
+   * `null` when there is none, and when two of them differ by more than 1 m.
    * It makes no request and is not counted as a cache hit or miss.
    */
   getKnownElevationM(latitude: number, longitude: number): number | null {

@@ -19,8 +19,8 @@ const NOTE = ', much lower than your point (about 7064ft)';
 
 interface Requests { makeRequest: (url: string) => Promise<unknown> }
 
-/** The client, and the addresses that it asked. `forecastWaitMs` holds the forecast and gridpoint answers back. */
-function client(pointElevation: unknown = metres(2153.1072), stationElevation: unknown = metres(1597.152), forecastWaitMs = 0) {
+/** The client, and the addresses that it asked. */
+function client(pointElevation: unknown = metres(2153.1072), stationElevation: unknown = metres(1597.152)) {
   const asked: string[] = [];
   const noaa = new NOAAService();
   vi.spyOn(noaa as unknown as Requests, 'makeRequest').mockImplementation(async url => {
@@ -38,7 +38,6 @@ function client(pointElevation: unknown = metres(2153.1072), stationElevation: u
         temperature: { unitCode: 'wmoUnit:degC', value: -1 }, windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 5 }, textDescription: '' } };
     }
     if (url.startsWith('/gridpoints/')) {
-      if (forecastWaitMs > 0) await new Promise(resolve => setTimeout(resolve, forecastWaitMs));
       return { properties: { elevation: pointElevation, units: 'us', updateTime: NOW, validTimes: '', periods: [{
         number: 1, name: 'Tonight', startTime: '2027-01-01T06:00:00Z', endTime: '2027-01-01T14:00:00Z', isDaytime: false,
         temperature: 20, temperatureUnit: 'F', windSpeed: '5 mph', windDirection: 'W', shortForecast: 'Snow', detailedForecast: 'Snow.' }] } };
@@ -109,41 +108,44 @@ describe('the note beside the height of a US station', () => {
     expect(stationLine(await current(noaa))).toBe(expected);
   });
 
-  it.each([0, 60])('stands in a first summary, when the forecast answers %s ms after the station', async wait => {
-    const { noaa } = client(undefined, undefined, wait);
-    const text = (await handleGetWeatherSummary(
-      { ...PLACE, include: ['current', 'forecast'] }, noaa, {} as never, {} as never, {} as never, {} as never
-    )).content[0].text;
-    expect(text).toContain(LINE.replace(/17\.\d mi/, '17.7 mi') + NOTE + '\n');
-    expect(text.split(NOTE)).toHaveLength(2);
-  });
-
-  const summary = async (noaa: NOAAService, args: Record<string, unknown>, geocoding = {}): Promise<string> =>
-    (await handleGetWeatherSummary(args as never, noaa, {} as never, {} as never, {} as never, geocoding as never)).content[0].text;
-
-  it.each([['current', 'forecast'], ['forecast', 'current']])('is left out when the heights of the cell differ: %s, %s', async (...include) => {
+  it('reads all five answers that can hold the height, and needs them to agree within 1 m', async () => {
     const { noaa } = client();
     await noaa.getPointData(PLACE.latitude, PLACE.longitude);
-    const held = await noaa.getGridpointData('STO', 88, 93);
-    const setGrid = (value: number): void => { (held.properties as { elevation: unknown }).elevation = metres(value); };
-    setGrid(1000);
-    const text = await summary(noaa, { ...PLACE, units: 'metric', include });
-    expect(text).toContain('**Elevation:** 2153m');
-    expect(text).toContain('elevation 1597m\n');
-    expect(text).not.toContain('than your point');
-
-    // The same height with another rounding is no contradiction; 1 m is the limit.
-    setGrid(2154.1);
-    expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBe(2154.1);
-    setGrid(2154.2);
-    expect(noaa.getKnownElevationM(PLACE.latitude, PLACE.longitude)).toBeNull();
+    const held: unknown[] = [
+      await noaa.getGridpointData('STO', 88, 93),
+      await noaa.getForecast('STO', 88, 93, 'us'), await noaa.getForecast('STO', 88, 93, 'si'),
+      await noaa.getHourlyForecast('STO', 88, 93, 'us'), await noaa.getHourlyForecast('STO', 88, 93, 'si')
+    ];
+    const set = (index: number, value: number): void => {
+      (held[index] as { properties: { elevation: unknown } }).properties.elevation = metres(value);
+    };
+    const line = async () => stationLine(await current(noaa));
+    held.forEach((_, index) => set(index, 2153));
+    expect(await line()).toBe(LINE + NOTE);
+    for (const index of held.keys()) {
+      for (const [value, agrees] of [[1000, false], [2151.9, false], [2152, true], [2154, true], [2154.1, false]] as const) {
+        set(index, value);
+        expect((await line())?.includes('much lower than your point'), `${index}: ${value}`).toBe(agrees);
+      }
+      set(index, 2153);
+    }
+    // Lowest and highest both in the middle.
+    set(1, 2152.4);
+    set(3, 2153.6);
+    expect(await line()).toBe(LINE);
   });
 
-  it('stands on the station line, also when the name of the place has the same text', async () => {
-    const geocode = async () => [{ ...PLACE, display_name: LINE, country_code: 'US' }];
-    const text = await summary(client().noaa, { city_name: 'Donner Pass', units: 'imperial', include: ['forecast', 'current'] }, { geocode });
-    expect(text.split('\n').find(line => line.startsWith('**Location:**'))).not.toContain('than your point');
-    expect(stationLine(text)).toBe(LINE + NOTE);
+  it.each([['current', 'forecast'], ['forecast', 'current'], ['current']])('is never in a summary, whatever the server holds: %s %s', async (...include) => {
+    const summary = async (noaa: NOAAService): Promise<string> => (await handleGetWeatherSummary(
+      { ...PLACE, units: 'imperial', include } as never, noaa, {} as never, {} as never, {} as never, {} as never
+    )).content[0].text;
+    const { noaa } = client();
+    const first = await summary(noaa);
+    expect(stationLine(first)).toBe(LINE);
+    await noaa.getGridpointData('STO', 88, 93);
+    await noaa.getHourlyForecast('STO', 88, 93, 'us');
+    expect(stationLine(await current(noaa))).toBe(LINE + NOTE);
+    expect(await summary(noaa)).toBe(first);
   });
 
   it('does not read a cache that is switched off', async () => {
@@ -186,19 +188,13 @@ describe('the note beside the height of a US station', () => {
     cache.destroy();
   });
 
-  it('never shows a height that is no finite number in feet', async () => {
-    for (const [point, station, expected] of [[1e308, 1597.152, LINE], [2153, 1e308, LINE.replace(', elevation 5240ft', '')]] as const) {
+  it('is left out for a height that is no finite number in feet', async () => {
+    for (const [point, station] of [[1e308, 1597.152], [2153, 1e308]]) {
       const { noaa } = client(metres(point), metres(station));
       await noaa.getPointData(PLACE.latitude, PLACE.longitude);
       await noaa.getGridpointData('STO', 88, 93);
-      expect(stationLine(await current(noaa))).toBe(expected);
+      expect(stationLine(await current(noaa))).not.toContain('than your point');
+      expect(stationLine(await current(noaa, { units: 'metric' }))).toContain(station === 1e308 ? 'away, elevation 1e+308m' : 'elevation 1597m');
     }
-  });
-
-  it('is not in a first summary without the forecast', async () => {
-    const text = (await handleGetWeatherSummary(
-      { ...PLACE, include: ['current'] }, client().noaa, {} as never, {} as never, {} as never, {} as never
-    )).content[0].text;
-    expect(stationLine(text)).toBe(LINE);
   });
 });

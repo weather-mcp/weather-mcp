@@ -104,8 +104,7 @@ import {
   officeStationNote,
   stationDistanceKm,
   stationElevationM,
-  stationHeightNote,
-  addToStationLine
+  stationHeightNote
 } from '../utils/officeStations.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
@@ -1755,13 +1754,9 @@ async function formatNOAACurrentConditions(
     (text, note) => text.replace(`${note}\n\n\n`, `${note}\n\n`), output
   );
   if (!isOwnReport || heightM === null) return answer;
-  const heightNote = (): string => stationHeightNote(heightM, knownElevationM(noaaService, latitude, longitude), prefs);
-  if (noaaService.takeHeightNote) {
-    noaaService.takeHeightNote(heightNote);
-    return answer;
-  }
   // Last, because the fire weather section can have read the answer that has the height.
-  return addToStationLine(answer, heightNote());
+  const heightNote = stationHeightNote(heightM, knownElevationM(noaaService, latitude, longitude), prefs);
+  return answer.replace(/^\*\*Station:\*\* .*$/m, line => line + heightNote);
 }
 
 /**

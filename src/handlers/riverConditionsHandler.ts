@@ -2624,7 +2624,7 @@ function formatGaugeDetails(
   // visually unchanged even at full detail.
   if (showForecastSeries) {
     output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished, now);
-  } else if (hasMoreForecast(stageflow?.forecast, gauge.flood, forecastReading && gauge.status.forecast?.validTime, now)) {
+  } else if (hasMoreForecast(stageflow?.forecast, gauge.flood, forecastReading && gauge.status.forecast?.validTime, timezone, now)) {
     output += `*NOAA's forecast for more times: use detail="full".*\n\n`;
   }
 
@@ -2942,17 +2942,18 @@ function formatForecastSeries(
   return `${output}\n`;
 }
 
-/** Whether `formatForecastSeries` lists a time ahead other than the one that is shown already. */
+/** Whether `formatForecastSeries` lists a time ahead that is printed otherwise than the one that is shown already. */
 function hasMoreForecast(
   series: StageFlowSeries | undefined,
   flood: NWPSGauge['flood'],
   shownTime: string | undefined,
+  timezone: string,
   now: number
 ): boolean {
   if (!series) return false;
-  const shown = shownTime === undefined ? undefined : Date.parse(shownTime);
+  const shown = shownTime === undefined ? undefined : formatStamp(shownTime, timezone);
   const points = seriesPoints(series).points.flatMap(point => readForecastPoint(point, series, flood) ?? []);
-  return splitAhead(points, now).listed.some(point => point.time !== shown);
+  return splitAhead(points, now).listed.some(point => formatStamp(point.validTime, timezone) !== shown);
 }
 
 /**

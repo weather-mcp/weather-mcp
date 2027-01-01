@@ -49,7 +49,6 @@ import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
 import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBanner } from './criticalAlertBanner.js';
 import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
-import { addToStationLine } from '../utils/officeStations.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
@@ -228,6 +227,9 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
   // On the client itself: this step has a budget of its own (6 s), and a lookup shared with another
   // section would run under the budget of whoever started it (G195)
   shared.getOfficeStations = (...args) => noaaService.getOfficeStations(...args);
+  // No note on the height of the point beside the station: the forecast section prints that height itself, and it can
+  // come from another source
+  shared.getKnownElevationM = () => null;
   return shared;
 }
 
@@ -616,10 +618,6 @@ export async function handleGetWeatherSummary(
   // everything else from `sectionNoaa`, the client of the sections. With no banner or no
   // alerts section, it is `sectionNoaa` itself.
   const sectionNoaa = shareNoaaLookups(noaaService);
-  // Taken after all sections, never by a wait inside one: the time that the sections take decides when the alerts are
-  // asked again.
-  let heightNote = (): string => '';
-  sectionNoaa.takeHeightNote = note => { heightNote = note; };
   let sectionAlerts: Awaited<ReturnType<NOAAService['getAlerts']>> | undefined;
   let alertsNoaa = sectionNoaa;
   if (criticalAlertBanner && include.includes('alerts')) {
@@ -780,9 +778,7 @@ export async function handleGetWeatherSummary(
   for (const section of include) {
     pieces.push(runSection(section, [...pieces]));
   }
-  body += (await Promise.all(pieces))
-    .map((piece, index) => include[index] === 'current' ? addToStationLine(piece, heightNote()) : piece)
-    .join('');
+  body += (await Promise.all(pieces)).join('');
 
   const tools = ['get_forecast', 'get_current_conditions', 'get_alerts'].filter(namesOnlyTools);
   body += `*Composite summary.${tools.length > 0 ? ` Use the individual tools (${tools.join(', ')}, ...) for deeper detail.` : ''}*\n`;
