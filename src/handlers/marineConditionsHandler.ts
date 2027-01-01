@@ -228,13 +228,17 @@ export async function handleGetMarineConditions(
 
   // The last wait, as above.
   await modelledPromise;
+  // The same zone as in the report: near a border the coordinates can give a neighbour's.
+  const reportZone = clockZoneOfAnswer(
+    marineData.timezone, marineData.utc_offset_seconds, latitude, longitude, Date.now()
+  );
 
   return prependLocationLine({
     content: [
       {
         type: 'text',
         text: await appendModelledSection(
-          await appendObservedSection(output, observedPromise, timezone),
+          await appendObservedSection(output, observedPromise, timezone, reportZone),
           modelledPromise,
           observedPromise,
           zoneName

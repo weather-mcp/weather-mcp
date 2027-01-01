@@ -231,6 +231,14 @@ describe('the clock of the answer', () => {
     expect(expired).not.toContain('French');
     expect(await report(BREST, NOW, 120_000, late)).toContain('(6 minutes ago)');
   });
+
+  it('prints the time in the zone of the report, not in that of the coordinates', async () => {
+    // North of Cherbourg the coordinates alone give the zone of Guernsey.
+    const text = await report({ lat: 49.688447, lon: -1.635508 }, NOW, 0, 'report', 'CHERBOURG');
+    expect(text).toContain('**Timezone:** Europe/Paris');
+    expect(text).toContain('**Modelled Values For:** Jan 1, 2027, 8:29 AM');
+    expect(text).toContain('- **Observed:** Jan 1, 2027, 8:29 AM GMT+1 (4 minutes ago)');
+  });
 });
 
 describe('the dispatch', () => {

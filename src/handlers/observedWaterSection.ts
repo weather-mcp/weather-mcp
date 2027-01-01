@@ -401,19 +401,20 @@ export async function fetchObservedWaterData(
  * buoy. `none-nearby` and `datum-unavailable` render nothing for their part.
  * An Australian wave buoy or French tide gauge block (a reading or a failure) comes last, under its own intro, and below
  * the coverage line when that line is earned; with no such block the text is the same as without the part.
- * The French level is judged and aged at `deliveredAtMs`, because the main report can take longer than the section: a
- * level that is too old by then is left out. The other parts keep the clock of their fetch.
+ * The French level is judged and aged at `french.atMs`, because the main report can take longer than the section: a
+ * level that is too old by then is left out. Its time is in `french.timezone`, the zone of the main report. The other
+ * parts keep the clock of their fetch and `timezone`.
  * Returns `''` only when no part has anything to say and the coverage line is not earned (a
  * `datum-unavailable` part beside two `none-nearby` parts).
  */
 export function renderObservedSection(
   data: ObservedWaterData,
   timezone: string,
-  deliveredAtMs: number = data.nowMs
+  french: { atMs: number; timezone: string } = { atMs: data.nowMs, timezone }
 ): string {
   const { nowMs, tide, waterLevel, buoy, waterTemp, waveBuoyAu } = data;
   const tideGaugeFr =
-    data.tideGaugeFr?.kind === 'shown' && !isShomLevelCurrent(data.tideGaugeFr.level, deliveredAtMs)
+    data.tideGaugeFr?.kind === 'shown' && !isShomLevelCurrent(data.tideGaugeFr.level, french.atMs)
       ? NONE_NEARBY
       : data.tideGaugeFr;
   // The line names NOAA stations only, so the Australian and French parts are not in this test (S8).
@@ -495,7 +496,7 @@ export function renderObservedSection(
     if (coverage) blocks.push(OBSERVED_NOAA_NONE_NEARBY);
     blocks.push(
       tideGaugeFr.kind === 'shown'
-        ? formatShomBlock(tideGaugeFr.near, tideGaugeFr.level, tideGaugeFr.operators, deliveredAtMs, timezone)
+        ? formatShomBlock(tideGaugeFr.near, tideGaugeFr.level, tideGaugeFr.operators, french.atMs, french.timezone)
         : formatShomFailureBlock()
     );
     return formatObservedSection(blocks, false, SHOM_SECTION_INTRO);
@@ -514,19 +515,21 @@ export function renderObservedSection(
 
 /**
  * Append the section to a finished report (GD1). No pending fetch (a service was not supplied) or
- * an empty section leaves the report byte-identical.
+ * an empty section leaves the report byte-identical. `reportTimezone` is the zone that the main report prints, where it
+ * is another one than `timezone`; only the French part takes it.
  */
 export async function appendObservedSection(
   report: string,
   pending: Promise<ObservedWaterData> | undefined,
-  timezone: string
+  timezone: string,
+  reportTimezone: string = timezone
 ): Promise<string> {
   if (pending === undefined) return report;
   // The section is garnish and must never fail the tool (design §2): a render that throws (an
   // unusable zone, a formatter fault) leaves the report as it was, with one warn (codex-B2).
   let section: string;
   try {
-    section = renderObservedSection(await pending, timezone, Date.now());
+    section = renderObservedSection(await pending, timezone, { atMs: Date.now(), timezone: reportTimezone });
   } catch (error) {
     logger.warn('Observed water section render failed; omitting it', {
       errorType: error instanceof Error ? error.constructor.name : typeof error,
