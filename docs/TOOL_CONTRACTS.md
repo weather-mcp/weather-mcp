@@ -817,7 +817,9 @@ space), and `*` and check marks are left out.
   the answer says so. The warnings have no times, so the zone page's last update is printed, in UTC.
   "No marine warning is in effect" needs a page of the last 24 hours (a project limit). From an older one, or with no
   readable time, the line says only that it does not show the state now. 16 of 204 zones were older on 2027-01-01, by
-  up to 4 months. `statusStatement` of the forecast is printed whenever no warning is listed. An event is shown at any age.
+  up to 4 months. `statusStatement` of the forecast is printed whenever no warning is listed. One that says
+  that forecasts have ended or are unavailable (`FORECASTS_STOPPED`), for the zone or a part of it, takes that sentence
+  away at any age of the page. Any other text stands below the sentence and never makes it firmer. An event is shown at any age.
   A box decides
   whether to ask; only a zone match shows a warning. A point whose known country is not Canada never reads the zones.
   With no known country the section follows the answer that the routing gave, with its own credit.

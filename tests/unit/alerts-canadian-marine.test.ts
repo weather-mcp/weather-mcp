@@ -490,11 +490,11 @@ describe('GeoMet arm through the real GeoMetService', () => {
 const BEAUFORT_SECTION =
   `\n${MARINE_HEAD}\n\n` +
   '### Tuktoyaktuk\n\n' +
-  "No marine warning is in effect for Tuktoyaktuk on Environment Canada's marine page (updated 2026-12-17 12:50 PM UTC).\n\n" +
-  'Environment Canada says on that page: Forecasts are unavailable until further request.\n\n' +
+  "Environment Canada's marine page for Tuktoyaktuk (updated 2026-12-17 12:50 PM UTC) lists no marine warning, but that does not " +
+  'show whether one applies now. The page says: Forecasts are unavailable until further request.\n\n' +
   '### Mackenzie\n\n' +
-  "No marine warning is in effect for Mackenzie on Environment Canada's marine page (updated 2026-12-17 12:50 PM UTC).\n\n" +
-  'Environment Canada says on that page: Forecasts are unavailable until further request.\n\n' +
+  "Environment Canada's marine page for Mackenzie (updated 2026-12-17 12:50 PM UTC) lists no marine warning, but that does not " +
+  'show whether one applies now. The page says: Forecasts are unavailable until further request.\n\n' +
   `${MARINE_ATTR}\n`;
 
 describe('70.50, -135.00 (Beaufort Sea, in the Alaska box): the NOAA arm with NWS out of bounds', () => {

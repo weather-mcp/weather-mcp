@@ -405,7 +405,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 - Alerts are ordered by type (warning, watch, advisory, statement) and colour. There is no severity.
 - **The count tells the point from its surroundings**: `1 active alert for this point, and 7 for areas within about 25 km`. The point's own stand first. None for your point is not an all-clear. An alert whose area cannot be read counts as one for the point.
-- **`## Marine warnings — Environment Canada`** is a section of its own for each marine zone within 10 km of the point, with the time the zone's page was updated. A page over 24 hours old, or with no readable time, does not show whether a warning is in effect now, and the answer says so. In winter that is usual on lakes and in the north. **The ✅ covers the public alerts only.** A point at sea with no country, in Canadian waters, can get this section below another answer.
+- **`## Marine warnings — Environment Canada`** is a section of its own for each marine zone within 10 km of the point, with the time the zone's page was updated. A page over 24 hours old, or with no readable time, does not show whether a warning is in effect now, and the answer says so. The same holds for a page that says that its forecasts have ended or are unavailable, as is usual in winter on lakes and in the north. **The ✅ covers the public alerts only.** A point at sea with no country, in Canadian waters, can get this section below another answer.
 - **No ✅ where no public forecast zone reaches**: most of the Arctic between the settlements, and parts of Nunavik, Labrador, northern British Columbia and the Northwest Territories, with Alert, Eureka and Sable Island.
 
 #### Japan

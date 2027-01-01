@@ -95,9 +95,30 @@ describe('a marine page with no warning on it', () => {
   it('a month old: says only how old it is, and why', () => {
     const text = zone('2026-12-01T11:03:00Z', [SEASON]);
     expect(text).toContain(
-      `### Lake Simcoe\n\nEnvironment Canada's marine page for Lake Simcoe was last updated 2026-12-01 11:03 AM UTC, ${UNKNOWN}\n\n` +
-      'Environment Canada says on that page: Forecasts have ended for the season.\n\n');
+      "### Lake Simcoe\n\nEnvironment Canada's marine page for Lake Simcoe (updated 2026-12-01 11:03 AM UTC) lists no marine warning, " +
+      'but that does not show whether one applies now. The page says: Forecasts have ended for the season.\n\n');
     expect(text).not.toContain('No marine warning');
+    expect(zone('2026-12-01T11:03:00Z')).toContain(`for Lake Simcoe was last updated 2026-12-01 11:03 AM UTC, ${UNKNOWN}\n\n`);
+  });
+
+  it('whose forecasts have stopped, in one part too, does not speak of now, however new it is', () => {
+    const today = '2027-01-01T10:21:00Z';
+    for (const text of [SEASON[1], 'Forecasts are unavailable until further request.']) {
+      for (const parts of [[[undefined, text]], [['North', text], ['South', 'Open.']]] as Array<Array<[string | undefined, string]>>) {
+        const answer = zone(today, parts);
+        expect(answer).toContain('(updated 2027-01-01 10:21 AM UTC) lists no marine warning, but that does not show whether one applies now. The page says: ');
+        expect(answer).toContain(text);
+        expect(answer).not.toContain('No marine warning');
+      }
+    }
+    expect(zone(null, [SEASON])).toContain('(update time not published) lists no marine warning');
+  });
+
+  it('with a status text of another kind keeps its sentence, and has the text below it', () => {
+    const text = 'Forecasts are issued twice a day.';
+    expect(zone('2027-01-01T10:21:00Z', [[undefined, text]])).toContain(
+      `No marine warning is in effect for Lake Simcoe on Environment Canada's marine page (updated 2027-01-01 10:21 AM UTC).\n\nEnvironment Canada says on that page: ${text}\n`);
+    expect(zone('2026-12-01T11:03:00Z', [[undefined, text]])).toContain(`${UNKNOWN}\n\nEnvironment Canada says on that page: ${text}\n`);
   });
 
   it('of the last 24 hours speaks of now, and no other', () => {
@@ -109,6 +130,7 @@ describe('a marine page with no warning on it', () => {
     const text = zone('2026-12-01T11:03:00Z', [SEASON], [{ name: { en: 'Gale warning' }, status: { en: 'IN EFFECT' } }]);
     expect(text).toContain('- **Gale warning** — Lake Simcoe\n\n*Environment Canada marine page for this zone updated 2026-12-01 11:03 AM UTC.*');
     expect(text).not.toContain('does not show whether');
+    expect(zone('2027-01-01T10:21:00Z', [SEASON], [{ name: { en: 'Gale warning' }, status: { en: 'IN EFFECT' } }])).toContain('- **Gale warning** — Lake Simcoe');
   });
 
   it('names the part of the zone only where the parts differ, on one line', () => {

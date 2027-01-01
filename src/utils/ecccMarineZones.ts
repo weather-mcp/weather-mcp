@@ -32,6 +32,9 @@ export const MARINE_ZONE_MATCH_KM = 10;
  */
 export const MARINE_PAGE_OLD_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/** A status text that says that nobody forecasts the zone now. Any other text changes no sentence. */
+const FORECASTS_STOPPED = /\bforecasts?\b.*\b(?:ended|unavailable|not available)\b/i;
+
 /** How many different status texts of one zone are printed. */
 const MAX_STATUS_STATEMENTS = 6;
 
@@ -78,6 +81,8 @@ export interface MatchedMarineZone {
   parts: MarinePart[];
   /** What the page says of its own forecasts, such as `Forecasts have ended for the season.`; empty when it says nothing. */
   statements: string[];
+  /** True when one of those texts, for the zone or a part of it, says that forecasts have ended or are unavailable. */
+  forecastsStopped: boolean;
 }
 
 export type MarineReadResult = { ok: true; zones: MatchedMarineZone[] } | { ok: false };
@@ -208,7 +213,7 @@ function readStatements(regularForecast: unknown): string[] {
   const shared = read.every(({ text }) => text === read[0].text);
   const texts = read.flatMap(({ name, text }) =>
     text === undefined ? [] : [shared || name === undefined ? text : `${name}: ${text}`]);
-  return [...new Set(texts)].slice(0, MAX_STATUS_STATEMENTS);
+  return [...new Set(texts)];
 }
 
 /**
@@ -245,6 +250,7 @@ export function matchMarineZones(
     const area = isRecord(properties.area) ? properties.area : undefined;
     const name = englishText(area?.value) ?? UNNAMED_ZONE;
     const updatedMs = readUpdated(properties.lastUpdated);
+    const statements = readStatements(properties.regularForecast);
     matched.push({
       order,
       zone: {
@@ -253,7 +259,8 @@ export function matchMarineZones(
         updated: updatedMs === undefined ? undefined : utcText(updatedMs),
         updatedMs,
         parts: readParts(properties.warnings, name),
-        statements: readStatements(properties.regularForecast)
+        statements: statements.slice(0, MAX_STATUS_STATEMENTS),
+        forecastsStopped: statements.some((text) => FORECASTS_STOPPED.test(text))
       }
     });
   });
@@ -286,11 +293,16 @@ function statusSuffix(status: MarineEventStatus): string {
   return ` (status: ${status.other})`;
 }
 
-/** The lines for a zone with no warning on its page. Only a page of the last day shows that none is in effect. */
+/** The lines for a zone with no warning on its page. Only a page of the last day, of a zone with forecasts, shows that none is in effect. */
 function noWarningLines(zone: MatchedMarineZone, updated: string | undefined, nowMs: number): string[] {
   const { name, updatedMs } = zone;
   const isCurrent = updatedMs !== undefined && Math.abs(nowMs - updatedMs) <= MARINE_PAGE_OLD_AFTER_MS;
   const page = `Environment Canada's marine page for ${name}`;
+  const says = zone.statements.join(' / ');
+  if (zone.forecastsStopped) {
+    const time = updated === undefined ? 'update time not published' : `updated ${updated}`;
+    return [`${page} (${time}) lists no marine warning, but that does not show whether one applies now. The page says: ${says}`];
+  }
   const unknown = 'so it does not show whether a marine warning is in effect now.';
   return [
     isCurrent
@@ -298,7 +310,7 @@ function noWarningLines(zone: MatchedMarineZone, updated: string | undefined, no
       : updated === undefined
         ? `${page} has no readable update time, ${unknown}`
         : `${page} was last updated ${updated}, ${unknown}`,
-    ...(zone.statements.length === 0 ? [] : [`Environment Canada says on that page: ${zone.statements.join(' / ')}`])
+    ...(zone.statements.length === 0 ? [] : [`Environment Canada says on that page: ${says}`])
   ];
 }
 

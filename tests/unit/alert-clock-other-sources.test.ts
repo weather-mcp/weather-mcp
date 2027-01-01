@@ -107,9 +107,9 @@ const CASES: Array<[string, Point, string | null, Sources, string[]]> = [
     { google: google({ timezoneOffset: '-14400s' }), nationalCap: { getWarnings: async () => ({ warnings: [], unavailableCount: 0, trimmed: false }) } },
     ['\n## Google Weather API\n', '**Effective:** 2026-12-30 6:05 AM (-04:00)\n', '**Expires:** 2026-12-30 10:30 AM (-04:00)\n']],
   ['Google, after NWS refused a point with no country', BEAUFORT, 'fail', { noaa: refusing, google: google(), geoMet: marine('beaufort') },
-    ['**Effective:** 2026-12-30 8:05 PM (+10:00)\n', 'was last updated 2026-12-17 12:50 PM UTC, so']],
+    ['**Effective:** 2026-12-30 8:05 PM (+10:00)\n', '(updated 2026-12-17 12:50 PM UTC)']],
   ["Canada's marine zones", GEORGIA, 'ca', { geoMet: marine('georgia') }, ['for this zone updated 2026-12-17 11:12 PM UTC.*']],
-  ["Canada's marine zones, where NWS refused", BEAUFORT, null, { noaa: refusing, geoMet: marine('beaufort') }, ['was last updated 2026-12-17 12:50 PM UTC, so']],
+  ["Canada's marine zones, where NWS refused", BEAUFORT, null, { noaa: refusing, geoMet: marine('beaufort') }, ['(updated 2026-12-17 12:50 PM UTC)']],
   ["Canada's marine zones, where no source covers the place", { latitude: 71.5, longitude: -135 }, null, { geoMet: farZone },
     ['was last updated 2026-12-17 12:05 AM UTC, so']],
   ['Switzerland', DAVOS, 'ch', { meteoAlarm: alarm, slf }, [
