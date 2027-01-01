@@ -1372,6 +1372,7 @@ forecast.
     clear tide. This is a heuristic of this project. Semidiurnal and mixed tides give 9 at most, and shallow water that
     splits each high water in two 17 at most (computed with hourly samples). Every other saved series had 8 or fewer;
     the noise off Stavanger had 21 and 22 on 2027-01-01. Noise with fewer turns is still listed.
+    With no list there is no `TIDE_GAP_LINE` either.
   - No cell: the Great Lakes, the Caspian, inland, London, Hamburg, Shanghai, Philadelphia, Washington, Seattle, Tacoma,
     Juneau.
 - **Modelled sea temperature**: 0.38 °C low on average against 54 buoys, up to 4.3 °C off in shallow bays.

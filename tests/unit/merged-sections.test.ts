@@ -252,9 +252,11 @@ describe('through the dispatch', () => {
   });
 
   it('a French port with no wave from the model: the gauge keeps its own clock, and the noisy tide and the unit their lines', async () => {
-    const noisy = JSON.parse(readFileSync(new URL('../fixtures/open-meteo-sea-level/raw-no-clear-tide.json', import.meta.url), 'utf8')) as { hourly: { time: string[] } };
+    const noisy = JSON.parse(readFileSync(new URL('../fixtures/open-meteo-sea-level/raw-no-clear-tide.json', import.meta.url), 'utf8')) as { hourly: { time: string[]; sea_level_height_msl: Array<number | null> } };
     // Saved a few hours after the clock of this file.
     noisy.hourly.time = noisy.hourly.time.map((time) => new Date(Date.parse(`${time}Z`) - 3 * 3_600_000).toISOString().slice(0, 16));
+    // An hour without a value has a line of its own below a list, and there is none here.
+    noisy.hourly.sea_level_height_msl[20] = null;
     marineAtBrest({}, noisy);
     await withClient(async (call) => {
       const marine = (await call('get_marine_conditions', { location_name: 'brest', units: 'metric' })).replace(/\u202f/g, ' ');
@@ -268,6 +270,7 @@ describe('through the dispatch', () => {
       expect(modelled).toContain('**Sea surface temperature (modelled):** 6.2°C (43.2°F)');
       expect(modelled).toMatch(/shows no clear tide here: it gives \d+ highs and lows/);
       expect(marine.match(/official tide table/g)).toHaveLength(1);
+      expect(marine).not.toContain('Some hours have no value');
     });
   });
 });
