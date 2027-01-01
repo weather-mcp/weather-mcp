@@ -1059,7 +1059,7 @@ Wildfires near a place with a safety level by distance: named incidents in the U
 
 #### US incidents (NIFC)
 
-Fires with a mapped outline come first, each with its size (mapped and reported, when they differ by more than a tenth), containment, distance, type and discovery date. The distance is to the nearest part of the outline, or to the reported point of origin; `Measured to:` says which.
+Fires with a mapped outline come first, each with its size (mapped and reported, both when they differ by more than a tenth), containment, distance, type and discovery date. The distance is to the nearest part of the outline, or to the reported point of origin; `Measured to:` says which.
 
 `## Fires reported without a mapped outline` follows. Most current US fires are there:
 
