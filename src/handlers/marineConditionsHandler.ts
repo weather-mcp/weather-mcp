@@ -460,7 +460,9 @@ function formatOpenMeteoMarineConditions(
   );
   // Slack water flows nowhere, but the model still sends a direction with a speed of 0.
   const currentDirection = current.ocean_current_velocity === 0 ? undefined : current.ocean_current_direction;
-  if (currentVelocity !== undefined || currentDirection != null) {
+  const hasCurrent = currentVelocity !== undefined || currentDirection != null;
+  let hasModelValue = waves !== '' || hasCurrent;
+  if (hasCurrent) {
     output += `## 🌀 Ocean Currents\n\n`;
 
     if (currentVelocity !== undefined) {
@@ -498,6 +500,7 @@ function formatOpenMeteoMarineConditions(
     if (lastIdx < 0) {
       output += `*No marine forecast data available for this location.*\n\n`;
     } else {
+      hasModelValue = true;
       output += pastMidnightLine(data.pastDaysDropped, requestedDays, requestedDays + (data.pastDaysDropped ?? 0));
       output += `**Next ${lastIdx + 1} ${lastIdx === 0 ? 'day' : 'days'}:**\n\n`;
 
@@ -570,6 +573,10 @@ function formatOpenMeteoMarineConditions(
       }
     }
   }
+
+  // The guidance and the source are those of the model's values, so without one there is nothing to explain or credit.
+  // One line end, as the full footer has: the sections below bring their own blank line.
+  if (!hasModelValue) return output.replace(/\n+$/, '\n');
 
   // Footer with interpretation guidance
   output += `---\n\n`;

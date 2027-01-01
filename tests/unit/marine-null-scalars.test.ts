@@ -85,8 +85,8 @@ describe('get_marine_conditions — null current-block scalars omit their own li
     getMarineMock.mockResolvedValue(buildResponse({ wave_height: null, wave_direction: null, wave_period: null }));
     const text = (await callHandler({ ...COORDS })).content[0].text;
     expect(text).not.toContain('## 🌊 Wave Conditions');
-    expect(text).toContain('*Smaller lakes are not in the model.*\n\n');
-    expect(text).toContain('### Interpreting Marine Conditions');
+    expect(text).toContain('*Smaller lakes are not in the model.*\n');
+    expect(text).not.toContain('### Interpreting Marine Conditions');
   });
 
   // Live-observed 2026-09-01: examples/boating-and-marine.md:59 renders
