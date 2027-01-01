@@ -211,7 +211,8 @@ function heightOf(text: string): number | undefined {
 
 /**
  * Parse one text answer: `# key : value` lines, then `DD/MM/YYYY HH:MM:SS;height;1`. A header with no rows is a good
- * answer: the gauge has sent nothing. Throws on another time zone or unit, on a line of another shape and over the cap.
+ * answer: the gauge has sent nothing. Throws on another time zone or unit, on a line of another shape, on a header line
+ * that comes twice or after a row, and over the cap.
  */
 export function parseShomReadings(body: unknown): ShomReadings {
   if (typeof body !== 'string') return unusable();
@@ -221,7 +222,10 @@ export function parseShomReadings(body: unknown): ShomReadings {
     if (line.trim() === '') continue;
     if (line.startsWith('#')) {
       const colon = line.indexOf(':');
-      if (colon > 0) header.set(plainWord(line.slice(1, colon)), line.slice(colon + 1).trim());
+      const key = plainWord(line.slice(1, Math.max(colon, 1)));
+      // One header, before the first row. A second one would give the rows of one gauge the name and zero of another.
+      if (rows.length > 0 || header.has(key)) return unusable();
+      if (colon > 0) header.set(key, line.slice(colon + 1).trim());
       continue;
     }
     const match = DATA_ROW.exec(line.trim());

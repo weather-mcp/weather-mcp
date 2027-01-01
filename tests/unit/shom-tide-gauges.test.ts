@@ -180,6 +180,9 @@ describe('the readings', () => {
     ['another unit', HEADER.replace(': m', ': cm')],
     ['a day that does not exist', `${HEADER}31/02/2027 07:00:00;1.0;1`],
     ['a row of another source', `${HEADER}01/01/2027 07:00:00;1.0;6`],
+    ['the header of Brest after the rows of Hiva Oa', `${text('hiva-oa-unknown-zero')}\n${text('brest').split('\n').slice(0, 14).join('\n')}\n`],
+    ['two headers before the rows', `${HEADER.replace('BREST', 'HIVA_OA_UHSLC')}${HEADER}01/01/2027 07:00:00;1.0;1`],
+    ['a second zero in the header', HEADER.replace('# Unité', '# Référence verticale : zero_instrumental_inconnu\n# Unité')],
   ])('refuses %s', (_name, body) => {
     expect(() => parseShomReadings(body)).toThrow('Shom tide gauge service returned an unusable response');
   });
