@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
   createFakeMqttClient, type FakeMqttClient, type FakeSubscribeCallback
 } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 /** 80.0 km north of Seattle: inside the radius, outside the 50 km threshold of the SAFE level. */
@@ -149,6 +150,7 @@ function sentences(text: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-06-15T18:00:00.000Z'));
+  monotonicWithDate();
 });
 
 afterEach(() => {
@@ -176,17 +178,17 @@ const OUTAGE_WHY =
 describe.each(PATHS)('Lightning sentences under limited coverage, through the %s', path => {
   it('a strike at 80 km after a first lookup', async () => {
     expect(sentences(await firstLookupText(path, FAR))).toEqual({
-      heading: '🟢 Safety Status: SAFE (LIMITED DATA)',
-      message: 'The nearest strike in this report is 80.0 km away. A closer strike may have been missed.',
+      heading: '⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)',
+      message:
+        'The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The watch of this ' +
+        'area covers only 0.2 minutes, which is too short to judge nearer lightning. This is not an all-clear.',
       caveat:
         '⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 0.2 of the requested ' +
         '60 minutes (since 2026-06-15T18:00:00.000Z). The nearest-strike distance below is therefore an upper ' +
         'limit — a closer strike could have occurred during the minutes that were not monitored. Re-check in a ' +
         'few minutes or consult official weather services before making safety decisions.',
       why: FIRST_LOOKUP_WHY,
-      recommendation:
-        'Live monitoring of this area covers only 0.2 of the requested 60 minutes — treat this result as ' +
-        'inconclusive and re-check shortly.'
+      recommendation: 'Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.'
     });
   });
 

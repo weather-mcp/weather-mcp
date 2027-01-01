@@ -753,7 +753,7 @@ describe('lightning tiles count as watched only while the broker accepts them', 
       await vi.advanceTimersByTimeAsync(10_000);
       expect(service.getFeedFailure(await running)).toBeNull();
       expect(service.getFeedFailure(await evicting)).toBeNull();
-      expect(await text).toContain('SAFE (LIMITED DATA)');
+      expect(await text).toContain('UNKNOWN (JUST STARTED WATCHING)');
       expect(await text).toContain('only begins buffering');
     });
 

@@ -154,9 +154,9 @@ const DEFAULT_LIMITED = `# ⚡ Lightning Activity Report
 **Search Radius:** 100 km
 **Time Window:** 60 minutes (2026-06-15T17:00:00.000Z to 2026-06-15T18:00:00.000Z)
 
-## 🟢 Safety Status: SAFE (LIMITED DATA)
+## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)
 
-The nearest strike in this report is 80.0 km away. A closer strike may have been missed.
+The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The watch of this area covers only 6.0 minutes, which is too short to judge nearer lightning. This is not an all-clear.
 
 ⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 6.0 of the requested 60 minutes (since 2026-06-15T17:54:00.000Z). The nearest-strike distance below is therefore an upper limit — a closer strike could have occurred during the minutes that were not monitored. Re-check in a few minutes or consult official weather services before making safety decisions.
 
@@ -164,6 +164,7 @@ The nearest strike in this report is 80.0 km away. A closer strike may have been
 
 ### Safety Recommendations
 
+- Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.
 - Live monitoring of this area covers only 6.0 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
 - Active thunderstorm detected in the region. Conditions may change rapidly.
 - Continue to monitor weather conditions.
@@ -475,13 +476,13 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
     { radius: 51, asked: 51 }
   ])('a $radius km request asks the service for $asked km, for the strikes and for the coverage', async ({ radius, asked }) => {
     await report({ radius, timeWindow: 45 });
-    expect(service.getLightningStrikes.mock.calls.at(-1)).toEqual([47.6062, -122.3321, asked, 45]);
+    expect(service.getLightningStrikes.mock.calls.at(-1)?.slice(0, 4)).toEqual([47.6062, -122.3321, asked, 45]);
     expect(service.getCoverageStart.mock.calls.at(-1)?.slice(0, 3)).toEqual([47.6062, -122.3321, asked]);
   });
 
   it('asks the service for 30 minutes when the request has fewer', async () => {
     await report({ timeWindow: 29 });
-    expect(service.getLightningStrikes.mock.calls.at(-1)).toEqual([47.6062, -122.3321, 100, 30]);
+    expect(service.getLightningStrikes.mock.calls.at(-1)?.slice(0, 4)).toEqual([47.6062, -122.3321, 100, 30]);
   });
 
   it('names both limits when the strike is outside both', async () => {
@@ -819,13 +820,13 @@ describe('a strike that prints as 50.0 km', () => {
 
 describe('coverage is judged over the look-back', () => {
   it.each([
-    { watched: 6, shown: '6.0' },
-    { watched: 29.9, shown: '29.9' }
-  ])('$watched minutes watched, for a 5-minute request: limited, against the last 30 minutes', async ({ watched, shown }) => {
+    { watched: 6, shown: '6.0', status: '⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)' },
+    { watched: 29.9, shown: '29.9', status: '🟢 Safety Status: SAFE (LIMITED DATA)' }
+  ])('$watched minutes watched, for a 5-minute request: limited, against the last 30 minutes', async ({ watched, shown, status }) => {
     arrange({ watched });
     const { response, text } = await report({ timeWindow: 5 });
     expect(response.coverage).toMatchObject({ isComplete: false, lookbackMinutes: 30 });
-    expect(heading(text)).toBe('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    expect(heading(text)).toBe(`## ${status}`);
     expect(text).toContain(`Live strike collection for this area spans ${shown} of the last 30 minutes (since `);
     expect(text).toContain(`- Live monitoring of this area covers only ${shown} of the last 30 minutes — treat`);
     expect(text).toContain(`**Monitoring Coverage:** ${shown} of 30 minutes ⚠️\n`);

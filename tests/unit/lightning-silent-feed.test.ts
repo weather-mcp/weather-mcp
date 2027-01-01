@@ -11,6 +11,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { encode } from '../../src/vendor/ngeohash.js';
 import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 import type { CoverageStartBound } from '../../src/services/blitzortung.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
@@ -63,6 +64,7 @@ async function arrange() {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(T0);
+  monotonicWithDate();
 });
 
 afterEach(() => {
@@ -168,7 +170,7 @@ describe('getCoverageStart says when no recent strike has come in', () => {
     vi.setSystemTime(T0 + 180 * MINUTE);
     send({ ...NEW_YORK, time: Date.now() });
     vi.setSystemTime(T0 + 60 * MINUTE);
-    expect(bound()).toEqual({ start: T0, bound: { boundedBy: 'subscription', noRecentStrike: 'silent' } });
+    expect(bound()).toMatchObject({ start: T0 + 60 * MINUTE, bound: { boundedBy: 'clock', noRecentStrike: 'silent' } });
     send({ ...NEW_YORK, time: Date.now() });
     expect(bound().bound.noRecentStrike).toBeUndefined();
   });
@@ -181,7 +183,7 @@ describe('getCoverageStart says when no recent strike has come in', () => {
     client.emit('close');
     client.emit('connect');
     vi.setSystemTime(T0 + 49 * MINUTE);
-    expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection' } });
+    expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection', firstWatchedAt: new Date(T0) } });
   });
 
   it('keeps a recent strike when a message is refused after it', async () => {
@@ -240,12 +242,12 @@ const DISCLAIMER =
  * What v1.127.0 says when only a part of the look-back is covered, for each cause: every one of these
  * cautions stays beside the text for the silence.
  */
-type Cause = 'first' | 'reconnect' | 'buffer';
+type Cause = 'first' | 'reconnect' | 'buffer' | 'clock';
 const NOTHING_SEEN =
   'No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of ' +
   'lightning activity.';
 const ABSENCE = 'An absence of strikes in this report does not confirm an absence of lightning. ';
-const REASON: Record<Cause, string> = {
+const REASON: Record<Exclude<Cause, 'clock'>, string> = {
   first:
     'lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a ' +
     'location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are ' +
@@ -258,6 +260,9 @@ const REASON: Record<Cause, string> = {
     'the server keeps at most 10,000 strikes for all the areas it watches. That limit was reached, and the oldest ' +
     'strikes were removed, so coverage of this area starts after the newest strike that was removed.'
 };
+const reasonOf = (cause: Cause, since: string): string => cause !== 'clock' ? REASON[cause]
+  : 'the computer that runs this server slept, or its clock was changed. Strikes of that time may be missing, so ' +
+    `coverage of this area restarts at ${since}, when the server noticed it, and builds over the following minutes.`;
 const upperLimit = (cause: Cause): string =>
   'The nearest-strike distance below is therefore an upper limit — a closer strike ' + (cause === 'buffer'
     ? 'may be among those that were removed. '
@@ -345,7 +350,7 @@ function expectNoRecentData(
     expect(text).not.toContain('- Live monitoring of this area');
   } else {
     expect(after(WHY[form], 1)).toBe('');
-    expect(after(WHY[form], 2)).toBe(`*Why the coverage is limited: ${REASON[cause]}*`);
+    expect(after(WHY[form], 2)).toBe(`*Why the coverage is limited: ${reasonOf(cause, since ?? '')}*`);
     expect(after('### Safety Recommendations', 3)).toBe(
       `- Live monitoring of this area covers only ${covered} minutes — treat this result as inconclusive and ` +
       (cause === 'buffer' ? 'consult official weather services.' : 're-check shortly.')
@@ -571,9 +576,14 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     const { report, send } = await arrange();
     vi.setSystemTime(T0 + 180 * MINUTE);
     send({ ...NEW_YORK, time: Date.now() });
-    expectNoRecentData(await report(T0 + 60 * MINUTE), { covered: '60.0 of the requested 60' });
+    expectNoRecentData(await report(T0 + 60 * MINUTE), {
+      covered: '0.2 of the requested 60', since: '2026-06-15T18:59:50.000Z', cause: 'clock'
+    });
     send({ ...NEW_YORK, time: Date.now() });
-    expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(SAFE);
+    expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(LIMITED);
+    vi.setSystemTime(T0 + 110 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() });
+    expect(headingOf(await report(T0 + 120 * MINUTE))).toBe(SAFE);
   });
 
   // The clock is set back 2 hours one minute after the strike, and comes to the strike's time again later
@@ -598,10 +608,16 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
       if (refused) {
         send({ ...NEW_YORK, time: Date.now() + 120 * MINUTE });
       }
-      expectNoRecentData(await report(T0 + minute * MINUTE), { form, covered: '60.0 of the requested 60' });
+      const text = await report(T0 + minute * MINUTE);
+      // The changed clock is noticed at minute 61, and the watch starts again there
+      expectNoRecentData(text, {
+        form, since: '2026-06-15T19:01:00.000Z',
+        ...(minute === 61 ? { covered: '0.0 of the requested 60', cause: 'clock' } : { covered: '60.0 of the requested 60' })
+      });
     }
 
     send({ ...NEW_YORK, time: Date.now() });
+    elapsed = 332;
     expect(headingOf(await report(T0 + 212 * MINUTE))).toBe(SAFE);
   });
 

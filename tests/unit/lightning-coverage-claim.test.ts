@@ -14,6 +14,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { calculateDistance } from '../../src/utils/distance.js';
 import { encode } from '../../src/vendor/ngeohash.js';
 import { createFakeMqttClient, type FakeMqttClient } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 import type { CoverageStartBound } from '../../src/services/blitzortung.js';
 
 const SEATTLE = { lat: 47.6062, lon: -122.3321 };
@@ -92,6 +93,7 @@ async function textOf(report: ReturnType<typeof startReport>): Promise<string> {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-06-15T18:00:00.000Z'));
+  monotonicWithDate();
 });
 
 afterEach(() => {
@@ -453,7 +455,9 @@ describe('Lightning coverage claim: the report names the full buffer', () => {
     const text = formatLightningActivityResponse(result);
     expect(limitedBlock(text).why).toContain('first lookup starts near zero coverage');
     expect(verdictOf(text)).toBe(
-      'The nearest strike in this report is 80.0 km away. A closer strike may have been missed.'
+      'The nearest strike in this report is 80.0 km away. A closer strike may have been missed. ' +
+      'The watch of this area covers only 0.2 minutes, which is too short to judge nearer lightning. ' +
+      'This is not an all-clear.'
     );
   });
 });
