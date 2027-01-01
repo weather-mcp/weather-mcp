@@ -859,8 +859,9 @@ Historical weather`.
     hours from 12:00 UTC on alone.
 - **Degree days**: an automatic heating and cooling totals line on the Open-Meteo archive output. Base 65 °F / 18 °C,
   (high + low) / 2, rounded once, N-of-M usable days.
-- **Official daily station record (RCC ACIS)**: garnish section after the storm reports, on both paths, for US points
-  (states and Puerto Rico).
+- **Official daily station record (RCC ACIS)**: garnish section on both paths, for US points (states and
+  Puerto Rico). Above the heading of the NOAA reports when the answer lists any, so that their source and notes stay with
+  them; else after the storm reports.
   - The nearest station within 25 km that covers 80 % of the days, temperature stations first, else a precipitation-only
     one. Rows up to 31 days, totals always. `missing` and `trace` are words. Values and dates as reported.
   - A station that is read during the day has a line with the hour, because a high from a morning reading is most often

@@ -7,7 +7,7 @@ import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService, noHistoricalDataError } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import { resolveCountryCode, resolveLocationAsync, prependLocationLine, type CountryLookup } from '../utils/locationResolver.js';
+import { resolveCountryCode, resolveLocationAsync, formatLocationLine, prependLocationLine, type CountryLookup } from '../utils/locationResolver.js';
 import { findReportGaps } from '../utils/reportGaps.js';
 import { quoteCallerValue, validateHistoricalDateRange, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -450,6 +450,8 @@ export async function handleGetHistoricalWeather(
   let archiveElevationM: unknown;
   // The zone of the archive rows. The NOAA path leaves it unset: its rows are in the zone of the coordinates.
   let archiveRowZone: string | undefined;
+  // Set when the answer lists NOAA station reports: the official daily table then stands above that long list.
+  let listsStationReports = false;
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
     // NOAA's observation API only covers US stations, so recent dates route there
@@ -1016,6 +1018,7 @@ export async function handleGetHistoricalWeather(
         output += `*Observations end ${formatNamedDateTimeInZone(new Date(newestMs), prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
       }
 
+      listsStationReports = true;
       return prependLocationLine({
         content: [
           {
@@ -1070,7 +1073,14 @@ export async function handleGetHistoricalWeather(
   }
   const observed = await observedSection;
   if (observed && result.content.length > 0 && result.content[0]?.type === 'text') {
-    result.content[0].text += observed;
+    if (listsStationReports) {
+      // Above the heading of the reports, so that their source, counts and notes stay with them.
+      const { text } = result.content[0];
+      const top = formatLocationLine(resolved).length;
+      result.content[0].text = `${text.slice(0, top)}${observed.trimStart()}\n\n${text.slice(top)}`;
+    } else {
+      result.content[0].text += observed;
+    }
   }
   // Awaited after them: it can take longer. Both Open-Meteo branches end with a blank
   // line and the section starts with its heading, so nothing goes between them. A

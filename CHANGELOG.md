@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A US station that reports neither weather nor precipitation says so.** Road and citizen stations send nothing about rain or snow, and the silence read as dry. A line now says `**Rain or snow:** not in the report of this station. This does not mean that it is dry.`
 - **The time of a Japanese warning bulletin is easier to read.** Beside the published `2027-01-01T04:59:00+09:00` stands `(Jan 1, 2027, 4:59 AM GMT+9)`, in the 12-hour or 24-hour form of your setting.
 - **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
+- **`get_historical_weather` puts the official daily record first for recent US dates.** The table with the high, low and precipitation of each day stood below up to 500 station reports. It now stands above them. Only the order changed. Answers from the archive are as before.
 
 ## [1.152.4] - 2026-12-31
 

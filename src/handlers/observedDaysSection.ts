@@ -6,7 +6,7 @@
  * snowfall, snow depth) of the nearest station with a usable record for the range,
  * or returns `''`. Any failure (a throw, an unusable body, no qualifying station, too
  * little tool budget) omits the section silently, with one log line and no retry.
- * Its absence asserts nothing: the main answer above it stands as it was, and no
+ * Its absence asserts nothing: the main answer stands as it was, and no
  * sentence anywhere says this section checks or covers a place.
  *
  * Gate: `isUsStationPoint` (`nwsJurisdiction.ts`, shared with the normals cascade): `isInUS` **and** a resolved
