@@ -6,7 +6,8 @@
  *
  * - No country is claimed: the station's own name has it, and an airport across a border is still one nearby.
  * - The newest report of a station decides, usable or not. An older one never stands in for it, also when the newest row
- *   is damaged: its station and time stay through the choice.
+ *   is damaged: its station and time stay through the choice. Newest rows of one time that do not show the same silence
+ *   their station too, because nothing tells which one is right.
  * - Most reports give whole degrees. They print without a decimal in both units, and the text says so. Humidity is not
  *   computed from them, because it would be off by some points.
  * - A missing line never means that something was not there. Only weather that the report names is printed.
@@ -23,8 +24,8 @@ import {
   valueInRange,
   type MeasuredReading
 } from './measuredNearby.js';
-import { FRESH_MAX_AGE_MINUTES, parseWindDirection, readMetarRow } from './metarStation.js';
-import { describeMetarWeather, metarWindText } from './metarText.js';
+import { FRESH_MAX_AGE_MINUTES, isObservationTime, parseWindDirection, readMetarRow } from './metarStation.js';
+import { describeMetarWeather, metarSpeedText, metarWindText } from './metarText.js';
 import { hasText } from './noaaForecastPeriod.js';
 import { distanceText, elevationText, observedText, temperatureText } from './stationReadingText.js';
 import { zoneAtInstant, zoneNameFromCoords } from './timezone.js';
@@ -67,22 +68,23 @@ const STATION_CODE = /^[A-Z0-9]{4}$/;
 export function readAirportRow(value: unknown): AirportRow | null {
   const { icaoId, obsTime } = (value ?? {}) as Partial<Record<keyof MetarObservation, unknown>>;
   if (typeof icaoId !== 'string' || !STATION_CODE.test(icaoId)) return null;
-  if (typeof obsTime !== 'number' || !Number.isFinite(obsTime)) return null;
+  if (!isObservationTime(obsTime)) return null;
   return { icaoId, obsTime, report: readMetarRow(value) };
 }
 
-/** One station's newest report as a reading, or `undefined` without a plausible temperature. */
+/** One station's newest report as a reading, or `undefined` without a plausible temperature and height, which the choice needs. */
 function readingOf(report: MetarObservation): StationReading | undefined {
   const temperatureC = valueInRange(report.temp, MEASURED_RANGES.temperature);
   if (temperatureC === undefined) return undefined;
   const elevationM = valueInRange(report.elev, MEASURED_ELEVATION_RANGE_M);
+  if (elevationM === undefined) return undefined;
   const dewPointC = valueInRange(report.dewp, { min: -90, max: temperatureC });
   return {
     stationId: report.icaoId,
     name: report.name,
     latitude: report.lat,
     longitude: report.lon,
-    ...(elevationM === undefined ? {} : { elevationM }),
+    elevationM,
     observedAtMs: report.obsTime * 1000,
     temperatureC,
     ...(dewPointC === undefined ? {} : { dewPointC })
@@ -108,13 +110,16 @@ export function selectAirportReport(
   nowMs: number,
   mainTemperatureC: unknown
 ): AirportReading | null {
-  const newest = new Map<string, AirportRow & { reading: StationReading | undefined }>();
+  /** `shown` is all that the text is made of. `null`: this station has nothing to show. */
+  const newest = new Map<string, AirportRow & { reading: StationReading | undefined; shown: string | null }>();
   for (const row of rows) {
     const held = newest.get(row.icaoId);
     const reading = row.report === null ? undefined : readingOf(row.report);
-    // Of two rows with one time, the one without a reading counts, in either order.
-    if (held === undefined || row.obsTime > held.obsTime || (row.obsTime === held.obsTime && reading === undefined)) {
-      newest.set(row.icaoId, { ...row, reading });
+    const shown = row.report === null || reading === undefined ? null : JSON.stringify([reading, windOf(row.report), row.report.wxString || null]);
+    if (held === undefined || row.obsTime > held.obsTime) {
+      newest.set(row.icaoId, { ...row, reading, shown });
+    } else if (row.obsTime === held.obsTime && shown !== held.shown) {
+      newest.set(row.icaoId, { ...held, reading: undefined, shown: null });
     }
   }
   const readings = [...newest.values()].flatMap((row) => row.reading ?? []);
@@ -125,15 +130,28 @@ export function selectAirportReport(
   return reading === null || !report ? null : { reading, report };
 }
 
-/** The wind, when its speed is plausible. An implausible gust or direction is left out. */
-function windText(report: MetarObservation, prefs: UnitPreferences): string | undefined {
+/**
+ * The wind, when its speed is plausible. An implausible gust or direction is left out, and so is a gust that is not above
+ * the wind, and the direction of a wind of speed 0 (G445). Direction 0 with speed 0 and no gust is the code for calm.
+ */
+function windOf(report: MetarObservation): Pick<MetarObservation, 'wspd' | 'wgst' | 'wdir'> | undefined {
   const isSpeed = (knots: unknown): boolean =>
     typeof knots === 'number' && valueInRange(knots * KMH_PER_KNOT, MEASURED_RANGES.wind) !== undefined;
   if (!isSpeed(report.wspd)) return undefined;
   // The source sends a number or a text, and the decoder reads degrees from both.
   const direction = parseWindDirection(report.wdir);
-  const wdir = direction === 'variable' ? 'VRB' : valueInRange(direction, MEASURED_RANGES.direction);
-  return metarWindText({ wspd: report.wspd, wgst: isSpeed(report.wgst) ? report.wgst : null, wdir }, prefs);
+  const { wspd } = report;
+  const wgst = isSpeed(report.wgst) && Number(report.wgst) > Number(wspd) ? report.wgst : null;
+  if (wspd === 0) return { wspd, wgst, wdir: direction === 0 && wgst === null ? 0 : undefined };
+  return { wspd, wgst, wdir: direction === 'variable' ? 'VRB' : valueInRange(direction, MEASURED_RANGES.direction) };
+}
+
+/** `windOf` in words. A gust that would print the same number as the wind is left out. */
+function windText(report: MetarObservation, prefs: UnitPreferences): string | undefined {
+  const wind = windOf(report);
+  if (wind === undefined) return undefined;
+  const isSame = metarSpeedText(Number(wind.wgst), prefs) === metarSpeedText(Number(wind.wspd), prefs);
+  return metarWindText(isSame ? { ...wind, wgst: null } : wind, prefs);
 }
 
 /**

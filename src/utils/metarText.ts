@@ -88,17 +88,20 @@ export function isCalmReport(direction: unknown, speed: number, gust: number | n
   return direction === 0 && speed === 0 && !(gust != null && gust > 0);
 }
 
+/** A speed in knots, as it prints in the caller's unit. */
+export function metarSpeedText(knots: number, prefs: UnitPreferences): string {
+  // Knots natively, so kt -> m/s -> the caller's unit.
+  return withLabel(convertWindFromMps(knots * KNOTS_TO_MPS, prefs), windSpeedLabel(prefs), 0);
+}
+
 /** The wind of a report, or `undefined` when it gives no speed. A wind of no direction gets no compass point. */
 export function metarWindText(
   obs: Pick<MetarObservation, 'wdir' | 'wspd' | 'wgst'>,
   prefs: UnitPreferences
 ): string | undefined {
   if (obs.wspd == null || !Number.isFinite(obs.wspd)) return undefined;
-  // Knots natively, so kt -> m/s -> the caller's unit.
-  const speedText = (knots: number): string =>
-    withLabel(convertWindFromMps(knots * KNOTS_TO_MPS, prefs), windSpeedLabel(prefs), 0);
   const direction = parseWindDirection(obs.wdir);
-  const speed = speedText(obs.wspd);
+  const speed = metarSpeedText(obs.wspd, prefs);
 
   let wind: string;
   if (isCalmReport(direction, obs.wspd, obs.wgst)) {
@@ -110,6 +113,6 @@ export function metarWindText(
   } else {
     wind = speed;
   }
-  if (obs.wgst != null && Number.isFinite(obs.wgst)) wind += `, gusting to ${speedText(obs.wgst)}`;
+  if (obs.wgst != null && Number.isFinite(obs.wgst)) wind += `, gusting to ${metarSpeedText(obs.wgst, prefs)}`;
   return wind;
 }

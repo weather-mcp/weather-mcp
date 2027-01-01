@@ -93,6 +93,11 @@ function ageInMinutes(observation: MetarObservation, now: Date): number {
   return (now.getTime() - observation.obsTime * 1000) / 60000;
 }
 
+/** Whether a value is an observation time: epoch seconds, up to 8.64e12, the last instant that a Date can hold. */
+export function isObservationTime(value: unknown): value is number {
+  return typeof value === 'number' && Math.abs(value) <= 8.64e12;
+}
+
 /**
  * One row of a METAR answer, or `null` when it lacks what the choice and the text need: the station, its place, the
  * time and the raw report. A missing name is the station's identifier, and clouds that are no list are not given.
@@ -100,9 +105,8 @@ function ageInMinutes(observation: MetarObservation, now: Date): number {
  */
 export function readMetarRow(value: unknown): MetarObservation | null {
   const row = (value ?? {}) as Partial<MetarObservation>;
-  // 8.64e12 seconds: the last instant that a Date can hold.
   const inRange = (n: unknown, limit: number): boolean => typeof n === 'number' && Math.abs(n) <= limit;
-  if (!hasText(row.icaoId) || !hasText(row.rawOb) || !inRange(row.lat, 90) || !inRange(row.lon, 180) || !inRange(row.obsTime, 8.64e12)) {
+  if (!hasText(row.icaoId) || !hasText(row.rawOb) || !inRange(row.lat, 90) || !inRange(row.lon, 180) || !isObservationTime(row.obsTime)) {
     return null;
   }
   return {

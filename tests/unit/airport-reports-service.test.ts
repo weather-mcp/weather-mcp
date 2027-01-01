@@ -54,7 +54,7 @@ describe('getAirportReportsNear', () => {
 
   // B1, B3: such a row can be the newest of any station.
   it.each([
-    [{ ...newer, obsTime: 'soon' }], [{ ...newer, obsTime: null }], [{ ...newer, icaoId: undefined }], [null],
+    [{ ...newer, obsTime: -1e20 }], [{ ...newer, obsTime: 1e20 }], [{ ...newer, obsTime: -8.65e12 }], [{ ...newer, obsTime: 'soon' }], [{ ...newer, obsTime: null }], [{ ...newer, icaoId: undefined }], [null],
     [{ ...newer, icaoId: 'NFNA\n## Extra\n' }], [{ ...newer, icaoId: 'NFNA\n## Extra\n', name: null }]
   ])('a row of no known station or time: no report at all, also from the cache (%#)', async (damaged) => {
     const { service } = serviceWith(async () => [ROW, damaged]);

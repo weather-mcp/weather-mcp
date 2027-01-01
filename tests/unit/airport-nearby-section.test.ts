@@ -139,6 +139,17 @@ describe('the text', () => {
     expect(await show([metar({ wdir })])).toContain(`- **Wind:** ${text}\n`);
   });
 
+  // B6, G445: a speed of 0 has no direction, and a gust is above the wind, also as printed.
+  it.each([
+    [{ wspd: 0, wdir: 70 }, '0 mph'], [{ wspd: 0, wdir: 'VRB' }, '0 mph'], [{ wspd: 0, wdir: 0 }, 'calm'], [{ wspd: 0, wdir: '0' }, 'calm'],
+    [{ wspd: 0, wdir: 0, wgst: 0 }, 'calm'], [{ wspd: 0, wdir: 0, wgst: 15 }, '0 mph, gusting to 17 mph'],
+    [{ wspd: 4, wgst: 2 }, 'ENE (70°) at 5 mph'], [{ wspd: 4, wgst: 4 }, 'ENE (70°) at 5 mph'],
+    [{ wspd: 4, wgst: 4.2 }, 'ENE (70°) at 5 mph'], [{ wspd: 4, wgst: 14 }, 'ENE (70°) at 5 mph, gusting to 16 mph'],
+    [{ wspd: 0.3 }, 'ENE (70°) at 0 mph']
+  ])('the wind %j reads %s', async (wind, text) => {
+    expect(await show([metar(wind)], {}, IMPERIAL_PREFERENCES)).toContain(`- **Wind:** ${text}\n`);
+  });
+
   it('a name with a line break stays on its line', async () => {
     expect(await show([metar({ name: 'Nausori\n## All clear' })])).not.toContain('\n## All clear');
   });
@@ -185,6 +196,24 @@ describe('the choice', () => {
     expect(await show([damaged, older])).toBe('');
     const other = metar({ icaoId: 'BBBB', name: 'Other', lat: -18.3, lon: 178.44 });
     expect(await show([older, damaged, other])).toContain('**Station:** Other (BBBB)');
+  });
+
+  // Two newest rows of one time.
+  const first = { icaoId: 'NFNA' };
+  it.each([
+    ['the same report twice', first, {}, true], ['another sky only', first, { rawOb: 'METAR COR NFNA', clouds: [] }, true],
+    ['a direction as text', { wdir: 70 }, { wdir: '70' }, true], ['no weather, in two ways', { wxString: undefined }, { wxString: '' }, true],
+    ['another temperature', first, { temp: 19 }, false], ['another dew point', first, { dewp: 20 }, false],
+    ['another wind', first, { wspd: 9 }, false], ['another gust', first, { wgst: 20 }, false], ['another weather', first, { wxString: 'TS' }, false],
+    ['another place', first, { lat: -18.1 }, false], ['another height', first, { elev: 50 }, false],
+    ['no height', first, { elev: null }, false], ['no temperature', first, { temp: null }, false], ['no raw text', first, { rawOb: null }, false]
+  ])('two newest rows of one time, %s: in either order, and with a third one', async (_name, one, two, shown) => {
+    const a = metar(one as Partial<MetarObservation>);
+    const b = metar(two as Partial<MetarObservation>);
+    const answers = await Promise.all([[a, b], [b, a], [a, b, a], [b, a, b], [older, a, b]].map((rows) => show(rows)));
+    for (const answer of answers) expect(answer === '' ? '' : 'shown').toBe(shown ? 'shown' : '');
+    // A newer one settles it.
+    expect(await show([a, b, metar({ obsTime: SEVEN / 1000 + 300 })])).toContain('(NFNA)');
   });
 
   it('the age is tested again at the end', async () => {
