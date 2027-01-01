@@ -220,6 +220,7 @@ These countries never get a ✅ either:
 National weather services mark some messages in their CAP feeds as a test. They are not listed as warnings. Some of them were real warnings (Panama, September 2026), so in every country with a national CAP feed, one that would be in force now is named in a line, and the answer is then no all-clear. India and Argentina were not looked at for such messages; the same rule holds there.
 - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in its feeds. The department's own site: https://www.qweather.gov.qa
 - **Tanzania:** press reports name advisories of heavy rain for late December 2026 that were not in its feeds. Its own page: https://www.meteo.go.tz/pages/severe-weather-alerts
+- **Libya:** a message about strong wind and high waves (29 November 2026) stood in its feed only marked as a test. No site of the service was found.
 
 ### Warnings whose area cannot be loaded
 

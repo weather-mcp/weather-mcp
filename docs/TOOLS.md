@@ -370,8 +370,8 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 | Svalbard, Jan Mayen and the sea around them | MET Norway's own list; NVE avalanche danger (Svalbard) | The point | Never |
 | Switzerland, Austria, Italian Alps, also | Avalanche danger | The region | |
 | India (NDMA SACHET), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Thailand (TMD), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService) | National CAP feed | The area each warning draws, with a 5 km margin | Yes, with [exceptions](#national-cap-feeds) |
-| Nigeria (NiMet), Ecuador (INAMHI), Paraguay (DMH-DINAC), Libya | National CAP feed | The country | Yes: nothing in force in the whole country |
-| Philippines (PAGASA), Solomon Islands, Costa Rica (IMN), Madagascar (Météo Madagascar), Botswana, Cameroon, Egypt, Dominican Republic (INDOMET), Algeria, Panama (IMHPA), Turks and Caicos Islands (TCI Emergency Alerts), Belize, Bahrain, Qatar, Tanzania | National CAP feed | The country | Never |
+| Nigeria (NiMet), Ecuador (INAMHI), Paraguay (DMH-DINAC) | National CAP feed | The country | Yes: nothing in force in the whole country |
+| Philippines (PAGASA), Solomon Islands, Costa Rica (IMN), Madagascar (Météo Madagascar), Botswana, Cameroon, Egypt, Dominican Republic (INDOMET), Algeria, Panama (IMHPA), Turks and Caicos Islands (TCI Emergency Alerts), Belize, Bahrain, Qatar, Tanzania, Libya | National CAP feed | The country | Never |
 | Malaysia (MET Malaysia) | National list on data.gov.my | The country | Never |
 | Japan (JMA) | Disaster-prevention feed | The warning area of the point | Yes |
 | ~45 more territories, with `GOOGLE_WEATHER_API_KEY` | Official services, through the Google Weather API | The provider's areas | Yes, when the country is known |
@@ -482,6 +482,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
   | Bahrain | The service has sent messages with the text of a usual warning marked as tests. See [its own site](https://www.bahrainweather.gov.bh/) |
   | Qatar | Press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed. The department's own site is https://www.qweather.gov.qa |
   | Tanzania | Press reports name advisories of heavy rain for late December 2026 that were not in the feed. See [its own page](https://www.meteo.go.tz/pages/severe-weather-alerts) |
+  | Libya | A message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test. No site of the service was found |
 
 - In the Dominican Republic and Algeria a line names the areas of the warnings that are not shown.
 - Belize also sends tsunami and earthquake statements; some say that there is no threat.

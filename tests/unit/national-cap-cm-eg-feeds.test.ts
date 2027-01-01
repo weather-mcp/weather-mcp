@@ -373,7 +373,7 @@ describe('the shipped entries', () => {
 
   it('only these feeds have an empty list that is never an all-clear', () => {
     const withheld = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].withholdAllClear !== undefined);
-    expect(withheld).toEqual(['ph', 'sb', 'tc', 'bw', 'bz', 'mg', 'cr', 'pa', 'qa', 'bh', 'tz', 'cm', 'eg', 'do', 'dz']);
+    expect(withheld).toEqual(['ph', 'sb', 'tc', 'bw', 'bz', 'mg', 'cr', 'pa', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg', 'do', 'dz']);
   });
 
   it('both are national CAP countries, and so is the Dominican Republic', () => {

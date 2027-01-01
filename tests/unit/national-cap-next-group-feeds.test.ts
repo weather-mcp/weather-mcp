@@ -543,6 +543,7 @@ const notLoaded = (feed: Feed): string =>
 
 /** Why no answer of a feed is an all-clear: the service is known to leave warnings out of it. */
 const WITHHELD: Record<string, string> = {
+  ly: 'A message about strong wind and high waves (29 November 2026) stood in this feed only marked as a test, so a warning can be missing here.',
   pa: 'IMHPA has sent a real warning through this feed marked as a test (rain and storms, 17 to 20 September 2026), so a warning can be missing here (its own site: https://www.imhpa.gob.pa).',
   cr: "IMN does not put every warning into this feed, or puts it there hours later, so a warning can be missing here (IMN's own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos)."
 };

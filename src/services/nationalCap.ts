@@ -843,7 +843,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is a broad part of the country, and the towns are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // Likely, not proven. A message on wind of 30 to 40 knots and waves of 5 to 6 m was sent twice on 29 November 2026,
+    // both times with the status `Test` and never as `Actual`. Nothing outside the feed confirms it, and no site of
+    // the service was found, so none is named.
+    withholdAllClear:
+      'A message about strong wind and high waves (29 November 2026) stood in this feed only marked as a test, so a warning can be missing here.',
+    scopeEmptyAnswerToFeed: true
   },
   qa: {
     name: 'Qatar',
