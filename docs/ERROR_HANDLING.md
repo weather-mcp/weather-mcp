@@ -2268,7 +2268,11 @@ the answer says that a part is missing:
 - **A station file fails** in one of the same ways. One file holds the high, the low and the
   precipitation of a station. What that file was needed for is left out: the high and low columns, the
   precipitation column, or the whole section when both needed it. The server does not try a second
-  station in its place.
+  station in its place. One exception: early in a year the file of recent values is also tried for days of
+  the year before. When it fails and was asked for only because of that year, the server goes on as
+  without it, and can take the next station.
+- **MeteoSwiss answers a station file with a rate limit** (HTTP 429). The section sends no further request.
+  It still uses station files that the server has in its cache.
 - **MeteoSwiss answers that a file is not there** (HTTP 403 or 404). That is a failure like any other.
 - **The country lookup fails or does not give Switzerland, or the main answer has no elevation.** The
   whole section is left out.
@@ -2278,8 +2282,8 @@ the answer says that a part is missing:
   that the section can add to a call.
 
 The section is also absent, with no failure, when no MeteoSwiss station within 25 km and within 200 m of
-the point's elevation has enough days. Early in a year that includes ranges in the year before, until
-MeteoSwiss rewrites its history files. A missing section says nothing about the weather, or about whether
+the point's elevation has enough days. Early in a year that can include ranges in the year before, from
+the day on which the file of recent values starts again until MeteoSwiss rewrites its history files. A missing section says nothing about the weather, or about whether
 a station is near. When the main answer itself fails, the error is the same as before, no section is
 shown and no station file is requested.
 

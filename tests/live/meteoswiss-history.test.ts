@@ -7,8 +7,8 @@
  * dates come from the clock, so a feed that stopped fails. The 2010 range reads the `historical`
  * file. Both tests share one service, so each list and file is asked for once: four requests in all.
  *
- * `recent` holds this calendar year only, and `historical` takes in the old year some time after it
- * ends. So the recent range is cut to days of this year, and early in January it skips with a reason.
+ * `recent` holds this calendar year (in January it can still hold the old one), and `historical` takes
+ * in the old year some time after it ends. So the recent range is cut to days of this year, and early in January it skips with a reason.
  *
  * MeteoSwiss prohibits high-frequency downloading of the same content, so nothing here retries. It
  * skips (reported skipped, with the reason as its note) only on the service's own fixed transport

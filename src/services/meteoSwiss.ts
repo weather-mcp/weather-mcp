@@ -38,6 +38,7 @@ import { isRefusedTunnel } from '../utils/circuitBreaker.js';
 import {
   METEOSWISS_MAX_FILES,
   METEOSWISS_MAX_RESPONSE_BYTES,
+  METEOSWISS_RATE_LIMITED_MESSAGE,
   METEOSWISS_UNUSABLE_MESSAGE,
   parseMeteoSwissFile,
   parseMeteoSwissInventory,
@@ -109,7 +110,7 @@ export class MeteoSwissService {
       tooLarge: 'MeteoSwiss response too large',
       status: (s) => {
         if (s === 429) {
-          return 'MeteoSwiss rate limit exceeded';
+          return METEOSWISS_RATE_LIMITED_MESSAGE;
         }
         if (s >= 500) {
           return `MeteoSwiss server error (status ${s})`;
@@ -200,8 +201,12 @@ export class MeteoSwissService {
     return this.getList('inventory', 'ogd-smn_meta_datainventory.csv', parseMeteoSwissInventory);
   }
 
-  /** One station's daily file for one period, parsed. */
-  getFile(code: string, period: MeteoSwissPeriod): Promise<MeteoSwissFile> {
+  /**
+   * One station's daily file for one period, parsed. With `cachedOnly`, for a caller that has met a 429,
+   * no request is sent: a file that is not in the cache rejects with the text of the 429, marked as
+   * logged because the refusal itself was.
+   */
+  getFile(code: string, period: MeteoSwissPeriod, cachedOnly = false): Promise<MeteoSwissFile> {
     if (typeof code !== 'string' || !CODE_PATTERN.test(code) || (period !== 'historical' && period !== 'recent')) {
       return Promise.reject(new Error(METEOSWISS_UNUSABLE_MESSAGE));
     }
@@ -211,6 +216,12 @@ export class MeteoSwissService {
     const cached = CacheConfig.enabled ? this.fileCache.get(entry) : undefined;
     if (cached !== undefined) {
       return Promise.resolve(cached);
+    }
+
+    if (cachedOnly) {
+      const refused = new Error(METEOSWISS_RATE_LIMITED_MESSAGE);
+      markLogged(refused);
+      return Promise.reject(refused);
     }
 
     const lower = code.toLowerCase();
