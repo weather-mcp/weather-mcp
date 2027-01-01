@@ -152,14 +152,13 @@ describe('hours that are missing', () => {
   const NOW = '2026-12-26T15:20:00Z';
 
   it.each<[string, null | undefined]>([['no value', null], ['no row', undefined]])(
-    'a day with an hour of %s beside a peak of 40 is not known, and does not open the section',
+    'a day with an hour of %s beside a peak of 40 shows the highest known, and opens the section',
     (_name, missing) => {
       const day = { '2026-12-26T18:00:00Z': missing, '2026-12-26T20:00:00Z': 40 };
-      expect(formatSmokeSection(run(RUN, day), at(NOW), CHICAGO, '12h')).toBeNull();
-      expect(lines(run(RUN, { ...day, '2026-12-27T20:00:00Z': 7 }), NOW, CHICAGO)).toEqual([
+      expect(lines(run(RUN, day), NOW, CHICAGO)).toEqual([
         '**Now:** under 5 μg/m³',
-        '**Sat, Dec 26:** not known (hours missing)',
-        '**Sun, Dec 27:** highest about 7 μg/m³, around 2 PM'
+        '**Sat, Dec 26:** highest known about 40 μg/m³, around 2 PM (hours missing)',
+        '**Sun, Dec 27:** under 5 μg/m³'
       ]);
     }
   );
@@ -195,8 +194,9 @@ describe('days', () => {
     expect(dates('2026-12-27T00:10:00Z')).toEqual(['Now:** unde', 'Sat, Dec 26', 'Sun, Dec 27']);
     expect(dates('2026-12-27T01:10:00Z')).toEqual(['Now:** unde', 'Sun, Dec 27']);
     expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 9 })).toEqual(['Now:** unde', 'Sat, Dec 26', 'Sun, Dec 27']);
-    // With a missing hour the short date is not listed, whatever its other hours say.
-    expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 9, '2026-12-27T04:00:00Z': null })).toEqual(['Now:** unde', 'Sun, Dec 27']);
+    // A missing hour does not hide a known peak of the short date; with a low one the date is not listed.
+    expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 9, '2026-12-27T04:00:00Z': null })).toEqual(['Now:** unde', 'Sat, Dec 26', 'Sun, Dec 27']);
+    expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 4, '2026-12-27T04:00:00Z': null })).toEqual(['Now:** unde', 'Sun, Dec 27']);
   });
 
   it('Honolulu: the dates are those of the place, and the last one says when the data end', () => {

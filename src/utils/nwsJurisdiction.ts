@@ -95,8 +95,8 @@ export function isUsStationPoint(
 }
 
 /**
- * Generous boxes around the NWS-served places `isInUS` leaves out. Used only by
- * `isNwsOfficeCandidate`'s no-country-code branch.
+ * Generous boxes around the NWS-served places `isInUS` leaves out. Used by
+ * `isNwsOfficeCandidate`'s no-country-code branch, and two of them by `isInTerritoryWithoutNifc`.
  *
  * **Drawn wide on purpose, the opposite of `isInNwsTerritory`.** A point outside
  * every box is told that forecast discussions come from US NWS offices and the
@@ -118,21 +118,41 @@ interface LatLonBox {
   lonMax: number;
 }
 
+function isInBox(b: LatLonBox, latitude: number, longitude: number): boolean {
+  return latitude >= b.latMin && latitude <= b.latMax && longitude >= b.lonMin && longitude <= b.lonMax;
+}
+
 /** The western Aleutians west of 180° (Attu 52.9 N, 172.9 E), which `isInUS`'s Alaska box does not reach. */
 const WESTERN_ALEUTIANS_BOX: LatLonBox = { latMin: 51.0, latMax: 53.5, lonMin: 172.0, lonMax: 180.0 };
 
 /** True inside the western-Aleutians box. Shared by the office-candidate pre-filter, the storm-report gate, the primary air-quality scale and the wildfire tool's forced-NIFC coverage check. */
 export function isInWesternAleutians(latitude: number, longitude: number): boolean {
-  const b = WESTERN_ALEUTIANS_BOX;
-  return latitude >= b.latMin && latitude <= b.latMax && longitude >= b.lonMin && longitude <= b.lonMax;
+  return isInBox(WESTERN_ALEUTIANS_BOX, latitude, longitude);
 }
 
+const GUAM_AND_MARIANAS_BOX: LatLonBox = { latMin: 12.5, latMax: 21.0, lonMin: 143.5, lonMax: 147.0 };
+/** American Samoa with Swains Island. */
+const AMERICAN_SAMOA_BOX: LatLonBox = { latMin: -15.0, latMax: -10.5, lonMin: -171.5, lonMax: -168.0 };
+
 const NWS_OFFICE_CANDIDATE_BOXES: ReadonlyArray<LatLonBox> = [
-  { latMin: 12.5, latMax: 21.0, lonMin: 143.5, lonMax: 147.0 }, // Guam + Northern Marianas
+  GUAM_AND_MARIANAS_BOX,
   { latMin: 17.4, latMax: 18.8, lonMin: -65.3, lonMax: -64.2 }, // US Virgin Islands
-  { latMin: -15.0, latMax: -10.5, lonMin: -171.5, lonMax: -168.0 }, // American Samoa + Swains
+  AMERICAN_SAMOA_BOX,
   WESTERN_ALEUTIANS_BOX,
 ];
+
+/** In the open sea between Guam (north tip 13.65 N) and Rota, the southernmost of the Northern Marianas (14.11 N). */
+const GUAM_NORTH_LIMIT = 13.9;
+
+/**
+ * True in American Samoa (with Swains Island) and in the Northern Marianas: the US territories for which NIFC
+ * publishes no fires. The place decides and not the country code, because OSM answers `us` for both (G53).
+ * The boxes are wide on purpose: nothing else in them is covered by NIFC either.
+ */
+export function isInTerritoryWithoutNifc(latitude: number, longitude: number): boolean {
+  return isInBox(AMERICAN_SAMOA_BOX, latitude, longitude)
+    || (latitude > GUAM_NORTH_LIMIT && isInBox(GUAM_AND_MARIANAS_BOX, latitude, longitude));
+}
 
 /**
  * True when a US NWS forecast office may serve this point, so a forecast
@@ -160,11 +180,5 @@ export function isNwsOfficeCandidate(
     return isNwsCountryCode(countryCode.toLowerCase());
   }
   if (isInUS(latitude, longitude)) return true;
-  return NWS_OFFICE_CANDIDATE_BOXES.some(
-    (b) =>
-      latitude >= b.latMin &&
-      latitude <= b.latMax &&
-      longitude >= b.lonMin &&
-      longitude <= b.lonMax
-  );
+  return NWS_OFFICE_CANDIDATE_BOXES.some((b) => isInBox(b, latitude, longitude));
 }

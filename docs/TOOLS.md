@@ -705,6 +705,7 @@ Air quality index, pollutants, UV index and pollen for any place, from the CAMS 
 **The answer** has the index with its category, health advice also for sensitive groups, the pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃) and the UV index with advice. `**Modelled Values For:**` gives the time of the values. **They are from the CAMS models, not measured**, except where a section names another source.
 
 - **Which index.** The US AQI for the US and its territories, the European EAQI elsewhere, Canada included. The other one stands on a second line. When the index of the place has no value, the other one takes its place, and a note says so. In `get_weather_summary`, plain coordinates in southern Canada get the US AQI.
+- **The US AQI lags.** Its particle part is a 24-hour mean, and the PM2.5 below it is for the hour. When smoke arrives, the category can stay mild for hours; when it clears, it can stay high. This holds for the forecast on the US AQI too. The European index follows the hour.
 - **`**Main pollutant:**`** is the one that sets the index. The line is left out when a part of the index is missing, which says nothing about the air.
 
 **The forecast** starts with the hour that is running:
@@ -716,7 +717,7 @@ Air quality index, pollutants, UV index and pollen for any place, from the CAMS 
 ```
 
 - Each 6-hour period has its range with the category of the peak. "Through" includes the hour named.
-- **Missing hours are named**: `5 of 6 hours missing`, `not known (hours missing)`, `UV not known (data incomplete)`, or a peak `or higher`. This is common on the last day. The strong sun can then last longer than the hours shown.
+- **Missing hours are named**: `5 of 6 hours missing`, `not known (hours missing)`, `UV not known (data incomplete)`, or a peak `or higher (data incomplete)`. This is common on the last day. The strong sun can then last longer than the hours shown.
 - The hours are model values. The UV index of `get_forecast` comes from another model and can differ.
 - The UV hours are not in `get_weather_summary`.
 
@@ -757,7 +758,7 @@ A rejected Google key is named in a note. Any other failure leaves the section o
 - **It is a forecast, not a measurement or an air quality index.** Amounts can be wrong by a factor of two or more, and the model can miss a fire. Measured smoke: [fire.airnow.gov](https://fire.airnow.gov).
 - It counts smoke from fires only, about 8 m above the ground. The PM2.5 below it is from another model and counts all fine particles.
 - **No section, or a low amount, does not mean clean air.**
-- `not known` is a missing value, not clean air. Each amount is the state at that hour, not an average. With plain coordinates in southern Canada, the Yukon or northern Mexico the section can appear too.
+- `not known` is a missing value, not clean air. `highest known … (hours missing)` can be higher in the missing hours. Each amount is the state at that hour, not an average. With plain coordinates in southern Canada, the Yukon or northern Mexico the section can appear too.
 
 ### 9. get_marine_conditions
 
@@ -1047,7 +1048,7 @@ Wildfires near a place with a safety level by distance: named incidents in the U
 | Parameter | Values | Default | Meaning |
 |---|---|---|---|
 | `radius` | 1–500 km | 100 | Search radius |
-| `source` | `auto`, `nifc`, `firms` | `auto` | `nifc`: US incidents. `firms`: satellite detections, anywhere, also for US fires that are not listed yet. `auto`: NIFC in the US, FIRMS elsewhere |
+| `source` | `auto`, `nifc`, `firms` | `auto` | `nifc`: US incidents. `firms`: satellite detections, anywhere, also for US fires that are not listed yet. `auto`: NIFC in the US, FIRMS elsewhere, also in American Samoa and the Northern Marianas |
 | `day_range` | 1–5 | 1 | Days of detections. FIRMS only. More than 1 needs a free `FIRMS_MAP_KEY`; without it, or with a rejected key, you get the last 24 hours, and the answer says so |
 | `detail` | `summary`, `standard`, `full` | `standard` | `full` lists up to 25 fires instead of 5 |
 
@@ -1071,7 +1072,7 @@ Wildfires near a place with a safety level by distance: named incidents in the U
 
 #### US incidents (NIFC)
 
-Fires with a mapped outline come first, each with its size, containment, distance, type and discovery date. The distance is to the nearest part of the outline, or to the reported point of origin; `Measured to:` says which.
+Fires with a mapped outline come first, each with its size (mapped and reported, both when they differ by more than a tenth), containment, distance, type and discovery date. The distance is to the nearest part of the outline, or to the reported point of origin; `Measured to:` says which.
 
 `## Fires reported without a mapped outline` follows. Most current US fires are there:
 
@@ -1083,7 +1084,7 @@ Fires with a mapped outline come first, each with its size, containment, distanc
 - Only small or unsized reports were found.
 - A list was cut short, or the list of fires without an outline could not be read.
 - The point could not be confirmed as inside NIFC's coverage. The answer then names `source: "firms"`.
-- `source: "nifc"` was asked for a place outside the US and its territories. That is no coverage: use `firms`.
+- `source: "nifc"` was asked for a place outside the US and its territories, or in American Samoa or the Northern Marianas. That is no coverage: use `firms`.
 
 **What sets the level.**
 
@@ -1099,6 +1100,8 @@ Detections from the VIIRS instrument on NOAA-20 and NOAA-21, about 3 hours after
 
 - **These are heat detections, not confirmed fires.** They can be industry, gas flares or farm burning. There is no name, size or containment.
 - **No detection is not an all-clear.** Clouds can hide a fire, and small or new fires can be missed.
+- **`Not counted here`** names detections just over the time limit. They set no level, but the next pass may not be in the data yet, and a fire there can still be burning.
+- With `day_range: 5` the data come in whole UTC days and can cover up to a day less, and a note says so.
 - A satellite with old, empty or missing data is named in a note. When the server cannot check how old the data are, it uses them, and a note says so. When none can be used, you get an error, never an empty answer.
 
 #### Fire danger forecast (EFFIS)

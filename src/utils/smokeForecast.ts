@@ -177,6 +177,8 @@ interface SmokeDay {
   /** Whole hours from the first to the last, whether the data have them or not. */
   hoursLeft: number;
   hourMissing: boolean;
+  /** An hour after the running one reaches the limit. */
+  smokeAhead: boolean;
   /** The highest raw value, the earliest on a tie. */
   peak?: { validAtMs: number; ugPerM3: number };
 }
@@ -209,21 +211,26 @@ function smokeDays(byTime: Map<number, number | null>, fromMs: number, lastMs: n
     if (localDate !== date) {
       if (days.length === SMOKE_MAX_DAYS) break;
       date = localDate;
-      days.push({ firstMs: ms, lastMs: ms, hoursLeft: 0, hourMissing: false });
+      days.push({ firstMs: ms, lastMs: ms, hoursLeft: 0, hourMissing: false, smokeAhead: false });
     }
     const day = days[days.length - 1]!;
     day.lastMs = ms;
     day.hoursLeft++;
     const ugPerM3 = byTime.get(ms) ?? null;
+    if (ms > fromMs && ugPerM3 !== null && reachesLimit(ugPerM3)) day.smokeAhead = true;
     if (ugPerM3 === null) day.hourMissing = true;
     else if (day.peak === undefined || ugPerM3 > day.peak.ugPerM3) day.peak = { validAtMs: ms, ugPerM3 };
   }
   return days;
 }
 
-/** Whether every hour of the day is known and its highest one reaches the limit. */
+/**
+ * Whether the day's highest known hour is worth a line. A missing hour can only make the peak higher, so a known one at
+ * the limit stays. Of a day with a missing hour, the running hour alone is no reason: the line above it has that value.
+ */
 function hasSmoke(day: SmokeDay): boolean {
-  return !day.hourMissing && day.peak !== undefined && reachesLimit(day.peak.ugPerM3);
+  if (day.hourMissing && !day.smokeAhead) return false;
+  return day.peak !== undefined && reachesLimit(day.peak.ugPerM3);
 }
 
 /**
@@ -259,8 +266,10 @@ export function formatSmokeSection(
   for (const day of listed) {
     const label = `**${placeTime(day.firstMs, zone).toFormat('ccc, LLL d')}:**`;
     let text = under;
-    if (day.hourMissing || day.peak === undefined) text = 'not known (hours missing)';
-    else if (hasSmoke(day)) text = `highest ${amount(day.peak.ugPerM3)}, around ${clock(day.peak.validAtMs)}`;
+    if (day.peak !== undefined && hasSmoke(day)) {
+      const [known, gap] = day.hourMissing ? [' known', ' (hours missing)'] : ['', ''];
+      text = `highest${known} ${amount(day.peak.ugPerM3)}, around ${clock(day.peak.validAtMs)}${gap}`;
+    } else if (day.hourMissing || day.peak === undefined) text = 'not known (hours missing)';
     const endsEarly = day.lastMs === lastMs && placeTime(lastMs, zone).hour < 23;
     lines.push(`${label} ${text}${endsEarly ? ` (forecast ends at ${clock(lastMs)})` : ''}`);
   }

@@ -44,6 +44,8 @@ export interface FIRMSDetection {
   longitude: number;
   /** Fire Radiative Power, megawatts — the intensity signal. Defensively parsed; see `parseFIRMSCsv`. */
   frp: number;
+  /** Set only when the feed gave no usable FRP: `frp` is then 0 for sorting, and not a reading. */
+  frpMissing?: true;
   /** Normalized confidence bucket. */
   confidence: FIRMSConfidence;
   /** Acquisition time, assembled from `acq_date` + `acq_time` (UTC), ISO 8601. */
@@ -119,6 +121,8 @@ export interface FIRMSCluster {
   bearing: string;
   /** Highest FRP (megawatts) among the cluster's detections — the intensity signal. */
   maxFrp: number;
+  /** Set only when no member has a usable FRP: `maxFrp` is then no reading. */
+  frpMissing?: true;
   /** Most recent detection time in the cluster, ISO 8601. */
   newestAcquiredAt: string;
   /** Count of detections acquired during daytime overpasses. */

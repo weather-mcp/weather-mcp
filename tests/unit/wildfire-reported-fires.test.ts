@@ -995,7 +995,7 @@ describe('an old fire with no containment figure sets no danger level', () => {
 
     it.each<[string, Partial<OutlineSpec>, string]>([
       ['a complex', { type: 'CX' }, '50 acres'],
-      ['a reported size only', { acres: null, reportedAcres: 50 }, 'not reported']
+      ['a reported size only', { acres: null, reportedAcres: 50 }, '50 acres (20 hectares) reported']
     ])('%s: none is set', async (_label, over, printed) => {
       const text = await body({ outlines: [oldOutline('Old', 3.2, over)] });
       expect(safety(text)).toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`);

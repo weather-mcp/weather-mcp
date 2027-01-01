@@ -75,7 +75,7 @@ import {
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import type { BoundingBox } from '../utils/geohash.js';
 import { isInUS } from '../utils/geography.js';
-import { isInWesternAleutians } from '../utils/nwsJurisdiction.js';
+import { isInTerritoryWithoutNifc, isInWesternAleutians } from '../utils/nwsJurisdiction.js';
 import { logger } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
 import { buildFireDangerSection } from './fireDangerSection.js';
@@ -90,8 +90,10 @@ import {
 import {
   pickRegionFile,
   filterByRadius,
+  olderDetections,
   clusterDetections,
-  MAX_RADIUS_DETECTIONS
+  MAX_RADIUS_DETECTIONS,
+  type OlderDetections
 } from '../utils/firmsHotspots.js';
 import type { FIRMSDetection, FIRMSCluster, FIRMSProduct, FIRMSRegionFile } from '../types/firms.js';
 import type { NIFCIncidentResponse, WildfireInfo } from '../types/wildfire.js';
@@ -124,7 +126,8 @@ type RenderOutcome = { text: string; failed: boolean };
  * Samoa) and `US-MP` (Northern Mariana Islands) return **zero** rows in
  * either layer, so they are deliberately excluded and route to FIRMS
  * satellite detections, which is the honest answer where WFIGS has nothing
- * to say.
+ * to say. OSM answers `us` for both, so the code alone cannot tell them:
+ * `isInTerritoryWithoutNifc` decides by place, before any code.
  */
 const NIFC_COVERED_COUNTRIES = new Set(['us', 'pr', 'vi', 'gu']);
 
@@ -248,7 +251,11 @@ interface NIFCAnswer {
   outlinesTruncated: boolean;
   /** Either layer's page was cut. */
   truncated: boolean;
+  /** The place asked about is a US territory that NIFC does not cover. */
+  isUncoveredTerritory: boolean;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type IncidentRead = { ok: true; response: NIFCIncidentResponse } | { ok: false };
 
@@ -257,6 +264,10 @@ const INCOMPLETE_LINE = `*Results may be incomplete — the fire data service tr
 const INCIDENTS_FAILED_LINE =
   `⚠️ The list of fires without a mapped outline could not be read, so fires may be missing from this report. ` +
   `This is not an all-clear.\n`;
+/** Beside fires that were found. An empty answer says it in its own words. */
+const OUTSIDE_LINE =
+  `⚠️ This location appears to be outside the area that NIFC covers, so fires near it can be missing from this report. ` +
+  `Use \`source: "firms"\` for satellite fire detections in the whole circle.\n`;
 const NOT_ALL_CLEAR_LINE = `This is not an all-clear.\n`;
 const NO_LEVEL_LINE = `ℹ️ **No danger level was set.** This is not an all-clear.\n`;
 
@@ -276,12 +287,17 @@ async function readIncidentLocations(nifcService: NIFCService, boxes: readonly B
   }
 }
 
-/** The lines that say what this answer may lack, each as its own paragraph. */
-function formatGapLines(answer: NIFCAnswer): string[] {
+/** What the two lists may lack, each as its own paragraph. */
+function formatListGapLines(answer: NIFCAnswer): string[] {
   return [
     ...(answer.truncated ? [INCOMPLETE_LINE] : []),
     ...(answer.incidentsFailed ? [INCIDENTS_FAILED_LINE] : [])
   ];
+}
+
+/** The lines that say what this answer may lack, the area that NIFC does not cover included. */
+function formatGapLines(answer: NIFCAnswer): string[] {
+  return [...formatListGapLines(answer), ...(answer.isUncoveredTerritory ? [OUTSIDE_LINE] : [])];
 }
 
 /**
@@ -388,6 +404,8 @@ function formatNoOutlineAnswer(
 ): string {
   const { radius, reports: { named, small } } = answer;
   const gaps = formatGapLines(answer).map(line => `${line}\n`).join('');
+  // The two answers on coverage say that in their own words, and name the satellites themselves.
+  const listGaps = formatListGapLines(answer).map(line => `${line}\n`).join('');
 
   if (named.length > 0) {
     return `🔥 **Found ${named.length} wildfire${named.length === 1 ? '' : 's'} of 10 acres or more reported without a mapped outline**\n\n` +
@@ -409,7 +427,7 @@ function formatNoOutlineAnswer(
     // than error or silently swap sources.
     return `**NIFC/WFIGS tracks wildfire incidents in the United States and its ` +
       `territories only, and this location appears to be outside that coverage.**\n\n` +
-      gaps +
+      listGaps +
       `No incidents were returned — but that is an absence of coverage, not an ` +
       `all-clear. There may be active fires here that NIFC does not report.\n\n` +
       `Use \`source: "firms"\` (or omit \`source\`) for NASA FIRMS satellite fire ` +
@@ -426,7 +444,7 @@ function formatNoOutlineAnswer(
     // "omit source", which would re-run the same failed routing.
     return `**No incidents were returned within ${radius} km, but this location could not be ` +
       `confirmed as inside NIFC coverage.**\n\n` +
-      gaps +
+      listGaps +
       `The country lookup failed, so the server could not confirm that this point is in ` +
       `the United States or a territory NIFC/WFIGS tracks. An empty answer here is not an ` +
       `all-clear.\n\n` +
@@ -627,7 +645,7 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
   // A planned burn or a small report is in range, at any distance, and this section does not
   // assess it. "All fires" and "nearest fire" would then claim too much, so the sentences are
   // limited to the fires assessed.
-  const scoped = small.length > 0 || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
+  const scoped = small.length > 0 || answer.isUncoveredTerritory || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
 
   // Only a located fire can select a tier: a tier is a claim about a
   // distance, and an unlocated fire has none (GOTCHAS G68). A long-unreported fire
@@ -774,6 +792,11 @@ export async function handleGetWildfireInfo(
     // Explicit override — works anywhere, including the US (satellite
     // detections often appear before an incident is catalogued in WFIGS).
     useFirms = true;
+  } else if (isInTerritoryWithoutNifc(latitude, longitude)) {
+    // The place decides, so the country is not looked up: OSM answers `us` here, and NIFC publishes no fires.
+    useFirms = source !== 'nifc';
+    // Also read when there is no FIRMS service and `auto` falls through to NIFC.
+    outsideNifcCoverage = true;
   } else if (source === 'nifc') {
     // Explicit override — honoured as asked (no cross-fallback), but the
     // point may be somewhere WFIGS simply does not track incidents. Resolve
@@ -893,9 +916,8 @@ async function formatNIFCWildfire(
   radius: number,
   detail: 'summary' | 'standard' | 'full',
   /**
-   * What the empty-result branch may claim about NIFC coverage at this point.
-   * Changes that branch alone; an answer with an outline or a report in range
-   * renders the same in every state, because found fires are true data.
+   * What the answer may claim about NIFC coverage at this point. Found fires are true data and
+   * render in every state.
    * - `'covered'`: the normal all-clear.
    * - `'outside'`: `source: "nifc"` was forced at a point NIFC does not
    *   cover (F3/D3): an all-clear must never stand in for "this authority
@@ -1008,6 +1030,11 @@ async function formatNIFCWildfire(
           irwinIds.flatMap(id => incidentCategories.get(id) ?? [])
         );
 
+        // The incident list can have a newer size than the outline row, so the largest report counts.
+        const reportedAcres = largestAcres([
+          attrs.attr_IncidentSize, ...irwinIds.flatMap(id => incidentFacts.get(id) ?? []).map(facts => facts.acres)
+        ]);
+
         const fireInfo: WildfireInfo = {
           // One line, so a break in it cannot start a heading in any sentence that prints it.
           name: singleLineText(attrs.poly_IncidentName) ?? 'Unknown Fire',
@@ -1017,6 +1044,7 @@ async function formatNIFCWildfire(
           largestAcres: largestAcres([
             attrs.poly_GISAcres, attrs.attr_FinalAcres, attrs.attr_CalculatedAcres, attrs.attr_IncidentSize
           ]),
+          reportedAcres,
           containment,
           discoveryDate: parseDiscoveryDate(attrs.attr_FireDiscoveryDateTime),
           latitude: origin?.latitude,
@@ -1063,7 +1091,8 @@ async function formatNIFCWildfire(
       incidentsTruncated: incidents.ok && Boolean(incidents.response.exceededTransferLimit),
       outlinesTruncated: Boolean(response.exceededTransferLimit),
       truncated: Boolean(response.exceededTransferLimit)
-        || (incidents.ok && Boolean(incidents.response.exceededTransferLimit))
+        || (incidents.ok && Boolean(incidents.response.exceededTransferLimit)),
+      isUncoveredTerritory: isInTerritoryWithoutNifc(latitude, longitude)
     };
 
     output += firesWithDistance.length === 0
@@ -1153,8 +1182,9 @@ async function formatFIRMSWildfire(
     // Keyed: the request asks for one extra calendar day (see
     // collectFirmsDetections). Keyless: a `_24h` flat file is "recent
     // acquisitions", not a 24 h window — measured holding 25-45 h (G168).
-    const cutoffMs = Date.now() - servedDays * 24 * 60 * 60 * 1000;
+    const cutoffMs = Date.now() - servedDays * DAY_MS;
     const rows = collected.raw.filter(d => new Date(d.acquiredAt).getTime() >= cutoffMs);
+    const older = olderDetections(collected.raw, cutoffMs, latitude, longitude, radius);
     // filterByRadius sorts by distance before its row cap, so the cap never
     // drops one satellite's detections as a block.
     const { detections, truncated } = filterByRadius(rows, latitude, longitude, radius);
@@ -1187,10 +1217,16 @@ async function formatFIRMSWildfire(
       output += `*Results may be incomplete — detections were capped at ${MAX_RADIUS_DETECTIONS} rows within the search radius.*\n\n`;
     }
 
+    // No date: the rows can come from the cache, and the day can change while they are asked for.
+    if (collected.keyed && servedDays >= FIRMS_MAX_DAYS) {
+      output += `*Note: these data come in whole UTC days, so they can cover up to a day less than the ${servedDays} days asked for.*\n\n`;
+    }
+
     const windowText = servedDays > 1 ? `last ${servedDays} days` : `last 24 h`;
+    const olderLine = older === undefined ? '' : formatOlderLine(older, servedDays, radius);
 
     if (detections.length === 0) {
-      output += `**No satellite fire detections in the ${windowText} within ${radius} km.**\n\n`;
+      output += `**No satellite fire detections in the ${windowText} within ${radius} km.**\n\n${olderLine}`;
       output += `*Note: absence of detections is not an all-clear — cloud cover can hide `;
       output += `fires from satellites, and small or new fires may evade detection.*\n`;
     } else {
@@ -1199,7 +1235,7 @@ async function formatFIRMSWildfire(
       const detectionPlural = detections.length > 1 ? 's' : '';
       const clusterPlural = clusters.length > 1 ? 's' : '';
       output += `🔥 **${detections.length} satellite fire detection${detectionPlural} in the ${windowText}, `;
-      output += `grouped into ${clusters.length} cluster${clusterPlural} within ${radius} km**\n\n`;
+      output += `grouped into ${clusters.length} cluster${clusterPlural} within ${radius} km**\n\n${olderLine}`;
 
       // Same display-cap discipline as the NIFC branch: 5 clusters,
       // detail="full" lifts to 25, remainder disclosed.
@@ -1272,6 +1308,26 @@ async function formatFIRMSWildfire(
   return { text: output, failed };
 }
 
+/**
+ * The line for detections that the time window left out. It names them and sets no level: a level from old rows
+ * would be a new claim. It never says that a fire is over.
+ */
+function formatOlderLine(older: OlderDetections, servedDays: number, radius: number): string {
+  const one = older.count === 1;
+  const ageMinutes = Math.round((Date.now() - new Date(older.newestAcquiredAt).getTime()) / 60000);
+  const limit = servedDays > 1 ? `${servedDays} days` : '24 hours';
+  const age = formatObservationAge(ageMinutes);
+  // Rounded, the age can read as the limit itself.
+  const shownAge = age === formatObservationAge(servedDays * 24 * 60) ? `more than ${limit} ago` : age;
+  return `⚠️ **Not counted here:** ${older.count} older detection${one ? '' : 's'} within ${radius} km, ` +
+    `${one ? 'seen' : 'the newest'} ${shownAge}. ` +
+    `${one ? 'It is' : 'They are'} past the limit of ${limit}, but the next satellite pass may not be in the data yet. ` +
+    `A fire there can still be burning.\n\n`;
+}
+
+/** The most UTC days that the FIRMS Area API gives in one answer. */
+const FIRMS_MAX_DAYS = 5;
+
 /** One FIRMS call's per-product outcome, before radius filtering. */
 interface FirmsCollection {
   /** Rows from every contributing product, concatenated (no dedup across satellites). */
@@ -1335,9 +1391,9 @@ async function collectFirmsDetections(
     // keyless path shows. Request one extra calendar day (the API caps at
     // 5) and the caller filters to the true rolling window, keeping the
     // "last N days" label honest and the two paths comparable. At day_range
-    // 5 the request can't widen further, so the tail of the window may fall
-    // up to a day short — acceptable for multi-day history.
-    const fetchDays = Math.min(dayRange + 1, 5);
+    // 5 the request can't widen further, so the tail of the window falls up
+    // to a day short, and a note says so.
+    const fetchDays = Math.min(dayRange + 1, FIRMS_MAX_DAYS);
 
     const availability = await firmsService.getProductAvailability();
     const stale: FirmsCollection['stale'] = [];
@@ -1503,7 +1559,9 @@ function formatClusterDetails(cluster: FIRMSCluster, ordinal: number): string {
     output += `**Measured to:** nearest detection\n`;
   }
   output += `**Center:** ${cluster.centroid.latitude.toFixed(4)}, ${cluster.centroid.longitude.toFixed(4)}\n`;
-  output += `**Peak intensity:** ${cluster.maxFrp.toFixed(1)} MW (fire radiative power)\n`;
+  output += cluster.frpMissing
+    ? `**Peak intensity:** not reported\n`
+    : `**Peak intensity:** ${cluster.maxFrp.toFixed(1)} MW (fire radiative power)\n`;
 
   const ageMinutes = Math.max(
     0,
@@ -1532,6 +1590,29 @@ function formatTypeNote(fire: WildfireInfo): string {
       : ' (the incident list says wildfire, the mapped outline says prescribed fire)';
   }
   return fire.isComplex ? ' (incident complex)' : '';
+}
+
+/** `2346 acres (949 hectares)`. A size above zero never prints as 0. */
+function formatSize(acres: number, decimals: 0 | 1 = 0): string {
+  const rounded = (value: number, unit: string): string => {
+    const shown = value.toFixed(decimals);
+    return Number(shown) === 0 ? `under ${decimals === 0 ? '1' : '0.1'} ${unit}` : `${shown} ${unit}s`;
+  };
+  return `${rounded(acres, 'acre')} (${rounded(acres * 0.404686, 'hectare')})`;
+}
+
+/**
+ * The size of an outline: the mapped one, and the reported one beside it when one is more than a tenth above the other
+ * and they do not print the same, at one decimal if need be. The outline can be only a part of the fire.
+ */
+function formatSizes(mapped: number | null, reported: number | null): string {
+  if (mapped === null) return reported === null ? 'not reported' : `${formatSize(reported)} reported`;
+  if (reported === null || mapped.toFixed(1) === reported.toFixed(1)) return formatSize(mapped);
+  const larger = Math.max(mapped, reported);
+  // The tolerance keeps exactly a tenth out: 1.1 * 9.04 is a little under 9.944.
+  if (larger - 1.1 * Math.min(mapped, reported) <= larger * 1e-9) return formatSize(mapped);
+  const decimals = mapped.toFixed(0) === reported.toFixed(0) ? 1 : 0;
+  return `${formatSize(mapped, decimals)} mapped, ${formatSize(reported, decimals)} reported`;
 }
 
 /**
@@ -1568,9 +1649,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string, nowMs: number):
 
   // Fire statistics
   output += `### Status\n`;
-  output += fire.acres === null
-    ? `**Size:** not reported\n`
-    : `**Size:** ${fire.acres.toFixed(0)} acres (${(fire.acres * 0.404686).toFixed(0)} hectares)\n`;
+  output += `**Size:** ${formatSizes(fire.acres, fire.reportedAcres)}\n`;
 
   // The bar is the completed tenths of the printed figure: a full bar means
   // the printed figure is `100%`, an empty bar means it is below `10%`, and
@@ -1584,7 +1663,9 @@ function formatFireDetails(fire: WildfireInfo, timezone: string, nowMs: number):
     output += `**Discovery Date:** not reported\n`;
   } else {
     output += `**Discovery Date:** ${formatNamedDate(fire.discoveryDate, zoneAtInstant(timezone, fire.discoveryDate.getTime()))}\n`;
-    output += `**Days Active:** ${wholeDaysSince(fire.discoveryDate, nowMs)}\n`;
+    // A date ahead of the clock has no day count.
+    const days = wholeDaysSince(fire.discoveryDate, nowMs);
+    if (days >= 0) output += `**Days Active:** ${days}\n`;
   }
 
   output += `\n---\n\n`;
