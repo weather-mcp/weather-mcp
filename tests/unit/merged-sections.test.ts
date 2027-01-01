@@ -231,7 +231,13 @@ describe('through the dispatch', () => {
       const marine = await call('get_marine_conditions', { location_name: 'brest' });
       expect(marine).toContain('from NOAA CO-OPS, NOAA NDBC and French tide gauges (Shom, REFMAR) — not for navigation');
       expect(marine).toContain('*Source: REFMAR. http://dx.doi.org/10.17183/REFMAR#RONIM (Shom; Licence Ouverte 2.0)*');
-      expect(marine).toContain('This data is modeled');
+      // Each credit once, and that of the model above the measured section, so that "not observations" is not said of it.
+      const [model, measured, ...more] = marine.split('## 🌊 Observed Water Levels, Tides and Buoys');
+      expect(more).toEqual([]);
+      expect(model.match(/Data source: .*/g)).toEqual(['Data source: Open-Meteo Marine — model values, not observations*']);
+      expect(model).not.toMatch(/Shom|REFMAR/);
+      expect(measured.match(/\*Source: /g)).toHaveLength(1);
+      expect(measured).not.toMatch(/Open-Meteo|model values/);
       expect(marine).not.toMatch(/airport|aviationweather|US-centred/i);
       expect(airport).not.toHaveBeenCalled();
       const current = await call('get_current_conditions', { location_name: 'brest', units: 'metric' });
