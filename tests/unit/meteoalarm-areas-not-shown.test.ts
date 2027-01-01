@@ -153,8 +153,9 @@ describe('no such line', () => {
     expect(naming(await ask(districts(10, 'orange')))).toEqual([]);
   });
 
-  it('at "summary", which lists none', async () => {
-    expect(naming(await ask(districts(60, 'orange'), 'summary'))).toEqual([]);
+  it('at "summary", which lists none and has a line of its own on orange and red (alerts-gravest-colour.test.ts)', async () => {
+    expect(await ask(districts(60, 'orange'), 'summary')).not.toContain('not shown above');
+    expect(naming(await ask(districts(60, 'yellow'), 'summary'))).toEqual([]);
   });
 
   it('in a country whose warnings are grouped by the point', async () => {

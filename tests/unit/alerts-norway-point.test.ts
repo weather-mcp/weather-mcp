@@ -251,7 +251,7 @@ describe('the two groups', () => {
       made('Ice', OSLO),
       made('Rain', undefined, { colour: 'orange', areaDesc: [] })
     ];
-    const rain = block('Rain', { colour: 'Orange', note: AREA_NOTE }).replace('**Area:** Area of Rain\n', '');
+    const rain = block('Rain', { colour: 'Orange', mark: '🟠', note: AREA_NOTE }).replace('**Area:** Area of Rain\n', '');
     const text = await ask(OSLO, { meteoAlarm: planted(warnings), metAlerts: metList() });
     expect(text).toContain(
       head(OSLO) + GROUPED_NOTE + '⚠️ **4 active warnings for Norway**\n\n**For your point: 3** (Orange: 1 | Yellow: 2)\n\n' +

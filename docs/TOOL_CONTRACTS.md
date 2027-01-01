@@ -601,11 +601,20 @@ too), national CAP, Canada and Japan
 - The line is never in the private note, so it has no say in the summary's choice between tries. It changes no count,
   note or ✅.
 
+**`By colour` line of a national feed (`summary` only)**: below the severities of a group, when the publisher's own colour of
+one of its warnings is orange or red; one with no colour is `Unknown`.
+
 **Start and end of the gravest (`summary` only)**: one line each for the highest levels at the point (`gravestWarnings`)
 
 - Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). Three lines at
   most for each source, because each has its own part of the answer and its own credit: those drawn over the point first,
   then `…and N more Red`. Lines that print the same share one.
+- *A national feed with a colour of its own* (`colourParameter`, New Zealand) has a list above that one for its red and
+  orange warnings (`gravestOfOwnColour`): three lines at most, red first, then by severity, with the headline (the event when
+  it has no letter or digit) and `not given` for a missing time, also when there is none at all. A severity above the
+  colour is named: `Orange (Extreme)`. None of them stands again below. The list by severity never loses a warning to
+  it, and its count of the rest has those without such a colour. `…and N more Orange` leaves out what has a line below; it has the words of the lines, so
+  `Orange (Extreme)` is counted apart.
 - Point: MeteoAlarm's and NVE's groups for the point (one beside it or of uncertain area says so), MET Norway's warnings
   for the point, the warnings matched to the location on the national feeds, Canada's alerts whose area holds the point, Google's.
   Never for a warning matched to the country alone, nor for MET Norway's group of uncertain area.
@@ -658,8 +667,18 @@ line. After a failed country lookup the answer says to ask again, because the po
 - *A list that is matched to the whole country* and is over the display limit: below the line on the rest, one line names
   the areas of the gravest warnings not shown (`gravestNotShownLine`), those of the highest level among them by the
   order of the list. 40 names and 1,000 characters at most, the rest counted. It says that they are in force or still to
-  come, and how to see them. It changes no order, count or limit. Not at `summary`, which lists none, and not in the
+  come, and how to see them. It changes no order, count or limit. Not at `summary`, which has the next line, and not in the
   countries with `nearKm`.
+- *At `summary`*: one line on the red warnings of the list for the whole country, or on the orange ones when none is red
+  (`gravestColourLine`). Where the warnings are grouped by the point (`pointGroups`) it speaks only of the group for the
+  point, those beside it and those of uncertain area included. It says `for your point` only when all that it names are drawn
+  over it, else `listed for your point` with the number drawn over it, within 5 km and not over it, and with no usable
+  area, which may apply (by the same `areaNotes` as the blocks). With no red or orange one there, no line. It has their number, their areas with the limits above (`boundedAreas`), and the first and last onset and expiry.
+  These times are for all of them together, not for one area. Only a time with a zone can be the first or the last. One
+  without a zone, and one that is missing or cannot be read, is counted, never printed. By the colour alone, so none for a warning with no colour. It is never in the private note and changes no
+  count, note or ✅.
+- *Circle*: that of the severity, or of a red or orange colour when that is the stronger one (`strongerSeverity`); Germany
+  sends red as `Severe`. Never milder than the severity. Yellow does not raise it: `Minor` with yellow stays 🔵.
 - *Equal warnings are listed and counted once*, the one issued last (`newestOfEqual`; an Austrian `Update` can name the
   old message with an identifier and a time one second off, and Bosnia sends one again with no reference, so each stays in
   force). Equal is every field that an answer prints or that decides place, order, colour or count, and the `sender`; only
@@ -777,8 +796,8 @@ Arabia, New Zealand)
   each (event, severity, states as published), because SMN draws only parts of the states it names.
 - *New Zealand*: MetService sends its orange warnings as `Moderate` and its red ones as `Severe`. The circle takes its
   `ColourCode` (exactly `Yellow`, `Orange` or `Red`) when that is stronger than the circle of the severity, never a milder
-  one. Equal copies of one warning keep the highest colour among them, in a summary also when they were read at different tries. The severity line, the order, the counts and the
-  lines on the gravest warnings stay with the published severity.
+  one. Equal copies of one warning keep the highest colour among them, in a summary also when they were read at different tries. The severity line, the order and the
+  counts by severity stay as published; `summary` also counts the colours and has lines for orange and red.
 - *Brazil*: Portuguese. *Argentina*: Spanish. *Thailand*: TMD's English feed. *Colombia, Saudi Arabia, New Zealand*: the
   English or first info variant.
 

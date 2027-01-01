@@ -197,6 +197,8 @@ export interface LineTime {
 
 /** One warning for the lines of the gravest ones. */
 export interface GravestEntry {
+  /** In place of the level's own word. */
+  level?: string;
   name?: string;
   /** A word of the server on the warning itself, never cut with the name. */
   mark?: string;
