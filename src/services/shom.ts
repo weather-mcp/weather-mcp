@@ -113,7 +113,7 @@ export class ShomService {
       ...shared,
       accept: 'text/plain',
       maxBytes: SHOM_READINGS_MAX_RESPONSE_BYTES,
-      parse: parseShomReadings,
+      parse: (body) => parseShomReadings(body, Date.now()),
       cache: this.readingCache
     });
   }

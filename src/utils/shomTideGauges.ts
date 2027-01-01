@@ -13,7 +13,8 @@
  *   the working ones first. So the text says "gauge", never "nearest gauge".
  * - **A value that stays the same for half an hour is not a reading.** At Cancale the water fell below the sensor, which
  *   then sent 5.825 m for 95 minutes.
- * - The newest row decides. No older value stands in for an unusable, doubtful or future one. The row for the change
+ * - The newest row decides. No older value stands in for an unusable, doubtful or future one, and an
+ *   answer with a future one is refused when it arrives, so that it cannot grow into the present in the cache. The row for the change
  *   passes the same checks; when it is doubtful the level stays and the change is left out.
  * - Shom's tide predictions have another licence and are never read.
  * - Ages are judged against the caller's clock. Nothing here reads one.
@@ -230,9 +231,11 @@ function heightOf(text: string): number | undefined {
 /**
  * Parse one text answer: `# key : value` lines, then `DD/MM/YYYY HH:MM:SS;height;1`. A header with no rows is a good
  * answer: the gauge has sent nothing. Throws on another time zone or unit, on a line of another shape, on a header line
- * that comes twice or after a row, and over the cap.
+ * that comes twice or after a row, and over the cap. It also throws when the newest row is later than `receivedAtMs` plus
+ * the skew. That is judged here, when the answer arrives: a kept answer would pass the same test some minutes later, and
+ * the false value would then be shown as the level of now.
  */
-export function parseShomReadings(body: unknown): ShomReadings {
+export function parseShomReadings(body: unknown, receivedAtMs: number): ShomReadings {
   if (typeof body !== 'string') return unusable();
   const header = new Map<string, string>();
   const rows: ShomReadings['rows'] = [];
@@ -258,6 +261,7 @@ export function parseShomReadings(body: unknown): ShomReadings {
   }
   const operators = singleLineText(header.get('organisme_fournisseur_de_donnees'));
   rows.sort((a, b) => a.timeMs - b.timeMs);
+  if ((rows[rows.length - 1]?.timeMs ?? receivedAtMs) > receivedAtMs + SHOM_FUTURE_SKEW_MS) return unusable();
   return {
     station,
     ...(operators !== undefined ? { operators } : {}),

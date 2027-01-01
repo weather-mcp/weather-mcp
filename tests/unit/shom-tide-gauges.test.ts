@@ -47,13 +47,15 @@ const gauge = (id: string): ShomGauge => {
 const BREST = gauge('3');
 
 const HEADER = '# Station : BREST\n# Fuseau horaire : UTC\n# Référence verticale : zero_hydrographique\n# Unité : m\n# Date;Valeur;Source\n';
-/** Rows `[minutes before NOW, height text]`, oldest first. */
+/** A file that arrives at `NOW`. */
+const read = (body: unknown): ShomReadings => parseShomReadings(body, NOW);
+/** Rows `[minutes before NOW, height text]`, oldest first. The file arrived 10 minutes later, so only the reader judges a future row. */
 function answer(rows: Array<[number, string]>, header = HEADER): ShomReadings {
   const line = ([ago, height]: [number, string]): string => {
     const iso = new Date(NOW - ago * MINUTE).toISOString();
     return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 19)};${height};1`;
   };
-  return parseShomReadings(header + rows.map(line).join('\n'));
+  return parseShomReadings(header + rows.map(line).join('\n'), NOW + 10 * MINUTE);
 }
 
 describe('the gauge list', () => {
@@ -134,7 +136,7 @@ describe('the box and the country', () => {
 
 describe('the readings', () => {
   it('reads Brest: height, change in the hour, operators and zero', () => {
-    const readings = parseShomReadings(text('brest'));
+    const readings = read(text('brest'));
     expect(readings).toMatchObject({ station: 'BREST', operators: 'Shom, Marine nationale', chartZero: true });
     expect(shomLevelNow(BREST, readings, NOW)).toEqual({
       timeMs: Date.parse('2027-01-01T07:29:00Z'),
@@ -148,14 +150,14 @@ describe('the readings', () => {
   });
 
   it('shows nothing for a gauge with an unknown zero, however good its values are', () => {
-    const readings = parseShomReadings(text('hiva-oa-unknown-zero'));
+    const readings = read(text('hiva-oa-unknown-zero'));
     expect(readings.rows.length).toBeGreaterThan(100);
     expect(shomLevelNow(gauge('495'), readings, NOW)).toBeNull();
     expect(shomLevelNow(gauge('495'), { ...readings, chartZero: true }, NOW)).not.toBeNull();
   });
 
   it('shows nothing for a dry sensor that repeats one value', () => {
-    const readings = parseShomReadings(text('cancale-stuck'));
+    const readings = read(text('cancale-stuck'));
     expect(readings.rows[readings.rows.length - 1]?.metres).toBe(5.825);
     expect(shomLevelNow(gauge('6438'), readings, NOW)).toBeNull();
   });
@@ -168,7 +170,7 @@ describe('the readings', () => {
   });
 
   it('reads a header with no rows as a gauge that is silent', () => {
-    const readings = parseShomReadings(text('no-rows'));
+    const readings = read(text('no-rows'));
     expect(readings.rows).toEqual([]);
     expect(shomLevelNow({ ...BREST, name: 'SAINT-SERVAN' }, readings, NOW)).toBeNull();
   });
@@ -187,7 +189,18 @@ describe('the readings', () => {
   });
 
   it('shows nothing when the answer is about another gauge', () => {
-    expect(shomLevelNow(gauge('152'), parseShomReadings(text('brest')), NOW)).toBeNull();
+    expect(shomLevelNow(gauge('152'), read(text('brest')), NOW)).toBeNull();
+  });
+
+  it.each<[string, string, string, boolean]>([
+    ['5 minutes after the receipt', '07:38:00', '1.2', true],
+    ['a second more', '07:38:01', '1.2', false],
+    ['a second more, with no height', '07:38:01', '', false],
+  ])('a newest row %s', (_name, time, height, kept) => {
+    // The newest row stands first: the order of the file says nothing.
+    const body = `${HEADER}01/01/2027 ${time};${height};1\n01/01/2027 07:30:00;1.1;1`;
+    if (kept) expect(read(body).rows).toHaveLength(2);
+    else expect(() => read(body)).toThrow('Shom tide gauge service returned an unusable response');
   });
 
   it('has no change without a row about an hour before', () => {
@@ -207,7 +220,7 @@ describe('the readings', () => {
   });
 
   it('shows Cancale again at its first value after the dry hours, with no change', () => {
-    const readings = parseShomReadings(`${text('cancale-stuck')}\n01/01/2027 06:30:00;5.95;1`);
+    const readings = read(`${text('cancale-stuck')}\n01/01/2027 06:30:00;5.95;1`);
     expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:30:00Z'), metres: 5.95 });
   });
 
@@ -217,11 +230,11 @@ describe('the readings', () => {
     lines.splice(at, 0, '01/01/2027 04:55:00;6.000;1');
 
     it('does not hide that the sensor stands still', () => {
-      expect(shomLevelNow(gauge('6438'), parseShomReadings(lines.join('\n')), NOW)).toBeNull();
+      expect(shomLevelNow(gauge('6438'), read(lines.join('\n')), NOW)).toBeNull();
     });
 
     it('gives the next value no change', () => {
-      const readings = parseShomReadings([...lines, '01/01/2027 06:25:00;5.95;1'].join('\n'));
+      const readings = read([...lines, '01/01/2027 06:25:00;5.95;1'].join('\n'));
       expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:25:00Z'), metres: 5.95 });
     });
   });
@@ -245,7 +258,7 @@ describe('the readings', () => {
     ['two headers before the rows', `${HEADER.replace('BREST', 'HIVA_OA_UHSLC')}${HEADER}01/01/2027 07:00:00;1.0;1`],
     ['a second zero in the header', HEADER.replace('# Unité', '# Référence verticale : zero_instrumental_inconnu\n# Unité')],
   ])('refuses %s', (_name, body) => {
-    expect(() => parseShomReadings(body)).toThrow('Shom tide gauge service returned an unusable response');
+    expect(() => read(body)).toThrow('Shom tide gauge service returned an unusable response');
   });
 });
 
@@ -307,6 +320,26 @@ describe('ShomService', () => {
       [262_144, 0, 10_000, false],
       [131_072, 0, 10_000, false],
     ]);
+  });
+
+  it('refuses a file with a future row when it arrives, so that the row is not the level of now a minute later', async () => {
+    const ahead = `${text('brest')}\n01/01/2027 07:39:00;16.5;1`;
+    mockGet.mockImplementationOnce(() => ok(ahead)).mockImplementation(() => ok(text('brest')));
+    const shom = service();
+    await expect(shom.getReadings('3')).rejects.toThrow('Shom tide gauge service returned an unusable response');
+    expect(set).not.toHaveBeenCalled();
+    expect(warn.mock.calls.map(([, fields]) => (fields as { code: string }).code)).toEqual(['UNUSABLE_BODY']);
+    vi.setSystemTime(NOW + 60_000);
+    expect(shomLevelNow(BREST, await shom.getReadings('3'), NOW + 60_000)?.metres).toBe(4.6199);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes the clock of the answer, not that of the request', async () => {
+    mockGet.mockImplementation(() => {
+      vi.setSystemTime(NOW + 60_000);
+      return ok(`${text('brest')}\n01/01/2027 07:39:00;4.7;1`);
+    });
+    expect((await service().getReadings('3')).rows).toHaveLength(read(text('brest')).rows.length + 1);
   });
 
   it('asks for the list with no place, and for 4 hours of one gauge, each once', async () => {

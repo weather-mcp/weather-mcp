@@ -82,6 +82,7 @@ import {
 } from '../utils/imosBuoys.js';
 import {
   SHOM_SECTION_INTRO,
+  SHOM_UNUSABLE_MESSAGE,
   formatShomBlock,
   formatShomFailureBlock,
   isInShomDomain,
@@ -92,6 +93,7 @@ import {
   type NearShomGauge,
   type ShomGauge,
   type ShomLevel,
+  type ShomReadings,
 } from '../utils/shomTideGauges.js';
 
 /** The CO-OPS methods the section calls. */
@@ -346,14 +348,25 @@ async function fetchTideGaugeFr(
         if (!isShomCountry((await lookupCountry()).countryCode)) return NONE_NEARBY;
       }
       gaugeInReach = true;
+      let refused: Error | undefined;
       for (const near of candidates) {
         nextStep();
-        const readings = await source.getReadings(near.gauge.id, remainingMs);
+        let readings: ShomReadings;
+        try {
+          readings = await source.getReadings(near.gauge.id, remainingMs);
+        } catch (error) {
+          // The service answered, but with a file that cannot be used (such as one from a clock that runs ahead): a fault
+          // of this gauge alone, so the next one is asked. Any other failure ends the part.
+          if (!(error instanceof Error) || error.message !== SHOM_UNUSABLE_MESSAGE) throw error;
+          refused = error;
+          continue;
+        }
         const level = shomLevelNow(near.gauge, readings, nowMs);
         if (level !== null) {
           return { kind: 'shown', near, level, ...(readings.operators !== undefined ? { operators: readings.operators } : {}) };
         }
       }
+      if (refused !== undefined) throw refused;
       return NONE_NEARBY;
     });
   } catch (error) {

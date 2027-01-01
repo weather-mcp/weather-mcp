@@ -39,8 +39,8 @@ import { parseShomGauges, parseShomReadings } from '../../src/utils/shomTideGaug
 const NOW = Date.parse('2027-01-01T07:33:00Z');
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/shom/${name}`, import.meta.url), 'utf8');
 const GAUGES = parseShomGauges(JSON.parse(fixture('tidegauges.json'))).gauges;
-const BREST_READINGS = parseShomReadings(fixture('brest.txt'));
-const SILENT = { ...parseShomReadings(fixture('no-rows.txt')) };
+const BREST_READINGS = parseShomReadings(fixture('brest.txt'), NOW);
+const SILENT = { ...parseShomReadings(fixture('no-rows.txt'), NOW) };
 
 const BREST = { lat: 48.39, lon: -4.486 };
 const PARIS = { lat: 48.8566, lon: 2.3522 };
@@ -147,7 +147,7 @@ describe('the French tide gauge part', () => {
 
   it.each<[string, typeof SILENT]>([
     ['has an unknown zero', { ...BREST_READINGS, chartZero: false }],
-    ['stands still', { ...parseShomReadings(fixture('cancale-stuck.txt')), station: 'BREST' }],
+    ['stands still', { ...parseShomReadings(fixture('cancale-stuck.txt'), NOW), station: 'BREST' }],
   ])('shows the second gauge when the first %s, and asks no third', async (_name, first) => {
     const s = stub('fr');
     const third = { ...(GAUGES.find((g) => g.id === '152') as (typeof GAUGES)[number]), id: '999', name: 'THIRD', longitude: -4.79 };
@@ -158,6 +158,20 @@ describe('the French tide gauge part', () => {
     expect(text).toContain('- **Sea level:** 4.62 m (15.2 ft) above chart zero');
     expect(text).toMatch(/\*Source: .*RONIM.*\(Shom; Licence Ouverte 2\.0\)\*/);
     expect(s.getReadings.mock.calls.map(([id]) => id)).toEqual(['3', '152']);
+  });
+
+  it('asks the next gauge after a file that cannot be used, and states the failure only when none has a level', async () => {
+    const unusable = new Error('Shom tide gauge service returned an unusable response');
+    const s = stub('fr');
+    s.getReadings.mockRejectedValueOnce(unusable).mockResolvedValue({ ...BREST_READINGS, station: 'LE_CONQUET' });
+    const text = await section(BREST, s.request);
+    expect(text).toContain('- **Gauge:** LE CONQUET, 22.0 km (13.7 mi) W of this point');
+    expect(text).not.toContain('could not be retrieved');
+
+    const silent = stub('fr');
+    silent.getReadings.mockRejectedValueOnce(unusable).mockResolvedValue(SILENT);
+    expect(await section(BREST, silent.request)).toContain('French tide gauge readings could not be retrieved.');
+    expect(silent.getReadings).toHaveBeenCalledTimes(2);
   });
 
   it('states a failed reading, and is silent about a failed list', async () => {
