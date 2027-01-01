@@ -19,6 +19,7 @@ import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { validateLatitude, validateLongitude, validateDetail, DetailLevel } from '../utils/validation.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { parseEnvBoolean } from '../utils/envBoolean.js';
 import { displayValue } from '../utils/displayBanding.js';
 import { STRIKE_BUFFER_MAX_STRIKES } from '../utils/strikeBuffer.js';
 import { ValidationError } from '../errors/ApiError.js';
@@ -637,6 +638,8 @@ export function formatLightningActivityResponse(
     // feed reconnect is neither a cold start nor an outage: telling someone "first lookup" about
     // an area watched for hours would be a false explanation, so that case names the reconnect.
     // A window shortened by the full strike buffer names the limit for the same reason.
+    // The same reading as `startLightningPrewarm`: only a clear "off" turns it off.
+    const prewarmIsOff = parseEnvBoolean(process.env.WEATHER_LIGHTNING_PREWARM) === false;
     const coverageReason =
       reconnected
         ? 'the connection to the live Blitzortung.org lightning feed dropped and was ' +
@@ -649,7 +652,7 @@ export function formatLightningActivityResponse(
           'so coverage of this area starts after the newest strike that was removed.'
         : 'lightning is monitored via a live feed that only begins buffering strikes once ' +
           'an area is first queried, so a location’s first lookup starts near zero coverage and ' +
-          'builds over the following minutes. Saved locations are pre-warmed at startup. Historical ' +
+          `builds over the following minutes. ${prewarmIsOff ? '' : 'Saved locations are pre-warmed at startup. '}Historical ` +
           'strikes cannot be backfilled.';
     // An outage selector above both existing variants, not a replacement for either: the two
     // states have different causes and different remedies, and telling someone to re-check in a

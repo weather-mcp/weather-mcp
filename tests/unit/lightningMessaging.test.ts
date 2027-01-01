@@ -7,7 +7,7 @@
  * verified calm.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formatLightningActivityResponse } from '../../src/handlers/lightningHandler.js';
 import type { LightningActivityResponse } from '../../src/types/lightning.js';
 
@@ -56,6 +56,19 @@ describe('formatLightningActivityResponse — limited-coverage messaging', () =>
     expect(out).toContain('pre-warmed at startup');
     expect(out).toContain('cannot be backfilled');
   });
+
+  it.each([['false', false], ['0', false], ['true', true], ['maybe', true], ['', true]])(
+    'WEATHER_LIGHTNING_PREWARM=%s: the sentence on saved locations is there: %s', (value, expected) => {
+      vi.stubEnv('WEATHER_LIGHTNING_PREWARM', value);
+      try {
+        const out = formatLightningActivityResponse(baseResponse());
+        expect(out.includes('Saved locations are pre-warmed at startup. Historical strikes')).toBe(expected);
+        expect(out).toContain('builds over the following minutes. ');
+        expect(out).toContain('Historical strikes cannot be backfilled.');
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
 
   it('omits the limited-data explainer when coverage is complete', () => {
     const out = formatLightningActivityResponse(

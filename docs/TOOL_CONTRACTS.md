@@ -1187,6 +1187,7 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   minutes from any watched tile (by the strike's own time and by its arrival on the monotonic clock), a safe level reads
   ⚪ UNKNOWN (NO RECENT DATA), never SAFE.
 - ELEVATED and above, the first 30 minutes, and outages do not change by that rule.
+- The sentence that saved locations are pre-warmed goes when `WEATHER_LIGHTNING_PREWARM` turns that off.
 - When only a part of the window was watched, the strike rate is that of the watched minutes. It feeds `Active
   Thunderstorm` only, never the level.
 - **The strike buffer** holds only strikes with finite, in-range coordinates and a time no later than ingest plus 5
