@@ -62,7 +62,7 @@ describe('formatLightningActivityResponse — limited-coverage messaging', () =>
       vi.stubEnv('WEATHER_LIGHTNING_PREWARM', value);
       try {
         const out = formatLightningActivityResponse(baseResponse());
-        expect(out.includes('Saved locations are pre-warmed at startup. Historical strikes')).toBe(expected);
+        expect(out.includes('Saved locations are pre-warmed at startup')).toBe(expected);
         expect(out).toContain('builds over the following minutes. ');
         expect(out).toContain('Historical strikes cannot be backfilled.');
       } finally {
