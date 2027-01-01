@@ -501,7 +501,7 @@ one whose own end (NWS `ends`, never `expires`) is not after it, so the number c
 look like a later one), Canada, Japan, Malaysia and Google, whose lists give no certain start.
 
 **Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the
-alert; with no usable offset the time stays as published), the update time of an ECCC marine zone (UTC), and the validity
+alert; with no usable offset the time stays as published, and a value that is not text is `not clear`), the update time of an ECCC marine zone (UTC), and the validity
 and publication of the avalanche bulletins of SLF, Austria and Italy. The clock is a required argument on the way, so a
 caller cannot forget it. All other times print as published (`formatPublishedTime`), in both settings.
 
@@ -523,6 +523,22 @@ too), national CAP, Canada and Japan
   stay as published.
 - The line is never in the private note, so it has no say in the summary's choice between tries. It changes no count,
   note or ✅.
+
+**Start and end of the gravest (`summary` only)**: one line each for the highest levels at the point (`gravestWarnings`)
+
+- Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). Three lines at
+  most for each source, because each has its own part of the answer and its own credit: those drawn over the point first,
+  then `…and N more Red`. Lines that print the same share one.
+- Point: MeteoAlarm's and NVE's groups for the point (one beside it or of uncertain area says so), MET Norway's warnings
+  for the point, the warnings matched to the location on the national feeds, Canada's alerts whose area holds the point, Google's.
+  Never for a warning matched to the country alone, nor for MET Norway's group of uncertain area.
+- Labels, times and clock are those of `standard`. Times corrected for Argentina say so above the lines and in the credit;
+  Brazil's corrected issue time is not on the line. With no real time on any of them there is no line;
+  an explanation (`not given, so …`) is none. A time that cannot be read is `not clear`, never the published text.
+- **The lines never cost the answer anything.** The level is chosen before anything is formatted, and a fault while they are
+  made means no lines: every count and every other warning stands.
+- NWS and Malaysia show the times already. Japan's bulletin and England's flood list give no start or end.
+- Like `By hazard` it is never in the private note, and it changes no count, note or ✅.
 
 **No coverage**: every answer that says a place is not covered (no source, an overseas place after its own service's
 link, Google's not-covered answer, a point that NWS refuses) links the World Meteorological Organization's map of warnings

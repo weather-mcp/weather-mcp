@@ -28,6 +28,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { joinEqualWarnings, warningNames } from '../../src/utils/unservedAlertPlaces.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { withoutGravestWarnings } from '../helpers/gravestWarnings.js';
 import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 interface Point {
@@ -67,7 +68,14 @@ const noGeocoding = {} as unknown as GeocodingService;
 
 type Result = Awaited<ReturnType<typeof handleGetAlerts>>;
 
-async function ask(
+/** The start of a line that `withoutGravestWarnings` takes out. */
+const gravestOf = (text: string): string[] => text.split('\n').filter(line => /^- (?:Extreme|Severe|…and)/.test(line));
+
+async function ask(...question: Parameters<typeof askRaw>): Promise<string> {
+  return withoutGravestWarnings(withoutHazardCounts(await askRaw(...question)));
+}
+
+async function askRaw(
   point: Point,
   national: NationalCapService,
   detail = 'standard',
@@ -86,7 +94,7 @@ async function ask(
   );
   // A disclosure, never an error result (G45).
   expect('isError' in result).toBe(false);
-  return withoutHazardCounts(result.content.map(block => block.text).join(''));
+  return result.content.map(block => block.text).join('');
 }
 
 // ---------------------------------------------------------------------------
@@ -464,6 +472,14 @@ describe('beside a warning that covers Ushuaia', () => {
     const text = await ask(USHUAIA, feedOf([...naming(1), warning({ identifier: 'p', event: 'Pais', description: 'x', polygons: [] })]));
     expect(text).toContain('**Country-level warnings**');
     expect(text).toContain(block('Pais') + ALSO + block('Nombrado 0', NAMED) + HINT_FEED + FOOTER);
+  });
+
+  it('summary: only the matched one has a line with its times, and a named one never has', async () => {
+    const ONE = ['- Severe: Encima 0 — **Expires:** 2026-12-25 06:00 (-03:00)'];
+    expect(gravestOf(await askRaw(USHUAIA, feedOf([...naming(2), ...overUshuaia(1)]), 'summary'))).toEqual(ONE);
+    const namedOnly = await askRaw(USHUAIA, feedOf(naming(2)), 'summary');
+    expect(namedOnly).toContain('Severe: 2');
+    expect(gravestOf(namedOnly)).toEqual([]);
   });
 
   it('summary: one more counts line', async () => {

@@ -51,6 +51,16 @@ function awarenessRank({ colour, severity }: { colour?: string; severity?: strin
     : Math.min(capSeverityRank(severity), YELLOW);
 }
 
+/**
+ * Whether a warning is of the highest levels of its source: red, or `Extreme` or `Severe` where it has no colour known here.
+ * A known colour decides alone, because each country chooses its own severity.
+ */
+export function isHighestLevel({ colour, severity }: { colour?: string; severity?: string }): boolean {
+  return typeof colour === 'string' && Object.hasOwn(COLOUR_ORDER, colour)
+    ? COLOUR_ORDER[colour] === 0
+    : capSeverityRank(severity) <= CAP_SEVERITY_ORDER.Severe;
+}
+
 /** The order of a MeteoAlarm list: the highest colour first, then `compareBySeverityThenExpiry`. */
 export function compareByColourThenSeverity(
   a: { colour?: string; severity?: string; expires?: string },
