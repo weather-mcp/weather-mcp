@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`get_alerts` no longer hides a message that a weather service marked as a test.** Some services have sent real warnings marked this way, and this server left them out without a word, under an all-clear. In the countries read from a national CAP feed, a line now says how many such messages would be in force, with their headlines, and the answer gives no all-clear. They are still not listed or counted as warnings. This also holds for `get_weather_summary`.
+- **`get_alerts` no longer gives an all-clear for eight more countries where a warning can be missing from the feed that this server reads.** An answer there says why and, where one is known, gives the service's own page. Warnings in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
+  - **Panama:** the weather service sent a three-day warning of rain and storms (17 to 20 September 2026) marked as a test, and this server left it out.
+  - **Turks and Caicos Islands:** the small craft advisory of 19 October 2026 was to hold until 21 October by its text, and ended in the feed on 19 October.
+  - **Belize:** the weather service often renews a warning only after the earlier one has ended, 5 minutes to 2.5 hours later.
+  - **Bahrain:** the weather service has sent messages with the text of a usual warning marked as tests, eight of them in the second half of 2026 with no other warning beside them.
+  - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed.
+  - **Tanzania:** press reports name advisories of heavy rain for 25 to 30 December 2026 that were not in the feed.
+  - **Libya:** a message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test.
+  - **Thailand:** only heavy rain warnings have been seen in the list, so a warning of strong wind, high waves or storms can be missing.
+
+## [1.153.0] - 2027-01-01
+
+### Fixed
+
 - **`get_alerts` shows the right issue time for new Brazilian warnings.** INMET writes the time of issue in UTC but labels it as Brasília time, so `**Issued:**` was three hours late and could lie in the future. It is now corrected when the read itself proves the fault, which is in about the first two and a half hours after the issue, and the answer says so. Later it is shown as published. The start and end times were always right.
 - **The reason why the Dominican Republic never gets an all-clear is right again.** It said that INDOMET's list holds its 50 newest messages. The list holds recent messages only, 50 at most, and had 7 on 31 December.
 - **`get_current_conditions` with `source: "metar"` finds airports that report only every few hours.** The usual search gives reports of about the last hour, so such an airport was never found. When that search finds no station, the server now asks once for the last 6 hours and shows the newest report with its age. For a far station the warning now reads `Nearest station with a recent report is 91 mi away`, because a nearer one that reports less often can exist.
@@ -32,19 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
 - **`get_alerts` no longer gives an all-clear for the Solomon Islands.** On 1 January it said that there were no active warnings nationwide while heavy rain warning number nine was in force for all provinces. The Solomon Islands Meteorological Service had not put that warning into the feed that this server reads, nor three earlier ones. No answer has a ✅ there now: it says that a warning can be missing and gives the service's own site, https://met.gov.sb/. Warnings that are in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
-- **`get_alerts` no longer hides a message that a weather service marked as a test.** Some services have sent real warnings marked this way, and this server left them out without a word, under an all-clear. In the countries read from a national CAP feed, a line now says how many such messages would be in force, with their headlines, and the answer gives no all-clear. They are still not listed or counted as warnings. This also holds for `get_weather_summary`.
-- **`get_alerts` no longer gives an all-clear for more countries where a warning can be missing from the feed that this server reads.** An answer there says why and, where one is known, gives the service's own page. Warnings in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
+- **`get_alerts` no longer gives an all-clear for more countries where a warning can be missing from the feed that this server reads.** An answer there says why and gives the service's own page. Warnings in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
   - **Costa Rica:** after IMN's warning of strong wind of 30 December, the feed had nothing about it for about 23 hours, and on eight earlier days of December IMN's warning was not in the feed that day.
   - **Madagascar:** the weather service has a separate alert system for cyclones, and the feed held no message when cyclone Gezani struck in February 2026.
   - **Botswana:** the weather service has left warnings out of the feed before (floods of February 2025).
-  - **Panama:** the weather service sent a three-day warning of rain and storms (17 to 20 September 2026) marked as a test, and this server left it out.
-  - **Turks and Caicos Islands:** the small craft advisory of 19 October 2026 was to hold until 21 October by its text, and ended in the feed on 19 October.
-  - **Belize:** the weather service often renews a warning only after the earlier one has ended, 5 minutes to 2.5 hours later.
-  - **Bahrain:** the weather service has sent messages with the text of a usual warning marked as tests, eight of them in the second half of 2026 with no other warning beside them.
-  - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed.
-  - **Tanzania:** press reports name advisories of heavy rain for 25 to 30 December 2026 that were not in the feed.
-  - **Libya:** a message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test.
-  - **Thailand:** only heavy rain warnings have been seen in the list, so a warning of strong wind, high waves or storms can be missing.
 
 ### Changed
 
@@ -5949,7 +5955,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.0...HEAD
+[1.153.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.4...v1.153.0
 [1.152.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...v1.152.4
 [1.152.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...v1.152.3
 [1.152.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.1...v1.152.2
