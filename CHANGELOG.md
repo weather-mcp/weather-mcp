@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`get_alerts` shows the right issue time for new Brazilian warnings.** INMET writes the time of issue in UTC but labels it as Brasília time, so `**Issued:**` was three hours late and could lie in the future. It is now corrected when the read itself proves the fault, which is in about the first two and a half hours after the issue, and the answer says so. Later it is shown as published. The start and end times were always right.
 - **The reason why the Dominican Republic never gets an all-clear is right again.** It said that INDOMET's list holds its 50 newest messages. The list holds recent messages only, 50 at most, and had 7 on 31 December.
+- **`get_current_conditions` with `source: "metar"` finds airports that report only every few hours.** The usual search gives reports of about the last hour, so such an airport was never found. When that search finds no station, the server now asks once for the last 6 hours and shows the newest report with its age. For a far station the warning now reads `Nearest station with a recent report is 91 mi away`, because a nearer one that reports less often can exist.
+- **`get_alerts` no longer lets a US warning look finished before it starts.** NWS gives each message an end of its own, often before the hazard begins. When the hazard ends later, the line now reads `Expires: … (the end of this message, not of the hazard: see Ends)`. All times stay. This also holds for `get_weather_summary`.
+- **`get_historical_weather` says when a storm report day is not over.** `No storm reports within 25 miles.` stood under a day that ran for 14 more hours. It now reads `No storm reports within 25 miles so far; this report day ends at 12:00 UTC on 2027-01-01.` A running day that has reports says so too.
+- **`get_current_conditions` with `source: "metar"` no longer says that there is no station when an airport is only silent.** The heading now says that there is no recent report nearby.
+- **`get_space_weather` says why two storm levels can differ.** `G1 (Minor)` from the Kp could stand above `below G1 (none)` from NOAA's scale without a word. The first is for a 3-hour period, the second for the time beside it.
+- **`get_marine_conditions` reads `Next 1 day`**, not `Next 1 days`.
+
+### Changed
+
+- **US current conditions name the station.** The line read `https://api.weather.gov/stations/KCCU`. It now reads like `Copper Mountain - Red Cliff Pass (KCCU), 5.2 mi away, elevation 12028ft`, with the units that you set. What NWS does not give is left out.
+- **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
 
 ## [1.152.4] - 2026-12-31
 
@@ -26,17 +37,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`get_river_conditions` gives the flood model near the US where NOAA has no gauge.** With `source: "auto"`, a place in northern Mexico or the northern Bahamas with no NOAA gauge in range got no river data, only the advice to ask again with `source: "openmeteo"`. It now gets the modelled discharge at once, with a line that NOAA has no gauge there and that this is not an all-clear. A NOAA gauge in range is still shown. When the country cannot be found, the answer is as before.
 - **The tool reference is short enough to read.** `docs/TOOLS.md` went from 600 KB to about 130 KB. For each tool it now has the parameters with limits and defaults, an example, what each part of the answer means, where it covers, and what the answer does not say. The sections for single countries are tables. How the server waits, chooses, counts and refuses is in `docs/TOOL_CONTRACTS.md`, `docs/ERROR_HANDLING.md` and `docs/COVERAGE.md`. All headings that other pages link to are kept. No output changed.
-- **US current conditions name the station.** The line read `https://api.weather.gov/stations/KCCU`. It now reads like `Copper Mountain - Red Cliff Pass (KCCU), 5.2 mi away, elevation 12028ft`, with the units that you set. What NWS does not give is left out.
-- **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
-
-### Fixed
-
-- **`get_current_conditions` with `source: "metar"` finds airports that report only every few hours.** The usual search gives reports of about the last hour, so such an airport was never found. When that search finds no station, the server now asks once for the last 6 hours and shows the newest report with its age. For a far station the warning now reads `Nearest station with a recent report is 91 mi away`, because a nearer one that reports less often can exist.
-- **`get_alerts` no longer lets a US warning look finished before it starts.** NWS gives each message an end of its own, often before the hazard begins. When the hazard ends later, the line now reads `Expires: … (the end of this message, not of the hazard: see Ends)`. All times stay. This also holds for `get_weather_summary`.
-- **`get_historical_weather` says when a storm report day is not over.** `No storm reports within 25 miles.` stood under a day that ran for 14 more hours. It now reads `No storm reports within 25 miles so far; this report day ends at 12:00 UTC on 2027-01-01.` A running day that has reports says so too.
-- **`get_current_conditions` with `source: "metar"` no longer says that there is no station when an airport is only silent.** The heading now says that there is no recent report nearby.
-- **`get_space_weather` says why two storm levels can differ.** `G1 (Minor)` from the Kp could stand above `below G1 (none)` from NOAA's scale without a word. The first is for a 3-hour period, the second for the time beside it.
-- **`get_marine_conditions` reads `Next 1 day`**, not `Next 1 days`.
 
 ## [1.152.3] - 2026-12-31
 
