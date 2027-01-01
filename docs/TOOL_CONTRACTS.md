@@ -695,6 +695,10 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 | The same two rules (`withholdAllClear`, `scopeEmptyAnswerToFeed`) | CR | IMN leaves warnings out of its feed or sends them hours later (December 2026: on eight days its warning was not there that day, and after that of 30 December the feed had nothing for about 23 hours). At Isla del Coco the reason of the place comes first |
 | The same two rules | MG | Météo Madagascar has a separate alert system for cyclones, and the feed held no message from 31 January to 21 April 2026, when Gezani struck (10 February). Strong, not proven: no dated warning of the service from those days was read |
 | The same two rules | BW | The service has left warnings out of its feed before. One case, from a press report: the floods of February 2025. The answer claims no more, and does not say that the service's site lists the warnings |
+| The same two rules | PA | IMHPA sent a real warning with the status `Test` (17 to 20 September 2026): its next message calls itself the extension, and the press had the same end. 82.7 hours with no `Actual` message |
+| The same two rules | TC | The advisory of 19 October 2026 runs "to 8 PM October 21st" and ended in the feed on 19 October at 20:00, in all three languages. One case in 88 messages |
+| The same two rules | BZ | Renewals often come after the end: 88 gaps of 5 minutes to 2.5 hours in 2026. One message of such a run was marked `Test` (10 November) |
+| The same two rules | BH | 42 messages in each language since January 2025 have the status `Test` and the text of a usual warning. Proven from the feed; the service's own page of those days was not seen |
 | The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, SB, DO, DZ | SB: "none nationwide" was false when a warning was missing |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |

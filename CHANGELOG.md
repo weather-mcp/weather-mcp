@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Costa Rica:** after IMN's warning of strong wind of 30 December, the feed had nothing about it for about 23 hours, and on eight earlier days of December IMN's warning was not in the feed that day.
   - **Madagascar:** the weather service has a separate alert system for cyclones, and the feed held no message when cyclone Gezani struck in February 2026.
   - **Botswana:** the weather service has left warnings out of the feed before (floods of February 2025).
+  - **Panama:** the weather service sent a three-day warning of rain and storms (17 to 20 September 2026) marked as a test, and this server left it out.
+  - **Turks and Caicos Islands:** the small craft advisory of 19 October 2026 was to hold until 21 October by its text, and ended in the feed on 19 October.
+  - **Belize:** the weather service often renews a warning only after the earlier one has ended, 5 minutes to 2.5 hours later.
+  - **Bahrain:** the weather service has sent messages with the text of a usual warning marked as tests, eight of them in the second half of 2026 with no other warning beside them.
 
 ### Changed
 

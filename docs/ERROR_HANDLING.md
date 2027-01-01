@@ -175,6 +175,10 @@ warning into its feed, so its answers have no ✅ either and name its own site, 
 The same holds for Costa Rica, where IMN leaves warnings out or sends them hours later.
 It holds for Madagascar too, where cyclones have a separate alert system.
 It also holds for Botswana, whose service has left warnings out of its feed before.
+It holds for Panama, whose service has sent a real warning marked as a test.
+It holds for the Turks and Caicos Islands, where a warning ended two days before its own text did.
+It holds for Belize, whose service often renews a warning only after the earlier one has ended.
+It holds for Bahrain, whose service has sent messages with the text of a usual warning marked as tests.
 
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
 `INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:

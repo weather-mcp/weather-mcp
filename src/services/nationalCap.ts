@@ -620,7 +620,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     omitSenderName: true,
     // 82 of 84 area texts say only "Turks and Caicos Islands" (test messages not counted, history read
     // 2026-12-19). Which waters or coasts are meant is in the description, where the warning says it.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // One case in 88 English messages: the advisory of 19 October 2026 says "to 8 PM October 21st" and its `expires` is
+    // 19 October 20:00, in all three languages. So nothing was in force in the feed for 48 hours. No page of the
+    // government with its warnings was found, so the sentence does not say that the site has them.
+    withholdAllClear:
+      "TCI Emergency Alerts has ended a warning in this feed two days before its own text did (October 2026), so a warning can be missing here (the government's site: https://www.gov.tc/).",
+    scopeEmptyAnswerToFeed: true
   },
   bw: {
     name: 'Botswana',
@@ -670,7 +676,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is a broad zone, and the districts are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // The next message on a hazard often comes after the last one has ended: 88 gaps of 5 minutes to 2.5 hours in
+    // 2026, 49 hours together, most of them on small craft cautions. On 10 November 2026 one message of such a
+    // run has the status `Test`, between two `Actual` ones with the same headline.
+    withholdAllClear:
+      'The National Meteorological Service of Belize often renews a warning in this feed only after the earlier one has ended, so a warning can be missing here (its own site: https://nms.gov.bz/).',
+    scopeEmptyAnswerToFeed: true
   },
   mg: {
     name: 'Madagascar',
@@ -784,7 +796,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is a broad coast or slope, and the description says more.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // IMHPA marked a real warning as a test. The message of 17 September 2026 (72 hours of rain and storms, until
+    // 20 September 23:59) has the status `Test`. The next one, of 21 September, calls itself its extension, and the
+    // press of 18 September gives the warning with the same end (Telemetro). No `Actual` message covers that time.
+    // The note "No se colocó el estatus" proves nothing: it stands on `Actual` messages too. IMHPA's own site was not read.
+    withholdAllClear:
+      'IMHPA has sent a real warning through this feed marked as a test (rain and storms, 17 to 20 September 2026), so a warning can be missing here (its own site: https://www.imhpa.gob.pa).',
+    scopeEmptyAnswerToFeed: true
   },
   py: {
     name: 'Paraguay',
@@ -885,7 +904,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // The English `senderName` is a user account and not an office.
     omitSenderName: true,
     // The area text is always the kingdom "and nearby areas".
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // 42 messages in each language since January 2025 have the status `Test` and the wording of a usual warning
+    // ("Strong NW'ly winds reaching 25kt at times"). Eight of them, 6 July to 19 December 2026, had no `Actual` one beside
+    // them. The limit: the service's own page of those days was not seen, so the sentence says what the feed shows.
+    withholdAllClear:
+      'The Bahrain Meteorological Directorate has sent messages with the text of a usual warning through this feed marked as tests, so a warning can be missing here (its own site: https://www.bahrainweather.gov.bh/).',
+    scopeEmptyAnswerToFeed: true
   },
   tz: {
     name: 'Tanzania',

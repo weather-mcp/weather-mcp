@@ -210,6 +210,10 @@ These countries never get a ✅ either:
 - **Costa Rica:** IMN does not put every warning into its feed, or puts it there hours later. Its own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos
 - **Madagascar:** Météo Madagascar has a separate alert system for cyclones, and its feed held no message when cyclone Gezani struck in February 2026. Its own page: https://www.meteomadagascar.mg/vigilance/
 - **Botswana:** the service has left warnings out of its feed before (floods of February 2025). Its own site: https://www.meteo.gov.bw
+- **Panama:** IMHPA has sent a real warning through its feed marked as a test (rain and storms, 17 to 20 September 2026). Its own site: https://www.imhpa.gob.pa
+- **Turks and Caicos Islands:** a warning ended in the feed two days before its own text did (October 2026). The government's site: https://www.gov.tc/
+- **Belize:** the service often renews a warning in its feed only after the earlier one has ended. Its own site: https://nms.gov.bz/
+- **Bahrain:** the service has sent messages with the text of a usual warning through its feeds marked as tests. Its own site: https://www.bahrainweather.gov.bh/
 
 ### Warnings whose area cannot be loaded
 
