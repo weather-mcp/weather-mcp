@@ -70,7 +70,7 @@ function normalizeDayNight(raw: string | undefined): FIRMSDayNight {
 }
 
 /**
- * Parse `frp` defensively: a non-numeric or missing value keeps the row
+ * Parse `frp` defensively: a non-numeric, negative or missing value keeps the row
  * (a hotspot detection is still meaningful without a usable FRP — dropping
  * it would discard real satellite data over one malformed field) but
  * reports `frp: 0` rather than `NaN`, so downstream max/sort logic never
@@ -79,7 +79,7 @@ function normalizeDayNight(raw: string | undefined): FIRMSDayNight {
  */
 function parseFrpDefensive(raw: string | undefined): Pick<FIRMSDetection, 'frp' | 'frpMissing'> {
   const value = parseRequiredNumber(raw);
-  return value === undefined ? { frp: 0, frpMissing: true } : { frp: value };
+  return value === undefined || value < 0 ? { frp: 0, frpMissing: true } : { frp: value };
 }
 
 /** Parse a required numeric field strictly; `undefined` signals "drop this row". */

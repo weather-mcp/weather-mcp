@@ -34,14 +34,15 @@ interface Setup {
   rows?: FIRMSDetection[];
   keyed?: boolean;
   outlines?: Array<Record<string, unknown>>;
+  reports?: Array<Record<string, unknown>>;
   noFirms?: boolean;
 }
 
-async function ask(args: Record<string, unknown>, setup: Setup = {}): Promise<{ text: string; nifcAsked: boolean }> {
+async function ask(args: Record<string, unknown>, setup: Setup = {}): Promise<{ text: string; nifcAsked: boolean; countryAsked: boolean }> {
   const queryFirePerimeters = vi.fn().mockResolvedValue({
     features: (setup.outlines ?? []).map((attributes) => ({ attributes }))
   });
-  const nifc = { queryFirePerimeters, queryIncidentLocations: vi.fn().mockResolvedValue({ features: [] }) };
+  const nifc = { queryFirePerimeters, queryIncidentLocations: vi.fn().mockResolvedValue({ features: (setup.reports ?? []).map((attributes) => ({ attributes })) }) };
   const rows = setup.rows ?? [];
   let product = 0;
   const firms = {
@@ -62,9 +63,22 @@ async function ask(args: Record<string, unknown>, setup: Setup = {}): Promise<{ 
   const result = await handleGetWildfireInfo(
     args, nifc as never, {} as never, {} as never, setup.noFirms ? undefined : (firms as never), nominatim as never
   );
-  return { text: result.content[0].text, nifcAsked: queryFirePerimeters.mock.calls.length > 0 };
+  return {
+    text: result.content[0].text,
+    nifcAsked: queryFirePerimeters.mock.calls.length > 0,
+    countryAsked: nominatim.reverseCountry.mock.calls.length > 0
+  };
 }
 
+const OUTSIDE = '⚠️ This location appears to be outside the area that NIFC covers, so fires near it can be missing from this report. ' +
+  'Use `source: "firms"` for satellite fire detections in the whole circle.\n';
+const onGuam = (acres: number): Record<string, unknown> => ({
+  IncidentName: 'Probe', IncidentTypeCategory: 'WF', IncidentSize: acres, InitialLatitude: 13.65, InitialLongitude: 144.86, PercentContained: 10
+});
+const outlineOnGuam = (containment: number): Record<string, unknown> => ({
+  poly_IncidentName: 'Probe', attr_IncidentTypeCategory: 'WF', poly_GISAcres: 600, attr_PercentContained: containment,
+  attr_InitialLatitude: 13.65, attr_InitialLongitude: 144.86
+});
 const WITHOUT: Array<[string, number, number, string]> = [
   ['Saipan', 15.18, 145.75, 'mp'],
   ['Rota', 14.15, 145.2, 'mp'],
@@ -99,9 +113,36 @@ describe('US territories that NIFC does not cover (D1)', () => {
     expect(text).not.toContain('✅');
   });
 
+  it.each(['auto', 'nifc'])('%s: the country is not looked up, because the place decides', async (source) => {
+    for (const [, latitude, longitude] of WITHOUT) {
+      const { text, countryAsked } = await ask({ latitude, longitude, source }, { code: new Error('down') });
+      expect(countryAsked).toBe(false);
+      expect(text).not.toContain('country lookup');
+    }
+    expect((await ask({ latitude: 13.47, longitude: 144.75, source }, { code: 'us' })).countryAsked).toBe(true);
+  });
+
   it('gives no all-clear without a satellite service either', async () => {
     const { text } = await ask({ latitude: 15.18, longitude: 145.75 }, { code: 'us', noFirms: true });
     expect(text).not.toContain('✅');
+  });
+
+  it.each<[string, Setup]>([
+    ['a report of 2 acres', { reports: [onGuam(2)] }],
+    ['a report of 40 acres', { reports: [onGuam(40)] }],
+    ['an outline of 600 acres', { outlines: [outlineOnGuam(10)] }]
+  ])('Rota: %s on Guam stays, beside a line that Rota is not covered', async (_name, setup) => {
+    const { text } = await ask({ latitude: 14.15, longitude: 145.2, source: 'nifc' }, { code: 'us', ...setup });
+    expect(text.split(OUTSIDE)).toHaveLength(2);
+    expect(text).toMatch(/Found 1|1 smaller or unsized report/);
+    expect(text).not.toContain('No incidents were returned');
+    expect(text).not.toContain('✅');
+  });
+
+  it('Rota: all contained speaks only for the fires of the list', async () => {
+    const { text } = await ask({ latitude: 14.15, longitude: 145.2, source: 'nifc' }, { code: 'us', outlines: [outlineOnGuam(100)] });
+    expect(text).toContain('All wildfires included in this assessment are 100% contained.');
+    expect(text).not.toContain('All fires within radius');
   });
 
   it.each(WITH)('%s stays with NIFC', async (_name, latitude, longitude, own) => {
@@ -145,17 +186,27 @@ describe('detections that the 24-hour limit leaves out (D2)', () => {
     expect(text).toContain('It is past the limit of 2 days');
   });
 
+  it.each([
+    [1, 24.04, 'just over 24 hours ago. It is past the limit of 24 hours'],
+    [1, 24.1, 'seen 24.1 hours ago. It is past the limit of 24 hours'],
+    [2, 48.2, 'just over 2 days ago. It is past the limit of 2 days']
+  ])('day_range %s: an age of %s hours never reads as the limit itself', async (day_range, age, words) => {
+    const { text } = await ask({ ...POINT, day_range }, { code: 'td', rows: [seen(9.5, 20, age)], keyed: true });
+    expect(text).toContain(words);
+  });
+
   it('finds the newest in any order', () => {
     const rows = [seen(9.5, 20, 30), seen(9.5, 20, 26), seen(9.5, 20, 40)];
     expect(olderDetections(rows, NOW - 24 * HOUR, 9.5, 20, 50)).toEqual({ count: 3, newestAcquiredAt: rows[1]!.acquiredAt });
   });
 });
 
-describe('the first day of a five-day answer (D8)', () => {
-  const NOTE = '*Note: these data begin on ';
-  it('is named, in UTC', async () => {
+describe('the days of a five-day answer (D8)', () => {
+  const NOTE = '*Note: these data come in whole UTC days, so they can cover up to a day less than the 5 days asked for.*';
+  it('can be up to a day short, and no date is promised', async () => {
     const { text } = await ask({ latitude: 9.5, longitude: 20, day_range: 5 }, { code: 'td', keyed: true });
-    expect(text).toContain(`${NOTE}Dec 28, 2026 at 00:00 UTC, so the first of the 5 days is not whole.*`);
+    expect(text).toContain(NOTE);
+    expect(text).not.toContain('Dec 28');
   });
   it('is not named for fewer days, nor without a key', async () => {
     expect((await ask({ latitude: 9.5, longitude: 20, day_range: 4 }, { code: 'td', keyed: true })).text).not.toContain(NOTE);
@@ -174,6 +225,10 @@ describe('a fire power that is missing (D9)', () => {
   it.each(['', 'n/a'])('"%s" alone is not reported', async (frp) => {
     expect(await peak(frp)).toBe('**Peak intensity:** not reported');
   });
+  it('a negative value is no reading', async () => {
+    for (const frp of [['-1'], ['', '-1'], ['-1', '']]) expect(await peak(...frp)).toBe('**Peak intensity:** not reported');
+    for (const frp of [['-1', '0'], ['0', '-1'], ['0', '']]) expect(await peak(...frp)).toBe('**Peak intensity:** 0.0 MW (fire radiative power)');
+  });
   it('beside a reading, the reading stands, also a real 0', async () => {
     expect(await peak('', '3.2')).toBe('**Peak intensity:** 3.2 MW (fire radiative power)');
     expect(await peak('', '0')).toBe('**Peak intensity:** 0.0 MW (fire radiative power)');
@@ -191,6 +246,42 @@ describe('the size and the age of a mapped fire (D5, D10)', () => {
       attr_InitialLatitude: 38.6, attr_InitialLongitude: -121.5, attr_FireDiscoveryDateTime: NOW - 48 * HOUR, ...attributes
     }] }
   )).text;
+  const IRWIN = '{ABC}';
+  /** The size line with the incident list beside the outline; `field` is the id field of the outline. */
+  const listed = async (mapped: number, own: number | null, incident: number | null, field = 'attr_IrwinID', detail = 'standard'): Promise<string | undefined> => {
+    const { text } = await ask({ latitude: 38.5816, longitude: -121.4944, source: 'nifc', detail }, {
+      code: 'us',
+      outlines: [{
+        poly_IncidentName: 'Probe', [field]: IRWIN, attr_IncidentTypeCategory: 'WF', attr_InitialLatitude: 38.6,
+        attr_InitialLongitude: -121.5, attr_PercentContained: 10, poly_GISAcres: mapped, attr_IncidentSize: own
+      }],
+      reports: [{
+        IncidentName: 'Probe', IrwinID: 'abc', IncidentTypeCategory: 'WF', InitialLatitude: 38.6, InitialLongitude: -121.5,
+        PercentContained: 5, IncidentSize: incident
+      }]
+    });
+    return text.split('\n').find((line) => line.startsWith('**Size:**'));
+  };
+  const BOTH = '**Size:** 2346 acres (949 hectares) mapped, 13648 acres (5523 hectares) reported';
+
+  it.each(['attr_IrwinID', 'poly_IRWINID'])('the size in the incident list counts too, matched by %s', async (field) => {
+    for (const detail of ['summary', 'standard', 'full']) expect(await listed(2346, null, 13648, field, detail)).toBe(BOTH);
+    expect(await listed(2346, 2346, 13648, field)).toBe(BOTH);
+    expect(await listed(2346, 13648, 2346, field)).toBe(BOTH);
+    expect(await listed(2346, null, null, field)).toBe('**Size:** 2346 acres (949 hectares)');
+    expect(await listed(2346, null, 2400, field)).toBe('**Size:** 2346 acres (949 hectares)');
+  });
+  it('a tenth exactly is not more than a tenth', async () => {
+    expect(await size(9.04, 9.944)).toBe('**Size:** 9 acres (4 hectares)');
+    expect(await size(9.944, 9.04)).toBe('**Size:** 10 acres (4 hectares)');
+    expect(await size(9.04, 9.95)).toBe('**Size:** 9 acres (4 hectares) mapped, 10 acres (4 hectares) reported');
+  });
+  it('sizes that read the same in whole acres get a decimal', async () => {
+    expect(await size(3.6, 4.4)).toBe('**Size:** 3.6 acres (1.5 hectares) mapped, 4.4 acres (1.8 hectares) reported');
+    expect(await size(4.4, 3.6)).toBe('**Size:** 4.4 acres (1.8 hectares) mapped, 3.6 acres (1.5 hectares) reported');
+    expect(await size(0.02, 0.3)).toBe('**Size:** under 0.1 acre (under 0.1 hectare) mapped, 0.3 acres (0.1 hectares) reported');
+    expect(await size(0.3, 0.34)).toBe('**Size:** under 1 acre (under 1 hectare)');
+  });
   const size = async (mapped: number, reported?: number): Promise<string | undefined> =>
     (await fire({ poly_GISAcres: mapped, attr_IncidentSize: reported })).split('\n').find((line) => line.startsWith('**Size:**'));
 
