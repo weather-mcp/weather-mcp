@@ -471,6 +471,15 @@ describe('the second review', () => {
     expect(last).toContain('*Note: 1 further day returned no median and was omitted*');
   });
 
+  it('names the first day of the table when today has no median', async () => {
+    const start = (text: string): string | undefined => /starting .*?\. /.exec(text)?.[0];
+    const late: Values = [null, null, 5, 5, 5, 5, 5];
+    const text = await render(cells({ [CENTER]: { past: 5, ahead: Array(7).fill(5), median: late } }, NONE));
+    expect(start(text)).toBe('starting Jan 1, the first day that has a value. ');
+    expect(text.match(/^- \*\*\w{3} \d+:\*\*/gm)?.[0]).toBe('- **Jan 1:**');
+    expect(start(await render(cells({ [CENTER]: flat(5) }, NONE)))).toBe('starting today. ');
+  });
+
   it('a peak with no history does not take the place of a neighbor\'s rise', async () => {
     const text = await render(cells({ [CENTER]: { past: NO_PAST, ahead: quiet(0, 900) }, [EAST]: dry }, NONE));
     expect(text).toContain('no values here for the past 31 days, but its values from today on reach 900');

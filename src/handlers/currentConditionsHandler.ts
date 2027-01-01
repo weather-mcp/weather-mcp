@@ -272,6 +272,18 @@ async function droughtLineSuffix(droughtLine?: Promise<string>): Promise<string>
   return line ? `\n${line}\n` : '';
 }
 
+/**
+ * Can a gust with no wind speed beside it have a line of its own? Only in a unit that NWS uses, because the formatter
+ * reads any other as m/s, and only when the figure as printed is a number above 0.
+ */
+function isGustToShow(gust: QuantitativeValue | undefined, prefs: UnitPreferences): gust is QuantitativeValue {
+  if (gust?.value == null || !/:(?:km_h|m_s)-1$/.test(gust.unitCode)) {
+    return false;
+  }
+  const printed = parseFloat(formatWindSpeedQV(gust, prefs));
+  return Number.isFinite(printed) && printed > 0;
+}
+
 export async function handleGetCurrentConditions(
   args: unknown,
   noaaService: NOAAService,
@@ -1500,6 +1512,11 @@ async function formatNOAACurrentConditions(
       }
     }
     output += `\n`;
+  } else if (isGustToShow(props.windGust, prefs)) {
+    // A gust alone is still a reading. Only this line uses it: the cold and fire lines go on without a wind.
+    const windDir = props.windDirection?.value ?? null;
+    const from = windDir === null ? '' : ` from ${Math.round(windDir)}°`;
+    output += `**Wind:** gusting to ${formatWindSpeedQV(props.windGust, prefs)}${from} (wind speed not reported)\n`;
   }
 
   // NWS decodes the altimeter setting of the report (`A3012`) into this field, not its sea-level pressure.

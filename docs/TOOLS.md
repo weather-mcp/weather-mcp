@@ -267,7 +267,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 **What every answer has**: time in the local zone, temperature with feels-like, dew point, humidity, wind, pressure, clouds and precipitation, where the source gives them. A missing value is left out. NOAA adds the 24-hour range, visibility, cloud layers and snow depth; Open-Meteo today's high and low.
 
 - **Pressure** says which one it is: `(altimeter setting)` or `(sea level)`. The two differ a little, mostly on high ground.
-- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none.
+- **Gusts** are shown from 1.2 times the wind (METAR: when reported). No gust does not mean that there was none. When a US station gives a gust and no wind speed, the line reads `gusting to 56 mph from 230° (wind speed not reported)`.
 - **More lines and sections** come by themselves: [Thermal stress](#thermal-stress), the parts of `get_current_conditions` in the [contents](#contents), and the [alert banner](#life-threatening-alert-banner), which goes by the place and not by the source.
 
 **From NOAA:**
@@ -544,7 +544,7 @@ The start date decides for the whole range: a US range that starts earlier comes
 
 - **Precipitation, snowfall and gusts of an hour are for the hour that ends at the time shown** (archive). In daily rows they cover 23:00 on the evening before to 23:00 on the date.
 - **Archive rows:** an hour without a precipitation line was dry **or has no value**. `**Precipitation not known:**` counts the hours without one.
-- **Recent US dates (NOAA reports) show no precipitation amounts and no wind gusts. That does not mean that there were none**, and a line above the rows says so. Read the official station record below for the daily amount.
+- **Recent US dates (NOAA reports) show no precipitation amounts and no wind gusts. That does not mean that there were none**, and a line above the rows says so. Read the official station record above them for the daily amount.
 - **`**Hours without reports:**`** below those rows names each hole at the start or between two reports that is longer than 3.5 of the station's usual steps (3.5 hours for an hourly station), 8 at most. **The weather of those hours is not known; it need not have been quiet.** Reports that stop before the end have a line of their own.
 - **Today.** Rows end at the present hour. A daily answer has no row for a day that is not over. For the rest of the day use `get_forecast`.
 - **Clock changes.** Times follow the clock of the place on that day, and a `**Timezone:**` line names the zone where needed. An hour that comes twice has the zone's short name. In daily answers a note names the days whose values are up to one hour off. **Some answers are one hour off without a note.** In Aysén (Chile), when you ask from April to September: winter dates since 2025, and in Cochrane nearly every date. And where the server runs on a Node with old time zone data: winter dates from before November 2026 in Vancouver, Edmonton, Yellowknife and Winnipeg, most dates from before 20 September 2026 in Morocco, and winter dates from before October 2024 in Paraguay.
@@ -564,7 +564,7 @@ The start date decides for the whole range: a US range that starts earlier comes
 
 - `missing` is not 0, and `trace` is too little to measure. `in a later total` and `accumulated over <k> days` mark amounts that a station reported for several days at once.
 - Many stations are read in the morning, and a line gives the hour. The high of such a reading is most often that of the day before.
-- This is the record to quote. It can differ from the model above it.
+- This is the record to quote. It stands first when the answer lists NOAA's station reports, else at the end. It can differ from the other values in the answer.
 
 #### Measured station sections
 

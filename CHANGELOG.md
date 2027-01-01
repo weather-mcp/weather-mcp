@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Costa Rica:** after IMN's warning of strong wind of 30 December, the feed had nothing about it for about 23 hours, and on eight earlier days of December IMN's warning was not in the feed that day.
   - **Madagascar:** the weather service has a separate alert system for cyclones, and the feed held no message when cyclone Gezani struck in February 2026.
   - **Botswana:** the weather service has left warnings out of the feed before (floods of February 2025).
+- **`get_current_conditions` shows a gust that a US station reports without a wind speed.** There was no wind line at all. It now reads, for example, `gusting to 56 mph from 230° (wind speed not reported)`.
+- **The river forecast of the flood model names its first day.** It said `starting today` also when the model gave no value for today. It now reads, for example, `starting Jan 3, the first day that has a value`.
 
 ### Changed
 
@@ -53,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
 - **Places in Trentino no longer get a station of South Tyrol.** Trento had the reading of Salorno, 19 km away, and now has one from its own city. South Tyrol and its neighbours in Belluno and Lombardy are as before.
 - **The answer for a place with no source of warnings is shorter.** In Mauritius, Chile or French Polynesia, `get_alerts` and `get_weather_summary` listed every covered country in about ten lines. One line now links to [that list](./docs/COVERAGE.md#countries-with-official-warnings), which also names each European country. That it is not an all-clear, the map of the World Meteorological Organization and the official service of an overseas place stay. When the country lookup failed, the answer now says to ask again because the point may be in a covered country.
+- **`get_historical_weather` puts the official daily record first for recent US dates.** The table with the high, low and precipitation of each day stood below up to 500 station reports. It now stands above them. Only the order changed. Answers from the archive are as before.
 
 ## [1.152.4] - 2026-12-31
 

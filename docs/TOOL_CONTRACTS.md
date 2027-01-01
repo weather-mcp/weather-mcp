@@ -317,7 +317,9 @@ has `Sea-Level Pressure`.
   amounts stay. One line says so.
 - *Gust.* A gust that NWS leaves out of a decoded report (`null`, flag `Z`) is read from that report's raw text when the
   text's wind speed and direction agree with NWS's. The wind line says so, nothing is computed from it, and a line
-  without a gust says nothing about gusts.
+  without a gust says nothing about gusts. A gust that NWS gives with no wind speed has the line alone, with
+  `(wind speed not reported)`; the cold and fire weather lines do not use it.
+  That line stands only for a unit of km/h or m/s and a figure that prints above 0.
 - *Visibility word.* `fog`, `dense fog` and `haze/mist` come from the number, but never beside a report that names
   another cause (`presentWeather`, not the weather in the vicinity) and none that fits. No weather named: the number alone.
 - *Clouds.* When NWS sends an empty list of layers, `Cloud Cover` is read from the raw text of that same report and says
@@ -875,8 +877,9 @@ Historical weather`.
     hours from 12:00 UTC on alone.
 - **Degree days**: an automatic heating and cooling totals line on the Open-Meteo archive output. Base 65 °F / 18 °C,
   (high + low) / 2, rounded once, N-of-M usable days.
-- **Official daily station record (RCC ACIS)**: garnish section after the storm reports, on both paths, for US points
-  (states and Puerto Rico).
+- **Official daily station record (RCC ACIS)**: garnish section on both paths, for US points (states and
+  Puerto Rico). Above the heading of the NOAA reports when the answer lists any, so that their source and notes stay with
+  them; else after the storm reports.
   - The nearest station within 25 km that covers 80 % of the days, temperature stations first, else a precipitation-only
     one. Rows up to 31 days, totals always. `missing` and `trace` are words. Values and dates as reported.
   - A station that is read during the day has a line with the hour, because a high from a morning reading is most often
@@ -1284,7 +1287,8 @@ forced source.
 thresholds. A reading that cannot be read never fails the stations beside it, and never goes without a word.
 
 **Open-Meteo Flood / GloFAS (elsewhere)**: modelled discharge from the cell with the highest 31-day mean. Under 0.1 m³/s
-the highest value from today on decides. A sharp rise in another cell is one line, never a flood level.
+the highest value from today on decides. A sharp rise in another cell is one line, never a flood level. The
+forecast says `starting today` only when today has a median, else it names the first day that has one.
 
 **Measured sections below the complete model answer**: garnish sections, unbanded, 6 s wait. Each shows, within 25 km,
 readings at most 6 h old with their age, marked stale over 3 h. "3 (6)" means the nearest 3, or 6 at `detail: "full"`.

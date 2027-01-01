@@ -2210,8 +2210,10 @@ function formatEnsembleForecast(days: CellDays, isFull: boolean, prefs: UnitPref
     return line;
   });
 
+  const first = rows[0].date;
+  const start = first === days.today ? 'today' : `${formatDayLabel(first)}, the first day that has a value`;
   let output = `## Ensemble Forecast\n\n`;
-  output += `Daily median with the p25–p75 ensemble band, in ${dischargeUnitLabel(prefs)}, starting today. `;
+  output += `Daily median with the p25–p75 ensemble band, in ${dischargeUnitLabel(prefs)}, starting ${start}. `;
   output += `Members stay tightly clustered for the first few days and diverge from about `;
   output += `day 4, so a near-zero band early on reflects that clustering, not certainty.\n\n`;
   output += `${lines.join('\n')}\n`;
