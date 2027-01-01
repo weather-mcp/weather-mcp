@@ -24,7 +24,7 @@ import { ValidationError } from '../errors/ApiError.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { VERSION } from '../utils/version.js';
-import { singleFrameScanTimeLine, compositeScanTimeSentence, type ScanTimeSummary } from '../utils/gibsScanTime.js';
+import { singleFrameScanTimeLine, compositeScanTimeSentence, satelliteScanWarning, type ScanTimeSummary } from '../utils/gibsScanTime.js';
 import {
   PNG,
   parseRadarTileUrl,
@@ -856,7 +856,7 @@ export function formatWeatherImageryResponse(
     indicesToShow.forEach((index) => {
       const frame = response.frames[index];
       const frameNumber = index + 1;
-      lines.push(`### Frame ${frameNumber} - ${frameTimeOrUnknown(frame.timestamp, clock)}`);
+      lines.push(`### Frame ${frameNumber} - ${frameTimeOrUnknown(frame.timestamp, clock)}${frame.forecast ? ' (forecast)' : ''}`);
       lines.push(formatFrameLine(frame, detail, clock));
       lines.push('');
     });
@@ -867,11 +867,12 @@ export function formatWeatherImageryResponse(
     }
   } else if (response.frames.length > 0) {
     const frame = response.frames[0];
-    const recent = !radar || radarFrameAge(frame.timestamp, response.generatedAt).kind === 'recent';
-    lines.push(recent ? '## 📸 Current Imagery' : '## 📸 Latest Radar Frame Received');
+    const warning = radar ? newestWarning : satelliteScanWarning(frame.scanTime, response.generatedAt);
+    const recent = radar ? radarFrameAge(frame.timestamp, response.generatedAt).kind === 'recent' : warning === undefined;
+    lines.push(recent ? '## 📸 Current Imagery' : radar ? '## 📸 Latest Radar Frame Received' : '## 📸 Latest Satellite Picture Received');
     lines.push('');
-    if (newestWarning !== undefined) {
-      lines.push(newestWarning);
+    if (warning !== undefined) {
+      lines.push(warning);
       lines.push('');
     }
     // A satellite frame's timestamp is the request time, not the image's: print the scan time

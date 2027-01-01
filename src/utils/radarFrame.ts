@@ -39,7 +39,7 @@ export function radarFrameAge(at: Date, now: Date): RadarFrameAge {
 }
 
 /** `95 min`, or `7 h 5 min` and `3 days` for longer ages. */
-function ageText(minutes: number): string {
+export function pictureAgeText(minutes: number): string {
   if (minutes < 120) return `${minutes} min`;
   if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
   return `${Math.floor(minutes / 1440)} days`;
@@ -65,7 +65,7 @@ export function radarFrameTimeText(at: Date, now: Date, clock: RadarClock): stri
     case 'ahead':
       return `${radarFrameClockTime(at, clock)} (ahead of this server's clock, so the age of this picture is not known)`;
     default:
-      return `${radarFrameClockTime(at, clock)} (about ${ageText(age.minutes)} old)`;
+      return `${radarFrameClockTime(at, clock)} (about ${pictureAgeText(age.minutes)} old)`;
   }
 }
 

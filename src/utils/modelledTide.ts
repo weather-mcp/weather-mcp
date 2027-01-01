@@ -18,7 +18,7 @@ import type { OpenMeteoSeaLevelResponse } from '../types/openmeteo.js';
 import { formatTemperature } from './buoyObs.js';
 import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
-import { TIDE_WINDOW_HOURS } from './tides.js';
+import { TIDE_GAP_LINE, TIDE_WINDOW_HOURS } from './tides.js';
 import { zoneAtInstant } from './timezone.js';
 import { defaultUnitPreferences } from '../config/units.js';
 
@@ -314,10 +314,14 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
     return bounds.endMs > nowMs && bounds.startMs <= horizonMs;
   });
   if (listed.length === 0) return undefined;
+  // An hour is a high or a low only beside two others, so a gap just outside the window counts too.
+  const hasGap = !windowComplete || stamps.some((s, i) =>
+    (heights[i] ?? null) === null && s + 2 * HOUR_MS > nowMs && s <= horizonMs + HOUR_MS);
   return [
     '### Modelled high and low tide',
     'Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.',
     ...listed.map((e) => extremumLine(e, timezone)),
+    ...(hasGap ? [TIDE_GAP_LINE] : []),
     '*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*',
   ].join('\n');
 }

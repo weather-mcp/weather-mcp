@@ -57,6 +57,17 @@ const GREAT_LAKES_REGIONS: GeographicRegion[] = [
     description: 'Second largest Great Lake by surface area'
   },
   {
+    // Not one of the five, but NWS and NOAA give it a marine forecast with them. Before Lake Erie, whose box holds it.
+    name: 'Lake St. Clair',
+    bbox: {
+      minLat: 42.28,
+      maxLat: 42.7,
+      minLon: -82.95,
+      maxLon: -82.4
+    },
+    description: 'Lake between Lake Huron and Lake Erie'
+  },
+  {
     name: 'Lake Erie',
     bbox: {
       minLat: 41.3,

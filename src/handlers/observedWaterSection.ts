@@ -93,7 +93,7 @@ type CommonOutcome =
 
 export type TideOutcome =
   | CommonOutcome
-  | { kind: 'shown'; near: NearestStation; predictions: TidePrediction[] }
+  | { kind: 'shown'; near: NearestStation; predictions: TidePrediction[]; rowsSkipped?: true }
   | { kind: 'no-data'; station: CoopsStationRow }
   | { kind: 'datum-unavailable' };
 
@@ -179,7 +179,7 @@ async function fetchTide(
     if (near === null) return NONE_NEARBY;
     const outcome = await coops.getTidePredictions(near.station.id, nowMs);
     if (outcome.kind === 'data' && outcome.product === 'predictions') {
-      return { kind: 'shown', near, predictions: outcome.predictions };
+      return { kind: 'shown', near, predictions: outcome.predictions, ...(outcome.rowsSkipped && { rowsSkipped: true }) };
     }
     if (outcome.kind === 'no-data') return { kind: 'no-data', station: near.station };
     if (outcome.kind === 'datum-unavailable') return { kind: 'datum-unavailable' };
@@ -337,7 +337,7 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
 
   switch (tide.kind) {
     case 'shown':
-      blocks.push(formatTideLines(tide.near, tide.predictions, nowMs, timezone));
+      blocks.push(formatTideLines(tide.near, tide.predictions, nowMs, timezone, tide.rowsSkipped));
       break;
     case 'no-data':
       blocks.push(formatNoRecentReadingBlock('tide', tide.station));

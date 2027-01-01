@@ -44,6 +44,8 @@ export const WATER_LEVEL_MAX_ROWS = 2000;
 export const WATER_LEVEL_MAX_AGE_HOURS = 3;
 /** Forward window of the tide list. */
 export const TIDE_WINDOW_HOURS = 48;
+/** The last line of a tide list, observed or modelled, whose source had a value missing. */
+export const TIDE_GAP_LINE = 'Some hours have no value, so a high or low water may be missing here.';
 /** A reading stamped later than now plus this is refused (clock skew). */
 export const COOPS_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
@@ -131,7 +133,13 @@ export interface WaterLevelReading {
 export type CoopsDatum = 'MLLW' | 'LWD';
 
 export type CoopsBodyOutcome =
-  | { kind: 'data'; product: 'predictions'; predictions: TidePrediction[] }
+  | {
+      kind: 'data';
+      product: 'predictions';
+      predictions: TidePrediction[];
+      /** Set when a row of the answer could not be read and was left out. */
+      rowsSkipped?: true;
+    }
   | {
       kind: 'data';
       product: 'water_level';
@@ -363,7 +371,7 @@ export function classifyCoopsBody(body: unknown, expected?: CoopsExpectedReply):
     }
     if (list.length > 0 && predictions.length === 0) return { kind: 'unusable', reason: 'entries' };
     predictions.sort((a, b) => a.timeMs - b.timeMs);
-    return { kind: 'data', product: 'predictions', predictions };
+    return { kind: 'data', product: 'predictions', predictions, ...(predictions.length < list.length ? { rowsSkipped: true as const } : {}) };
   }
 
   if (Array.isArray(body.data)) {
@@ -472,13 +480,14 @@ export function tidePredictionsInWindow(
 
 /**
  * The tide-prediction part: high and low tides with `now <= t < now + 48 h`, in the point's zone.
- * No prediction in the window gives the no-recent-reading line.
+ * No prediction in the window gives the no-recent-reading line. `rowsSkipped`: the answer had a row that could not be read.
  */
 export function formatTideLines(
   near: NearestStation,
   predictions: readonly TidePrediction[],
   nowMs: number,
-  timezone: string
+  timezone: string,
+  rowsSkipped = false
 ): string {
   const inWindow = tidePredictionsInWindow(predictions, nowMs);
   if (inWindow.length === 0) return formatNoRecentReadingBlock('tide', near.station);
@@ -489,6 +498,7 @@ export function formatTideLines(
     ...inWindow.map(
       (p) => `- ${p.kind === 'H' ? 'High' : 'Low'}: ${formatInstant(p.timeMs, timezone)}, ${formatHeight(p.feet)}`
     ),
+    ...(rowsSkipped ? [TIDE_GAP_LINE] : []),
   ];
   return formatPartBlock('tide', lines);
 }

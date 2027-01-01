@@ -158,6 +158,7 @@ describe('water level: an unusable newest row refuses an older value', () => {
       kind: 'data',
       product: 'predictions',
       predictions: [{ timeMs: Date.UTC(2026, 11, 7, 10, 0), feet: 3.2, kind: 'L' }],
+      rowsSkipped: true,
     });
   });
 });
