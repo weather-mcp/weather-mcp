@@ -77,6 +77,7 @@ import { CpcOutlookService } from '../services/cpcOutlook.js';
 import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { ImosService } from '../services/imos.js';
+import { ShomService } from '../services/shom.js';
 import { UsdmService } from '../services/usdm.js';
 import { CpcDroughtOutlookService } from '../services/cpcDroughtOutlook.js';
 import { SnotelService } from '../services/snotel.js';
@@ -386,6 +387,9 @@ const ndbcService = new NdbcService();
 // Australian wave buoys (IMOS/AODN, keyless, CC BY 4.0): passed to get_marine_conditions
 // only (its observed-water section), never to the summary. No coordinate is sent.
 const imosService = new ImosService();
+// French tide gauges (Shom REFMAR, keyless, Licence Ouverte 2.0): passed to get_marine_conditions
+// only (its observed-water section), never to the summary. No coordinate is sent.
+const shomService = new ShomService();
 // The US Drought Monitor and its Census county lookup: passed to
 // get_current_conditions only (the include_fire_weather drought line), never to
 // the summary, which never asks for fire weather.
@@ -1423,7 +1427,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_marine_conditions':
             return await withAnalytics('get_marine_conditions', async () =>
-              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService, coopsService, imosService, noaaService)
+              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService, coopsService, imosService, noaaService, shomService, nominatimService)
             );
 
           case 'get_weather_imagery':

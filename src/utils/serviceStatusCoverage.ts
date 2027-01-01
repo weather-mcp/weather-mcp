@@ -105,6 +105,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry("Hub'Eau (France)", ['hubeau.ts'], ['hubeau.eaufrance.fr']),
   entry('SMHI river flow (Sweden)', ['smhiHydro.ts'], ['opendata-download-hydroobs.smhi.se']),
   entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
+  entry('Shom tide gauges (France)', ['shom.ts'], ['services.data.shom.fr']),
   entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts', 'neaTwoHourForecast.ts'], ['api-open.data.gov.sg', 'api.data.gov.sg']),
   entry('MET Malaysia (data.gov.my)', ['metMalaysia.ts', 'metMalaysiaWarnings.ts'], ['api.data.gov.my']),
   entry('SMHI station history and readings', ['smhi.ts', 'smhiCurrent.ts'], ['opendata-download-metobs.smhi.se']),

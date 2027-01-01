@@ -1,0 +1,307 @@
+/**
+ * French tide gauges (Shom, REFMAR): the pure module `src/utils/shomTideGauges.ts` and `ShomService`.
+ *
+ * The fixtures are the answers of 2027-01-01 07:32 UTC. `vi.mock('axios')` exposes only `default.create`; no socket.
+ */
+
+import { readFileSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
+
+const { mockGet, mockCreate } = vi.hoisted(() => {
+  const mockGet = vi.fn();
+  return {
+    mockGet,
+    mockCreate: vi.fn((config: unknown) => ({ config, get: (...args: unknown[]) => mockGet(...args) })),
+  };
+});
+vi.mock('axios', () => ({ default: { create: mockCreate } }));
+
+import { CacheConfig } from '../../src/config/cache.js';
+import { ShomService } from '../../src/services/shom.js';
+import { Cache } from '../../src/utils/cache.js';
+import { logger } from '../../src/utils/logger.js';
+import { wasLogged } from '../../src/utils/loggedFailure.js';
+import {
+  formatShomBlock,
+  isInShomDomain,
+  isShomCountry,
+  parseShomGauges,
+  parseShomReadings,
+  shomGaugesNear,
+  shomLevelNow,
+  shomReadingParams,
+  type ShomGauge,
+  type ShomReadings,
+} from '../../src/utils/shomTideGauges.js';
+
+const NOW = Date.parse('2027-01-01T07:33:00Z');
+const MINUTE = 60_000;
+const text = (name: string): string => readFileSync(new URL(`../fixtures/shom/${name}.txt`, import.meta.url), 'utf8');
+const LIST = JSON.parse(readFileSync(new URL('../fixtures/shom/tidegauges.json', import.meta.url), 'utf8')) as unknown[];
+const GAUGES = parseShomGauges(LIST);
+const gauge = (id: string): ShomGauge => {
+  const found = GAUGES.find((g) => g.id === id);
+  if (found === undefined) throw new Error(`no gauge ${id}`);
+  return found;
+};
+const BREST = gauge('3');
+
+const HEADER = '# Station : BREST\n# Fuseau horaire : UTC\n# Référence verticale : zero_hydrographique\n# Unité : m\n# Date;Valeur;Source\n';
+/** Rows `[minutes before NOW, height text]`, oldest first. */
+function answer(rows: Array<[number, string]>, header = HEADER): ShomReadings {
+  const line = ([ago, height]: [number, string]): string => {
+    const iso = new Date(NOW - ago * MINUTE).toISOString();
+    return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 19)};${height};1`;
+  };
+  return parseShomReadings(header + rows.map(line).join('\n'));
+}
+
+describe('the gauge list', () => {
+  it('keeps the gauges of both networks and leaves out hidden, old and unlisted ones', () => {
+    expect(LIST).toHaveLength(176);
+    // 3 hidden, 16 old, and SENETOSA, which is in no network.
+    expect(GAUGES).toHaveLength(156);
+    for (const id of ['6283', '35', '792']) expect(GAUGES.some((g) => g.id === id)).toBe(false);
+    expect(BREST).toEqual({ id: '3', name: 'BREST', latitude: 48.38290024, longitude: -4.49503994, network: 'RONIM', working: true });
+    expect(gauge('749')).toMatchObject({ network: 'RONIM', working: false });
+  });
+
+  it.each<[string, unknown]>([
+    ['text', ''],
+    ['an object', { data: [] }],
+    ['an empty list', []],
+    ['no readable row', [{ shom_id: '3', name: 'BREST' }, null]],
+    ['over the cap', Array.from({ length: 2_001 }, () => LIST[0])],
+  ])('refuses %s', (_name, body) => {
+    expect(() => parseShomGauges(body)).toThrow('Shom tide gauge service returned an unusable response');
+  });
+
+  it('never lets anything but digits into a request path', () => {
+    const row = LIST[0] as Record<string, unknown>;
+    expect(parseShomGauges([row, { ...row, shom_id: '3/../4' }, { ...row, shom_id: 4 }])).toHaveLength(1);
+  });
+});
+
+describe('the gauges near a point', () => {
+  it('asks the working gauges first, then the others, nearest first, four at most and within 25 km', () => {
+    const near = shomGaugesNear(GAUGES, 43.1, 5.93);
+    expect(near).toHaveLength(4);
+    expect(near[0]?.gauge.name).toBe('TOULON');
+    expect(near.slice(1).every((n) => !n.gauge.working)).toBe(true);
+    expect(near.slice(1).map((n) => n.distanceKm)).toEqual(near.slice(1).map((n) => n.distanceKm).sort((a, b) => a - b));
+    expect(shomGaugesNear(GAUGES, 48.8566, 2.3522)).toEqual([]);
+  });
+});
+
+describe('the box and the country', () => {
+  it.each<[string, number, number, boolean]>([
+    ['Brest', 48.39, -4.49, true],
+    ['Nouméa', -22.27, 166.44, true],
+    ['Papeete', -17.53, -149.57, true],
+    ['Mata-Utu', -13.28, -176.17, true],
+    ['Saint-Pierre', 46.78, -56.17, true],
+    ['Boston', 42.36, -71.06, false],
+    ['Sydney', -33.87, 151.21, false],
+  ])('%s', (_name, lat, lon, inside) => expect(isInShomDomain(lat, lon)).toBe(inside));
+
+  it('is a positive test in any casing', () => {
+    for (const code of ['fr', 'NC', 'pf', 'WF', 're', 'mc']) expect(isShomCountry(code)).toBe(true);
+    for (const code of ['gb', 'vu', '', null, undefined, 5]) expect(isShomCountry(code)).toBe(false);
+  });
+});
+
+describe('the readings', () => {
+  it('reads Brest: height, change in the hour, operators and zero', () => {
+    const readings = parseShomReadings(text('brest'));
+    expect(readings).toMatchObject({ station: 'BREST', operators: 'Shom, Marine nationale', chartZero: true });
+    expect(shomLevelNow(BREST, readings, NOW)).toEqual({
+      timeMs: Date.parse('2027-01-01T07:29:00Z'),
+      metres: 4.6199,
+      changeMetres: expect.closeTo(BREST_CHANGE, 6) as number,
+    });
+  });
+
+  it('takes the zero as the help document writes it', () => {
+    expect(answer([], HEADER.replace('zero_hydrographique', 'Zéro hydrographique')).chartZero).toBe(true);
+  });
+
+  it('shows nothing for a gauge with an unknown zero, however good its values are', () => {
+    const readings = parseShomReadings(text('hiva-oa-unknown-zero'));
+    expect(readings.rows.length).toBeGreaterThan(100);
+    expect(shomLevelNow(gauge('495'), readings, NOW)).toBeNull();
+    expect(shomLevelNow(gauge('495'), { ...readings, chartZero: true }, NOW)).not.toBeNull();
+  });
+
+  it('shows nothing for a dry sensor that repeats one value', () => {
+    const readings = parseShomReadings(text('cancale-stuck'));
+    expect(readings.rows[readings.rows.length - 1]?.metres).toBe(5.825);
+    expect(shomLevelNow(gauge('6438'), readings, NOW)).toBeNull();
+  });
+
+  it('still shows a slack tide of less than 30 minutes, and two equal rows far apart', () => {
+    const flat = (n: number): Array<[number, string]> => Array.from({ length: n }, (_v, i) => [n - i, '1.00']);
+    expect(shomLevelNow(BREST, answer(flat(30)), NOW)?.metres).toBe(1);
+    expect(shomLevelNow(BREST, answer(flat(31)), NOW)).toBeNull();
+    expect(shomLevelNow(BREST, answer([[45, '1.00'], [5, '1.00']]), NOW)?.metres).toBe(1);
+  });
+
+  it('reads a header with no rows as a gauge that is silent', () => {
+    const readings = parseShomReadings(text('no-rows'));
+    expect(readings.rows).toEqual([]);
+    expect(shomLevelNow({ ...BREST, name: 'SAINT-SERVAN' }, readings, NOW)).toBeNull();
+  });
+
+  it.each<[string, Array<[number, string]>, number | null]>([
+    ['exactly 3 hours old', [[180, '1.20']], 1.2],
+    ['older than 3 hours', [[181, '1.20']], null],
+    ['5 minutes ahead', [[-5, '1.20']], 1.2],
+    ['6 minutes ahead', [[-6, '1.20']], null],
+    ['an empty newest value: no older one stands in', [[10, '1.20'], [9, '']], null],
+    ['a newest value out of range', [[10, '1.20'], [9, '99.99']], null],
+    ['two heights for the newest minute', [[9, '1.20'], [9, '1.50']], null],
+    ['a height below the zero', [[9, '-0.12']], -0.12],
+  ])('%s', (_name, rows, expected) => {
+    expect(shomLevelNow(BREST, answer(rows), NOW)?.metres ?? null).toBe(expected);
+  });
+
+  it('shows nothing when the answer is about another gauge', () => {
+    expect(shomLevelNow(gauge('152'), parseShomReadings(text('brest')), NOW)).toBeNull();
+  });
+
+  it('has no change without a row about an hour before', () => {
+    expect(shomLevelNow(BREST, answer([[75, '1.00'], [9, '1.20']]), NOW)).toEqual({ timeMs: NOW - 9 * MINUTE, metres: 1.2 });
+  });
+
+  it.each<[string, unknown]>([
+    ['the error page', '<!DOCTYPE html>\n<html></html>'],
+    ['an empty body', ''],
+    ['parsed JSON', { data: [] }],
+    ['another time zone', HEADER.replace('UTC', '+1')],
+    ['another unit', HEADER.replace(': m', ': cm')],
+    ['a day that does not exist', `${HEADER}31/02/2027 07:00:00;1.0;1`],
+    ['a row of another source', `${HEADER}01/01/2027 07:00:00;1.0;6`],
+  ])('refuses %s', (_name, body) => {
+    expect(() => parseShomReadings(body)).toThrow('Shom tide gauge service returned an unusable response');
+  });
+});
+
+/** 4.6199 at 07:29 minus the value at 06:29 in the fixture. */
+const BREST_CHANGE = 4.6199 - Number(/01\/01\/2027 06:29:00;([\d.]+);1/.exec(text('brest'))?.[1]);
+
+describe('the text', () => {
+  it('prints the whole part, with the credit of the gauge\'s own network', () => {
+    const near = { gauge: gauge('383'), distanceKm: 1.24, bearing: 45 };
+    const level = { timeMs: NOW - 40 * MINUTE, metres: 0.558, changeMetres: -0.004 };
+    expect(formatShomBlock(near, level, 'Shom', NOW, 'UTC').replace(/\u202f/g, ' ')).toBe(
+      [
+        '### Sea level now (French tide gauge)',
+        '- **Gauge:** PAPEETE, 1.2 km (0.8 mi) NE of this point',
+        '- **Operator:** Shom',
+        '- **Sea level:** 0.56 m (1.8 ft) above chart zero',
+        '- **Change in the hour before:** 0.00 m (0.0 ft)',
+        '- **Observed:** Jan 1, 2027, 6:53 AM UTC (40 minutes ago)',
+        '',
+        "*Raw value that nobody has checked. It is a height above this gauge's chart zero (zéro hydrographique), not a water depth, and cannot be compared with heights from another zero, such as other tide heights in this answer. It is no tide prediction and no flood warning.*",
+        '',
+        '*Source: REFMAR. http://dx.doi.org/10.17183/REFMAR#PARTENAIRES (Shom; Licence Ouverte 2.0)*',
+      ].join('\n')
+    );
+    const ronim = formatShomBlock({ ...near, gauge: gauge('659') }, { ...level, changeMetres: 0.5 }, undefined, NOW, 'UTC');
+    expect(ronim).toContain('- **Gauge:** NOUMEA NUMBO, ');
+    expect(ronim).toContain('- **Change in the hour before:** +0.50 m (+1.6 ft)');
+    expect(ronim).toContain('*Source: REFMAR. http://dx.doi.org/10.17183/REFMAR#RONIM (Shom; Licence Ouverte 2.0)*');
+    expect(ronim).not.toContain('Operator');
+  });
+});
+
+describe('ShomService', () => {
+  let warn: MockInstance;
+  let set: MockInstance;
+  const ok = (data: unknown) => Promise.resolve({ data, status: 200 });
+  const service = (): ShomService => new ShomService({ minIntervalMs: 0 });
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    set = vi.spyOn(Cache.prototype, 'set');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('builds two bounded clients that never repeat a request', () => {
+    mockCreate.mockClear();
+    new ShomService();
+    expect(
+      mockCreate.mock.calls.map(([c]) => {
+        const config = c as Record<string, unknown>;
+        return [config.maxContentLength, config.maxRedirects, config.timeout, config.repeatOnReset];
+      })
+    ).toEqual([
+      [262_144, 0, 10_000, false],
+      [131_072, 0, 10_000, false],
+    ]);
+  });
+
+  it('asks for the list with no place, and for 4 hours of one gauge, each once', async () => {
+    const shom = service();
+    mockGet.mockImplementation((url: string) => ok(url.endsWith('tidegauges') ? LIST : text('brest')));
+    await shom.getGauges();
+    await shom.getGauges();
+    await shom.getReadings('3');
+    await shom.getReadings('3');
+    expect(mockGet.mock.calls).toEqual([
+      ['https://services.data.shom.fr/maregraphie/service/tidegauges', { params: {} }],
+      [
+        'https://services.data.shom.fr/maregraphie/observation/txt/3',
+        { params: { sources: 1, dtStart: '2027-01-01T03:33:00Z', dtEnd: '2027-01-01T07:33:00Z' } },
+      ],
+    ]);
+    expect(set.mock.calls.map((call) => [call[0], call[2]])).toEqual([
+      ['shom:gauges', CacheConfig.ttl.shomGauges],
+      ['shom:readings:3', CacheConfig.ttl.shomReadings],
+    ]);
+    expect([CacheConfig.ttl.shomGauges, CacheConfig.ttl.shomReadings, CacheConfig.ttl.shomShortList]).toEqual([86_400_000, 300_000, 600_000]);
+  });
+
+  it('holds a short list for minutes only', async () => {
+    mockGet.mockImplementation(() => ok(LIST.slice(0, 40)));
+    await service().getGauges();
+    expect(set.mock.calls[0]?.[2]).toBe(CacheConfig.ttl.shomShortList);
+  });
+
+  it('starts its requests a second apart', async () => {
+    vi.useRealTimers();
+    const starts: number[] = [];
+    mockGet.mockImplementation(() => {
+      starts.push(performance.now());
+      return ok(text('brest'));
+    });
+    const shom = new ShomService();
+    await Promise.all([shom.getReadings('3'), shom.getReadings('4')]);
+    expect((starts[1] ?? 0) - (starts[0] ?? 0)).toBeGreaterThanOrEqual(999);
+  });
+
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['403', () => Promise.reject(Object.assign(new Error('x https://services.data.shom.fr/3'), { response: { status: 403 } })), 'Shom tide gauge service returned status 403'],
+    ['500', () => Promise.reject(Object.assign(new Error('x'), { response: { status: 500 } })), 'Shom tide gauge server error (status 500)'],
+    ['a timeout', () => Promise.reject(Object.assign(new Error('x'), { code: 'ECONNABORTED' })), 'Shom tide gauge request timed out'],
+    ['the error page as a 200', () => ok('<html></html>'), 'Shom tide gauge service returned an unusable response'],
+  ])('%s: fixed text, one warn, nothing cached', async (_name, reply, message) => {
+    mockGet.mockImplementation(reply);
+    const error = await service().getReadings('3').then(() => undefined, (e: unknown) => e as Error);
+    expect(error?.message).toBe(message);
+    expect(wasLogged(error)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/https?:|BREST/);
+    expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe('the request window', () => {
+  it('is 4 hours in whole minutes of UTC', () => {
+    expect(shomReadingParams(NOW - 30_500)).toEqual({ sources: 1, dtStart: '2027-01-01T03:33:00Z', dtEnd: '2027-01-01T07:33:00Z' });
+  });
+});

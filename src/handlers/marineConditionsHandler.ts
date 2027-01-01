@@ -11,15 +11,17 @@ import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { CoopsService } from '../services/coops.js';
 import type { NdbcService } from '../services/ndbc.js';
+import type { NominatimService } from '../services/nominatim.js';
 import {
   appendObservedSection,
   fetchObservedWaterData,
+  type ObservedTideGaugeSource,
   type ObservedWaterTempSource,
   type ObservedWaveBuoySource
 } from './observedWaterSection.js';
 import { appendModelledSection, fetchModelledWaterData, type ModelledWaterSource } from './modelledWaterSection.js';
 import { buildRipCurrentBlock, type RipCurrentSource } from './ripCurrentSection.js';
-import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
+import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { validateOptionalBoolean, validatePositiveInteger } from '../utils/validation.js';
 import {
@@ -74,7 +76,9 @@ export async function handleGetMarineConditions(
   seaLevelSource?: ModelledWaterSource,
   waterTempSource?: ObservedWaterTempSource,
   waveBuoySource?: ObservedWaveBuoySource,
-  ripCurrentSource?: RipCurrentSource
+  ripCurrentSource?: RipCurrentSource,
+  tideGaugeSource?: ObservedTideGaugeSource,
+  nominatimService?: NominatimService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as MarineConditionsArgs, locationStore, geocodingService);
@@ -93,7 +97,12 @@ export async function handleGetMarineConditions(
   // the promise never rejects, so abandoning it when the report throws leaves no unhandled rejection.
   // No section at all unless both services are supplied (every pre-existing caller passes neither).
   const observedPromise = coopsService !== undefined && ndbcService !== undefined
-    ? fetchObservedWaterData(latitude, longitude, coopsService, ndbcService, Date.now(), waterTempSource, waveBuoySource)
+    ? fetchObservedWaterData(latitude, longitude, coopsService, ndbcService, Date.now(), waterTempSource, waveBuoySource,
+        tideGaugeSource === undefined ? undefined : {
+          source: tideGaugeSource,
+          knownCountry: resolved.country_code,
+          lookupCountry: () => resolveCountryCode(undefined, latitude, longitude, nominatimService)
+        })
     : undefined;
 
   // Modelled sea level and sea surface temperature (garnish), started beside the report with no

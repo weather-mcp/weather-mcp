@@ -1,7 +1,7 @@
 /**
  * The observed-water section of `get_marine_conditions`: tide predictions, the current water level,
  * the current water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC), and the
- * nearest Australian wave buoy (IMOS/AODN).
+ * nearest Australian wave buoy (IMOS/AODN), or the sea level at a French tide gauge (Shom).
  *
  * Stated garnish (`.devdocs/plan-marine-tides-buoys.md` §2, impl plan GD1-GD3, GD8):
  * - `fetchObservedWaterData` never rejects. Each part runs in its own `try/catch` and resolves to a
@@ -23,6 +23,11 @@
  *   never an absence: no buoy in range renders nothing. It takes no part in the coverage-line test,
  *   because that line speaks for NOAA only; when both are due the line comes first
  *   (plan-pacific-marine-observations S8).
+ * - The French tide gauge part runs only when its source is supplied and the point is in a French box. Order: a known
+ *   other country, the national list, a gauge in reach, the country by a positive test (Pattern 8), then the gauges one
+ *   after the other until one has a level to show. Like the Australian part it states a failed reading and never an
+ *   absence, and takes no part in the coverage-line test. A failed list or country lookup is silent: nothing then
+ *   shows that a gauge is near. The two parts never meet, because no French gauge lies in reach of the other's box.
  * - The render needs the handler's timezone, so it runs after the report exists
  *   (`appendObservedSection`).
  *
@@ -35,7 +40,9 @@
 import type { CoopsService } from '../services/coops.js';
 import type { ImosService } from '../services/imos.js';
 import type { NdbcService } from '../services/ndbc.js';
+import type { ShomService } from '../services/shom.js';
 import { withinSectionWait } from '../utils/boundedSection.js';
+import type { CountryLookup } from '../utils/locationResolver.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -73,6 +80,18 @@ import {
   selectNearestImosBuoy,
   type NearestImosBuoy,
 } from '../utils/imosBuoys.js';
+import {
+  SHOM_SECTION_INTRO,
+  formatShomBlock,
+  formatShomFailureBlock,
+  isInShomDomain,
+  isShomCountry,
+  shomGaugesNear,
+  shomLevelNow,
+  type NearShomGauge,
+  type ShomGauge,
+  type ShomLevel,
+} from '../utils/shomTideGauges.js';
 
 /** The CO-OPS methods the section calls. */
 export type ObservedCoopsSource = Pick<
@@ -85,6 +104,15 @@ export type ObservedWaterTempSource = Pick<CoopsService, 'getWaterTempStations' 
 export type ObservedNdbcSource = Pick<NdbcService, 'getLatestObservations'>;
 /** The IMOS method the Australian wave buoy part calls. */
 export type ObservedWaveBuoySource = Pick<ImosService, 'getRecentWaves'>;
+/** The Shom methods the French tide gauge part calls. */
+export type ObservedTideGaugeSource = Pick<ShomService, 'getGauges' | 'getReadings'>;
+
+/** What the French tide gauge part needs. The lookup runs only when a gauge is in reach and no country is known. */
+export interface TideGaugeRequest {
+  source: ObservedTideGaugeSource;
+  knownCountry: string | undefined;
+  lookupCountry: CountryLookup;
+}
 
 /** Outcomes every part can have. `failed` covers a fetch failure, a throttle, an unusable body and an incomplete set. */
 type CommonOutcome =
@@ -123,6 +151,10 @@ export type WaveBuoyAuOutcome =
   | CommonOutcome
   | { kind: 'shown'; near: NearestImosBuoy };
 
+export type TideGaugeFrOutcome =
+  | CommonOutcome
+  | { kind: 'shown'; near: NearShomGauge; level: ShomLevel; operators?: string };
+
 export interface ObservedWaterData {
   /** The instant every part was judged against (window, staleness). */
   nowMs: number;
@@ -133,6 +165,8 @@ export interface ObservedWaterData {
   waterTemp?: WaterTempOutcome;
   /** Present only when the wave-buoy source was supplied and the point is inside the request box. */
   waveBuoyAu?: WaveBuoyAuOutcome;
+  /** Present only when the tide gauge source was supplied and the point is in a French box. */
+  tideGaugeFr?: TideGaugeFrOutcome;
 }
 
 const FAILED = { kind: 'failed' } as const;
@@ -147,7 +181,10 @@ const OBSERVED_PART_WAIT_MS = 12_000;
  */
 const WAVE_BUOY_AU_WAIT_MS = 20_000;
 
-function logPartFailure(part: ObservedPart | 'waterTemp' | 'waveBuoyAu'): void {
+/** One wait for the list and up to four gauges, which start at least 1 s apart and answer in about 0.4 s. */
+const TIDE_GAUGE_FR_WAIT_MS = 12_000;
+
+function logPartFailure(part: ObservedPart | 'waterTemp' | 'waveBuoyAu' | 'tideGaugeFr'): void {
   logger.warn('Observed water section part failed', { part, securityEvent: false });
 }
 
@@ -282,9 +319,48 @@ async function fetchWaveBuoyAu(
   }
 }
 
+async function fetchTideGaugeFr(
+  lat: number,
+  lon: number,
+  request: TideGaugeRequest,
+  nowMs: number
+): Promise<TideGaugeFrOutcome> {
+  const { source, lookupCountry } = request;
+  const known = typeof request.knownCountry === 'string' && request.knownCountry !== '' ? request.knownCountry : undefined;
+  if (known !== undefined && !isShomCountry(known)) return NONE_NEARBY;
+
+  // True once a gauge is in reach of a place in France: only then may a failure be stated.
+  let gaugeInReach = false;
+  let over = false;
+  try {
+    return await withinSectionWait(TIDE_GAUGE_FR_WAIT_MS, async (): Promise<TideGaugeFrOutcome> => {
+      const gauges: ShomGauge[] = await source.getGauges();
+      const candidates = shomGaugesNear(gauges, lat, lon);
+      if (candidates.length === 0 || over) return NONE_NEARBY;
+      if (known === undefined && !isShomCountry((await lookupCountry()).countryCode)) return NONE_NEARBY;
+      gaugeInReach = true;
+      for (const near of candidates) {
+        // No request is started after the wait has ended.
+        if (over) break;
+        const readings = await source.getReadings(near.gauge.id);
+        const level = shomLevelNow(near.gauge, readings, nowMs);
+        if (level !== null) {
+          return { kind: 'shown', near, level, ...(readings.operators !== undefined ? { operators: readings.operators } : {}) };
+        }
+      }
+      return NONE_NEARBY;
+    });
+  } catch (error) {
+    if (!wasLogged(error)) logPartFailure('tideGaugeFr');
+    return gaugeInReach ? FAILED : NONE_NEARBY;
+  } finally {
+    over = true;
+  }
+}
+
 /**
  * Fetch the parts concurrently: three always, the water temperature only when its source is given,
- * the Australian wave buoy only when its source is given and the point is inside the request box.
+ * the Australian wave buoy and the French tide gauge only when the source is given and the point is inside its box.
  * Never rejects: every part resolves to an outcome (GD2).
  */
 export async function fetchObservedWaterData(
@@ -294,14 +370,16 @@ export async function fetchObservedWaterData(
   ndbc: ObservedNdbcSource,
   nowMs: number,
   waterTemp?: ObservedWaterTempSource,
-  waveBuoys?: ObservedWaveBuoySource
+  waveBuoys?: ObservedWaveBuoySource,
+  tideGauges?: TideGaugeRequest
 ): Promise<ObservedWaterData> {
-  const [tide, waterLevel, buoy, waterTempOutcome, waveBuoyAu] = await Promise.all([
+  const [tide, waterLevel, buoy, waterTempOutcome, waveBuoyAu, tideGaugeFr] = await Promise.all([
     limited('tide', () => fetchTide(lat, lon, coops, nowMs)),
     limited('waterLevel', () => fetchWaterLevel(lat, lon, coops)),
     limited('buoy', () => fetchBuoy(lat, lon, ndbc, nowMs)),
     waterTemp === undefined ? undefined : limited('waterTemp', () => fetchWaterTemp(lat, lon, waterTemp, nowMs)),
     waveBuoys === undefined || !isInImosDomain(lat, lon) ? undefined : fetchWaveBuoyAu(lat, lon, waveBuoys, nowMs),
+    tideGauges === undefined || !isInShomDomain(lat, lon) ? undefined : fetchTideGaugeFr(lat, lon, tideGauges, nowMs),
   ]);
   // Each optional key only when its part was requested, so a result compared with toEqual stays exact.
   return {
@@ -311,6 +389,7 @@ export async function fetchObservedWaterData(
     buoy,
     ...(waterTempOutcome !== undefined ? { waterTemp: waterTempOutcome } : {}),
     ...(waveBuoyAu !== undefined ? { waveBuoyAu } : {}),
+    ...(tideGaugeFr !== undefined ? { tideGaugeFr } : {}),
   };
 }
 
@@ -319,14 +398,14 @@ export async function fetchObservedWaterData(
  * the water temperature is absent or `none-nearby`; otherwise the heading, the not-for-navigation
  * line and each part that has something to say, in the order tide, water level, water temperature,
  * buoy. `none-nearby` and `datum-unavailable` render nothing for their part.
- * An Australian wave buoy block (a reading or a failure) comes last, under its own intro, and below
+ * An Australian wave buoy or French tide gauge block (a reading or a failure) comes last, under its own intro, and below
  * the coverage line when that line is earned; with no such block the text is the same as without the part.
  * Returns `''` only when no part has anything to say and the coverage line is not earned (a
  * `datum-unavailable` part beside two `none-nearby` parts).
  */
 export function renderObservedSection(data: ObservedWaterData, timezone: string): string {
-  const { nowMs, tide, waterLevel, buoy, waterTemp, waveBuoyAu } = data;
-  // The line names NOAA stations only, so the Australian part is not in this test (S8).
+  const { nowMs, tide, waterLevel, buoy, waterTemp, waveBuoyAu, tideGaugeFr } = data;
+  // The line names NOAA stations only, so the Australian and French parts are not in this test (S8).
   const coverage =
     tide.kind === 'none-nearby' &&
     waterLevel.kind === 'none-nearby' &&
@@ -400,6 +479,16 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
       break;
   }
 
+  // Like the Australian part below: the NOAA line stands without its sentence that the data is US-centred.
+  if (tideGaugeFr !== undefined && tideGaugeFr.kind !== 'none-nearby') {
+    if (coverage) blocks.push(OBSERVED_NOAA_NONE_NEARBY);
+    blocks.push(
+      tideGaugeFr.kind === 'shown'
+        ? formatShomBlock(tideGaugeFr.near, tideGaugeFr.level, tideGaugeFr.operators, nowMs, timezone)
+        : formatShomFailureBlock()
+    );
+    return formatObservedSection(blocks, false, SHOM_SECTION_INTRO);
+  }
   if (waveBuoyAu === undefined || waveBuoyAu.kind === 'none-nearby') {
     return formatObservedSection(blocks, coverage);
   }

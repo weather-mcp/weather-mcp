@@ -1,0 +1,344 @@
+/**
+ * French tide gauges (Shom, REFMAR): pure, zero-I/O middle layer.
+ *
+ * Three-layer split: `ShomService` fetches the national gauge list and the last hours of one gauge; this module
+ * builds the request parameters, parses the bodies, chooses the gauge and writes the part. The service imports the
+ * constants from here, never the reverse.
+ *
+ * What a change must keep:
+ * - **A level is shown only when the answer that holds it names the chart zero** (`Référence verticale :
+ *   zero_hydrographique`). Seven of 37 gauges read on 2027-01-01 had an unknown instrument zero; their number would look
+ *   like a height of a tide table and is not one.
+ * - **`state` is no proof.** On 2027-01-01 gauges marked `KO` and `ASYNC` sent values of the last minutes. It only puts
+ *   the working ones first. So the text says "gauge", never "nearest gauge".
+ * - **A value that stays the same for half an hour is not a reading.** At Cancale the water fell below the sensor, which
+ *   then sent 5.825 m for 95 minutes.
+ * - The newest row decides. No older value stands in for an unusable, doubtful or future one.
+ * - Shom's tide predictions have another licence and are never read.
+ * - Ages are judged against the caller's clock. Nothing here reads one.
+ */
+
+import { defaultUnitPreferences } from '../config/units.js';
+import type { ShomTideGaugeRow } from '../types/shom.js';
+import { bearingDegrees, calculateDistance } from './distance.js';
+import { HUBEAU_EUROPE_BOXES } from './hubeauGauges.js';
+import { OVERSEAS_PLACES } from './meteoAlarmArea.js';
+import { formatStationDistance } from './tides.js';
+import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
+import { singleLineText } from './upstreamText.js';
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** A gauge farther than this from the point is not used, in kilometres (as the CO-OPS water level). */
+export const SHOM_RADIUS_KM = 25;
+/** A reading older than this is not shown (as the CO-OPS water level). */
+export const SHOM_MAX_AGE_MS = 3 * HOUR_MS;
+/** What one request asks for: the age limit and the hour before it, for the change. */
+export const SHOM_WINDOW_MS = SHOM_MAX_AGE_MS + HOUR_MS;
+/** A reading stamped later than now plus this is refused (clock skew). */
+export const SHOM_FUTURE_SKEW_MS = 5 * MINUTE_MS;
+/** One value for this long, in at least `SHOM_STUCK_MIN_ROWS` rows, is a sensor that stands still. */
+export const SHOM_STUCK_MS = 30 * MINUTE_MS;
+export const SHOM_STUCK_MIN_ROWS = 6;
+/** How far the row for the change may lie from one hour before the newest. */
+const CHANGE_TOLERANCE_MS = 5 * MINUTE_MS;
+/** Heights outside this are faults, in metres. The highest French tides reach about 14 m above the chart zero. */
+export const SHOM_LEVEL_RANGE_M = { min: -3, max: 17 } as const;
+/** Gauges asked for one point, one after the other, until one has a level to show. */
+export const SHOM_MAX_TRIES = 4;
+/** List rows read (176 on 2027-01-01). One past this refuses the list (G8). */
+export const SHOM_MAX_GAUGES = 2_000;
+/** A list with fewer usable gauges is held for minutes, not for a day. */
+export const SHOM_SHORT_LIST = 100;
+/** Reading rows accepted (241 in 4 hours of minute values). One past this refuses the answer (G8). */
+export const SHOM_MAX_ROWS = 2_000;
+/** Over 8 times the 27,918 bytes of the list. */
+export const SHOM_LIST_MAX_RESPONSE_BYTES = 256 * 1024;
+/** Over 8 times the 7,071 bytes of the largest answer for 4 hours. */
+export const SHOM_READINGS_MAX_RESPONSE_BYTES = 128 * 1024;
+
+/** Fixed message: the answer was not a usable gauge list or reading file. */
+export const SHOM_UNUSABLE_MESSAGE = 'Shom tide gauge service returned an unusable response';
+
+export const SHOM_PART_HEADING = '### Sea level now (French tide gauge)';
+/** The one line under the heading when a reading request failed. */
+export const SHOM_FAILURE_LINE = 'French tide gauge readings could not be retrieved.';
+/** The observed section's intro when this part renders. */
+export const SHOM_SECTION_INTRO =
+  '*Observed and preliminary data from NOAA CO-OPS, NOAA NDBC and French tide gauges (Shom, REFMAR) — not for navigation.*';
+
+const LEVEL_NOTE =
+  "*Raw value that nobody has checked. It is a height above this gauge's chart zero (zéro hydrographique), not a water depth, and cannot be compared with heights from another zero, such as other tide heights in this answer. It is no tide prediction and no flood warning.*";
+
+/** The two networks with a licence record, each with the credit that its own record asks for. Do not reword. */
+const CREDITS = {
+  RONIM: 'REFMAR. http://dx.doi.org/10.17183/REFMAR#RONIM',
+  REFMAR: 'REFMAR. http://dx.doi.org/10.17183/REFMAR#PARTENAIRES'
+} as const;
+
+export type ShomNetwork = keyof typeof CREDITS;
+
+/** One gauge of the national list: metadata only, never a reading (G7). */
+export interface ShomGauge {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  network: ShomNetwork;
+  /** Shom's own word is `OK`. Only an order of trying, no proof. */
+  working: boolean;
+}
+
+export interface ShomReadings {
+  /** The gauge's own name in the answer, as the list writes it. */
+  station: string;
+  operators?: string;
+  /** True only when the answer names the chart zero. */
+  chartZero: boolean;
+  /** Oldest first. A row with a time and no usable height has no `metres`. */
+  rows: Array<{ timeMs: number; metres?: number }>;
+}
+
+export interface NearShomGauge {
+  gauge: ShomGauge;
+  distanceKm: number;
+  bearing: number;
+}
+
+export interface ShomLevel {
+  timeMs: number;
+  metres: number;
+  /** Newest height minus the one an hour before; absent without such a row. */
+  changeMetres?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Domain and requests
+// ---------------------------------------------------------------------------
+
+/**
+ * The French boxes: request filters only, never a rendered claim (G53). Every territory with its own gauge; the
+ * southern lands are out, because their one live gauge has no known zero.
+ */
+export function isInShomDomain(latitude: number, longitude: number): boolean {
+  return (
+    HUBEAU_EUROPE_BOXES.some(
+      (box) =>
+        latitude >= box.minLatitude &&
+        latitude <= box.maxLatitude &&
+        longitude >= box.minLongitude &&
+        longitude <= box.maxLongitude
+    ) ||
+    OVERSEAS_PLACES.some(
+      (place) =>
+        place.parent === 'fr' &&
+        latitude >= place.minLat &&
+        latitude <= place.maxLat &&
+        longitude >= place.minLon &&
+        longitude <= place.maxLon
+    )
+  );
+}
+
+/** France, its territories with a code of their own, and Monaco, whose gauge is in Shom's network. */
+const SHOM_COUNTRIES: ReadonlySet<string> = new Set([
+  'fr', 'gp', 'mq', 'gf', 're', 'yt', 'pm', 'mf', 'bl', 'nc', 'pf', 'wf', 'mc'
+]);
+
+/** A positive test, in any casing (G99, G257). */
+export function isShomCountry(code: unknown): boolean {
+  return typeof code === 'string' && SHOM_COUNTRIES.has(code.toLowerCase());
+}
+
+const toSecondsIso = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
+
+/** The last hours of raw real-time values (`sources=1`), in whole minutes of UTC. */
+export function shomReadingParams(nowMs: number): Record<string, string | number> {
+  const endMs = Math.ceil(nowMs / MINUTE_MS) * MINUTE_MS;
+  return { sources: 1, dtStart: toSecondsIso(endMs - SHOM_WINDOW_MS), dtEnd: toSecondsIso(endMs) };
+}
+
+// ---------------------------------------------------------------------------
+// Parsers
+// ---------------------------------------------------------------------------
+
+function unusable(): never {
+  throw new Error(SHOM_UNUSABLE_MESSAGE);
+}
+
+/** Gauge numbers go into a request path, so nothing but digits is kept. */
+const GAUGE_ID = /^\d{1,8}$/;
+
+/**
+ * Left out: a row that cannot be read, a gauge that Shom hides or calls old, and one in neither network, because no
+ * licence record covers it. Throws on a body that is no list, is over the cap or has no usable gauge.
+ */
+export function parseShomGauges(body: unknown): ShomGauge[] {
+  if (!Array.isArray(body) || body.length > SHOM_MAX_GAUGES) return unusable();
+  const gauges = new Map<string, ShomGauge>();
+  for (const raw of body as unknown[]) {
+    if (typeof raw !== 'object' || raw === null) continue;
+    const { shom_id: id, name, latitude, longitude, state, reseau } = raw as ShomTideGaugeRow;
+    if (typeof id !== 'string' || !GAUGE_ID.test(id) || typeof name !== 'string' || name.trim() === '') continue;
+    if (typeof latitude !== 'number' || !(Math.abs(latitude) <= 90)) continue;
+    if (typeof longitude !== 'number' || !(Math.abs(longitude) <= 180)) continue;
+    if (state === 'HIDDEN' || state === 'OLD') continue;
+    if (reseau !== 'RONIM' && reseau !== 'REFMAR') continue;
+    gauges.set(id, { id, name: name.trim(), latitude, longitude, network: reseau, working: state === 'OK' });
+  }
+  return gauges.size === 0 ? unusable() : [...gauges.values()];
+}
+
+/** Lower case, no accents, one `_` for each gap: `Zéro hydrographique` and `zero_hydrographique` are one word. */
+function plainWord(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase().replace(/[\s_]+/g, '_');
+}
+
+const DATA_ROW = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2});([^;]*);1$/;
+
+/** A real UTC instant, or `undefined` (never `new Date(text)`, G162). */
+function instantOf(match: RegExpExecArray): number | undefined {
+  const [day, month, year, hour, minute, second] = match.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  return toSecondsIso(ms) === `${match[3]}-${match[2]}-${match[1]}T${match[4]}:${match[5]}:${match[6]}Z` ? ms : undefined;
+}
+
+function heightOf(text: string): number | undefined {
+  const value = /^-?\d+(?:\.\d+)?$/.test(text.trim()) ? Number(text) : Number.NaN;
+  return value >= SHOM_LEVEL_RANGE_M.min && value <= SHOM_LEVEL_RANGE_M.max ? value : undefined;
+}
+
+/**
+ * Parse one text answer: `# key : value` lines, then `DD/MM/YYYY HH:MM:SS;height;1`. A header with no rows is a good
+ * answer: the gauge has sent nothing. Throws on another time zone or unit, on a line of another shape and over the cap.
+ */
+export function parseShomReadings(body: unknown): ShomReadings {
+  if (typeof body !== 'string') return unusable();
+  const header = new Map<string, string>();
+  const rows: ShomReadings['rows'] = [];
+  for (const line of body.split(/\r?\n/)) {
+    if (line.trim() === '') continue;
+    if (line.startsWith('#')) {
+      const colon = line.indexOf(':');
+      if (colon > 0) header.set(plainWord(line.slice(1, colon)), line.slice(colon + 1).trim());
+      continue;
+    }
+    const match = DATA_ROW.exec(line.trim());
+    const timeMs = match === null ? undefined : instantOf(match);
+    if (match === null || timeMs === undefined || rows.length >= SHOM_MAX_ROWS) return unusable();
+    const metres = heightOf(match[7] ?? '');
+    rows.push({ timeMs, ...(metres !== undefined ? { metres } : {}) });
+  }
+  const station = header.get('station');
+  if (station === undefined || station === '' || header.get('fuseau_horaire') !== 'UTC' || header.get('unite') !== 'm') {
+    return unusable();
+  }
+  const operators = singleLineText(header.get('organisme_fournisseur_de_donnees'));
+  rows.sort((a, b) => a.timeMs - b.timeMs);
+  return {
+    station,
+    ...(operators !== undefined ? { operators } : {}),
+    chartZero: plainWord(header.get('reference_verticale') ?? '') === 'zero_hydrographique',
+    rows
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Choice
+// ---------------------------------------------------------------------------
+
+/** The gauges to ask for a point, in order: the ones Shom calls working, then the others, each nearest first. */
+export function shomGaugesNear(gauges: readonly ShomGauge[], latitude: number, longitude: number): NearShomGauge[] {
+  return gauges
+    .map((gauge) => ({
+      gauge,
+      distanceKm: calculateDistance(latitude, longitude, gauge.latitude, gauge.longitude),
+      bearing: bearingDegrees(latitude, longitude, gauge.latitude, gauge.longitude)
+    }))
+    .filter(({ distanceKm }) => distanceKm <= SHOM_RADIUS_KM)
+    .sort(
+      (a, b) =>
+        Number(b.gauge.working) - Number(a.gauge.working) ||
+        a.distanceKm - b.distanceKm ||
+        Number(a.gauge.id) - Number(b.gauge.id)
+    )
+    .slice(0, SHOM_MAX_TRIES);
+}
+
+/** The height to show from one gauge's answer, or `null`. Each refusal is explained in the module header. */
+export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: number): ShomLevel | null {
+  // An answer about another gauge is no answer to this question (G208).
+  if (!readings.chartZero || readings.station !== gauge.name) return null;
+  const { rows } = readings;
+  const newest = rows[rows.length - 1];
+  if (newest?.metres === undefined) return null;
+  const { timeMs, metres } = newest;
+  if (timeMs > nowMs + SHOM_FUTURE_SKEW_MS || nowMs - timeMs > SHOM_MAX_AGE_MS) return null;
+  // Two heights for the newest minute: the order of the rows must not decide.
+  if (rows.some((row) => row.timeMs === timeMs && row.metres !== metres)) return null;
+
+  let sameSince = rows.length - 1;
+  while (sameSince > 0 && rows[sameSince - 1]?.metres === metres) sameSince--;
+  const sameRows = rows.slice(sameSince);
+  if (sameRows.length >= SHOM_STUCK_MIN_ROWS && timeMs - (sameRows[0]?.timeMs ?? timeMs) >= SHOM_STUCK_MS) return null;
+
+  const hourBefore = timeMs - HOUR_MS;
+  let before: { timeMs: number; metres: number } | undefined;
+  for (const row of rows) {
+    const gap = Math.abs(row.timeMs - hourBefore);
+    if (row.metres === undefined || gap > CHANGE_TOLERANCE_MS) continue;
+    if (before === undefined || gap < Math.abs(before.timeMs - hourBefore)) before = { timeMs: row.timeMs, metres: row.metres };
+  }
+  return { timeMs, metres, ...(before !== undefined ? { changeMetres: metres - before.metres } : {}) };
+}
+
+// ---------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------
+
+const METRES_TO_FEET = 3.28084;
+
+function fixed(value: number, digits: number): string {
+  const text = value.toFixed(digits);
+  return /^-0(?:\.0+)?$/.test(text) ? text.slice(1) : text;
+}
+
+function signed(value: number, digits: number): string {
+  const text = fixed(value, digits);
+  return text.startsWith('-') || Number(text) === 0 ? text : `+${text}`;
+}
+
+/** The whole part for a gauge with a level. */
+export function formatShomBlock(
+  near: NearShomGauge,
+  level: ShomLevel,
+  operators: string | undefined,
+  nowMs: number,
+  timezone: string
+): string {
+  const { gauge } = near;
+  const age = formatObservationAge(Math.max(0, Math.floor((nowMs - level.timeMs) / MINUTE_MS)));
+  const time = formatInTimezoneWithZone(new Date(level.timeMs).toISOString(), timezone, 'medium', defaultUnitPreferences.timeFormat);
+  const name = singleLineText(gauge.name.replace(/_/g, ' ')) ?? gauge.id;
+  const change = level.changeMetres;
+  return [
+    SHOM_PART_HEADING,
+    `- **Gauge:** ${name}, ${formatStationDistance(near.distanceKm, near.bearing)}`,
+    ...(operators !== undefined ? [`- **Operator:** ${operators}`] : []),
+    `- **Sea level:** ${fixed(level.metres, 2)} m (${fixed(level.metres * METRES_TO_FEET, 1)} ft) above chart zero`,
+    ...(change !== undefined
+      ? [`- **Change in the hour before:** ${signed(change, 2)} m (${signed(change * METRES_TO_FEET, 1)} ft)`]
+      : []),
+    `- **Observed:** ${time} (${age})`,
+    '',
+    LEVEL_NOTE,
+    '',
+    `*Source: ${CREDITS[gauge.network]} (Shom; Licence Ouverte 2.0)*`
+  ].join('\n');
+}
+
+/** The part when a reading request failed or its answer was unusable. */
+export function formatShomFailureBlock(): string {
+  return [SHOM_PART_HEADING, SHOM_FAILURE_LINE].join('\n');
+}

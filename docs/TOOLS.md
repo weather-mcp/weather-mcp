@@ -800,7 +800,7 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 
 #### Observed water levels, tides and buoys
 
-`## 🌊 Observed Water Levels, Tides and Buoys` is observed and preliminary data near the coasts of the US, the Great Lakes and Australia. Each part names its station and distance.
+`## 🌊 Observed Water Levels, Tides and Buoys` is observed and preliminary data near the coasts of the US, the Great Lakes, Australia, and France with its territories. Each part names its station and distance.
 
 | Part | What | Range |
 |---|---|---|
@@ -809,9 +809,11 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 | Water temperature | Newest reading, at most 3 hours old | 25 km |
 | Buoy observation | NOAA NDBC: waves, wind, temperatures, pressure, at most 3 hours old | 50 km |
 | Wave buoy (Australia) | Height, peak period and direction, at most 6 hours old, `stale` over 3 hours. Not quality controlled | 50 km |
+| Sea level now (French tide gauge) | Shom's newest raw value, at most 3 hours old, above the gauge's chart zero, and its change in the hour before | 25 km |
 
 - **A buoy is one place, not the sea state at your point.** It can lie in other water, such as inside a bay.
-- A part says when its lookup failed, and a NOAA part when its station has no recent reading. A tide or water level part whose station uses another datum is left out without a line. On other coasts one line says that no NOAA station is in range. When no Australian buoy qualifies, there is no line, which says nothing about the sea.
+- A part says when its lookup failed, and a NOAA part when its station has no recent reading. A tide or water level part whose station uses another datum is left out without a line. On other coasts one line says that no NOAA station is in range. When no Australian buoy or French gauge qualifies, there is no line, which says nothing about the sea.
+- **The French sea level is raw and unchecked. It is not a water depth, a tide prediction or a flood warning**, and it cannot be compared with the modelled tide below, which counts from mean sea level.
 - Up to three water temperatures can appear: two observed ones and the modelled one below.
 
 #### Modelled tide and sea temperature

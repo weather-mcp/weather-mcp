@@ -429,6 +429,12 @@ The Australian wave buoy on `get_marine_conditions` is **one buoy's reading, not
 
 Many buoys go silent for days: on 2026-12-12 only 21 of about 78 had reported in the last 6 hours, and Melbourne and Perth had none to show. Bureau of Meteorology buoys are left out. When no buoy qualifies, the part is left out, and that says nothing about the sea.
 
+### Tide gauges (France)
+
+The sea level on `get_marine_conditions` comes from one tide gauge within 25 km, for mainland France, Corsica, Monaco, New Caledonia, French Polynesia, Wallis and Futuna, Réunion, Mayotte, Guadeloupe, Martinique, Saint-Martin, French Guiana, and Saint-Pierre and Miquelon. It is **a raw value that nobody has checked**, up to 3 hours old. It counts from the gauge's chart zero, so it is **not a water depth**, and it is no tide prediction and no flood warning.
+
+Gauges are often silent: on 2027-01-01 those of Le Havre (Shom's own), Fort-de-France and Cannes sent nothing. A gauge whose zero Shom does not know, such as Hiva Oa in the Marquesas, is not shown. When no gauge qualifies, the part is left out, and that says nothing about the sea.
+
 ## Rivers
 
 ### Modeled rivers

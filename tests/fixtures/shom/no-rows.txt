@@ -1,0 +1,14 @@
+# Station : SAINT-SERVAN
+# Longitude : -2.0305556
+# Latitude : 48.6338889
+# Organisme fournisseur de données : Shom, EDF
+# Fuseau horaire : UTC
+# Référence verticale : zero_hydrographique
+# Unité : m
+# Source 1 : Données brutes temps réel
+# Source 2 : Données brutes temps différé
+# Source 3 : Données validées temps différé
+# Source 4 : Données horaires validées
+# Source 5 : Données horaires brutes
+# Source 6 : Pleines et basses mers
+# Date;Valeur;Source

@@ -53,7 +53,7 @@ describe('the source commands', () => {
         'ok',
         'Products: 11 approved, 0 held, 0 retired',
         'Service files with a partial definition: 4',
-        'Service files with no definition: 72',
+        'Service files with no definition: 73',
         'National warning feeds with no definition: 26',
         '',
       ].join('\n')
