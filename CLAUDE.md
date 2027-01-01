@@ -9,7 +9,7 @@ person needs before any change. The detail is in `docs/`: `TOOL_CONTRACTS.md` (p
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It works worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.153.0 (Production Ready)
+- **Version:** 1.153.1 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -361,15 +361,15 @@ Input validated on every user-facing function; the right error class; security e
 
 ## Project Status
 
-- **Version:** 1.153.0 — Production Ready ✅
-- **Test Coverage:** 44,361 tests, 100% pass rate
+- **Version:** 1.153.1 — Production Ready ✅
+- **Test Coverage:** 44,552 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.153.1:** No false all-clear for eight more countries, and weather warnings marked as a test are named
 - **New in v1.153.0:** No false all-clear for four more countries, complete hourly forecasts, and warnings say when they start and end
 - **New in v1.152.4:** Rivers in Canada and near the US border, an airport's own report, and missing hours are named
-- **New in v1.152.3:** Every warning of a storm day in Europe is read, and clearer forecast, river, aviation and aurora lines
 
 ## Useful References
 
@@ -383,7 +383,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2027-01-01 (v1.153.0)
+**Last Updated:** 2027-01-01 (v1.153.1)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

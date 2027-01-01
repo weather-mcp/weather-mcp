@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.153.1] - 2027-01-01
+
 ### Fixed
 
 - **`get_alerts` no longer hides a message that a weather service marked as a test.** Some services have sent real warnings marked this way, and this server left them out without a word, under an all-clear. In the countries read from a national CAP feed, a line now says how many such messages would be in force, with their headlines, and the answer gives no all-clear. They are still not listed or counted as warnings. This also holds for `get_weather_summary`.
@@ -5955,7 +5957,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.1...HEAD
+[1.153.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.0...v1.153.1
 [1.153.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.4...v1.153.0
 [1.152.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...v1.152.4
 [1.152.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...v1.152.3
