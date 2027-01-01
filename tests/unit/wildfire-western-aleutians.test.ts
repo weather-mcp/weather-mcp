@@ -186,18 +186,18 @@ describe('get_wildfire_info, forced nifc, western Aleutians — failed lookup', 
 });
 
 // ---------------------------------------------------------------------------
-// Row 3: a lookup that answered no country gets Anchorage's all-clear
+// Row 3: a lookup that answered no country gets Anchorage's answer, which is no all-clear
 // ---------------------------------------------------------------------------
 
 describe('get_wildfire_info, forced nifc, western Aleutians — lookup answered no country', () => {
-  // Row 241's held behaviour, pinned here and not endorsed: a successful lookup with no
-  // country inside the boxes is the 'covered' path, so it prints the all-clear.
+  // The boxes also hold foreign sea, so a box alone backs no all-clear. The lookup did not fail, and is not blamed.
   for (const [name, point] of ISLANDS) {
-    it(`${name}: the same all-clear body as Anchorage, no lookup-failed note`, async () => {
+    it(`${name}: the same body as Anchorage with no ✅, no lookup-failed note`, async () => {
       const reference = await run(ANCHORAGE, 'null', 'nifc');
       const r = await run(point, 'null', 'nifc');
 
-      expect(lines(reference.body)[0]).toBe(ALL_CLEAR_LINE);
+      expect(reference.body).toContain('⚠️ No country is known for this location,');
+      expect(reference.body).not.toContain('✅');
       expect(r.body).toBe(reference.body);
       expect(r.text).not.toContain(OUTSIDE_SENTENCE);
       expect(r.text).not.toContain(LOOKUP_FAILED_NOTE);
@@ -247,13 +247,14 @@ describe('get_wildfire_info, forced nifc, Amchitka — a known country decides a
 });
 
 describe('get_wildfire_info, forced nifc — a known covered country outside both boxes decides alone', () => {
-  it.each<[string, Point, Lookup]>([
-    ["Guam, 'gu'", { latitude: 13.44, longitude: 144.79 }, 'gu'],
-    ["53.6 N, 173.0 E, 'us'", { latitude: 53.6, longitude: 173.0 }, 'us'],
-  ])('%s: the all-clear, never the outside answer', async (_label, point, lookup) => {
+  it.each<[string, Point, Lookup, string]>([
+    // 100 km from Guam reach Rota, which NIFC does not cover.
+    ["Guam, 'gu'", { latitude: 13.44, longitude: 144.79 }, 'gu', "**No wildfire is in NIFC's list for the part of this circle that NIFC covers (radius 100 km).**"],
+    ["53.6 N, 173.0 E, 'us'", { latitude: 53.6, longitude: 173.0 }, 'us', ALL_CLEAR_LINE],
+  ])('%s: the answer of a covered place, never the outside answer', async (_label, point, lookup, first) => {
     const r = await run(point, lookup, 'nifc');
 
-    expect(lines(r.body)[0]).toBe(ALL_CLEAR_LINE);
+    expect(lines(r.body)[0]).toBe(first);
     expect(r.text).not.toContain(OUTSIDE_SENTENCE);
   });
 });

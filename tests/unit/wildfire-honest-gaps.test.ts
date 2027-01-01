@@ -87,13 +87,14 @@ const WITHOUT: Array<[string, number, number, string]> = [
   ['Rose Atoll', -14.55, -168.15, 'as'],
   ['Swains Island', -11.06, -171.08, 'as']
 ];
-const WITH: Array<[string, number, number, string]> = [
-  ['Guam, Hagåtña', 13.47, 144.75, 'gu'],
-  ['Guam, north tip', 13.65, 144.86, 'gu'],
-  ['San Juan', 18.4655, -66.1057, 'pr'],
-  ['St. Thomas', 18.34, -64.93, 'vi'],
-  ['Honolulu', 21.31, -157.86, 'us'],
-  ['Sacramento', 38.5816, -121.4944, 'us']
+/** With the first words of an empty answer: 100 km from Guam reach Rota, and from St. Thomas the British Virgin Islands. */
+const WITH: Array<[string, number, number, string, string]> = [
+  ['Guam, Hagåtña', 13.47, 144.75, 'gu', '**No wildfire is in NIFC\'s list'],
+  ['Guam, north tip', 13.65, 144.86, 'gu', '**No wildfire is in NIFC\'s list'],
+  ['San Juan', 18.4655, -66.1057, 'pr', '✅ **No active wildfires found within 100 km**'],
+  ['St. Thomas', 18.34, -64.93, 'vi', '**No wildfire is in NIFC\'s list'],
+  ['Honolulu', 21.31, -157.86, 'us', '✅ **No active wildfires found within 100 km**'],
+  ['Sacramento', 38.5816, -121.4944, 'us', '✅ **No active wildfires found within 100 km**']
 ];
 
 describe('US territories that NIFC does not cover (D1)', () => {
@@ -145,11 +146,11 @@ describe('US territories that NIFC does not cover (D1)', () => {
     expect(text).not.toContain('All fires within radius');
   });
 
-  it.each(WITH)('%s stays with NIFC', async (_name, latitude, longitude, own) => {
+  it.each(WITH)('%s stays with NIFC', async (_name, latitude, longitude, own, first) => {
     for (const code of ['us', own]) {
       const { text, nifcAsked } = await ask({ latitude, longitude }, { code });
       expect(nifcAsked).toBe(true);
-      expect(text).toContain('✅ **No active wildfires found within 100 km**');
+      expect(text).toContain(first);
     }
     expect(isInTerritoryWithoutNifc(latitude, longitude)).toBe(false);
   });
@@ -210,8 +211,14 @@ describe('the days of a five-day answer (D8)', () => {
     expect(text).not.toContain('Dec 28');
   });
   it('is not named for fewer days, nor without a key', async () => {
-    expect((await ask({ latitude: 9.5, longitude: 20, day_range: 4 }, { code: 'td', keyed: true })).text).not.toContain(NOTE);
-    expect((await ask({ latitude: 9.5, longitude: 20, day_range: 5 }, { code: 'td' })).text).not.toContain(NOTE);
+    const four = (await ask({ latitude: 9.5, longitude: 20, day_range: 4 }, { code: 'td', keyed: true })).text;
+    expect(four).toContain('**No satellite fire detections in the last 4 days within');
+    const keyless = (await ask({ latitude: 9.5, longitude: 20, day_range: 5 }, { code: 'td' })).text;
+    expect(keyless).toContain('**No satellite fire detections in the last 24 h within');
+    for (const text of [four, keyless]) {
+      expect(text).toContain('**Source:** NASA FIRMS');
+      expect(text).not.toContain('whole UTC days');
+    }
   });
 });
 

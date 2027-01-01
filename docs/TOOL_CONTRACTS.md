@@ -1690,6 +1690,14 @@ elsewhere. The `source` override never falls back.
   (`isInTerritoryWithoutNifc`) and the country is not looked up, because OSM answers `us` there. `auto` asks FIRMS, a
   forced `nifc` gets the text of no coverage, never a ✅. Fires that NIFC lists on Guam stay, beside one line that the
   place is not covered.
+- **The border**: `foreignPlacesInCircle` (`src/utils/nifcBorder.ts`) says, with no request, which foreign places the
+  circle reaches, with 10 km added so that an error falls on the side of the line. Then an empty list gives no ✅, and
+  one line names them and `source: "firms"`. It stands beside fires, small reports and a failed or cut list too, and the
+  "all contained" and "nearest fire" sentences speak only for the fires assessed. The texts for a place outside or
+  not confirmed as inside the coverage do not change. Foreign sea alone gives no line, but on the Great Lakes the border counts.
+- **No country**: the lookup answered, and named none (sea beyond all territorial waters). The boxes that chose NIFC also
+  hold foreign sea, so there is no ✅, and a line says that the place could not be confirmed. It blames no lookup. A
+  border in reach is named in its place.
 - **Routing**: like `get_alerts`. After a failed country lookup a point in the US boxes goes to NIFC, and an empty
   answer is not confirmed as covered. Alaska's islands west of 180° count as inside for `source: "nifc"` only.
 - **NIFC lists**: a cut list (ArcGIS transfer limit) is stated at every `detail` and has no ✅. A failed list of
