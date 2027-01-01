@@ -20,8 +20,10 @@
  *
  * The clock decides as well as the timer, so an answer after the wait is never shown (G293).
  *
- * The choice is made again at the handler's last clock (G385), and the time is printed in the zone of the main report. **Logs:** one line for a failure that nobody logged, with
- * class and code only. No coordinate, station or URL.
+ * The choice is made again at the handler's last clock (G385), and the time is printed in the zone of the main report.
+ *
+ * **Logs:** one line for a section that is left out, and none when the service wrote one. After an expired wait the line comes when
+ * the request ends, because only then is it known who writes it. Class and code only: no coordinate, station or URL.
  */
 
 import type { UnitPreferences } from '../config/units.js';
@@ -102,6 +104,7 @@ export function startAirportNearby(
     const hand: AirportInHand = {
       reports: [], latitude, longitude, elevationM, mainTemperatureC, ...(timezone === undefined ? {} : { timezone })
     };
+    const reading = started ?? readUnless(answered);
     // The helper races texts, so what ended the wait is a word that is never shown.
     const outcome = await runBoundedSection(
       waitMs,
@@ -110,7 +113,7 @@ export function startAirportNearby(
         const otherAnswers = new Promise<string>((resolve) => {
           void answered.then((yes) => { if (yes) resolve('another section'); });
         });
-        const read = (started ?? readUnless(answered)).then((reports) => {
+        const read = reading.then((reports) => {
           if (reports === null || state.isOver()) return '';
           hand.reports = reports;
           return 'in hand';
@@ -118,7 +121,10 @@ export function startAirportNearby(
         return Promise.race([read, otherAnswers]);
       },
       warnOmitted,
-      () => logger.info('Airport report section omitted: wait expired', { service: LOG_SERVICE })
+      () => void reading.then(
+        () => logger.info('Airport report section omitted: wait expired', { service: LOG_SERVICE }),
+        warnOmitted
+      )
     );
     ended = true;
     return outcome === '' ? null : hand;

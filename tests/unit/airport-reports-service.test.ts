@@ -41,6 +41,8 @@ describe('getAirportReportsNear', () => {
     expect(await whole.service.getAirportReportsNear(...SUVA)).toEqual([]);
     expect(await whole.service.getAirportReportsNear(-18.1412, 178.4401)).toEqual([]);
     expect(whole.get).toHaveBeenCalledTimes(1);
+    // M2: the box has the caller's place in its middle.
+    expect(vi.mocked(logger.info).mock.calls).toEqual([['METAR bbox cache hit']]);
   });
 
   const newer = { ...ROW, obsTime: ROW.obsTime + 600 };

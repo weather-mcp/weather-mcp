@@ -396,7 +396,8 @@ export class AviationWeatherService {
     const requestBox = roundBoxOutward(clampBoundingBox(bbox), 2);
     const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox), ...(hours === undefined ? [] : [hours]));
     const cached = CacheConfig.enabled ? (this.cache.get(cacheKey) as MetarObservation[] | undefined) : undefined;
-    if (cached) logger.info('METAR bbox cache hit', { cacheKey });
+    // Without the key: the middle of the box is the caller's place.
+    if (cached) logger.info('METAR bbox cache hit');
     return { requestBox, cacheKey, cached };
   }
 

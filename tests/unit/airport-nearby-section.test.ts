@@ -231,11 +231,31 @@ describe('the request and the wait', () => {
     let done = false;
     const pending = startAirportNearby(source(() => new Promise(() => undefined)), SUVA.latitude, SUVA.longitude, no)(10, 25, no);
     void pending.then(() => { done = true; });
-    await vi.advanceTimersByTimeAsync(AIRPORT_WAIT_MS - 1);
+    await vi.advanceTimersByTimeAsync(2_000 - 1);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(2);
     expect(await pending).toBeNull();
-    expect(info).toHaveBeenCalledWith('Airport report section omitted: wait expired', { service: 'AirportReports' });
+  });
+
+  // M2: one line for one omission, whoever writes it.
+  it.each(['an answer', 'a failure that the service logged', 'a failure'])('the wait expires, and %s comes later: one line', async (end) => {
+    useClock();
+    const late = async (): Promise<object[]> => {
+      await new Promise((resolve) => setTimeout(resolve, 2_100));
+      if (end === 'an answer') return [metar()];
+      const error = new TypeError('at -18.1416, 178.4419');
+      if (end !== 'a failure') { logger.warn('by the service'); markLogged(error); }
+      throw error;
+    };
+    const pending = startAirportNearby(source(late), SUVA.latitude, SUVA.longitude, no)(10, 25, no);
+    await vi.advanceTimersByTimeAsync(2_001);
+    expect(await pending).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect([...info.mock.calls, ...warn.mock.calls]).toEqual([{
+      'an answer': ['Airport report section omitted: wait expired', { service: 'AirportReports' }],
+      'a failure that the service logged': ['by the service'],
+      'a failure': ['Airport report section omitted', { service: 'AirportReports', reason: 'section', errorClass: 'TypeError' }]
+    }[end]]);
   });
 
   it.each([[5_000, 1_000, 1], [6_000, 0, 0]])('after other sections that took %i ms it waits %i ms more', async (took, more, requests) => {
