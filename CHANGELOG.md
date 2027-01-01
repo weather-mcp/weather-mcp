@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A damaged rain amount no longer breaks `get_historical_weather`.** When the archive sends something that is not a number, that one value is left out and the other rows stay.
 
 - **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
+- **`get_alerts` no longer gives an all-clear for the Solomon Islands.** On 1 January it said that there were no active warnings nationwide while heavy rain warning number nine was in force for all provinces. The Solomon Islands Meteorological Service had not put that warning into the feed that this server reads, nor three earlier ones. No answer has a ✅ there now: it says that a warning can be missing and gives the service's own site, https://met.gov.sb/. Warnings that are in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
 
 ### Changed
 

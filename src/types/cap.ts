@@ -440,7 +440,7 @@ export interface NationalCapFeed {
   /**
    * When `true`, an answer with no warning says only that this feed holds none: never that there is none for
    * the point, or none nationwide. Set it beside `withholdAllClear` where the answer can stand next to a
-   * second source, whose alert the usual sentences would deny. Default: off, and the sentences are the usual ones.
+   * second source, whose alert the usual sentences would deny, or where warnings in force are known to be missing. Default: off, and the sentences are the usual ones.
    */
   scopeEmptyAnswerToFeed?: boolean;
   /**

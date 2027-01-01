@@ -367,21 +367,32 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 const countLine = (publisher: string): string =>
   `⚠️ *1 alert in the ${publisher} feed could not be loaded and is not shown — this is not an all-clear for those alerts.*`;
 const NONE_IN_FORCE = 'ℹ️ **No alert in force among those that could be read.**';
+/** The Solomon Islands feed, whose empty answer speaks for the feed alone. */
+const NONE_IN_FORCE_SB = "ℹ️ **No alert in force among those of Solomon Islands Meteorological Service's feed that could be read.**";
+const QUIET_SB =
+  "ℹ️ **No active warning found in Solomon Islands Meteorological Service's feed. This is not an all-clear.**\n\n" +
+  "*Checked against Solomon Islands Meteorological Service's public CAP feed. The Solomon Islands Meteorological Service does not put every warning into this feed, so a warning can be missing here (its own site: https://met.gov.sb/).*";
 const NONE_COVERING = 'ℹ️ **No alert covering your location among those that could be read.**';
 
 /** The answer while the dead message counts and nothing else is in force. */
 function expectCounted(text: string, publisher: string, dead: Doc): void {
   expect(text).toContain(countLine(publisher));
-  expect(text).toContain(NONE_IN_FORCE);
+  expect(text).toContain(dead === SB_DEAD ? NONE_IN_FORCE_SB : NONE_IN_FORCE);
   expect(text).not.toContain('✅');
   expect(text).not.toContain(dead.headline);
   expect(text).not.toContain(dead.description);
 }
 
-/** The all-clear for a feed with no warning in force and nothing counted. */
+/** The answer for a feed with no warning in force and nothing counted: the all-clear, but for the Solomon Islands. */
 function expectQuiet(text: string, phrase: string, publisher: string, feeds = 'public CAP feed'): void {
-  expect(text).toContain(`✅ **No active weather alerts for your location in ${phrase}.**`);
-  expect(text).toContain(`*Checked against ${publisher}'s ${feeds} — no active warnings nationwide.*`);
+  if (phrase === 'the Solomon Islands') {
+    expect(text).toContain(QUIET_SB);
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('nationwide');
+  } else {
+    expect(text).toContain(`✅ **No active weather alerts for your location in ${phrase}.**`);
+    expect(text).toContain(`*Checked against ${publisher}'s ${feeds} — no active warnings nationwide.*`);
+  }
   expect(text).not.toContain('could not be loaded');
 }
 
@@ -492,7 +503,7 @@ describe.each(COUNTED)('%s counts a warning that expired before it was sent', (_
       expect(indexRequests(c.code)).toBe(1);
     });
 
-    it('from a fresh read after 24 hours: the all-clear', async () => {
+    it('from a fresh read after 24 hours: the quiet answer', async () => {
       vi.setSystemTime(new Date(c.afterLimit));
       serve(c.code, [c.dead]);
       expectQuiet(await call(service(), c.code, c.points[0][1]), c.phrase, c.publisher);

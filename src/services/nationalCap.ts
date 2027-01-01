@@ -141,7 +141,7 @@
  * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
  *
  * **No all-clear at all.** A feed may set `withholdAllClear`, the reason why its empty list proves nothing
- * (a publisher that sends few warnings, or ends some before their own text does, or lists only its newest
+ * (a publisher that sends few warnings, or not all of them, or ends some before their own text does, or lists only its newest
  * messages). The rule is in the renderer (`handleNationalCapAlerts`). This
  * service does not read the field and still reports what it read: a full list is never called trimmed
  * or unread to get the same effect.
@@ -565,7 +565,15 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // 2 of the 636 documents of 2025 and 2026 (read 2026-12-19) are new warnings that expired before they
     // were sent. One expired 42 minutes before, and the correct message followed after 3 min 42 s. The
     // other had the date of the year before, and the next message came 24.6 hours later.
-    discloseImpossibleExpiry: true
+    discloseImpossibleExpiry: true,
+    // The service does not put every warning into this feed. On 2027-01-01, 06:10 UTC, its own page
+    // (https://met.gov.sb/heavy-rain-alert/) had heavy rain warning number nine, issued 7:00 AM local time that
+    // day, current for all provinces. The feed had one, two, three, five and eight of that event, and eight had
+    // expired; four, six, seven and nine were missing.
+    withholdAllClear:
+      'The Solomon Islands Meteorological Service does not put every warning into this feed, so a warning can be missing here (its own site: https://met.gov.sb/).',
+    // "No active warnings nationwide" was false that day, so an empty answer speaks for the feed alone.
+    scopeEmptyAnswerToFeed: true
   },
   tc: {
     name: 'Turks and Caicos Islands',

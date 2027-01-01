@@ -691,8 +691,8 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 
 | Rule | Countries | Why |
 |------|-----------|-----|
-| Never a ✅ (`withholdAllClear`): a fully read, empty list prints the reason and says it is not an all-clear | PH, CM, EG, DZ, DO | PH: only flood advisories and cyclone warnings were seen in its list. CM ends some warnings hours before their own text does. EG sends few warnings through the feed. DZ: its list could not be compared with the service's own map. DO: its index holds only recent messages, 50 at most, almost all about floods and rain |
-| The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, DO, DZ | |
+| Never a ✅ (`withholdAllClear`): a fully read, empty list prints the reason and says it is not an all-clear | PH, SB, CM, EG, DZ, DO | PH: only flood advisories and cyclone warnings were seen in its list. SB: the service does not put every warning into its feed (4 of 9 missing on 2027-01-01, one of them in force). CM ends some warnings hours before their own text does. EG sends few warnings through the feed. DZ: its list could not be compared with the service's own map. DO: its index holds only recent messages, 50 at most, almost all about floods and rain |
+| The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, SB, DO, DZ | SB: "none nationwide" was false when a warning was missing |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |
 | The description is printed at `standard` too | TC, BW, BZ, MG, NG, CR, EC, PA, PY, LY, QA, BH, TZ, CM, EG, DO | Their area line can be vague or wrong |
