@@ -1021,7 +1021,7 @@ function formatHourlyForecast(
   output += `*Forecast covers ${hoursKnown} hours across ${dayOrder.length} day(s). `;
   output += `Each period's category reflects its peak AQI.*\n`;
   // With the hours that stand in no row: the source's day ends before that of the place.
-  const missing = times.length - 1 - lastIdx + hoursAfterLastRow(times);
+  const missing = times.length - 1 - lastIdx + hoursAfterLastRow(placeHours);
   if (missing > 0) {
     output += `*The air quality model provided no data for the final ${missing} requested hour(s).*\n`;
   }

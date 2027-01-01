@@ -232,8 +232,8 @@ export interface RequestedHours<T> {
 /**
  * The rows from the running hour to the end of the `days` local days that begin today. Both ends come from the call and
  * from `nowMs`, the clock after the last wait, never from the daily series or from the first row that came: those can
- * be damaged, and the day can have ended since `askedMs`. `daysAsked` is what the source was asked for. A list with no date of the days asked for does not fit the
- * clock of this computer: then it is taken from its first row.
+ * be damaged, and the day can have ended since `askedMs`. `daysAsked` is what the source was asked for. A list with no
+ * date of the days asked for does not fit the clock of this computer: then it is taken from its first row.
  */
 export function hoursOfRequest<T extends { time: string[] }>(
   hours: PlaceHours<T>,
@@ -265,14 +265,16 @@ export function hoursOfRequest<T extends { time: string[] }>(
  * Whether the source's `days` days, from now, end before the last clock hour of the place, so that one day more must be
  * asked for. The source's labels move by the whole hours of the offset, cut toward zero: behind UTC with a part hour
  * (Newfoundland, the Marquesas) its day ends at 10:30 PM. Ahead of UTC that happens only where the clock goes back
- * inside the range (Adelaide). False for every zone of whole hours, and for a zone that cannot be read.
+ * inside the range (Adelaide). In a zone of whole hours it happens only there too: after the change the source's day ends
+ * at 10 PM. False for a zone that cannot be read. Read with the offset of now, which the source uses, and with
+ * the one at the start of today, so that the request, and with it the stored answer, stays the same after the clock went back.
  */
 export function endsBeforeLocalMidnight(zone: unknown, nowMs: number, days: number, zoneData: string | undefined): boolean {
   if (typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return false;
   const offsetAt = (ms: number): number => IANAZone.create(presentZone(zone, ms, zoneData)).offset(ms);
-  const end = DateTime.fromMillis(nowMs, { zone }).startOf('day').plus({ days }).toMillis() - 1;
-  const atEnd = offsetAt(end);
-  return atEnd % 60 !== 0 && atEnd < Math.trunc(offsetAt(nowMs) / 60) * 60;
+  const today = DateTime.fromMillis(nowMs, { zone }).startOf('day');
+  const end = today.plus({ days }).toMillis() - 1;
+  return [nowMs, today.toMillis()].some(asked => offsetAt(end) < Math.trunc(offsetAt(asked) / 60) * 60);
 }
 
 /**
@@ -299,10 +301,13 @@ function hoursBefore<T extends { time: string[] }>(hours: PlaceHours<T>, end: st
   };
 }
 
-/** How many hours of its date come after the last row, where the rows stand on a part hour. Else 0. */
-export function hoursAfterLastRow(time: readonly string[]): number {
+/**
+ * How many hours of its date come after the last row, where the rows are not on the clock of the source (a part hour, or
+ * after a clock change). Else 0.
+ */
+export function hoursAfterLastRow({ block: { time }, corrected }: PlaceHours<{ time: string[] }>): number {
   const label = time[time.length - 1];
-  if (!isReadable(label, 'YYYY-MM-DDTHH:MM') || label.endsWith(':00')) return 0;
+  if (!isReadable(label, 'YYYY-MM-DDTHH:MM') || (label.endsWith(':00') && !corrected)) return 0;
   return 23 - Number(label.slice(11, 13));
 }
 

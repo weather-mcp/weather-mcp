@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The forecast of `get_air_quality` is complete in zones with a part hour**, in the same way: it starts with the hour that is running and holds the last hour of the last day. With 7 days, all that the model has, the last line counts the missing hour.
 - **The hours of a forecast no longer depend on the dates that came with it.** In `get_forecast` (hourly) and `get_air_quality`, a damaged date in the answer could end the list too early. When midnight passed while an answer from Open-Meteo was on its way, the list showed the day that had just ended; now it starts with the new day, and a line says when fewer days are left. On the Chatham Islands the running hour was missing just before the clock goes back.
 - **The heat and frostbite line and the hourly list agree in zones with a part hour.** In India or Newfoundland the line could say that its hour had passed while that hour was still running.
+- **The daily `get_forecast` says late in the day that today is partly over.** From 18:00 at the place, a line under today's heading says that the values from Open-Meteo are for the whole day, and that `granularity: "hourly"` shows what is ahead. Forecasts from NOAA and MET Norway count only what is ahead and have no such line.
+- **`compare_models` says when the models differ on rain or snow.** Such a day could read `Agreement: Good`. It now says `some models give rain and others snow`, and its word is no better than `Moderate`.
+- **Rain far below freezing is explained in more places**: in past weather from the archive, by day and by hour, and in `compare_models` and `ensemble_spread` when every high of the day is that low.
+- **Hourly lists no longer end at 10 PM after the clocks go back.** When the clock went back inside the range, the last hour of the last day was missing in `get_forecast` and `get_air_quality`. It is now there, with no more requests. With all the days that the source has, 16 or 7, a line says that the hour is missing.
+- **A daily forecast that arrives just after midnight starts with the new day.** When midnight passed while the answer from Open-Meteo was on its way, the day that had ended was still shown.
 
 ### Changed
 

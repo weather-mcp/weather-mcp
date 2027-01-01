@@ -96,13 +96,18 @@ function limitText(prefs: UnitPreferences): string {
   return `${COLD_RAIN_MAX[prefs.temperature]}°${prefs.temperature} or colder (a limit set by this server)`;
 }
 
+/** Whether a weather code reads as rain or drizzle, and not as freezing rain. */
+export function isRainCode(code: number | null | undefined): boolean {
+  return code != null && RAIN_CODES.has(code);
+}
+
 /** Whether a weather code names rain or drizzle at a temperature, in the caller's unit, that does not fit it. */
 export function isRainInTheCold(
   code: number | null | undefined,
   temperature: number | null | undefined,
   prefs: UnitPreferences
 ): boolean {
-  return code != null && RAIN_CODES.has(code) && isTooColdForRain(temperature, prefs);
+  return isRainCode(code) && isTooColdForRain(temperature, prefs);
 }
 
 /** The line for one moment (a label line, so that it stays in the list of the answer), for current conditions, or `''`. */
@@ -115,11 +120,23 @@ export function coldRainNowLine(
   return `**Rain Below Freezing:** The model gives rain at ${limitText(prefs)}: expect snow or ice.\n`;
 }
 
-/** The paragraph above an hourly list that shows `count` such hours, or `''`. */
-export function coldRainHoursNote(count: number, prefs: UnitPreferences): string {
+/** The paragraph above an hourly list that shows `count` such hours, or `''`. `isPast` is for past weather. */
+export function coldRainHoursNote(count: number, prefs: UnitPreferences, isPast = false): string {
   if (count === 0) return '';
   const hours = count === 1 ? 'one of these hours' : `${count} of these hours`;
-  return `*The model gives rain at ${limitText(prefs)} in ${hours}: expect snow or ice then.*\n\n`;
+  return `*The model gives rain at ${limitText(prefs)} in ${hours}: ${isPast ? 'snow or ice is more likely' : 'expect snow or ice'} then.*\n\n`;
+}
+
+/** The line for a day of several models or members of which some name rain, when the highest of their highs is at or below the limit, or `''`. */
+export function coldRainSpreadLine(hasRain: boolean, highest: number, prefs: UnitPreferences): string {
+  if (!hasRain || !isTooColdForRain(highest, prefs)) return '';
+  return `**Rain Below Freezing:** The forecast names rain, but every high is at ${limitText(prefs)}: expect snow or ice.\n`;
+}
+
+/** The line of a past day that has a code for rain while its high is at or below the limit, or `''`. */
+export function coldRainPastDayLine(code: number | null | undefined, high: number | null | undefined, prefs: UnitPreferences): string {
+  if (!isRainInTheCold(code, high, prefs)) return '';
+  return `**Rain Below Freezing:** The model gives rain, but the whole day was at ${limitText(prefs)}: snow or ice is more likely.\n`;
 }
 
 /** The line of a day that has rain by its code or its amount while its high is at or below the limit, or `''`. */

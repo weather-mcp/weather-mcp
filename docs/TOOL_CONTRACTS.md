@@ -63,6 +63,8 @@ km, else normals computed from Open-Meteo.
 They exclude each other and are daily only.
 
 - `Good` agreement is never given when all models are wet and their amounts are far apart (three times and 5 mm or 0.2 in).
+- Nor when some of the models with a measurable amount name rain and others snow (`compare_models`). The day then says so
+  beside its word. A thunderstorm names neither, and freezing rain counts as rain.
 - Models or members with rain or snow in their weather code and an amount under the threshold are named on the
   precipitation line from a tenth of the set, so that it does not contradict the conditions line.
 
@@ -115,8 +117,16 @@ request, but a failure is one stated line. A validation error with minutely, sea
   temperature is printed, one line says to expect snow or ice. Daily: the day's high is at or under the limit and the code is one for rain, or the rain part is
   not zero. Hourly: one line above the rows with the number of shown hours. Also in current conditions. The limit is of
   this project; no amount is changed. A code for freezing rain or drizzle gives no line, because its words say it. The
-  line never says that a place is safe, and its absence says nothing. Not in `compare_models`, `ensemble_spread` and
-  past weather, which can still read "Slight rain" there. The minutely view names no kind of precipitation.
+  line never says that a place is safe, and its absence says nothing. Past
+  weather from the archive has it too: by day from the code and the high, by hour as a count of the shown hours. In
+  `compare_models` and `ensemble_spread` it stands only when every high is at or under the limit and rain is named: by
+  the blend or a model, by the control run, or by a quarter of the members. Not in their `summary` lines, which show no
+  amount. The minutely view names no kind of precipitation.
+- *Today, late in the day* (Open-Meteo daily list): from 18:00 at the place, a line under today's heading says that the
+  values are for the whole day. The hour is of this project. NOAA and MET Norway count only what is ahead, so there is
+  no such line.
+- *Midnight on the way* (Open-Meteo daily list): a day that ended since the request is left out, and the line on fewer
+  days stands at the top, also when none is left. No second request. Not in `compare_models` and `ensemble_spread`.
 - *Sunrise, sunset and daylight*: from Open-Meteo on its daily list. NWS sends none, so the NOAA daily list has them
   only with `include_astronomy`, computed here, once per date. They are counted from solar noon, so a sunset after
   midnight belongs to the day before and has `(next day)`. A polar day or night has one line. On a day beside the polar
@@ -235,15 +245,14 @@ is refused by name.
   WBGT peak under 80 °F gives no line, also when the estimate would.
 - Hourly list, zones with a part hour (Open-Meteo): it starts with the row that runs (3:45 at 4:06), but never with one
   of the day before, so just after midnight it starts with the next. Where the source's days end before the last local
-  hour (Newfoundland, the Marquesas; Adelaide over the end of summer time) the request has one day more, which is not
-  shown. With 16 days the source has no more: the last hour is missing and a line says so. The hours for the heat and
-  cold lines are asked for in the same way. Zones of whole hours are asked for and printed as before.
+  hour (Newfoundland, the Marquesas; every zone after its clock went back inside the range) the same request has one day
+  more, which is not shown. With 16 days the source has no more: the last hour is missing and a line says so. The hours for the heat and
+  cold lines are asked for in the same way.
 - Hourly list, its two ends (Open-Meteo): from the running row to the end of the local days of the call, by the clock
   after the last wait, never by the daily series. When midnight passes while the answer is on its way, no row of the day
   before is shown, and a line says when fewer days are left, also when none is. No second request.
 - Hourly list: 24 rows (`summary`) or 48 (`standard`); `full` has them all. In spring a list has one row less at the
-  clock change. In autumn it ends at 10:00 PM in a zone of whole hours, and has 25 rows for the day where one day more
-  was asked for. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
+  clock change, and in autumn one more. With 16 days it ends at 10:00 PM in autumn, and a line says so. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
   falls as snow shows only when the model has it for the whole day and it differs from the freezing level. The limits on
   hourly rows are of this project.
 
@@ -1009,7 +1018,7 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
 - **Main pollutant**: ties are all named. No line when a sub-index is missing, or when none equals the index shown.
 - **Bands** go by the figures as shown: the rounded AQI, and the UV index with one decimal.
 - **Hours of the forecast in a zone with a part hour**: as in the hourly list of `get_forecast`. It starts with the row
-  that runs. In Newfoundland, the Marquesas and, over the end of summer time, Adelaide one day more is asked for in the
+  that runs. In Newfoundland, the Marquesas and every zone after its clock went back inside the range one day more is asked for in the
   same request, and it is not shown. With 7 days the model has no more, and the last line counts the missing hour. A
   midnight on the way is treated as there. A list that begins after today and after the reading counts as incomplete.
 - **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak

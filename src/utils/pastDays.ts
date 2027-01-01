@@ -163,6 +163,28 @@ export function dropPastDates<T extends PastDaysBody>(body: T, count: number): T
 }
 
 /**
+ * A body without the dates that ended between `askedMs` and `nowMs`, for a daily list whose answer was on its way over
+ * local midnight. The same object when no midnight passed, when the list does not hold the day of the request (the
+ * source answered after midnight, or the clock of this computer is wrong), and when `daily` is missing. Unlike
+ * `dropPastDates` it can leave no date at all: the list then says so.
+ */
+export function withoutEndedDates<T extends { daily?: { time: string[] }; pastDaysDropped?: number }>(
+  body: T, askedMs: number, nowMs: number, timezone: unknown
+): T {
+  const asked = localDateOf(askedMs, timezone);
+  const today = localDateOf(nowMs, timezone);
+  const { daily } = body;
+  if (!daily || asked === undefined || today === undefined || asked >= today || !daily.time.includes(asked)) return body;
+  const next = daily.time.findIndex(date => datePartOf(date) !== undefined && date >= today);
+  const ended = next === -1 ? daily.time.length : next;
+  return {
+    ...body,
+    daily: Object.fromEntries(Object.entries(daily).map(([key, value]) => [key, Array.isArray(value) ? value.slice(ended) : value])),
+    pastDaysDropped: (body.pastDaysDropped ?? 0) + ended
+  };
+}
+
+/**
  * Whether a body's time axes can be cut by `dropPastDates` later, so a caller
  * can refuse to store one that cannot.
  *

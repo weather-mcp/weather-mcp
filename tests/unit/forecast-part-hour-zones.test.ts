@@ -103,7 +103,7 @@ describe('a zone of whole hours', () => {
     expect(service.getThermalStressHours.mock.calls[0][2]).toBe(2);
   });
 
-  it.each([['America/Denver', '2026-10-30T12:00Z'], ['Europe/London', '2026-10-24T12:00Z'], ['Asia/Kolkata', '2026-10-24T12:00Z'], ['Not/AZone', '2026-10-24T12:00Z'], [undefined, '2026-10-24T12:00Z']])(
+  it.each([['America/Denver', '2026-11-02T12:00Z'], ['Europe/London', '2026-10-26T12:00Z'], ['Asia/Kolkata', '2026-10-24T12:00Z'], ['Not/AZone', '2026-10-24T12:00Z'], [undefined, '2026-10-24T12:00Z']])(
     '%s never needs a day more', (zone, now) => {
       for (let days = 1; days <= 16; days++) expect(endsBeforeLocalMidnight(zone, Date.parse(now), days, process.versions.tz)).toBe(false);
     }

@@ -61,6 +61,7 @@ import {
 } from './stationHistorySection.js';
 import { buildEaRainSection } from './eaRainSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
+import { coldRainHoursNote, coldRainPastDayLine, isRainInTheCold } from '../utils/precipType.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
 import { cutToNow, offsetLabel, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
 import {
@@ -653,6 +654,13 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
+          const { weather_code: codes, temperature_2m: degrees } = weatherData.hourly;
+          output += coldRainHoursNote(
+            Array.from({ length: maxObservations }, (_, i) => i).filter(i => isRainInTheCold(codes?.[i], degrees?.[i], prefs)).length,
+            prefs,
+            true
+          );
+
           // As in the hourly forecast: the note names only what the rows print.
           const head = output;
           const shownForHour: HourEndingShown = {};
@@ -788,6 +796,8 @@ export async function handleGetHistoricalWeather(
             const dailyWeatherCode = weatherData.daily.weather_code?.[i];
             if (dailyWeatherCode != null) {
               output += `- **Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
+              const coldRain = coldRainPastDayLine(dailyWeatherCode, highTemp, prefs);
+              if (coldRain) output += `- ${coldRain}`;
             }
 
             const precipitationSum = weatherData.daily.precipitation_sum?.[i];
