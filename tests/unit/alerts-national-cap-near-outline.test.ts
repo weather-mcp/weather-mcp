@@ -29,6 +29,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { withoutGravestWarnings } from '../helpers/gravestWarnings.js';
 import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 type Code = 'nz' | 'mx' | 'ar' | 'th' | 'id' | 'sb';
@@ -188,7 +189,7 @@ async function ask(
   );
   // A disclosure, never an error result (G45).
   expect('isError' in result).toBe(false);
-  return withoutHazardCounts(result.content.map(block => block.text).join(''));
+  return withoutGravestWarnings(withoutHazardCounts(result.content.map(block => block.text).join('')));
 }
 
 const head = (country: string, { latitude, longitude }: Point): string =>

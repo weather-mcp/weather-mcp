@@ -130,7 +130,7 @@ import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, N
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
-import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
+import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, isForPointZone, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -171,8 +171,11 @@ import {
   capSeverityEmoji,
   capitalize,
   colourCounts,
+  cutHazardName,
   formatPublishedTime,
+  gravestWarnings,
   hasText,
+  hazardName,
   leftOutColours,
   nearAreaNote,
   nearCountLine,
@@ -209,7 +212,7 @@ import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { decodeDoubledAmpersand, fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
@@ -1519,6 +1522,15 @@ function pointGroups(
       : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
   first += nearCountLine(near, nearKm);
   first += uncertainCountLine(uncertain);
+  first += detail === 'summary'
+    ? paragraph(gravestWarnings(forPoint.map(warning => ({
+      colour: warning.colour,
+      severity: warning.severity,
+      name: warning.event,
+      note: areaNotes.get(warning),
+      times: [['Onset', formatPublishedTime(warning.onset)], ['Expires', formatPublishedTime(warning.expires)]]
+    }))).lines)
+    : '';
   return {
     forPoint: first + blocks(forPoint),
     elsewhere: elsewhere.length > 0
@@ -1621,6 +1633,7 @@ function metNorwayParts(
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
     onlyHere += detail === 'summary' ? metAlertsHazards(forPoint) : '';
     onlyHere += nearCountLine(near, nearKm);
+    onlyHere += detail === 'summary' ? metAlertsGravest(forPoint, areaNotes) : '';
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
       named.push(...shown);
@@ -2553,6 +2566,7 @@ function renderMetAlerts(
     if (over.length > 0) {
       output += `**For this point:** ${colourCounts(over)}\n\n`;
       output += metAlertsHazards(over);
+      output += metAlertsGravest(over);
     }
     if (around.length > 0) {
       output += `**${capitalize(aroundPhrase)}:** ${colourCounts(around)}\n\n`;
@@ -3246,6 +3260,24 @@ async function handleNationalCapAlerts(
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
+      const gravest = gravestWarnings(matched.map(warning => ({
+        severity: warning.severity,
+        name: singleLineText(warning.event) ?? warning.headline,
+        isCorrected: warning.issued !== undefined,
+        times: [
+          ...(formatPublishedTime(warning.onset) === undefined
+            ? [['Effective', formatPublishedTime(warning.effective)] as const]
+            : [['Onset', formatPublishedTime(warning.onset)] as const]),
+          ['Expires', formatPublishedTime(warning.expires)] as const
+        ]
+      })));
+      if (gravest.lines !== '') {
+        // Where only the issue time is corrected (Brazil), no corrected time stands here.
+        const corrected = feed?.sentUtcStampedAs === undefined ? gravest.printed.filter(({ isCorrected }) => isCorrected).length : 0;
+        output += `\n${corrected > 0 ? correctedTimesLine(corrected, gravest.printed.length, feed) : ''}${gravest.lines}`;
+        output += countryLevel.length > 0 ? '\n' : '';
+        saysTimesCorrected ||= corrected > 0;
+      }
       output += renderNationalCapCounts(
         wasDamaged > 0
           ? 'Country-level (no usable geometry, or a drawing that does not cover your point and is very large or was damaged)'
@@ -4060,39 +4092,18 @@ const paragraph = (line: string): string => (line === '' ? '' : `${line}\n`);
 const metAlertsHazards = (entries: readonly MetAlertsEntry[]): string =>
   paragraph(hazardCountLine(entries.map(entry => singleLineText(entry.event))));
 
-/** How many hazards a line of counts names, and how many characters of each name it prints. */
+/** The gravest of the warnings of MET Norway's list for the point, as a paragraph below their hazards. */
+const metAlertsGravest = (entries: readonly MetAlertsEntry[], areaNotes?: ReadonlyMap<MetAlertsEntry, string>): string =>
+  paragraph(gravestWarnings(entries.map(entry => ({
+    colour: entry.colour,
+    severity: entry.severity,
+    name: `${singleLineText(entry.event) ?? 'Weather warning'}${entry.sentAsCancel ? ' (sent as a cancellation)' : ''}`,
+    note: areaNotes?.get(entry),
+    times: [['From', metAlertsTime(entry.from)], ['Until', metAlertsTime(entry.expires)]]
+  }))).lines);
+
+/** How many hazards a line of counts names. */
 const HAZARD_NAMES_CAP = 10;
-const HAZARD_NAME_CHARS = 80;
-
-/** What a name must not have on the line of hazards, and what stands there instead: the same look, but no Markdown. */
-const HAZARD_NAME_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/[|｜¦│∣]/g, '/'], // Stands between two names.
-  [/\\/g, '/'],
-  [/`/g, "'"],
-  [/\*|[✅✔✓☑🗸🗹]\uFE0F?/gu, ''], // A check mark is the sign of an all-clear in these answers.
-  [/_/g, ' '],
-  [/~/g, '∼'],
-  [/\[/g, '('],
-  [/\]/g, ')'],
-  [/</g, '‹'],
-  [/>/g, '›']
-];
-
-/**
- * A publisher's name as the line of hazards prints it, but for its length: nothing in it formats, strikes out or looks
- * like something outside it. An ordinary name stays as published. An entity (`&#124;`) would show as its character, so
- * it is parted last, when no removed mark can complete one; `&amp;` is only a `&` that was escaped twice.
- */
-function hazardName(name: string | undefined): string | undefined {
-  const plain = HAZARD_NAME_MARKS.reduce((text, [mark, instead]) => text.replace(mark, instead), decodeDoubledAmpersand(name ?? ''));
-  return singleLineText(plain)?.replace(/&(?=#?\w+;)/g, '& ');
-}
-
-/** `name` with at most `HAZARD_NAME_CHARS` characters. */
-function cutHazardName(name: string): string {
-  const chars = [...name];
-  return chars.length > HAZARD_NAME_CHARS ? `${chars.slice(0, HAZARD_NAME_CHARS).join('').trimEnd()}…` : name;
-}
 
 /**
  * The hazards of `names` with their counts, for an answer at detail="summary". The caller gives the most severe first, so
@@ -4452,6 +4463,17 @@ async function handleGeoMetAlerts(
         geoMetByColourThenType(sorted).map(({ properties }) => singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en))
       );
       output += hazards === '' ? '' : `\n${hazards}`;
+      const { lines } = gravestWarnings(
+        geoMetByColourThenType(sorted)
+          // The list is for a box around the point.
+          .filter(alert => isForPointZone(alert, resolved.latitude, resolved.longitude))
+          .map(({ properties }) => ({
+            colour: singleLineText(properties.risk_colour_en)?.toLowerCase(),
+            name: singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en),
+            times: [['Issued', formatPublishedTime(properties.publication_datetime)], ['Ends', formatPublishedTime(properties.event_end_datetime)]]
+          }))
+      );
+      output += lines === '' ? '' : `\n${lines}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -4904,6 +4926,15 @@ function renderGoogleAlerts(
           .map(([event, count]) => `${event}: ${count}`)
           .join(' | ')}\n`;
       }
+      const { lines } = gravestWarnings(sorted.map(alert => ({
+        severity: capEnumValue(alert.severity),
+        name: googleAlertTitle(alert),
+        times: [
+          ['Effective', formatGoogleAlertTime(alert.startTime, alert.timezoneOffset, timeFormat)],
+          ['Expires', formatGoogleAlertTime(alert.expirationTime, alert.timezoneOffset, timeFormat)]
+        ]
+      })));
+      output += lines === '' ? '' : `\n${lines}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;

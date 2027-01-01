@@ -42,6 +42,7 @@ import {
   capitalize,
   colourCounts,
   formatPublishedTime,
+  gravestWarnings,
   hasText,
   leftOutColours,
   nearAreaNote,
@@ -150,6 +151,17 @@ function messageLines(messages: readonly LandslideMessage[], cap: number, hazard
   return `${lines}\n${more > 0 ? `*…and ${more} more, not listed here.*\n\n` : ''}`;
 }
 
+/** The end of a warning with its label; two when its two languages do not give the same one. */
+function expiryOf({ expires, otherExpires, norwegianOnly }: LandslideWarning): Array<readonly [label: string, text: string | undefined]> {
+  return [
+    ['Expires', formatPublishedTime(expires) ??
+      (otherExpires ? undefined : `not ${expires === undefined ? 'given' : 'clear'}, so this warning is still listed`)],
+    // Why a warning is still here after the end above it: one is dropped only when every language has ended.
+    [`Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`,
+      otherExpires && (formatPublishedTime(otherExpires.at) ?? 'not clear, so this warning is still listed')]
+  ];
+}
+
 function block(
   warning: LandslideWarning,
   { detail, hazard, areaNote, alsoListed }: { detail: Detail; hazard: NveHazard; areaNote: string | undefined; alsoListed: boolean }
@@ -179,13 +191,7 @@ function block(
   output += line('Area note', areaNote);
   output += line('Issued', formatPublishedTime(warning.sent));
   output += line('Onset', formatPublishedTime(warning.onset));
-  output += line('Expires', formatPublishedTime(warning.expires) ??
-    (warning.otherExpires ? undefined : `not ${warning.expires === undefined ? 'given' : 'clear'}, so this warning is still listed`));
-  // Why a warning is still here after the end above it: one is dropped only when every language has ended.
-  output += line(
-    `Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`,
-    warning.otherExpires && (formatPublishedTime(warning.otherExpires.at) ?? 'not clear, so this warning is still listed')
-  );
+  output += expiryOf(warning).map(([label, text]) => line(label, text)).join('');
   output += line("Also in MeteoAlarm's list", alsoListed ? 'yes, the same message' : undefined);
 
   // The title alone says little, so the prose prints at standard too.
@@ -256,6 +262,8 @@ export function landslideParts(
   section += nearCountLine(near.length, NEAR_OUTLINE_KM);
   section += uncertainCountLine(uncertain.length);
 
+  const areaNote = (warning: LandslideWarning): string | undefined =>
+    uncertain.includes(warning) ? UNCERTAIN_AREA_NOTE : near.includes(warning) ? nearAreaNote(NEAR_OUTLINE_KM) : undefined;
   const showsTexts = detail !== 'summary';
   if (showsTexts) {
     const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -267,14 +275,21 @@ export function landslideParts(
       ...elsewhere.slice(0, LINE_CAP).filter(({ headline, title }) => hasName(headline, title)),
       ...unread.slice(0, LANDSLIDE_MAX_ITEMS).filter(({ title }) => hasName(title))
     ].flatMap(({ identifier }) => identifier ?? []));
-    const areaNote = (warning: LandslideWarning): string | undefined =>
-      uncertain.includes(warning) ? UNCERTAIN_AREA_NOTE : near.includes(warning) ? nearAreaNote(NEAR_OUTLINE_KM) : undefined;
     section += forPoint
       .filter(warning => shown.has(warning))
       .map(warning => block(warning, { detail, hazard, areaNote: areaNote(warning), alsoListed: alsoListed.has(warning.identifier) }))
       .join('');
     const rest = forPoint.filter(warning => !shown.has(warning));
     section += rest.length > 0 ? remainderNote(rest, 'warning', detail, capSeverityRank, leftOutColours(rest)) : '';
+  } else {
+    const { lines } = gravestWarnings(forPoint.map(warning => ({
+      colour: warning.colour,
+      severity: warning.severity,
+      name: singleLineText(warning.event) ?? `${name} warning`,
+      note: areaNote(warning),
+      times: [['Onset', formatPublishedTime(warning.onset)], ...expiryOf(warning)]
+    })));
+    section += lines === '' ? '' : `${lines}\n`;
   }
 
   if (unread.length > 0) {

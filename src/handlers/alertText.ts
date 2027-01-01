@@ -5,7 +5,8 @@
  * imports the section.
  */
 
-import { singleLineText } from '../utils/upstreamText.js';
+import { isHighestLevel } from '../utils/alertOrder.js';
+import { decodeDoubledAmpersand, singleLineText } from '../utils/upstreamText.js';
 
 export type Detail = 'summary' | 'standard' | 'full';
 
@@ -146,4 +147,93 @@ export function uncertainCountLine(uncertain: number): string {
   return uncertain === 1
     ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
     : `*${uncertain} of them have no usable area published, so they may apply to your point.*\n\n`;
+}
+
+/** How many characters of a hazard's name a line prints. */
+const HAZARD_NAME_CHARS = 80;
+
+/** What a name must not have on the line of hazards, and what stands there instead: the same look, but no Markdown. */
+const HAZARD_NAME_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/[|｜¦│∣]/g, '/'], // Stands between two names.
+  [/\\/g, '/'],
+  [/`/g, "'"],
+  [/\*|[✅✔✓☑🗸🗹]\uFE0F?/gu, ''], // A check mark is the sign of an all-clear in these answers.
+  [/_/g, ' '],
+  [/~/g, '∼'],
+  [/\[/g, '('],
+  [/\]/g, ')'],
+  [/</g, '‹'],
+  [/>/g, '›']
+];
+
+/**
+ * A publisher's name as the line of hazards prints it, but for its length: nothing in it formats, strikes out or looks
+ * like something outside it. An ordinary name stays as published. An entity (`&#124;`) would show as its character, so
+ * it is parted last, when no removed mark can complete one; `&amp;` is only a `&` that was escaped twice.
+ */
+export function hazardName(name: string | undefined): string | undefined {
+  const plain = HAZARD_NAME_MARKS.reduce((text, [mark, instead]) => text.replace(mark, instead), decodeDoubledAmpersand(name ?? ''));
+  return singleLineText(plain)?.replace(/&(?=#?\w+;)/g, '& ');
+}
+
+/** `name` with at most `HAZARD_NAME_CHARS` characters. */
+export function cutHazardName(name: string): string {
+  const chars = [...name];
+  return chars.length > HAZARD_NAME_CHARS ? `${chars.slice(0, HAZARD_NAME_CHARS).join('').trimEnd()}…` : name;
+}
+
+/** How many of the gravest warnings have a line of their own at detail="summary". */
+const GRAVEST_CAP = 3;
+
+/** One warning for the lines of the gravest ones. `times` has the labels and the texts that `get_alerts` prints for it. */
+export interface GravestEntry {
+  colour?: string;
+  severity?: string;
+  name?: string;
+  /** Why it is for the point although it is not known to be drawn over it. */
+  note?: string;
+  times: ReadonlyArray<readonly [label: string, text: string | undefined]>;
+}
+
+/**
+ * At detail="summary", where the warnings are only counted: a line with the start and the end for each of the gravest
+ * ones for the point, three at most, then the count of the others of these levels. Only the highest levels have a line
+ * (`isHighestLevel`), those drawn over the point first. Warnings whose lines are the same share one. '' when none has a time.
+ * Like the line of hazards it is never in the private note, so it has no say in the summary's choice between tries.
+ *
+ * `entries` has the most severe first. `printed` are those that a line stands for.
+ */
+export function gravestWarnings<T extends GravestEntry>(entries: readonly T[]): { lines: string; printed: T[] } {
+  const grave = entries.filter(isHighestLevel);
+  if (!grave.some(({ times }) => times.some(([, text]) => text !== undefined))) {
+    return { lines: '', printed: [] };
+  }
+  grave.sort((a, b) => Number(a.note !== undefined) - Number(b.note !== undefined));
+  const levelOf = ({ colour, severity }: T): string => (colour === 'red' ? 'Red' : severity ?? 'Unknown');
+  const byText = new Map<string, { entry: T; times: string; same: T[] }>();
+  for (const entry of grave) {
+    const times = entry.times.flatMap(([label, text]) => (text === undefined ? [] : [`**${label}:** ${text}`])).join(' | ');
+    const key = JSON.stringify([levelOf(entry), entry.name, entry.note, times]);
+    const known = byText.get(key);
+    if (known) {
+      known.same.push(entry);
+    } else {
+      byText.set(key, { entry, times, same: [entry] });
+    }
+  }
+  const groups = [...byText.values()];
+  const shown = groups.slice(0, GRAVEST_CAP);
+  const lines = shown.map(({ entry, times, same }) => {
+    const notes = [...(same.length > 1 ? [`${same.length} warnings`] : []), ...(entry.note === undefined ? [] : [entry.note])];
+    return `- ${levelOf(entry)}: ${cutHazardName(hazardName(entry.name) ?? 'not named')}` +
+      `${notes.length > 0 ? ` (${notes.join('; ')})` : ''} — ${times === '' ? 'start and end not given' : times}\n`;
+  });
+  const rest = new Map<string, number>();
+  for (const { same } of groups.slice(GRAVEST_CAP)) {
+    rest.set(levelOf(same[0]), (rest.get(levelOf(same[0])) ?? 0) + same.length);
+  }
+  if (rest.size > 0) {
+    lines.push(`- …and ${[...rest].map(([level, count]) => `${count} more ${level}`).join(', ')}\n`);
+  }
+  return { lines: lines.join(''), printed: shown.flatMap(({ same }) => same) };
 }

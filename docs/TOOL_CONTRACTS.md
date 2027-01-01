@@ -524,6 +524,18 @@ too), national CAP, Canada and Japan
 - The line is never in the private note, so it has no say in the summary's choice between tries. It changes no count,
   note or ✅.
 
+**Start and end of the gravest (`summary` only)**: one line each for the highest levels at the point (`gravestWarnings`)
+
+- Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). Three lines at
+  most, those drawn over the point first, then `…and N more Red`. Equal lines share one.
+- Point: MeteoAlarm's and NVE's groups for the point (one beside it or of uncertain area says so), MET Norway's warnings
+  for the point, the warnings matched to the location on the national feeds, Canada's alerts whose area holds the point, Google's.
+  Never for a warning matched to the country alone, nor for MET Norway's group of uncertain area.
+- Labels, times and clock are those of `standard`. Times corrected for Argentina say so above the lines and in the credit;
+  Brazil's corrected issue time is not on the line. With no time on any of them there is no line.
+- NWS and Malaysia show the times already. Japan's bulletin and England's flood list give no start or end.
+- Like `By hazard` it is never in the private note, and it changes no count, note or ✅.
+
 **No coverage**: every answer that says a place is not covered (no source, an overseas place after its own service's
 link, Google's not-covered answer, a point that NWS refuses) links the World Meteorological Organization's map of warnings
 and says that an empty map is not an all-clear. An answer for which a source was read never has the link. The server never

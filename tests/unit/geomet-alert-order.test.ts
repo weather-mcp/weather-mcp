@@ -13,6 +13,7 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
+import { withoutGravestWarnings } from '../helpers/gravestWarnings.js';
 import { withoutHazardCounts } from '../helpers/hazardCounts.js';
 
 const LAT = 43.65;
@@ -65,7 +66,7 @@ async function render(alerts: GeoMetAlertFeature[], detail: 'summary' | 'standar
     { latitude: LAT, longitude: LON, detail }, {} as unknown as NOAAService, {} as unknown as LocationStore,
     {} as unknown as GeocodingService, undefined, geoMet, { reverseCountry: async () => 'ca' } as unknown as NominatimService
   );
-  return withoutHazardCounts(result.content[0].text ?? '');
+  return withoutGravestWarnings(withoutHazardCounts(result.content[0].text ?? ''));
 }
 
 beforeEach(() => {

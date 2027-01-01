@@ -270,7 +270,7 @@ describe('the section at noon on 8 August 2023', () => {
   ])('Hønefoss, %s, letter for letter', (detail, norwegian) => {
     const ELSEWHERE = '**Elsewhere in Norway: 2** (Orange: 1 | Yellow: 1)\n';
     const middle = detail === 'summary'
-      ? `${ELSEWHERE}\n`
+      ? `- Red: Flood — **Onset:** 2023-08-07 12:00 (+02:00) | **Expires:** 2023-08-09 06:59 (+02:00)\n\n${ELSEWHERE}\n`
       : `${BLOCK}\n**Description:**\n${fence(description)}${norwegian}\n**Consequences:**\n${fence(consequences)}` +
         `\n**Instructions:**\n${fence(instruction)}\n${ELSEWHERE}${LINES.orange}${LINES.yellow}\n`;
     expect(parts({ warnings: three() }, { detail })).toEqual({
