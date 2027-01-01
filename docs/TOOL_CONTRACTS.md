@@ -713,6 +713,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 | The same two rules | TC | The advisory of 19 October 2026 runs "to 8 PM October 21st" and ended in the feed on 19 October at 20:00, in all three languages. One case in 88 messages |
 | The same two rules | BZ | Renewals often come after the end: 88 gaps of 5 minutes to 2.5 hours in 2026. One message of such a run was marked `Test` (10 November) |
 | The same two rules | BH | 42 messages in each language since January 2025 have the status `Test` and the text of a usual warning. Proven from the feed; the service's own page of those days was not seen |
+| The same two rules | QA | Likely, not proven: headlines of 17 and 18 March, 6 May and 9 July 2026 name warnings of wind and sea; the feed had nothing in either language on those days. The articles were not read |
 | The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, SB, DO, DZ | SB: "none nationwide" was false when a warning was missing |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |

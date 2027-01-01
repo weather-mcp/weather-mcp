@@ -874,7 +874,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is always the whole country, and the description says which waters are meant.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // Likely, not proven. Headlines of The Peninsula name warnings of the department for strong wind and high seas (17
+    // and 18 March, 6 May, 9 July 2026). The feed had nothing in either language from 10 to 23 March, from 22 April to
+    // 10 May and from 6 June to 16 July. The articles were not read, and the department's site did not answer.
+    withholdAllClear:
+      "Press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in this feed, so a warning can be missing here (the department's own site: https://www.qweather.gov.qa).",
+    scopeEmptyAnswerToFeed: true
   },
   bh: {
     name: 'Bahrain',

@@ -218,6 +218,7 @@ These countries never get a ✅ either:
 ### Messages marked as a test
 
 National weather services mark some messages in their CAP feeds as a test. They are not listed as warnings. Some of them were real warnings (Panama, September 2026), so in every country with a national CAP feed, one that would be in force now is named in a line, and the answer is then no all-clear. India and Argentina were not looked at for such messages; the same rule holds there.
+- **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in its feeds. The department's own site: https://www.qweather.gov.qa
 
 ### Warnings whose area cannot be loaded
 
