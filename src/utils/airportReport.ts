@@ -1,0 +1,144 @@
+/**
+ * The nearest airport's weather report (METAR) below a model answer of `get_current_conditions`: where it is asked for,
+ * which reports can be shown, and the text. Pure, zero I/O. `AviationWeatherService.getAirportReportsNear` fetches,
+ * `measuredNearby.ts` owns the limits and the choice of one station, the same as for every measured section, and
+ * `metarText.ts` the words that `source: "metar"` has too.
+ *
+ * - No country is claimed: the station's own name has it, and an airport across a border is still one nearby.
+ * - The newest report of a station decides, usable or not. An older one never stands in for it.
+ * - Most reports give whole degrees. They print without a decimal in both units, and the text says so. Humidity is not
+ *   computed from them, because it would be off by some points.
+ * - A missing line never means that something was not there. Only weather that the report names is printed.
+ */
+
+import type { UnitPreferences } from '../config/units.js';
+import type { MetarObservation } from '../types/aviationWeather.js';
+import type { StationReading } from '../types/measuredStation.js';
+import { isInUS } from './geography.js';
+import {
+  MEASURED_ELEVATION_RANGE_M,
+  MEASURED_RANGES,
+  selectMeasuredReading,
+  valueInRange,
+  type MeasuredReading
+} from './measuredNearby.js';
+import { FRESH_MAX_AGE_MINUTES } from './metarStation.js';
+import { describeMetarWeather, metarWindText } from './metarText.js';
+import { hasText } from './noaaForecastPeriod.js';
+import { distanceText, elevationText, observedText, temperatureText } from './stationReadingText.js';
+import { zoneNameFromCoords } from './timezone.js';
+import { singleLineText } from './upstreamText.js';
+
+/** The oldest report shown: the limit up to which `source: "metar"` calls a report fresh. */
+export const AIRPORT_MAX_AGE_MS = FRESH_MAX_AGE_MINUTES * 60_000;
+/**
+ * The most that the section waits for the report, in milliseconds. On 2027-01-01, 17 of 19 answers took at most 0.6 s and
+ * two took 3.5 s and more. Such a late one is left out and serves the next call from the cache.
+ */
+export const AIRPORT_WAIT_MS = 2_000;
+const KMH_PER_KNOT = 1.852;
+
+/**
+ * Whether a report is asked for below a model answer for this point. Not in the box of the US when the country is the US or is
+ * not known: the answers there stay with NOAA. Not at open sea (a zone `Etc/…`) either, unless a country is known. A
+ * request filter, never a claim (G53).
+ */
+export function isAirportReportAsked(latitude: number, longitude: number, countryCode: unknown): boolean {
+  const code = typeof countryCode === 'string' ? countryCode.toLowerCase() : '';
+  if (isInUS(latitude, longitude)) return code !== '' && code !== 'us' && code !== 'pr';
+  return code !== '' || !zoneNameFromCoords(latitude, longitude).startsWith('Etc/');
+}
+
+/** One station's newest report as a reading, or `undefined` without a plausible temperature. */
+function readingOf(report: MetarObservation): StationReading | undefined {
+  const temperatureC = valueInRange(report.temp, MEASURED_RANGES.temperature);
+  if (temperatureC === undefined) return undefined;
+  const elevationM = valueInRange(report.elev, MEASURED_ELEVATION_RANGE_M);
+  const dewPointC = valueInRange(report.dewp, { min: -90, max: temperatureC });
+  return {
+    stationId: report.icaoId,
+    name: report.name,
+    latitude: report.lat,
+    longitude: report.lon,
+    ...(elevationM === undefined ? {} : { elevationM }),
+    observedAtMs: report.obsTime * 1000,
+    temperatureC,
+    ...(dewPointC === undefined ? {} : { dewPointC })
+  };
+}
+
+export interface AirportReading {
+  reading: MeasuredReading;
+  report: MetarObservation;
+}
+
+/**
+ * The report to show, or `null`, by the limits of every measured section.
+ *
+ * @param elevationM The elevation of the main answer, untrusted. Without a finite number nothing is chosen.
+ * @param mainTemperatureC The unrounded temperature of the main answer in °C, untrusted.
+ */
+export function selectAirportReport(
+  reports: readonly MetarObservation[],
+  latitude: number,
+  longitude: number,
+  elevationM: unknown,
+  nowMs: number,
+  mainTemperatureC: unknown
+): AirportReading | null {
+  const newest = new Map<string, MetarObservation>();
+  for (const report of reports) {
+    if (report.obsTime > (newest.get(report.icaoId)?.obsTime ?? -Infinity)) newest.set(report.icaoId, report);
+  }
+  const readings = [...newest.values()].flatMap((report) => readingOf(report) ?? []);
+  const reading = selectMeasuredReading(
+    readings, latitude, longitude, elevationM, nowMs, mainTemperatureC, AIRPORT_MAX_AGE_MS
+  );
+  const report = reading === null ? undefined : newest.get(reading.stationId);
+  return reading === null || report === undefined ? null : { reading, report };
+}
+
+/** The wind, when its speed is plausible. An implausible gust or direction is left out. */
+function windText(report: MetarObservation, prefs: UnitPreferences): string | undefined {
+  const isSpeed = (knots: unknown): boolean =>
+    typeof knots === 'number' && valueInRange(knots * KMH_PER_KNOT, MEASURED_RANGES.wind) !== undefined;
+  if (!isSpeed(report.wspd)) return undefined;
+  const isDirection = typeof report.wdir !== 'number' || valueInRange(report.wdir, MEASURED_RANGES.direction) !== undefined;
+  return metarWindText(
+    { wspd: report.wspd, wgst: isSpeed(report.wgst) ? report.wgst : null, wdir: isDirection ? report.wdir : undefined },
+    prefs
+  );
+}
+
+/**
+ * The section text, with no blank line at either end. Every line is a list item (G233). A value that the report did not
+ * give gets no line, and no line ever says that there was no rain or cloud.
+ *
+ * @param timezone The point's IANA zone; an unknown one falls back to UTC.
+ */
+export function formatAirportSection({ reading, report }: AirportReading, prefs: UnitPreferences, timezone: string): string {
+  const { temperatureC, dewPointC } = reading;
+  const decimalsOf = (celsius: number): number => (Number.isInteger(celsius) ? 0 : 1);
+  const name = singleLineText(reading.name) ?? reading.stationId;
+  const station = name === reading.stationId ? name : `${name} (${reading.stationId})`;
+  const height = reading.elevationM === undefined ? '' : `, elevation ${elevationText(reading.elevationM, prefs)}`;
+  const lines = [
+    `- **Station:** ${station}, ${distanceText(reading.distanceKm, prefs)}${height}`,
+    `- **Time of the report:** ${observedText(reading, prefs, timezone)}`,
+    `- **Temperature:** ${temperatureText(temperatureC, prefs, decimalsOf(temperatureC))}`
+  ];
+  if (dewPointC !== undefined) lines.push(`- **Dew point:** ${temperatureText(dewPointC, prefs, decimalsOf(dewPointC))}`);
+  const wind = windText(report, prefs);
+  if (wind !== undefined) lines.push(`- **Wind:** ${wind}`);
+  const weather = hasText(report.wxString) ? singleLineText(describeMetarWeather(report.wxString)) : undefined;
+  if (weather !== undefined) lines.push(`- **Weather:** ${weather}`);
+
+  const isWhole = decimalsOf(temperatureC) === 0 && decimalsOf(dewPointC ?? 0) === 0;
+  const rounding = isWhole ? ' Temperatures in it are rounded to whole degrees Celsius.' : '';
+  return [
+    '## Measured nearby (airport report)',
+    lines.join('\n'),
+    `*One airport's weather report (METAR), separate from the main report above.${rounding} This server did not check the values, and a nearer airport can be missing here. It can differ from conditions at your point.*`,
+    '*Source: NOAA Aviation Weather Center (aviationweather.gov). This server chose the station and converted the units.*'
+  ].join('\n\n');
+}

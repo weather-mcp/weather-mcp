@@ -282,7 +282,7 @@ is refused by name.
 ## get_current_conditions
 
 In TOOLS.md: `### 2. get_current_conditions`, and the sections from `## US Drought Monitor line` to
-`## Station reports in 48 more countries`.
+`## Airport report below model values`.
 
 **Sources**
 
@@ -428,6 +428,23 @@ table is in `src/utils/wis2Observations.ts`.
 - A known other country, the open sea, and the US, Canadian and Singapore boxes make no request. A point with no country
   code, in a country outside the table, costs one request and, except in a border strip, no lookup.
 - It shares one country lookup with the measured section above for each answer, a failed one included.
+
+**Airport report below model values**: garnish section, last in the answer, on the Open-Meteo path only. The main report is
+never an airport's unless the caller asks with `source: "metar"`.
+
+- The newest METAR of the nearest airport within 25 km, 200 m and 25 °C (the limits and the choice of `measuredNearby.ts`), at
+  most 90 min old. A station's older report never stands in for its newest one.
+- **Only when Singapore, Canada, the measured section and WIS2 all print nothing.** One of them with text ends this one at once,
+  and its answer stays byte-identical.
+- Not asked: in the box of the US when the country is the US, Puerto Rico or not known, also with `source: "openmeteo"`, and at
+  open sea with no known country. The other four US territories have model answers and get it.
+- One request to aviationweather.gov, two at the date line: a box of 26 km around the 2 dp point, 5 s cap, no retry, 10 min
+  cache, no country lookup. It starts beside the main request. Where a country in `measuredNearby.ts` has a network of its own,
+  where Canada or Singapore is asked, and where NOAA is tried first, it starts only after they gave nothing.
+- 2 s wait, from the main answer or the end of the other sections, and never beyond 6 s after the main answer.
+- A circuit breaker for this use alone. `source: "metar"` and `get_aviation_weather` never meet it.
+- Whole degrees print without a decimal, and the note says that they are rounded. Humidity is not computed. Present weather
+  only when the report names some; nothing may say "dry" or "no rain". No country is claimed: the station's name has it.
 
 ### Details of the get_current_conditions answer
 

@@ -51,7 +51,7 @@ import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { LocationStore } from '../../src/services/locationStore.js';
 import type { NCEIService } from '../../src/services/ncei.js';
-import type { AviationWeatherService } from '../../src/services/aviationWeather.js';
+import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeasuredProvider, StationReading } from '../../src/types/measuredStation.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
@@ -979,6 +979,7 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-measured-'));
     vi.spyOn(OpenMeteoService.prototype, 'getCurrentConditions').mockImplementation(async () => modelAnswer());
     vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('at');
+    vi.spyOn(AviationWeatherService.prototype, 'getAirportReportsNear').mockResolvedValue([]);
     spies = [
       vi.spyOn(FmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
       vi.spyOn(DmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),

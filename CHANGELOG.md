@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_current_conditions` shows the report of a near airport below model values.** Outside the US the answer was a model value, and a measurement came only on request. Where no station of a national weather service is shown, it now ends with the latest report of the nearest airport within 25 km: temperature, dew point, wind and weather, with the distance and the age. For Suva the airport said 26°C at 16.5 km. The main report does not change, and neither do US answers, answers that already show a national station, and `source: "metar"`. A missing section says nothing about the weather. Not in `get_weather_summary`.
+
 ### Fixed
 
 - **`get_alerts` shows the right issue time for new Brazilian warnings.** INMET writes the time of issue in UTC but labels it as Brasília time, so `**Issued:**` was three hours late and could lie in the future. It is now corrected when the read itself proves the fault, which is in about the first two and a half hours after the issue, and the answer says so. Later it is shown as published. The start and end times were always right.

@@ -136,7 +136,7 @@ Every public source that the server reads, what it provides and where. All free,
 
 | Source | Provides | Coverage |
 |--------|----------|----------|
-| [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) | METAR airport observations, TAFs, SIGMETs, G-AIRMETs and pilot reports | Global (G-AIRMETs: contiguous US) |
+| [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) | METAR airport observations (`source="metar"`, and below model values in `get_current_conditions`, for which the request holds a box of about 26 km around the coordinates, rounded to 2 decimal places), TAFs, SIGMETs, G-AIRMETs and pilot reports | Global (G-AIRMETs: contiguous US) |
 | [NOAA SWPC](https://www.swpc.noaa.gov/) | Planetary Kp, NOAA space weather scales, watches and warnings and the OVATION aurora nowcast (get_space_weather) | Global |
 
 ## Fair use

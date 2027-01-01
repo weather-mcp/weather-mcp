@@ -2,9 +2,9 @@
  * The lines that every "measured nearby" station section shares: temperature, precipitation, distance,
  * elevation, wind and the time of the reading, each in the caller's units. Pure, zero I/O.
  *
- * The Canadian section (`swobReadings.ts`) and the section for the European countries and Greenland
- * (`measuredNearby.ts`) import it, so one kind of reading reads the same in both.
- * It knows no provider and imports neither module. The unit bands and rounding go through
+ * The Canadian section (`swobReadings.ts`), the one for the European countries and Greenland (`measuredNearby.ts`),
+ * the WIS2 section and the airport report import it, so one kind of reading reads the same in all.
+ * It knows no provider and imports none of them. The unit bands and rounding go through
  * `displayValue`, so a printed number and a test on it cannot disagree.
  */
 
@@ -54,10 +54,10 @@ function withThousands(value: number): string {
 }
 
 /** Temperature in the preferred unit first and the other in brackets, both from the published °C. */
-export function temperatureText(celsius: number, prefs: UnitPreferences): string {
-  const own = `${fixed(convertTemperatureFromC(celsius, prefs), 1)}${temperatureLabel(prefs)}`;
+export function temperatureText(celsius: number, prefs: UnitPreferences, decimals = 1): string {
+  const own = `${fixed(convertTemperatureFromC(celsius, prefs), decimals)}${temperatureLabel(prefs)}`;
   const otherPrefs: UnitPreferences = { ...prefs, temperature: prefs.temperature === 'F' ? 'C' : 'F' };
-  const other = `${fixed(convertTemperatureFromC(celsius, otherPrefs), 1)}${temperatureLabel(otherPrefs)}`;
+  const other = `${fixed(convertTemperatureFromC(celsius, otherPrefs), decimals)}${temperatureLabel(otherPrefs)}`;
   return `${own} (${other})`;
 }
 
