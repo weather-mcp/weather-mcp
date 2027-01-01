@@ -106,6 +106,13 @@ describe('the gauges near a point', () => {
     expect(shomGaugesNear(GAUGES, 48.8566, 2.3522)).toEqual([]);
   });
 
+  it.each<[number, number]>([[24.999, 1], [25.001, 0], [25.9, 0]])('a gauge %d km away: %d', (km, count) => {
+    // On the equator a distance is an arc of longitude, here with the mean radius of 6371 km.
+    const one: ShomGauge = { id: '1', name: 'ONE', latitude: 0, longitude: (km / 6371) * (180 / Math.PI), network: 'RONIM', working: true };
+    const near = shomGaugesNear([one], 0, 0);
+    expect(near).toHaveLength(count);
+    if (count === 1) expect(near[0]?.distanceKm).toBeCloseTo(km, 6);
+  });
 });
 
 describe('the box and the country', () => {

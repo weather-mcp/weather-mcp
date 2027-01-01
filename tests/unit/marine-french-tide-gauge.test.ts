@@ -145,6 +145,21 @@ describe('the French tide gauge part', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it.each<[string, typeof SILENT]>([
+    ['has an unknown zero', { ...BREST_READINGS, chartZero: false }],
+    ['stands still', { ...parseShomReadings(fixture('cancale-stuck.txt')), station: 'BREST' }],
+  ])('shows the second gauge when the first %s, and asks no third', async (_name, first) => {
+    const s = stub('fr');
+    const third = { ...(GAUGES.find((g) => g.id === '152') as (typeof GAUGES)[number]), id: '999', name: 'THIRD', longitude: -4.79 };
+    s.getGauges.mockResolvedValue([...GAUGES, third]);
+    s.getReadings.mockImplementation(async (id) => (id === '3' ? first : { ...BREST_READINGS, station: 'LE_CONQUET' }));
+    const text = await section(BREST, s.request);
+    expect(text).toContain('- **Gauge:** LE CONQUET, 22.0 km (13.7 mi) W of this point');
+    expect(text).toContain('- **Sea level:** 4.62 m (15.2 ft) above chart zero');
+    expect(text).toMatch(/\*Source: .*RONIM.*\(Shom; Licence Ouverte 2\.0\)\*/);
+    expect(s.getReadings.mock.calls.map(([id]) => id)).toEqual(['3', '152']);
+  });
+
   it('states a failed reading, and is silent about a failed list', async () => {
     const reading = stub('fr');
     reading.getReadings.mockRejectedValue(new Error('x'));
