@@ -63,7 +63,7 @@ import {
   zoneOfAnswer
 } from '../utils/answerClock.js';
 import { isReadable, offsetLabel } from '../utils/unfinishedDay.js';
-import { addCalendarDays, localHourOf, pastMidnightLine, withoutEndedDates } from '../utils/pastDays.js';
+import { addCalendarDays, localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
   poorVisibilityLine,
@@ -2560,7 +2560,7 @@ async function formatOpenMeteoForecast(
     endsBeforeLocalMidnight(zoneNameFromCoords(latitude, longitude), askedMs, days, process.versions.tz)
     ? days + 1
     : days;
-  const received = await openMeteoService.getForecast(
+  const forecast = await openMeteoService.getForecast(
     latitude,
     longitude,
     daysAsked,
@@ -2569,7 +2569,7 @@ async function formatOpenMeteoForecast(
   );
   onCore?.();
 
-  const listsHours = granularity === 'hourly' && !!received.hourly;
+  const listsHours = granularity === 'hourly' && !!forecast.hourly;
 
   // Per-day heat-stress / frostbite lines: gated, garnish, never rejects. Empty
   // (and no extra request) unless a day's high or low passes its gate.
@@ -2577,11 +2577,8 @@ async function formatOpenMeteoForecast(
   let readAtMs: number | undefined;
   const clock = (): number => (readAtMs ??= Date.now());
   const thermalLines = thermalStress
-    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, received, prefs, clock, { askedMs, daysAsked })
+    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs, clock, { askedMs, daysAsked })
     : new Map<string, string>();
-  const nowMs = clock();
-  // The hourly list drops a day that ended on the way by its rows, below.
-  const forecast = listsHours ? received : withoutEndedDates(received, askedMs, nowMs, readableTimezone(received.timezone, latitude, longitude));
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -2591,7 +2588,8 @@ async function formatOpenMeteoForecast(
   }
   // One zone for the whole answer, always one that can be read. The hourly list starts at the running hour, so there
   // the offset of the answer decides where the name cannot be read. The heat and cold resolver above does the same for
-  // its own answer. The offset of a stored answer is the one of its arrival.
+  // its own answer. The offset of a stored answer is the one of its arrival. The clock is read after the wait.
+  const nowMs = clock();
   const timezone = listsHours
     ? clockZoneOfAnswer(forecast.timezone, forecast.utc_offset_seconds, latitude, longitude, forecast.receivedAt ?? nowMs)
     : readableTimezone(forecast.timezone, latitude, longitude);
@@ -2872,8 +2870,7 @@ async function formatOpenMeteoForecast(
       output += `\n`;
     }
 
-    // With no day left, the line at the top says it.
-    output += numDays === 0 ? (shown > 0 ? NO_FORECAST_VALUES_LINE : '') : missingRowsLine(listedDays - numDays, 'day');
+    output += numDays === 0 ? NO_FORECAST_VALUES_LINE : missingRowsLine(listedDays - numDays, 'day');
 
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
@@ -3093,7 +3090,8 @@ function overallAgreementLine(
   const partial = assessable.filter(d => !d.precipitationCompared).length;
   if (partial > 0) {
     return `**Model agreement:** ${partialBasisSummary('models', partial, assessable.length,
-      `${good} good, ${moderate} moderate, ${low} low`)} (${spreadText}).\n`;
+      `${good} good, ${moderate} moderate, ${low} low`,
+      assessable.some(d => !d.precipitationCompared && d.precipitation.kindsDiffer))} (${spreadText}).\n`;
   }
 
   let summary: string;
@@ -3123,9 +3121,9 @@ function overallAgreementLine(
 }
 
 /** The summary of a range in which some or all days could be compared on temperature alone. */
-function partialBasisSummary(who: string, partial: number, total: number, counts: string): string {
+function partialBasisSummary(who: string, partial: number, total: number, counts: string, countsKinds = false): string {
   return `Not known for the whole. Precipitation could not be compared on ${partial} of ${total} ${plural(total, 'day', 'days')} ` +
-    `because too few ${who} gave an amount; there the word is for temperature only. By day: ${counts}`;
+    `because too few ${who} gave an amount; there the word ${countsKinds ? 'does not count the amounts' : 'is for temperature only'}. By day: ${counts}`;
 }
 
 /** The label of a day whose date cannot be read, as in the daily forecast. The day's values stay. */
@@ -3172,9 +3170,9 @@ function summaryDayLine(
   const highs = rangeText(day.temperature.high.min, day.temperature.high.max, tempU);
   const models = shortCount(day.participantCount, day.totalModels, 'model');
   const difference = precipitationDifference(day.precipitation);
-  const basis = difference
-    ? `, ${difference}`
-    : shortBasis(day.precipitationCompared, modelsWithAmount(day));
+  const basis = !difference
+    ? shortBasis(day.precipitationCompared, modelsWithAmount(day))
+    : `, ${difference}${day.precipitationCompared ? '' : `; amounts not known (${modelsWithAmount(day)})`}`;
   return `- **${label}:** ${conditions}, high ${highs}${models} — ${day.agreement} agreement${basis}\n`;
 }
 
@@ -3225,7 +3223,7 @@ function standardDayBlock(
     agreementLine += `${named ? ';' : ' —'} ${difference}`;
   }
   if (!day.precipitationCompared) {
-    agreementLine += ` (temperature only; agreement on precipitation is not known, because ${modelsWithAmount(day)})`;
+    agreementLine += ` (${difference ? 'agreement on the amounts' : 'temperature only; agreement on precipitation'} is not known, because ${modelsWithAmount(day)})`;
   }
   output += `${agreementLine}\n`;
 
@@ -3284,8 +3282,9 @@ function standardDayBlock(
   } else {
     output += '**Conditions:** not given\n';
   }
+  // Only beside an amount above zero, here and in the ensemble view.
   output += coldRainSpreadLine(
-    isRainCode(day.bestMatch?.code) || day.conditions.perModel.some(({ code }) => isRainCode(code)),
+    precip.wetCount > 0 && (isRainCode(day.bestMatch?.code) || day.conditions.perModel.some(({ code }) => isRainCode(code))),
     Math.max(high.max, day.bestMatch?.high ?? -Infinity),
     prefs
   );
@@ -3611,9 +3610,12 @@ function ensembleDayBlock(
   } else {
     output += '**Conditions:** not given\n';
   }
-  // Only where the lines above name rain: by the control run, or by the quarter of the members that is named.
+  // Only where the lines above name rain: for the control run, or as the first or second kind of the members. That kind
+  // holds freezing rain too, whose words say it already.
+  const { bucket, runnerUp } = day.conditions;
   output += coldRainSpreadLine(
-    isRainCode(day.control?.code) || (day.codes.length > 0 && day.codes.filter(isRainCode).length >= day.codes.length * 0.25),
+    precip.wetCount > 0 &&
+      (isRainCode(day.control?.code) || ([bucket, runnerUp?.bucket].includes('rain') && day.codes.some(isRainCode))),
     Math.max(high.max, day.control?.high ?? -Infinity),
     prefs
   );

@@ -654,9 +654,9 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
-          const { weather_code: codes, temperature_2m: degrees } = weatherData.hourly;
+          const { weather_code: codes, temperature_2m: degrees, precipitation: amounts } = weatherData.hourly;
           output += coldRainHoursNote(
-            Array.from({ length: maxObservations }, (_, i) => i).filter(i => isRainInTheCold(codes?.[i], degrees?.[i], prefs)).length,
+            Array.from({ length: maxObservations }, (_, i) => i).filter(i => (amounts?.[i] ?? 0) > 0 && isRainInTheCold(codes?.[i], degrees?.[i], prefs)).length,
             prefs,
             true
           );
@@ -793,14 +793,15 @@ export async function handleGetHistoricalWeather(
               output += `- **Average Temperature:** ${Math.round(meanTemp)}${tempU}\n`;
             }
 
+            const precipitationSum = weatherData.daily.precipitation_sum?.[i];
             const dailyWeatherCode = weatherData.daily.weather_code?.[i];
             if (dailyWeatherCode != null) {
               output += `- **Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
-              const coldRain = coldRainPastDayLine(dailyWeatherCode, highTemp, prefs);
+              // Only beside an amount above zero, as in the hourly rows.
+              const coldRain = (precipitationSum ?? 0) > 0 ? coldRainPastDayLine(dailyWeatherCode, highTemp, prefs) : '';
               if (coldRain) output += `- ${coldRain}`;
             }
 
-            const precipitationSum = weatherData.daily.precipitation_sum?.[i];
             if (precipitationSum != null) {
               output += `- **Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
             }

@@ -27,7 +27,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`compare_models` says when the models differ on rain or snow.** Such a day could read `Agreement: Good`. It now says `some models give rain and others snow`, and its word is no better than `Moderate`.
 - **Rain far below freezing is explained in more places**: in past weather from the archive, by day and by hour, and in `compare_models` and `ensemble_spread` when every high of the day is that low.
 - **Hourly lists no longer end at 10 PM after the clocks go back.** When the clock went back inside the range, the last hour of the last day was missing in `get_forecast` and `get_air_quality`. It is now there, with no more requests. With all the days that the source has, 16 or 7, a line says that the hour is missing.
-- **A daily forecast that arrives just after midnight starts with the new day.** When midnight passed while the answer from Open-Meteo was on its way, the day that had ended was still shown.
 
 ### Changed
 

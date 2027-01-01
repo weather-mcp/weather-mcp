@@ -231,12 +231,9 @@ export function amountsDifferWidely(amounts: readonly number[], precipUnit: 'inc
   return max >= displayValue(min * 3, 2) && displayValue(max - min, 2) >= (precipUnit === 'mm' ? 5 : 0.2);
 }
 
-/**
- * True when some models name rain and others snow. A thunderstorm names neither. Only models with a measurable amount
- * are handed in: a code for a trace says too little.
- */
-function kindsDiffer(codes: readonly (number | null | undefined)[]): boolean {
-  const kinds = new Set(codes.flatMap(code => (code == null ? [] : [weatherCodeBucket(code)])));
+/** True when some of the codes name rain and others snow. A thunderstorm names neither. */
+function kindsDiffer(codes: readonly number[]): boolean {
+  const kinds = new Set(codes.map(weatherCodeBucket));
   return kinds.has('rain') && kinds.has('snow');
 }
 
@@ -316,7 +313,10 @@ export interface PrecipitationComparison {
   lightCount: number;
   /** All compared models are wet and their amounts are far apart (`amountsDifferWidely`): never `Good`. */
   amountsDiffer: boolean;
-  /** Of the compared models with a measurable amount, some name rain and others snow: never `Good`. */
+  /**
+   * Of the models that the Conditions line names, with or without a high, some give rain and others snow: never `Good`.
+   * One whose own amount is under the threshold does not count; one without an amount does.
+   */
   kindsDiffer: boolean;
   /** Undefined when no participating model published a probability value that day (e.g. UKMO, every day). */
   probability?: StatSummary;
@@ -351,7 +351,7 @@ export interface DayComparison {
   precipitation: PrecipitationComparison;
   wind: WindComparison;
   conditions: ConditionsComparison;
-  /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
+  /** Based on the daily high and precipitation, or on the high and `kindsDiffer` when `precipitationCompared` is false. */
   agreement: AgreementLabel;
   /** Models that gave a high and an amount: only these amounts count for the agreement. */
   comparedAmounts: number;
@@ -501,8 +501,9 @@ function buildDay(
   const comparedWet = compared.filter(v => v.value >= threshold).length;
   const amountsDiffer = precipitationCompared && comparedWet === compared.length &&
     amountsDifferWidely(compared.map(v => v.value), precipUnit);
-  const rainOrSnow = precipitationCompared &&
-    kindsDiffer(compared.filter(v => v.value >= threshold).map(v => bag.code[v.model][index]));
+  const rainOrSnow = kindsDiffer(
+    codeValues.filter(({ model }) => (bag.precip[model][index] ?? Infinity) >= threshold).map(({ value }) => value)
+  );
 
   const precipitation: PrecipitationComparison = {
     wetCount,
@@ -527,7 +528,7 @@ function buildDay(
   const conditions = buildConditionsConsensus(codeValues, models);
   const agreement = precipitationCompared
     ? computeAgreement(band, comparedWet, compared.length, amountsDiffer || rainOrSnow)
-    : computeAgreement(band, 0, 0, false);
+    : computeAgreement(band, 0, 0, rainOrSnow);
 
   const bestMatchHighVal = bag.bestMatchHigh[index];
   const bestMatch: BestMatchDay | null =

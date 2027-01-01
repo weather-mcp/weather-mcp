@@ -63,8 +63,9 @@ km, else normals computed from Open-Meteo.
 They exclude each other and are daily only.
 
 - `Good` agreement is never given when all models are wet and their amounts are far apart (three times and 5 mm or 0.2 in).
-- Nor when some of the models with a measurable amount name rain and others snow (`compare_models`). The day then says so
-  beside its word. A thunderstorm names neither, and freezing rain counts as rain.
+- Nor when some of the models named under Conditions give rain and others snow (`compare_models`), also when one has no
+  high or no amount. The day then says so beside its word. A model with an amount under the threshold does not count
+  here, a thunderstorm is neither, and freezing rain counts as rain.
 - Models or members with rain or snow in their weather code and an amount under the threshold are named on the
   precipitation line from a tenth of the set, so that it does not contradict the conditions line.
 
@@ -120,13 +121,12 @@ request, but a failure is one stated line. A validation error with minutely, sea
   line never says that a place is safe, and its absence says nothing. Past
   weather from the archive has it too: by day from the code and the high, by hour as a count of the shown hours. In
   `compare_models` and `ensemble_spread` it stands only when every high is at or under the limit and rain is named: by
-  the blend or a model, by the control run, or by a quarter of the members. Not in their `summary` lines, which show no
+  the blend or a model, by the control run, or by one of the kinds printed for the members. Past weather and these two views need
+  an amount above zero on the same day or hour. Not in their `summary` lines, which show no
   amount. The minutely view names no kind of precipitation.
 - *Today, late in the day* (Open-Meteo daily list): from 18:00 at the place, a line under today's heading says that the
   values are for the whole day. The hour is of this project. NOAA and MET Norway count only what is ahead, so there is
   no such line.
-- *Midnight on the way* (Open-Meteo daily list): a day that ended since the request is left out, and the line on fewer
-  days stands at the top, also when none is left. No second request. Not in `compare_models` and `ensemble_spread`.
 - *Sunrise, sunset and daylight*: from Open-Meteo on its daily list. NWS sends none, so the NOAA daily list has them
   only with `include_astronomy`, computed here, once per date. They are counted from solar noon, so a sunset after
   midnight belongs to the day before and has `(next day)`. A polar day or night has one line. On a day beside the polar

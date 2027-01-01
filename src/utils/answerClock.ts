@@ -16,8 +16,8 @@
  */
 
 import { DateTime, IANAZone } from 'luxon';
-import { dayHours, isOnClockOf } from './pastClock.js';
-import { addCalendarDays, localHourOf } from './pastDays.js';
+import { dayHours, dayStart, isOnClockOf } from './pastClock.js';
+import { addCalendarDays, localDateOf, localHourOf } from './pastDays.js';
 import { formatWallClockDate } from './timezone.js';
 import { isReadable } from './unfinishedDay.js';
 import { presentZone } from './zoneRules.js';
@@ -268,13 +268,16 @@ export function hoursOfRequest<T extends { time: string[] }>(
  * inside the range (Adelaide). In a zone of whole hours it happens only there too: after the change the source's day ends
  * at 10 PM. False for a zone that cannot be read. Read with the offset of now, which the source uses, and with
  * the one at the start of today, so that the request, and with it the stored answer, stays the same after the clock went back.
+ * That start is the first of two midnights (the Azores).
  */
 export function endsBeforeLocalMidnight(zone: unknown, nowMs: number, days: number, zoneData: string | undefined): boolean {
   if (typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return false;
   const offsetAt = (ms: number): number => IANAZone.create(presentZone(zone, ms, zoneData)).offset(ms);
-  const today = DateTime.fromMillis(nowMs, { zone }).startOf('day');
-  const end = today.plus({ days }).toMillis() - 1;
-  return [nowMs, today.toMillis()].some(asked => offsetAt(end) < Math.trunc(offsetAt(asked) / 60) * 60);
+  const today = localDateOf(nowMs, zone);
+  const next = today && addCalendarDays(today, days);
+  if (!today || !next) return false;
+  const end = offsetAt(dayStart(next, zone) - 1);
+  return [nowMs, dayStart(today, zone)].some(asked => end < Math.trunc(offsetAt(asked) / 60) * 60);
 }
 
 /**
