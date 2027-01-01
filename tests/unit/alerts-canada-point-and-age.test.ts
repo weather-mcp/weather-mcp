@@ -100,6 +100,17 @@ describe('a list of Canadian alerts that is longer than the limit', () => {
     }
   });
 
+  it('says at summary that the counts hold the areas nearby too, and the colours for the point', async () => {
+    const near = ['a', 'b'].map(name => copy(NEARBY, name, { risk_colour_en: 'Red' }));
+    const own = (colour: unknown): GeoMetAlertFeature => copy(LOCAL, `own ${String(colour)}`, { risk_colour_en: colour });
+    const summary = (list: GeoMetAlertFeature[]): Promise<string> => ask(FORT_MCMURRAY, list, 'summary');
+    expect(await summary([...near, own('Yellow')])).toContain('km**\n\n*The counts below are for all 3 alerts. For this point: 1 Yellow.*\n\n**By type:**');
+    expect(await summary([...near, own('Yellow'), own('Red')])).toContain('for all 4 alerts. For this point: 1 Red, 1 Yellow.*');
+    expect(await summary([...near, own(null)])).toContain('*The counts below are for all 3 alerts.*');
+    expect(await summary(near)).toContain('*The counts below are for the areas nearby, not for this point.*\n\n**By type:**');
+    expect(await summary([own('Yellow')])).not.toContain('The counts below');
+  });
+
   it('names at summary what it named before, and what is for the point or kept for its event beside it', async () => {
     vi.setSystemTime('2027-01-02T02:10:00Z');
     const list = [

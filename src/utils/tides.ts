@@ -44,8 +44,11 @@ export const WATER_LEVEL_MAX_ROWS = 2000;
 export const WATER_LEVEL_MAX_AGE_HOURS = 3;
 /** Forward window of the tide list. */
 export const TIDE_WINDOW_HOURS = 48;
-/** The last line of a tide list, observed or modelled, whose source had a value missing. */
+/** The last line of the modelled tide list when an hour has no value. */
 export const TIDE_GAP_LINE = 'Some hours have no value, so a high or low water may be missing here.';
+
+/** The same for the official list, where a row could not be read: it has highs and lows, not hours. */
+const TIDE_ROW_SKIPPED_LINE = 'Some entries could not be read, so a high or low water may be missing here.';
 /** A reading stamped later than now plus this is refused (clock skew). */
 export const COOPS_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
@@ -498,7 +501,7 @@ export function formatTideLines(
     ...inWindow.map(
       (p) => `- ${p.kind === 'H' ? 'High' : 'Low'}: ${formatInstant(p.timeMs, timezone)}, ${formatHeight(p.feet)}`
     ),
-    ...(rowsSkipped ? [TIDE_GAP_LINE] : []),
+    ...(rowsSkipped ? [TIDE_ROW_SKIPPED_LINE] : []),
   ];
   return formatPartBlock('tide', lines);
 }

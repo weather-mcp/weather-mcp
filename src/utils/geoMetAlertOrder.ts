@@ -218,6 +218,15 @@ export function geoMetColourCounts(alerts: readonly GeoMetAlertFeature[]): Array
     .filter(({ count }) => count > 0);
 }
 
+/** The line above the counts at detail="summary" when some of the alerts are for areas nearby, or `''`. */
+export function geoMetCountScope(alerts: readonly GeoMetAlertFeature[], latitude: number, longitude: number): string {
+  const here = alerts.filter(alert => countsForPoint(alert, latitude, longitude));
+  if (here.length === alerts.length) return '';
+  if (here.length === 0) return '*The counts below are for the areas nearby, not for this point.*\n\n';
+  const colours = geoMetColourCounts(here).map(({ colour, count }) => `${count} ${colour}`).join(', ');
+  return `*The counts below are for all ${alerts.length} alerts.${colours === '' ? '' : ` For this point: ${colours}.`}*\n\n`;
+}
+
 /** What the line for the alerts not shown says about them: " (1 Red, 2 Yellow)". The area of none of them holds the point. */
 export function geoMetLeftOut(alerts: readonly GeoMetAlertFeature[]): string {
   const colours = geoMetColourCounts(alerts).map(({ colour, count }) => `${count} ${colour}`).join(', ');

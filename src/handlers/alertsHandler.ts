@@ -130,7 +130,7 @@ import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, N
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
-import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, arrangeGeoMetAlerts, countsForPoint, geoMetCountLine, geoMetLeftOut, isForPointZone, isKeptForEvent, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
+import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, arrangeGeoMetAlerts, countsForPoint, geoMetCountLine, geoMetCountScope, geoMetLeftOut, isForPointZone, isKeptForEvent, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { distanceToRingAcrossAntimeridianKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -4568,6 +4568,7 @@ async function handleGeoMetAlerts(
         const alertType = geoMetAlertType(alert) || 'other';
         byType.set(alertType, (byType.get(alertType) ?? 0) + 1);
       }
+      output += geoMetCountScope(alerts, resolved.latitude, resolved.longitude);
       output += `**By type:** ${[...byType.entries()]
         .map(([alertType, count]) => `${capitalize(alertType)}: ${count}`)
         .join(' | ')}\n`;
