@@ -183,7 +183,7 @@ describe('getCoverageStart says when no recent strike has come in', () => {
     client.emit('close');
     client.emit('connect');
     vi.setSystemTime(T0 + 49 * MINUTE);
-    expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection', firstWatchedAt: new Date(T0) } });
+    expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection', silenceFrom: new Date(T0) } });
   });
 
   it('keeps a recent strike when a message is refused after it', async () => {
@@ -215,6 +215,7 @@ describe('getCoverageStart says when no recent strike has come in', () => {
 const NO_RECENT_DATA = '## ⚪ Safety Status: UNKNOWN (NO RECENT DATA)';
 const LIMITED = '## 🟢 Safety Status: SAFE (LIMITED DATA)';
 const SAFE = '## 🟢 Safety Status: SAFE';
+const JUST_STARTED = '## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)';
 
 const SILENT_MESSAGE =
   'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area this ' +
@@ -576,11 +577,12 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     const { report, send } = await arrange();
     vi.setSystemTime(T0 + 180 * MINUTE);
     send({ ...NEW_YORK, time: Date.now() });
-    expectNoRecentData(await report(T0 + 60 * MINUTE), {
-      covered: '0.2 of the requested 60', since: '2026-06-15T18:59:50.000Z', cause: 'clock'
+    expect(headingOf(await report(T0 + 60 * MINUTE))).toBe(JUST_STARTED);
+    expectNoRecentData(await report(T0 + 76 * MINUTE), {
+      covered: '16.2 of the requested 60', since: '2026-06-15T18:59:50.000Z', cause: 'clock'
     });
     send({ ...NEW_YORK, time: Date.now() });
-    expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(LIMITED);
+    expect(headingOf(await report(T0 + 77 * MINUTE))).toBe(LIMITED);
     vi.setSystemTime(T0 + 110 * MINUTE);
     send({ ...NEW_YORK, time: Date.now() });
     expect(headingOf(await report(T0 + 120 * MINUTE))).toBe(SAFE);
@@ -610,9 +612,12 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
       }
       const text = await report(T0 + minute * MINUTE);
       // The changed clock is noticed at minute 61, and the watch starts again there
+      if (minute === 61) {
+        expect(headingOf(text)).toBe(JUST_STARTED);
+        continue;
+      }
       expectNoRecentData(text, {
-        form, since: '2026-06-15T19:01:00.000Z',
-        ...(minute === 61 ? { covered: '0.0 of the requested 60', cause: 'clock' } : { covered: '60.0 of the requested 60' })
+        form, since: '2026-06-15T19:01:00.000Z', covered: '60.0 of the requested 60'
       });
     }
 
@@ -678,19 +683,21 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     expect('noRecentStrike' in coverage).toBe(false);
   });
 
-  it('comes before a reconnect, once the area was watched for 30 minutes again', async () => {
+  it('comes before a reconnect, once the area was watched for 15 minutes again', async () => {
     const { client, report } = await arrange();
     vi.setSystemTime(T0 + 40 * MINUTE);
     client.emit('close');
     client.emit('connect');
     const soon = await report(T0 + 46 * MINUTE);
-    expect(headingOf(soon)).toBe(LIMITED);
+    expect(headingOf(soon)).toBe(JUST_STARTED);
     expect(soon).toContain('spans 6.0 of the requested 60 minutes (since 2026-06-15T18:40:00.000Z)');
     expect(soon).toContain('feed dropped and was re-established.');
-    const later = await report(T0 + 71 * MINUTE);
-    expectNoRecentData(later, {
-      covered: '31.0 of the requested 60', since: '2026-06-15T18:40:00.000Z', cause: 'reconnect'
-    });
+    // The silence of before the reconnect goes on
+    for (const minute of [56, 71]) {
+      expectNoRecentData(await report(T0 + minute * MINUTE), {
+        covered: `${minute - 40}.0 of the requested 60`, since: '2026-06-15T18:40:00.000Z', cause: 'reconnect'
+      });
+    }
   });
 
   it.each(['silent', 'refused'] as const)(

@@ -66,7 +66,7 @@ async function arrange() {
     vi.setSystemTime(at);
     for (let i = 0; i <= 10_000; i++) send({ ...NEW_YORK, lon: NEW_YORK.lon + i * 1e-6 });
   };
-  return { service, answer, handleGetLightningActivity, handleGetWeatherSummary, report, summary, send, lose, reconnect, overflow };
+  return { client, service, answer, handleGetLightningActivity, handleGetWeatherSummary, report, summary, send, lose, reconnect, overflow };
 }
 
 const headingOf = (text: string): string | undefined => text.split('\n').find(line => line.includes('Safety Status:'));
@@ -212,17 +212,18 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     arranged[cause](T0 + MINUTE);
     const text = await arranged.report(T0 + 3 * MINUTE);
     expect(headingOf(text)).toBe(JUST_STARTED);
-    expect(text).toContain('The watch of this area covers only 2.0 minutes');
+    expect(text).toContain(`watch of this area covers only ${cause === 'reconnect' ? '2.0' : '3.0'} minutes`);
     // The reason stays the real one
     expect(text).toContain(cause === 'reconnect' ? 'feed dropped and was re-established.' : 'at most 10,000 strikes');
-    // 15 minutes after the first watch, not after the reconnect or the removed strike
-    expect(headingOf(await arranged.report(T0 + 15 * MINUTE))).toBe(LIMITED);
+    // Removed strikes are no break in the watch, a new connection is
+    expect(headingOf(await arranged.report(T0 + 15 * MINUTE))).toBe(cause === 'reconnect' ? JUST_STARTED : LIMITED);
+    expect(headingOf(await arranged.report(T0 + 16 * MINUTE))).toBe(LIMITED);
   });
 
-  it.each(['reconnect', 'overflow'] as const)('a place watched for 40 minutes keeps its heading after a %s', async cause => {
+  it('a place watched for 40 minutes keeps its heading after a full buffer', async () => {
     const arranged = await arrange();
     await arranged.report(T0 + 10_000);
-    arranged[cause](T0 + 40 * MINUTE);
+    arranged.overflow(T0 + 40 * MINUTE);
     const text = await arranged.report(T0 + 42 * MINUTE);
     expect(headingOf(text)).toBe(LIMITED);
     expect(text).toContain('spans 2.0 of the requested 60 minutes');
@@ -246,15 +247,16 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     vi.setSystemTime(T0 + 40 * MINUTE);
     await service.prewarmLocation(SEATTLE.latitude, SEATTLE.longitude, 100);
     (cause === 'reconnect' ? reconnect : overflow)(T0 + 41 * MINUTE);
-    const first = (latitude: number): number | undefined => {
+    const from = (latitude: number): number | undefined => {
       const bound: CoverageStartBound = {};
-      service.getCoverageStart(latitude, SEATTLE.longitude, 100, bound);
-      return bound.firstWatchedAt?.getTime();
+      const start = service.getCoverageStart(latitude, SEATTLE.longitude, 100, bound);
+      return (bound.watchedFrom ?? start)?.getTime();
     };
-    expect(first(49.6062)).toBe(T0);
-    expect(first(SEATTLE.latitude)).toBe(T0 + 40 * MINUTE);
+    const again = T0 + 41 * MINUTE;
+    expect(from(49.6062)).toBe(cause === 'reconnect' ? again : T0);
+    expect(from(SEATTLE.latitude)).toBe(cause === 'reconnect' ? again : T0 + 40 * MINUTE);
     expect(headingOf(await report(T0 + 43 * MINUTE))).toBe(JUST_STARTED);
-    expect(headingOf(await report(T0 + 55 * MINUTE))).toBe(LIMITED);
+    expect(headingOf(await report(T0 + 56 * MINUTE))).toBe(LIMITED);
   });
 
   /** `lost` and `back` in minutes after the first watch. */
@@ -263,53 +265,154 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     reconnect(T0 + back * MINUTE);
   };
 
-  it.each(['tool', 'summary'] as const)('an outage is no watched time, and short watches add up (%s)', async path => {
+  it.each(['tool', 'summary'] as const)('a new connection starts the 15 minutes anew, and the text says why (%s)', async path => {
     const arranged = await arrange();
     const ask = async (at: number) =>
       path === 'tool' ? arranged.report(at) : (await arranged.summary(at)).content[0].text;
     await ask(T0 + 10_000);
-    outage(arranged, 1, 40);
-    const text = await ask(T0 + 40.2 * MINUTE);
+    vi.setSystemTime(T0 + 39 * MINUTE);
+    arranged.send(north(80));
+    outage(arranged, 40, 45);
+    const text = await ask(T0 + 45.2 * MINUTE);
     expect(headingOf(text)).toBe(JUST_STARTED);
-    expect(text).toContain('The watch of this area covers only 0.2 minutes');
+    expect(text).toContain(
+      '\nThe nearest strike in this report is 80.0 km away. A closer strike may have been missed. The connection to the ' +
+      'lightning feed was lost and the watch began again, so the watch of this area covers only 0.2 minutes, which is too short to ' +
+      'judge nearer lightning. This is not an all-clear.\n'
+    );
     expect(text).toContain('feed dropped and was re-established.');
     expect(text).toContain('### Safety Recommendations\n\n- Look at the sky');
-    outage(arranged, 50, 80);
-    // 1 + 10 minutes before this connection
-    expect(headingOf(await ask(T0 + 83.9 * MINUTE))).toBe(JUST_STARTED);
-    expect(headingOf(await ask(T0 + 84 * MINUTE))).toBe(LIMITED);
+    expect(text).toContain('**Nearest Strike:** 80.0 km away\n');
+    expect(headingOf(await ask(T0 + 59.9 * MINUTE))).toBe(JUST_STARTED);
+    expect(headingOf(await ask(T0 + 60 * MINUTE))).toBe(LIMITED);
   });
 
-  it('the watched time ends with the connection, also when the first tries to return fail', async () => {
-    const arranged = await arrange();
-    await arranged.service.prewarmLocation(SEATTLE.latitude, SEATTLE.longitude, 100);
-    for (const minute of [0.5, 10, 30, 59]) arranged.lose(T0 + minute * MINUTE);
-    arranged.reconnect(T0 + 60 * MINUTE);
-    expect(headingOf(await arranged.report(T0 + 60.2 * MINUTE))).toBe(JUST_STARTED);
-    expect(headingOf(await arranged.report(T0 + 74.4 * MINUTE))).toBe(JUST_STARTED);
-    expect(headingOf(await arranged.report(T0 + 74.5 * MINUTE))).toBe(LIMITED);
-  });
-
-  it.each([14.9, 15, 40])('a place watched for %f minutes before an outage', async minutes => {
+  it('short watches do not add up', async () => {
     const arranged = await arrange();
     await arranged.report(T0 + 10_000);
-    outage(arranged, minutes, 60);
-    expect(headingOf(await arranged.report(T0 + 60 * MINUTE + 1000))).toBe(minutes < 15 ? JUST_STARTED : LIMITED);
+    outage(arranged, 14, 20);
+    outage(arranged, 34, 35);
+    expect(headingOf(await arranged.report(T0 + 49.9 * MINUTE))).toBe(JUST_STARTED);
   });
 
-  it('the tile that was watched least decides after an outage', async () => {
+  it.each([3, 12, 30])('a strike %i km away keeps its level through a new connection', async km => {
     const arranged = await arrange();
-    await arranged.service.prewarmLocation(49.6062, SEATTLE.longitude, 100);
-    vi.setSystemTime(T0 + 30 * MINUTE);
-    await arranged.service.prewarmLocation(SEATTLE.latitude, SEATTLE.longitude, 100);
-    outage(arranged, 35, 60);
-    const from = (latitude: number): number | undefined => {
-      const bound: CoverageStartBound = {};
-      arranged.service.getCoverageStart(latitude, SEATTLE.longitude, 100, bound);
-      return bound.firstWatchedAt?.getTime();
+    await arranged.report(T0 + 10_000);
+    vi.setSystemTime(T0 + 39 * MINUTE);
+    arranged.send(north(km));
+    const before = headingOf(await arranged.report(T0 + 40 * MINUTE));
+    outage(arranged, 41, 45);
+    const text = await arranged.report(T0 + 45.2 * MINUTE);
+    expect(headingOf(text)).toBe(before);
+    expect(before).toMatch(/ELEVATED|HIGH|EXTREME/);
+    expect(text).not.toContain('too short to judge');
+  });
+
+  it.each(['reconnect', 'outage'] as const)('a feed that was silent is not SAFE after the 15 minutes of a new connection (%s)', async cause => {
+    const arranged = await arrange();
+    await arranged.report(T0 + 10_000);
+    expect(headingOf(await arranged.report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
+    outage(arranged, 32, cause === 'outage' ? 40 : 32);
+    const back = cause === 'outage' ? 40 : 32;
+    expect(headingOf(await arranged.report(T0 + (back + 14) * MINUTE))).toBe(JUST_STARTED);
+    const text = await arranged.report(T0 + (back + 16) * MINUTE);
+    expect(headingOf(text)).toBe(NO_RECENT_DATA);
+    expect(covered(text).minutes).toBe(16);
+    arranged.send(NEW_YORK);
+    expect(headingOf(await arranged.report(T0 + (back + 17) * MINUTE))).toBe(LIMITED);
+  });
+
+  it('a full buffer after a new connection keeps the 15 minutes of the connection', async () => {
+    const arranged = await arrange();
+    await arranged.report(T0 + 10_000);
+    outage(arranged, 40, 41);
+    arranged.overflow(T0 + 50 * MINUTE);
+    const text = await arranged.report(T0 + 55 * MINUTE);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain(
+      ' The connection to the lightning feed was lost and the watch began again, so the watch of this area covers only 14.0 minutes, ' +
+      'which is too short to judge by.'
+    );
+    // The coverage block keeps its own minutes and reason
+    expect(text).toContain('spans 5.0 of the requested 60 minutes');
+    expect(text).toContain('*Why: the server keeps at most 10,000 strikes');
+    expect(headingOf(await arranged.report(T0 + 56 * MINUTE))).toBe(LIMITED);
+  });
+
+  it('a full buffer after a sleep: the sentence names the sleep and the minutes since', async () => {
+    const { report, overflow } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 40 * MINUTE);
+    clocks.setApart(T0 + 65 * MINUTE);
+    await report(T0 + 65 * MINUTE + 10_000);
+    overflow(T0 + 74 * MINUTE);
+    const text = await report(T0 + 79 * MINUTE);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain(
+      ' The computer that runs this server slept, or its clock was changed, so the watch of this area covers only 14.0 minutes,'
+    );
+    expect(text).toContain('spans 5.0 of the requested 60 minutes');
+    expect(text).toContain('*Why: the server keeps at most 10,000 strikes');
+  });
+
+  /** The next subscribe is refused for its first tile, as mqtt.js reports it. */
+  const refuseOnce = (client: ReturnType<typeof createFakeMqttClient>): void => {
+    client.subscribe.mockImplementationOnce((topics, cb) => {
+      const packet = { granted: topics.map((_, i) => i === 0 ? 128 : 0) };
+      cb(Object.assign(new Error('Unspecified error'), { packet }), [], packet);
+      return client;
+    });
+  };
+
+  it.each([1, 2])('a tile refused after a reconnect keeps the silence and the reason (%i refusals)', async refusals => {
+    const { client, report, summary, reconnect, send } = await arrange();
+    await report(T0 + 10_000);
+    expect(headingOf(await report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
+    refuseOnce(client);
+    reconnect(T0 + 32 * MINUTE);
+    if (refusals === 2) {
+      refuseOnce(client);
+      expect(headingOf(await report(T0 + 32.5 * MINUTE))).toBe('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
+    }
+    const text = await report(T0 + 33 * MINUTE + 10_000);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain('The connection to the lightning feed was lost and the watch began again');
+    expect(text).not.toContain('first lookup');
+    expect(headingOf(await report(T0 + 49 * MINUTE))).toBe(NO_RECENT_DATA);
+    expect(headingOf((await summary(T0 + 50 * MINUTE)).content[0].text)).toBe(NO_RECENT_DATA);
+    send(NEW_YORK);
+    expect(headingOf(await report(T0 + 51 * MINUTE))).toBe(LIMITED);
+  });
+
+  it('a refused tile loses its silence when the connection is given up', async () => {
+    const { client, service, report, reconnect } = await arrange();
+    await report(T0 + 10_000);
+    refuseOnce(client);
+    reconnect(T0 + 32 * MINUTE);
+    const known = (service as unknown as { geohashFirstSubscribed: Map<string, unknown> }).geohashFirstSubscribed;
+    expect(known.size).toBeGreaterThan(0);
+    await service.disconnect();
+    expect(known.size).toBe(0);
+  });
+
+  it('remembers at most 1,000 tiles, and never drops a tracked one', async () => {
+    const { service, report } = await arrange();
+    await report(T0 + 10_000);
+    const inside = service as unknown as {
+      subscribedGeohashes: Map<string, number>; geohashAttempts: Map<string, number>;
+      geohashFirstSubscribed: Map<string, unknown>;
+      acceptGeohash: (geohash: string, attempt: number) => void; untrackGeohash: (geohash: string) => void;
     };
-    expect(from(49.6062)).toBe(T0 + 25 * MINUTE);
-    expect(from(SEATTLE.latitude)).toBe(T0 + 55 * MINUTE);
+    const tracked = [...inside.subscribedGeohashes.keys()];
+    for (let i = 0; i < 1_100; i++) {
+      inside.subscribedGeohashes.set(`x${i}`, 0);
+      inside.geohashAttempts.set(`x${i}`, 1);
+      inside.acceptGeohash(`x${i}`, 1);
+      inside.untrackGeohash(`x${i}`);
+    }
+    expect(inside.geohashFirstSubscribed.size).toBe(1_000);
+    for (const geohash of [...tracked, 'x1099']) expect(inside.geohashFirstSubscribed.has(geohash)).toBe(true);
+    expect(inside.geohashFirstSubscribed.has('x0')).toBe(false);
   });
 
   it('a place that was dropped from the watch starts again', async () => {
@@ -347,7 +450,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     expect(covered(text).since).toBeGreaterThanOrEqual(T0);
   });
 
-  it('the same in a place watched for 70 minutes: no fresh start, and no whole window', async () => {
+  it('the same in a place watched for 70 minutes: no whole window', async () => {
     const { report, reconnect, send } = await arrange();
     await report(T0 + 10_000);
     vi.setSystemTime(T0 + 70 * MINUTE);
@@ -356,7 +459,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     clocks.setApart(T0 + 70 * MINUTE);
     send(NEW_YORK);
     const text = await report(T0 + 71 * MINUTE);
-    expect(headingOf(text)).toBe(LIMITED);
+    expect(headingOf(text)).toBe(JUST_STARTED);
     expect(covered(text)).toEqual({ minutes: 1, since: T0 + 70 * MINUTE });
   });
 
@@ -380,7 +483,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     const { report, send } = await arrange();
     await report(T0 + 10_000);
     vi.setSystemTime(T0 + 90 * MINUTE);
-    for (const expected of [SAFE, SAFE, LIMITED]) {
+    for (const expected of [SAFE, SAFE, JUST_STARTED]) {
       clocks.setApart(Date.now() + 25_000);
       send(NEW_YORK);
       expect(headingOf(await report(Date.now() + 10_000))).toBe(expected);
@@ -395,7 +498,11 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     expect(headingOf(await report(T0 + 91 * MINUTE))).toBe(SAFE);
     clocks.setApart(T0 + 116 * MINUTE);
     const text = await report(T0 + 116 * MINUTE + 10_000);
-    expect(headingOf(text)).toBe(LIMITED);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain(
+      ' The computer that runs this server slept, or its clock was changed, so the watch of this area covers only 0.2 ' +
+      'minutes, which is too short to judge by. This is not an all-clear.\n'
+    );
     expect(covered(text)).toEqual({ minutes: 0.2, since: T0 + 116 * MINUTE });
     expect(text).toContain(
       '*Why: the computer that runs this server slept, or its clock was changed. Strikes of that time may be ' +
@@ -418,9 +525,10 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     await report(T0 + 10_000);
     expect(headingOf(await report(T0 + 65 * MINUTE))).toBe(NO_RECENT_DATA);
     clocks.setApart(T0 + 75 * MINUTE);
-    const text = await report(T0 + 76 * MINUTE);
+    expect(headingOf(await report(T0 + 75 * MINUTE + 10_000))).toBe(JUST_STARTED);
+    const text = await report(T0 + 91 * MINUTE);
     expect(headingOf(text)).toBe(NO_RECENT_DATA);
-    expect(covered(text).minutes).toBe(0.2);
+    expect(covered(text).minutes).toBe(16);
     expect(text).toContain('*Why the coverage is limited: the computer that runs this server slept');
   });
 
@@ -430,7 +538,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     overflow(T0 + 70 * MINUTE);
     clocks.setApart(T0 + 135 * MINUTE);
     send(NEW_YORK);
-    expect(headingOf(await report(T0 + 136 * MINUTE))).toBe(LIMITED);
+    expect(headingOf(await report(T0 + 136 * MINUTE))).toBe(JUST_STARTED);
   });
 
   it('a clock set back for good: the watch starts again, and goes on', async () => {
@@ -440,7 +548,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     clocks.setApart(T0 - 65 * MINUTE);
     send(NEW_YORK);
     const text = await report(T0 - 60 * MINUTE);
-    expect(headingOf(text)).toBe(LIMITED);
+    expect(headingOf(text)).toBe(JUST_STARTED);
     expect(covered(text)).toEqual({ minutes: 5, since: T0 - 65 * MINUTE });
     vi.setSystemTime(T0 - 6 * MINUTE);
     send(NEW_YORK);
@@ -458,7 +566,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     // The network's time is 10 minutes ahead of this computer now
     send(north(3), 10 * MINUTE);
     const text = await report(T0 + 55 * MINUTE);
-    expect(headingOf(text)).toBe(LIMITED);
+    expect(headingOf(text)).toBe(JUST_STARTED);
     expect(covered(text).minutes).toBe(1);
   });
 
@@ -473,7 +581,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     clocks.setApart(T0 - 38 * MINUTE);
     send(NEW_YORK);
     const text = await report(T0 - 37 * MINUTE);
-    expect(headingOf(text)).toBe(LIMITED);
+    expect(headingOf(text)).toBe(JUST_STARTED);
     expect(covered(text).minutes).toBe(1);
   });
 
@@ -498,7 +606,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     clocks.setApart(Date.now() + step * MINUTE);
     await vi.advanceTimersByTimeAsync(6_000);
     const text = (await pending).content[0].text;
-    expect(headingOf(text)).toBe(NO_RECENT_DATA);
+    expect(headingOf(text)).toBe(JUST_STARTED);
     expect(covered(text)).toEqual({ minutes: 0, since: Date.now() });
     expect(text).toContain(`*Generated: ${new Date().toISOString()}*`);
   });
@@ -508,11 +616,12 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     await report(T0 + 10_000);
     expect(headingOf(await report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
     clocks.setApart(T0 + 21 * MINUTE);
-    expect(headingOf(await report(Date.now() + 10_000))).toBe(NO_RECENT_DATA);
+    expect(headingOf(await report(Date.now() + 10_000))).toBe(JUST_STARTED);
+    expect(headingOf(await report(Date.now() + 16 * MINUTE))).toBe(NO_RECENT_DATA);
     expect(headingOf((await summary(Date.now() + 10_000)).content[0].text)).toBe(NO_RECENT_DATA);
   });
 
-  it('a clock that stays behind through a reconnect: the first watch goes on, and both reasons stand', async () => {
+  it('a clock that stays behind through a reconnect: both reasons stand', async () => {
     const { report, reconnect } = await arrange();
     await report(T0 + 10_000);
     vi.setSystemTime(T0 + 2 * MINUTE);
@@ -621,11 +730,11 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     const { report, summary, send } = await arrange();
     const ask = async (at: number) => path === 'tool' ? report(at) : (await summary(at)).content[0].text;
     await ask(T0 + 10_000);
-    vi.setSystemTime(T0 + 20 * MINUTE);
+    vi.setSystemTime(T0 + 5 * MINUTE);
     clocks.setApart(T0 + 35 * MINUTE);
-    expect(headingOf(await ask(T0 + 35 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
-    clocks.setApart(T0 + 21 * MINUTE);
-    expect(headingOf(await ask(T0 + 21 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    expect(headingOf(await ask(T0 + 35 * MINUTE + 10_000))).toBe(JUST_STARTED);
+    clocks.setApart(T0 + 6 * MINUTE);
+    expect(headingOf(await ask(T0 + 6 * MINUTE + 10_000))).toBe(JUST_STARTED);
     expect(headingOf(await ask(T0 + 22 * MINUTE))).toBe(NO_RECENT_DATA);
     send(NEW_YORK);
     expect(headingOf(await ask(T0 + 23 * MINUTE))).toBe(LIMITED);
@@ -639,19 +748,12 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     send(north(80));
     vi.setSystemTime(T0 + 40 * MINUTE);
     clocks.setApart(T0 + 70 * MINUTE);
-    expect(headingOf(await ask(T0 + 70 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    expect(headingOf(await ask(T0 + 70 * MINUTE + 10_000))).toBe(JUST_STARTED);
     clocks.setApart(T0 + 41 * MINUTE);
-    expect(headingOf(await ask(T0 + 41 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    expect(headingOf(await ask(T0 + 41 * MINUTE + 10_000))).toBe(JUST_STARTED);
+    expect(headingOf(await ask(T0 + 57 * MINUTE))).toBe(NO_RECENT_DATA);
     send(north(80));
-    expect(headingOf(await ask(T0 + 42 * MINUTE))).toBe(LIMITED);
-  });
-
-  it('a silence that was seen goes with a reconnect, as before', async () => {
-    const { report, reconnect } = await arrange();
-    await report(T0 + 10_000);
-    expect(headingOf(await report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
-    reconnect(T0 + 32 * MINUTE);
-    expect(headingOf(await report(T0 + 40 * MINUTE))).toBe(LIMITED);
+    expect(headingOf(await ask(T0 + 58 * MINUTE))).toBe(LIMITED);
   });
 
   it('the silence of one place says nothing about a place that is newer', async () => {
@@ -734,16 +836,32 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     vi.setSystemTime(T0 + 40 * MINUTE);
     send(NEW_YORK);
     clocks.setApart(T0 + 40 * MINUTE - ahead - 10_000);
-    expect(headingOf(await report(T0 + 40 * MINUTE - ahead))).toBe(NO_RECENT_DATA);
-    expect(headingOf(await report(T0 + 42 * MINUTE))).toBe(later);
+    expect(headingOf(await report(T0 + 40 * MINUTE - ahead))).toBe(JUST_STARTED);
+    expect(headingOf(await report(T0 + 56 * MINUTE))).toBe(later);
+  });
+
+  it('a clock that was behind at the reconnect and is right again does not shorten a silence', async () => {
+    const { report, summary, reconnect, send } = await arrange();
+    await report(T0 + MINUTE);
+    vi.setSystemTime(T0 + 2 * MINUTE);
+    clocks.setApart(T0 - 63 * MINUTE);
+    reconnect(Date.now());
+    vi.setSystemTime(T0 - 62 * MINUTE);
+    clocks.setApart(T0 + 3 * MINUTE);
+    expect(headingOf(await report(T0 + 3.2 * MINUTE))).toBe(JUST_STARTED);
+    expect(headingOf(await report(T0 + 19 * MINUTE))).toBe(NO_RECENT_DATA);
+    expect(headingOf((await summary(T0 + 20 * MINUTE)).content[0].text)).toBe(NO_RECENT_DATA);
+    send(NEW_YORK);
+    expect(headingOf(await report(T0 + 21 * MINUTE))).toBe(LIMITED);
   });
 
   it('a silence that no question saw counts when the clock is set back', async () => {
     const { service, report } = await arrange();
     await service.prewarmLocation(SEATTLE.latitude, SEATTLE.longitude, 100);
     vi.setSystemTime(T0 + 40 * MINUTE);
-    clocks.setApart(T0 + 10 * MINUTE);
-    expect(headingOf(await report(T0 + 10 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    clocks.setApart(T0 - 20 * MINUTE);
+    expect(headingOf(await report(T0 - 20 * MINUTE + 10_000))).toBe(JUST_STARTED);
+    expect(headingOf(await report(T0 - 4 * MINUTE))).toBe(NO_RECENT_DATA);
   });
 
   it('a clock change is told inside the 30 minutes that a request for 5 looks back', async () => {

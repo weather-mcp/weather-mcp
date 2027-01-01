@@ -135,7 +135,7 @@ describe('a 2 km lightning request, through the real service', { timeout: 30_000
     expect(heading(await report(SEATTLE, { radius: 2, timeWindow: 5 }))).toBe(SAFE);
   });
 
-  it('is limited after a reconnect, and says why', async () => {
+  it('has just started after a reconnect, and says why', async () => {
     const { client, report } = await arrange();
     await report(SEATTLE, { radius: 2, timeWindow: 5 });
     await vi.advanceTimersByTimeAsync(40 * MINUTE);
@@ -143,7 +143,7 @@ describe('a 2 km lightning request, through the real service', { timeout: 30_000
     client.emit('connect');
     await vi.advanceTimersByTimeAsync(6 * MINUTE);
     const text = await report(SEATTLE, { radius: 2, timeWindow: 5 });
-    expect(heading(text)).toBe(LIMITED);
+    expect(heading(text)).toBe(JUST_STARTED);
     expect(text).toContain('spans 6.2 of the last 30 minutes');
     expect(text).toContain('feed dropped and was re-established.');
   });
