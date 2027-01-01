@@ -78,6 +78,19 @@ describe('the gauge list', () => {
     expect(() => parseShomGauges(body)).toThrow('Shom tide gauge service returned an unusable response');
   });
 
+  it('uses a gauge that comes twice only when both rows name one place, in any order of the rows', () => {
+    const [first, other] = LIST as Array<Record<string, unknown>>;
+    const moved = { ...first, latitude: 10 };
+    for (const rows of [[first, moved, other], [moved, first, other], [first, moved, first, other]]) {
+      const { gauges, damagedRows } = parseShomGauges(rows);
+      expect(gauges.some((g) => g.id === '300')).toBe(false);
+      expect(damagedRows).toBe(rows.length - 2);
+    }
+    for (const rows of [[first, { ...first, state: 'KO' }], [{ ...first, state: 'KO' }, first]]) {
+      expect(parseShomGauges(rows)).toMatchObject({ damagedRows: 1, gauges: [{ id: '300', working: false }] });
+    }
+  });
+
   it('never lets anything but digits into a request path', () => {
     const row = LIST[0] as Record<string, unknown>;
     expect(parseShomGauges([row, { ...row, shom_id: '3/../4' }, { ...row, shom_id: 4 }]).gauges).toHaveLength(1);
@@ -92,6 +105,10 @@ describe('the gauge list', () => {
     }
     // Still used: its state is only an order of trying.
     expect(parseShomGauges([without('state')])).toMatchObject({ damagedRows: 1, gauges: [{ id: '300', working: false }] });
+    for (const blank of ['', '  ']) {
+      expect(parseShomGauges([good, { ...good, shom_id: '9', reseau: blank }])).toMatchObject({ damagedRows: 1, gauges: [{ id: '300' }] });
+      expect(parseShomGauges([{ ...good, state: blank }])).toMatchObject({ damagedRows: 1, gauges: [{ id: '300', working: false }] });
+    }
     for (const row of [{ ...good, state: 'OLD', latitude: null }, { ...good, state: 'HIDDEN' }, { ...good, reseau: null }, { ...good, reseau: 'OTHER' }]) {
       expect(parseShomGauges([good, row]).damagedRows).toBe(0);
     }

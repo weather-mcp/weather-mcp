@@ -172,6 +172,15 @@ function unusable(): never {
 /** Gauge numbers go into a request path, so nothing but digits is kept. */
 const GAUGE_ID = /^\d{1,8}$/;
 
+/** A word of the list, or `undefined` for one that is missing or blank. */
+function wordOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+function isSameGauge(a: ShomGauge, b: ShomGauge): boolean {
+  return a.name === b.name && a.latitude === b.latitude && a.longitude === b.longitude && a.network === b.network;
+}
+
 /** The usable gauges, and how many rows were damaged: each of them could be a gauge that is now missing. */
 export interface ShomGaugeList {
   gauges: ShomGauge[];
@@ -181,18 +190,22 @@ export interface ShomGaugeList {
 /**
  * Left out on purpose, and no damage: a gauge that Shom hides or calls old, and one in neither network (null or another
  * name), because no licence record covers it. Every other row that cannot be used is damaged, and so are a number that
- * comes twice and a row with no state, whose gauge is still used. Throws on a body that is no list, is over the cap or
+ * comes twice and a row with no state. Their gauge is still used, but not one whose rows differ in place, name or
+ * network. A blank word is a missing one. Throws on a body that is no list, is over the cap or
  * has no usable gauge.
  */
 export function parseShomGauges(body: unknown): ShomGaugeList {
   if (!Array.isArray(body) || body.length > SHOM_MAX_GAUGES) return unusable();
   const gauges = new Map<string, ShomGauge>();
+  const contradicted = new Set<string>();
   let damagedRows = 0;
   for (const raw of body as unknown[]) {
     const row: ShomTideGaugeRow = typeof raw === 'object' && raw !== null ? raw : {};
-    const { shom_id: id, name, latitude, longitude, state, reseau } = row;
+    const { shom_id: id, name, latitude, longitude } = row;
+    const state = wordOf(row.state);
+    const reseau = wordOf(row.reseau);
     if (state === 'HIDDEN' || state === 'OLD') continue;
-    if (reseau === null || (typeof reseau === 'string' && reseau !== 'RONIM' && reseau !== 'REFMAR')) continue;
+    if (row.reseau === null || (reseau !== undefined && reseau !== 'RONIM' && reseau !== 'REFMAR')) continue;
     if (
       (reseau !== 'RONIM' && reseau !== 'REFMAR') ||
       typeof id !== 'string' || !GAUGE_ID.test(id) ||
@@ -203,9 +216,13 @@ export function parseShomGauges(body: unknown): ShomGaugeList {
       damagedRows++;
       continue;
     }
-    if (typeof state !== 'string' || gauges.has(id)) damagedRows++;
-    gauges.set(id, { id, name: name.trim(), latitude, longitude, network: reseau, working: state === 'OK' });
+    const gauge: ShomGauge = { id, name: name.trim(), latitude, longitude, network: reseau, working: state === 'OK' };
+    const twin = gauges.get(id);
+    if (state === undefined || twin !== undefined) damagedRows++;
+    if (twin !== undefined && !isSameGauge(twin, gauge)) contradicted.add(id);
+    gauges.set(id, { ...gauge, working: gauge.working && twin?.working !== false });
   }
+  contradicted.forEach((id) => gauges.delete(id));
   return gauges.size === 0 ? unusable() : { gauges: [...gauges.values()], damagedRows };
 }
 
