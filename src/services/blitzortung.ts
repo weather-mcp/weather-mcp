@@ -75,10 +75,11 @@ export interface CoverageStartBound {
    */
   noRecentStrike?: 'silent' | 'refused';
   /**
-   * From when the whole area was watched without a break, set only when the full buffer moved the start past it: removed
-   * strikes are no break, but a new connection, a sleep and a changed clock are.
+   * From when the whole area was watched without a break, and what began that watch. Set only when the full buffer decided
+   * the start: removed strikes are no break, but a new connection, a sleep and a changed clock are.
    */
   watchedFrom?: Date;
+  watchBegunBy?: 'subscription' | 'connection' | 'clock';
   /** When a sleep or a changed clock was last noticed since the area was first watched, whatever decided the start. */
   clockGapAt?: Date;
   /**
@@ -223,7 +224,7 @@ const readClocks = (): ClockSample => ({ at: Date.now(), mono: performance.now()
 /** A moment of the monotonic clock as wall time, counted back from `now` and never after it. */
 const shownAt = (mono: number, now: ClockSample): number => Math.min(now.at, Math.ceil(now.at - (now.mono - mono)));
 
-/** Failed tiles remembered on one connection, so many refused places cannot grow the set without end. */
+/** Failed tiles remembered on one connection, and first acceptances kept: refused places cannot grow either without end. */
 const MAX_FAILED_GEOHASHES = 1_000;
 
 /**
@@ -312,9 +313,10 @@ export class BlitzortungService {
 
   // Subscription management with LRU tracking
   private subscribedGeohashes: Map<string, number> = new Map(); // geohash -> last access timestamp
-  // When the broker first accepted a tracked geohash. Survives a reconnect, so a later acceptance
-  // of the same geohash is known to be a repeated one. `silence`: the longest time since then that a query has seen
-  // on either clock, in milliseconds. Neither a reconnect nor a clock that is set back shortens it.
+  // When the broker first accepted a geohash. Survives a reconnect and a refusal after one, so a later acceptance
+  // of the same geohash is known to be a repeated one. `at` is the earliest wall time of any acceptance: the clock can be
+  // behind at a later one. `silence`: the longest time since then that a query has seen on either clock, in milliseconds.
+  // Neither a reconnect nor a clock that is set back shortens it.
   private geohashFirstSubscribed: Map<string, ClockSample & { silence: number }> = new Map();
   // The newest subscribe attempt that asked for each geohash on the current connection. A result
   // counts only for the geohashes whose newest attempt it answers.
@@ -689,19 +691,35 @@ export class BlitzortungService {
       return;
     }
     const now = this.noteClocks();
-    const repeated = this.geohashFirstSubscribed.has(geohash);
-    this.geohashAccepted.set(geohash, { mono: now.mono, repeated });
-    if (!repeated) {
-      this.geohashFirstSubscribed.set(geohash, { ...now, silence: 0 });
+    const first = this.geohashFirstSubscribed.get(geohash);
+    this.geohashAccepted.set(geohash, { mono: now.mono, repeated: first !== undefined });
+    if (first !== undefined) {
+      first.at = Math.min(first.at, now.at);
+      return;
+    }
+    this.geohashFirstSubscribed.set(geohash, { ...now, silence: 0 });
+    if (this.geohashFirstSubscribed.size > MAX_FAILED_GEOHASHES) {
+      // Only refused geohashes are here without being tracked. The oldest of them makes room.
+      for (const old of this.geohashFirstSubscribed.keys()) {
+        if (!this.subscribedGeohashes.has(old)) {
+          this.geohashFirstSubscribed.delete(old);
+          break;
+        }
+      }
     }
   }
 
-  /** Drop a geohash from all tracking, so the next request for it subscribes again. */
-  private forgetGeohash(geohash: string): void {
+  /** Stop tracking a geohash, so the next request for it subscribes again. Its first acceptance stays known. */
+  private untrackGeohash(geohash: string): void {
     this.subscribedGeohashes.delete(geohash);
-    this.geohashFirstSubscribed.delete(geohash);
     this.geohashAttempts.delete(geohash);
     this.geohashAccepted.delete(geohash);
+  }
+
+  /** Stop watching a geohash for good: a later request for it is a new watch. */
+  private forgetGeohash(geohash: string): void {
+    this.untrackGeohash(geohash);
+    this.geohashFirstSubscribed.delete(geohash);
   }
 
   /** Remember that the newest attempt for a geohash failed. The oldest entry makes room at the limit. */
@@ -794,7 +812,7 @@ export class BlitzortungService {
           if (codes[i] < 128) {
             this.acceptGeohash(geohash, attempt);
           } else if (this.geohashAttempts.get(geohash) === attempt) {
-            this.forgetGeohash(geohash);
+            this.untrackGeohash(geohash);
             this.markFailed(geohash);
             refused++;
           }
@@ -824,7 +842,7 @@ export class BlitzortungService {
       if (newest === attempt && codes !== null && codes[i] < 128) {
         acceptedTopics.push(this.topicFor(geohash));
       }
-      this.forgetGeohash(geohash);
+      this.untrackGeohash(geohash);
       if (newest === attempt) {
         this.markFailed(geohash);
       }
@@ -1418,7 +1436,7 @@ export class BlitzortungService {
    * again. A dropped strike is gone, so the buffer cannot back a claim for its time or earlier.
    * Watched time is monotonic, and a sleep or a changed clock starts it again, so no change of the clock makes it
    * longer. `now` is the sample that the caller counts from and prints.
-   * `bound`, when given, receives what decided the start, `watchedFrom` when removed strikes moved it, and
+   * `bound`, when given, receives what decided the start, the watch itself when removed strikes did, and
    * `noRecentStrike` when the feed shows no sign of life; it is written only when the result is non-null. The start itself does not depend on that: the minutes were watched.
    */
   getCoverageStart(
@@ -1473,21 +1491,18 @@ export class BlitzortungService {
     const gapStart = gapAt === null || gapAt <= firstWatched ? 0 : shownAt(gapAt, now);
     const start = Math.max(acceptedAt, bufferStart, gapStart);
     if (bound) {
-      if (gapStart > Math.max(acceptedAt, bufferStart) + SAME_MOMENT_MS) {
-        bound.boundedBy = 'clock';
-      } else if (droppedAt !== null && droppedAt > acceptedAt) {
-        // The raw drop time: a tie stays with the acceptance.
+      // A tie between a first and a repeated acceptance reads as a first one.
+      const begunBy = gapStart > acceptedAt + SAME_MOMENT_MS ? 'clock' : everyLatestRepeated ? 'connection' : 'subscription';
+      // The raw drop time: a tie stays with the acceptance.
+      if (droppedAt !== null && droppedAt > acceptedAt && gapStart <= bufferStart + SAME_MOMENT_MS) {
         bound.boundedBy = 'buffer';
+        bound.watchedFrom = new Date(Math.max(acceptedAt, gapStart));
+        bound.watchBegunBy = begunBy;
       } else {
-        // A tie between a first and a repeated acceptance reads as a first one.
-        bound.boundedBy = everyLatestRepeated ? 'connection' : 'subscription';
+        bound.boundedBy = begunBy;
       }
       if (gapStart > 0) {
         bound.clockGapAt = new Date(gapStart);
-      }
-      const watchedFrom = Math.max(acceptedAt, gapStart);
-      if (watchedFrom < start) {
-        bound.watchedFrom = new Date(watchedFrom);
       }
       const silenceFrom = Math.ceil(now.at - silence);
       if (silenceFrom < start) {

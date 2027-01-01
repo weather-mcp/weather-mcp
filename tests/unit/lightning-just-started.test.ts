@@ -66,7 +66,7 @@ async function arrange() {
     vi.setSystemTime(at);
     for (let i = 0; i <= 10_000; i++) send({ ...NEW_YORK, lon: NEW_YORK.lon + i * 1e-6 });
   };
-  return { service, answer, handleGetLightningActivity, handleGetWeatherSummary, report, summary, send, lose, reconnect, overflow };
+  return { client, service, answer, handleGetLightningActivity, handleGetWeatherSummary, report, summary, send, lose, reconnect, overflow };
 }
 
 const headingOf = (text: string): string | undefined => text.split('\n').find(line => line.includes('Safety Status:'));
@@ -212,7 +212,7 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     arranged[cause](T0 + MINUTE);
     const text = await arranged.report(T0 + 3 * MINUTE);
     expect(headingOf(text)).toBe(JUST_STARTED);
-    expect(text).toContain('watch of this area covers only 2.0 minutes');
+    expect(text).toContain(`watch of this area covers only ${cause === 'reconnect' ? '2.0' : '3.0'} minutes`);
     // The reason stays the real one
     expect(text).toContain(cause === 'reconnect' ? 'feed dropped and was re-established.' : 'at most 10,000 strikes');
     // Removed strikes are no break in the watch, a new connection is
@@ -327,8 +327,92 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     await arranged.report(T0 + 10_000);
     outage(arranged, 40, 41);
     arranged.overflow(T0 + 50 * MINUTE);
-    expect(headingOf(await arranged.report(T0 + 55 * MINUTE))).toBe(JUST_STARTED);
+    const text = await arranged.report(T0 + 55 * MINUTE);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain(
+      ' The connection to the lightning feed was lost and is new, so the watch of this area covers only 14.0 minutes, ' +
+      'which is too short to judge by.'
+    );
+    // The coverage block keeps its own minutes and reason
+    expect(text).toContain('spans 5.0 of the requested 60 minutes');
+    expect(text).toContain('*Why: the server keeps at most 10,000 strikes');
     expect(headingOf(await arranged.report(T0 + 56 * MINUTE))).toBe(LIMITED);
+  });
+
+  it('a full buffer after a sleep: the sentence names the sleep and the minutes since', async () => {
+    const { report, overflow } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 40 * MINUTE);
+    clocks.setApart(T0 + 65 * MINUTE);
+    await report(T0 + 65 * MINUTE + 10_000);
+    overflow(T0 + 74 * MINUTE);
+    const text = await report(T0 + 79 * MINUTE);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain(
+      ' The computer that runs this server slept, or its clock was changed, so the watch of this area covers only 14.0 minutes,'
+    );
+    expect(text).toContain('spans 5.0 of the requested 60 minutes');
+    expect(text).toContain('*Why: the server keeps at most 10,000 strikes');
+  });
+
+  /** The next subscribe is refused for its first tile, as mqtt.js reports it. */
+  const refuseOnce = (client: ReturnType<typeof createFakeMqttClient>): void => {
+    client.subscribe.mockImplementationOnce((topics, cb) => {
+      const packet = { granted: topics.map((_, i) => i === 0 ? 128 : 0) };
+      cb(Object.assign(new Error('Unspecified error'), { packet }), [], packet);
+      return client;
+    });
+  };
+
+  it.each([1, 2])('a tile refused after a reconnect keeps the silence and the reason (%i refusals)', async refusals => {
+    const { client, report, summary, reconnect, send } = await arrange();
+    await report(T0 + 10_000);
+    expect(headingOf(await report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
+    refuseOnce(client);
+    reconnect(T0 + 32 * MINUTE);
+    if (refusals === 2) {
+      refuseOnce(client);
+      expect(headingOf(await report(T0 + 32.5 * MINUTE))).toBe('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
+    }
+    const text = await report(T0 + 33 * MINUTE + 10_000);
+    expect(headingOf(text)).toBe(JUST_STARTED);
+    expect(text).toContain('The connection to the lightning feed was lost and is new');
+    expect(text).not.toContain('first lookup');
+    expect(headingOf(await report(T0 + 49 * MINUTE))).toBe(NO_RECENT_DATA);
+    expect(headingOf((await summary(T0 + 50 * MINUTE)).content[0].text)).toBe(NO_RECENT_DATA);
+    send(NEW_YORK);
+    expect(headingOf(await report(T0 + 51 * MINUTE))).toBe(LIMITED);
+  });
+
+  it('a refused tile loses its silence when the connection is given up', async () => {
+    const { client, service, report, reconnect } = await arrange();
+    await report(T0 + 10_000);
+    refuseOnce(client);
+    reconnect(T0 + 32 * MINUTE);
+    const known = (service as unknown as { geohashFirstSubscribed: Map<string, unknown> }).geohashFirstSubscribed;
+    expect(known.size).toBeGreaterThan(0);
+    await service.disconnect();
+    expect(known.size).toBe(0);
+  });
+
+  it('remembers at most 1,000 tiles, and never drops a tracked one', async () => {
+    const { service, report } = await arrange();
+    await report(T0 + 10_000);
+    const inside = service as unknown as {
+      subscribedGeohashes: Map<string, number>; geohashAttempts: Map<string, number>;
+      geohashFirstSubscribed: Map<string, unknown>;
+      acceptGeohash: (geohash: string, attempt: number) => void; untrackGeohash: (geohash: string) => void;
+    };
+    const tracked = [...inside.subscribedGeohashes.keys()];
+    for (let i = 0; i < 1_100; i++) {
+      inside.subscribedGeohashes.set(`x${i}`, 0);
+      inside.geohashAttempts.set(`x${i}`, 1);
+      inside.acceptGeohash(`x${i}`, 1);
+      inside.untrackGeohash(`x${i}`);
+    }
+    expect(inside.geohashFirstSubscribed.size).toBe(1_000);
+    for (const geohash of [...tracked, 'x1099']) expect(inside.geohashFirstSubscribed.has(geohash)).toBe(true);
+    expect(inside.geohashFirstSubscribed.has('x0')).toBe(false);
   });
 
   it('a place that was dropped from the watch starts again', async () => {
@@ -754,6 +838,21 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     clocks.setApart(T0 + 40 * MINUTE - ahead - 10_000);
     expect(headingOf(await report(T0 + 40 * MINUTE - ahead))).toBe(JUST_STARTED);
     expect(headingOf(await report(T0 + 56 * MINUTE))).toBe(later);
+  });
+
+  it('a clock that was behind at the reconnect and is right again does not shorten a silence', async () => {
+    const { report, summary, reconnect, send } = await arrange();
+    await report(T0 + MINUTE);
+    vi.setSystemTime(T0 + 2 * MINUTE);
+    clocks.setApart(T0 - 63 * MINUTE);
+    reconnect(Date.now());
+    vi.setSystemTime(T0 - 62 * MINUTE);
+    clocks.setApart(T0 + 3 * MINUTE);
+    expect(headingOf(await report(T0 + 3.2 * MINUTE))).toBe(JUST_STARTED);
+    expect(headingOf(await report(T0 + 19 * MINUTE))).toBe(NO_RECENT_DATA);
+    expect(headingOf((await summary(T0 + 20 * MINUTE)).content[0].text)).toBe(NO_RECENT_DATA);
+    send(NEW_YORK);
+    expect(headingOf(await report(T0 + 21 * MINUTE))).toBe(LIMITED);
   });
 
   it('a silence that no question saw counts when the clock is set back', async () => {

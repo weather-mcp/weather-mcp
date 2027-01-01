@@ -246,7 +246,8 @@ describe('lightning tiles count as watched only while the broker accepts them', 
       expect(service.getFeedFailure(accepted)).toBeNull();
       const bound: Bound = {};
       expect(start(service, AREA_A, bound)).toBe(acceptedAt);
-      expect(bound.boundedBy).toBe('subscription');
+      // The tile was accepted before the connection was lost
+      expect(bound.boundedBy).toBe('connection');
     });
 
     it('coverage starts when the broker accepts the tiles again, not at the connect', async () => {

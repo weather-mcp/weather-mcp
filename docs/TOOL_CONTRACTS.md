@@ -1224,7 +1224,8 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
     heading it is this project's own (`JUST_STARTED_MINUTES`), judged on the minutes as printed.
   - Only the minutes watched without a break count. A new acceptance after a lost connection starts them anew, and so does
     a sleep or a changed clock (below), whatever was watched before. The sentence then says which of them it was. An outage
-    starts when the client sees that the connection is gone. A full buffer is no break (`watchedFrom`).
+    starts when the client sees that the connection is gone. A full buffer is no break (`watchedFrom`): the sentence then
+    gives the minutes and the reason of the watch, and the coverage block those of the buffer.
   - A strike over 50 km away or in another area does not lift it: it says nothing about nearer ones. An area with no coverage start and no failed query counts as 0 minutes.
   - ELEVATED and above keep their heading from the first second. A far strike is named, and the text then never says
     that no strike was seen.
@@ -1238,7 +1239,10 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
     either way, the computer slept (Linux) or its clock was changed. Coverage starts again when the server notices it:
     strikes of that time may not have come, or were refused or deleted by their time. Small steps add up.
   - The text says so for each such change inside the look-back, also when a reconnect or a full buffer came after it.
-  - The 30 silent minutes count from the first acceptance of the newest tile. They go on over a reconnect, a sleep, a changed clock and a full buffer, by the clock that gives the longer silence.
+  - The 30 silent minutes count from the first acceptance of the newest tile. They go on over a reconnect, a sleep, a changed
+    clock and a full buffer, by the clock that gives the longer silence; the wall clock counts from the earliest time that it
+    showed at any acceptance. A tile that the broker refuses after a reconnect keeps its first acceptance for the next
+    request. Only eviction, the removal of an idle tile and `disconnect()` end it: nobody watches the tile then.
     The longest silence that an answer has seen stays until a new usable strike comes in, also when the clock is set back:
     a strike that was too old once does not become a recent one. Only a strike up to 60 seconds ahead of the clock, which was
     set back by a small step, counts again when the clock is there.

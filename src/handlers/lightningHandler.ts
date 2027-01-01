@@ -456,9 +456,9 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // full buffer is no break. With no start nothing was watched.
   // A strike beyond 50 km does not lift it: it says nothing about nearer ones.
   const watchedFrom = coverageBound.watchedFrom ?? coverageStart;
+  const watchedMinutes = watchedFrom === null ? 0 : (now.getTime() - watchedFrom.getTime()) / (1000 * 60);
   const justStarted = !feedUnavailable && safety.level === 'safe' &&
-    (watchedFrom === null ||
-      displayValue((now.getTime() - watchedFrom.getTime()) / (1000 * 60), 1) < JUST_STARTED_MINUTES);
+    displayValue(watchedMinutes, 1) < JUST_STARTED_MINUTES;
   // A connection that brings no usable strike from anywhere cannot tell a quiet sky from a silent feed.
   // Judged only after the look-back of the level was watched, and it takes nothing from a level above
   // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off. Silence goes on over a
@@ -568,13 +568,15 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       );
     }
     if (justStarted) {
-      const why = coverage.reconnectBounded === true
+      // The watch without a break and what began it. What a full buffer took from it stands in the coverage block.
+      const begunBy = coverageBound.watchBegunBy ?? coverageBound.boundedBy;
+      const why = begunBy === 'connection'
         ? 'The connection to the lightning feed was lost and is new, so the'
-        : coverage.clockBounded === true && coverage.bufferBounded !== true
+        : begunBy === 'clock' || coverage.clockBounded === true
         ? 'The computer that runs this server slept, or its clock was changed, so the'
         : 'The';
       safety.message +=
-        ` ${why} watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge ` +
+        ` ${why} watch of this area covers only ${watchedMinutes.toFixed(1)} minutes, which is too short to judge ` +
         `${safety.nearestStrikeDistance === null ? 'by' : 'nearer lightning'}. ` +
         'This is not an all-clear.';
       // Last, so it stands on top: it is the only advice that does not need the feed
