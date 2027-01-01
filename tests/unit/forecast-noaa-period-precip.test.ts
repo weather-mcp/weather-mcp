@@ -244,20 +244,55 @@ describe('NOAA daily period precipitation amount', () => {
     expect(wetText).toBe(dryText);
   });
 
-  it('6b. handleGetWeatherSummary with include forecast renders no amount line', async () => {
+  describe('6b. get_weather_summary', () => {
+    const summary = async (noaa: ReturnType<typeof fakeNoaa>, extra: Record<string, unknown> = {}): Promise<string> => {
+      const result = await handleGetWeatherSummary(
+        { ...PHOENIX, source: 'noaa', include: ['forecast'], days: 1, ...extra },
+        noaa as unknown as NOAAService,
+        fakeOpenMeteo() as unknown as OpenMeteoService,
+        { isAvailable: () => false } as unknown as NCEIService,
+        {} as LocationStore,
+        {} as GeocodingService
+      );
+      return result.content.map((c) => c.text).join('\n');
+    };
     const wet = gridpoint({ quantitativePrecipitation: qpf([7.62, 0]) });
-    const noaa = fakeNoaa(periods(2), () => Promise.resolve(wet));
-    const result = await handleGetWeatherSummary(
-      { ...PHOENIX, source: 'noaa', include: ['forecast'], forecast_days: 1 },
-      noaa as unknown as NOAAService,
-      fakeOpenMeteo() as unknown as OpenMeteoService,
-      { isAvailable: () => false } as unknown as NCEIService,
-      {} as LocationStore,
-      {} as GeocodingService
-    );
-    const text = result.content.map((c) => c.text).join('\n');
-    expect(text).toContain('**Precipitation Chance:** 30%');
-    expect(text).not.toContain(LINE);
+
+    it.each([
+      { units: {}, values: [7.62, 0], wetPeriod: 'Wednesday', dryPeriod: 'Wednesday Night', amount: '0.30 in' },
+      { units: {}, values: [0, 7.62], wetPeriod: 'Wednesday Night', dryPeriod: 'Wednesday', amount: '0.30 in' },
+      { units: { precipitation_unit: 'mm' }, values: [7.62, 0], wetPeriod: 'Wednesday', dryPeriod: 'Wednesday Night', amount: '7.6 mm' },
+      { units: { precipitation_unit: 'mm' }, values: [0, 7.62], wetPeriod: 'Wednesday Night', dryPeriod: 'Wednesday', amount: '7.6 mm' }
+    ])('prints the amount of get_forecast under its own period, with one read ($amount, $wetPeriod)', async ({ units, values, wetPeriod, dryPeriod, amount }) => {
+      const grid = () => Promise.resolve(gridpoint({ quantitativePrecipitation: qpf(values) }));
+      const noaa = fakeNoaa(periods(2), grid);
+      for (const text of [await summary(noaa, units), await render(fakeNoaa(periods(2), grid), units)]) {
+        expect(block(text, wetPeriod)).toContain(`${LINE} ${amount}\n`);
+        expect(block(text, dryPeriod)).not.toContain(LINE);
+      }
+      expect(noaa.getGridpointData).toHaveBeenCalledTimes(1);
+      expect(noaa.getGridpointDataByCoordinates).not.toHaveBeenCalled();
+    });
+
+    it('a failed read leaves the summary without a line, an error or a word', async () => {
+      const failed = fakeNoaa(periods(2), () => Promise.reject(new Error('down')));
+      const text = await summary(failed);
+      expect(text).toContain('**Precipitation Chance:** 30%');
+      expect(text).not.toContain(LINE);
+      expect(text).toBe(await summary(fakeNoaa(periods(2), () => Promise.resolve(gridpoint()))));
+      expect(failed.getGridpointData).toHaveBeenCalledTimes(1);
+    });
+
+    it('never waits for the amounts of a forecast that prints nothing else, as get_forecast does', async () => {
+      const bare = (): ForecastPeriod[] =>
+        periods(2).map(({ number, name, startTime, endTime, isDaytime }) =>
+          ({ number, name, startTime, endTime, isDaytime }) as ForecastPeriod);
+      const own = fakeNoaa(bare(), () => Promise.resolve(wet));
+      expect(lineCount(await render(own, {}))).toBe(1);
+      const noaa = fakeNoaa(bare(), () => Promise.resolve(wet));
+      expect(await summary(noaa)).toContain('## forecast (unavailable)');
+      expect(noaa.getGridpointData).not.toHaveBeenCalled();
+    });
   });
 
   it('7. severe on, first read rejects, second returns snowfall: winter renders, two reads, no amount line', async () => {

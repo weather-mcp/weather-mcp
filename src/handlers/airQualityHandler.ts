@@ -497,8 +497,10 @@ function formatAirQuality(
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  // Only this line: the list below starts at the reading where the zone cannot be read.
-  output += `**Timezone:** ${hasText(data.timezone) ? data.timezone : clockZoneOfAnswer(data.timezone, data.utc_offset_seconds, latitude, longitude, nowMs)}\n`;
+  // One clock for this line and for the hours of the list: the name, else the offset and the coordinates. The offset of
+  // a stored answer is the one of its arrival.
+  const zone = clockZoneOfAnswer(data.timezone, data.utc_offset_seconds, latitude, longitude, data.receivedAt ?? nowMs);
+  output += `**Timezone:** ${hasText(data.timezone) ? data.timezone : zone}\n`;
   const serverPrefs = resolveUnitPreferences(undefined);
   output += `**Elevation:** ${formatElevationFromM(data.elevation, { ...serverPrefs, distance: distanceUnit ?? serverPrefs.distance })}\n`;
   output += `\n`;
@@ -671,14 +673,14 @@ function formatAirQuality(
     output += `## Air Quality Forecast\n\n`;
     const sourceHours = isWholeHourlyAxis(data.hourly.time) ? data.hourly : readableHours(data.hourly);
     const requested = hoursOfRequest(
-      hoursOnPlaceClock(sourceHours, data.utc_offset_seconds, data.timezone, process.versions.tz),
-      { zone: data.timezone, nowMs, ...request }
+      hoursOnPlaceClock(sourceHours, data.utc_offset_seconds, zone, process.versions.tz),
+      { zone, nowMs, ...request }
     );
     // A list that begins after today has lost its first days. Today is the latest that the zone, the offset of the
     // answer and the reading say, because near midnight they can differ by a day with nothing missing.
     const offsetMs = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds * 1000 : NaN;
-    const todays = [localHourOf(nowMs, data.timezone), localHourOf(nowMs + offsetMs, 'UTC'), current.time]
-      .filter(time => isReadable(time?.slice(0, 10), 'YYYY-MM-DD'));
+    const todays = [localHourOf(nowMs, zone), localHourOf(nowMs + offsetMs, 'UTC'), current.time]
+      .filter(time => isReadable(String(time).slice(0, 10), 'YYYY-MM-DD'));
     const begins = sourceHours.time[0]?.slice(0, 10) ?? '';
     const isWhole = sourceHours === data.hourly && !(todays.length === 3 && todays.every(time => begins > String(time).slice(0, 10)));
     if (!isWhole) output += '*Hours are missing from this forecast, so a peak below can be too low.*\n\n';
@@ -688,7 +690,7 @@ function formatAirQuality(
       current.time,
       nowMs,
       data.utc_offset_seconds,
-      data.timezone,
+      zone,
       primaryIsUs,
       isWhole,
       timeFormat,
@@ -842,7 +844,7 @@ function formatHourlyForecast(
   // A reading whose time does not exist (30 February) cuts nothing: the hour of the server decides alone.
   const readable = isReadable(currentTime, 'YYYY-MM-DDTHH:MM');
   const nowHour = readable ? currentTime.slice(0, 13) : clockHour ?? '';
-  const readingMs = readable && typeof offsetSeconds === 'number' ? Date.parse(`${currentTime}Z`) - offsetSeconds * 1000 : NaN;
+  const readingMs = !readable ? nowMs : typeof offsetSeconds === 'number' ? Date.parse(`${currentTime}Z`) - offsetSeconds * 1000 : NaN;
   const firstAtOrAfter = (hour: string): number => {
     const index = times.findIndex((t) => t.slice(0, 13) >= hour);
     return index === -1 && !isWhole ? times.length : index;

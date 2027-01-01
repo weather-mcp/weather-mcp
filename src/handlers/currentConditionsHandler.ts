@@ -2238,10 +2238,56 @@ function describeMetarWeather(wxString: string): string {
   return joined.charAt(0).toUpperCase() + joined.slice(1);
 }
 
+/** ICAO prefixes of US stations, where `CLR` is the code of an automatic station for no cloud up to 12,000 ft. */
+const US_STATION = /^(?:K|P[AFGHMOP]|T[IJ])/;
+/** A cloud that the remarks name, as a kind or a layer. An observer can write `SKC` and add `RMK ISOL CI`. */
+const CLOUD_IN_REMARKS = /^(?:(?:FEW|SCT|BKN|OVC|VV)(?:[\d/].*)?|CIG|(?:(?:CI|CC|CS|AC|AS|NS|SC|ST|CU|CB|CF|SF|TCU|ACC)\d?)+|(?:AC|CC|SC)SL|CBMAM|CLDS?)$/;
+
+/** The header of a report, with its station. */
+const REPORT_HEADER = /^(?:(?:METAR|SPECI) )?(?:COR )?([A-Z][A-Z0-9]{3}) \d{6}Z /;
+/** The header of another report further on, also with a space missing. `NEXT 010600Z` is a remark on the next report. */
+const SECOND_HEADER = /(?!NEXT|LAST)[A-Z][A-Z0-9]{3} ?\d{6}Z/;
+
+/**
+ * What a report with no cloud layer says of the sky, or `undefined` when it says nothing. Read from the code in the raw
+ * text, because the feed's own `cover` is `CLR` for `NCD` and `NSC` too. Each code promises no more than it means.
+ * Only the one report of the station shown counts.
+ */
+function clearSkyText(station: string, rawOb: unknown, prefs: UnitPreferences): string | undefined {
+  if (!hasText(rawOb)) return undefined;
+  // `=` ends a report, and can touch its last group
+  const text = rawOb.replace(/[\s=]+/g, ' ').trim();
+  const header = REPORT_HEADER.exec(text);
+  if (header?.[1] !== station || SECOND_HEADER.test(text.slice(header[0].length))) return undefined;
+  if (text.split(/\sRMK\b/).slice(1).join(' ').split(/\s+/).some(group => CLOUD_IN_REMARKS.test(group))) return undefined;
+  // Up to the remarks or the trend, which speaks of a later sky
+  const groups = text.slice(header[0].length).split(/\s(?:RMK|NOSIG|TEMPO|BECMG|INTER)\b/)[0].split(' ');
+  const codes = groups.filter(group => /^(?:SKC|CLR|NSC|NCD|CAVOK)$/.test(group));
+  // A layer, a hidden sky or a cloud group that could not be measured contradicts the code.
+  if (codes.length !== 1 || groups.some(group => /^(?:FEW|SCT|BKN|OVC|VV|\/{6})/.test(group))) return undefined;
+
+  const ofSensor = '(automatic station, which sees only up to a limit)';
+  switch (codes[0]) {
+    case 'CAVOK':
+      return `No cloud reported below ${formatHeightFromFt(5000, prefs)}; higher cloud is possible`;
+    case 'NSC':
+      return 'No significant cloud reported; higher cloud is possible';
+    case 'NCD':
+      return `No cloud detected ${ofSensor}`;
+    case 'CLR':
+      return US_STATION.test(station)
+        ? `No cloud reported below ${formatHeightFromFt(12000, prefs)} (automatic station)`
+        : `No cloud reported ${ofSensor}`;
+    default:
+      return groups.includes('AUTO') ? `No cloud reported ${ofSensor}` : 'No cloud reported';
+  }
+}
+
 /** Render the sky-condition layers, low to high, with bases in the caller's unit. */
 function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | undefined {
   const clouds = pick.observation.clouds;
-  if (!clouds || clouds.length === 0) return undefined;
+  if (!clouds) return undefined;
+  if (clouds.length === 0) return clearSkyText(pick.observation.icaoId, pick.observation.rawOb, prefs);
 
   const layers = clouds.flatMap(layer => {
     if (!hasText(layer?.cover)) {

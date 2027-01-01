@@ -196,9 +196,11 @@ describe('air quality hours in places with a part-hour offset', () => {
     });
   });
 
-  it('a zone that cannot be read keeps the rows of the source', async () => {
-    const text = await render({ ...body(NEWFOUNDLAND, '2027-01-10T03:30Z'), timezone: 'Not/AZone' }, '2027-01-10T03:40:00Z');
-    expect(total(text)).toBe('Forecast covers 24 hours across 1 day(s).');
+  it('a zone name that cannot be read: the offset and the coordinates give the same list', async () => {
+    const answer = body(NEWFOUNDLAND, '2027-01-10T03:30Z');
+    const text = await render({ ...answer, timezone: 'Not/AZone' }, '2027-01-10T03:40:00Z');
+    expect(total(text)).toBe('Forecast covers 23 hours across 1 day(s).');
+    expect(text.replace('Not/AZone', NEWFOUNDLAND.zone)).toBe(await render(answer, '2027-01-10T03:40:00Z'));
   });
 });
 

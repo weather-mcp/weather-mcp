@@ -651,9 +651,9 @@ export async function handleGetForecast(
   // Twelfth and trailing (G93): only the `get_forecast` dispatch passes it, so the
   // summary never fetches the CPC page. Without it the seasonal section has no ENSO line.
   cpcService?: CpcService,
-  // Thirteenth and trailing (G93): only the `get_forecast` dispatch passes `true`; the
-  // summary passes `undefined`, so the per-period amount line never reaches it.
-  periodPrecipitation?: boolean,
+  // Thirteenth and trailing (G93): the `get_forecast` dispatch passes `true`, the summary
+  // `'amountsOnly'`, so the snow level and the wait for a forecast that prints nothing never reach it.
+  periodPrecipitation?: PeriodPrecipitation,
   // Fourteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
   // summary passes `undefined`, so the CPC 6-10 / 8-14 day outlook never reaches it.
   cpcOutlookService?: CpcOutlookService,
@@ -1425,6 +1425,13 @@ async function formatMinutelyNowcast(
   return { content: [{ type: 'text', text: output }] };
 }
 
+/**
+ * `true` (`get_forecast`): the amount line, the snow level, and an extra wait for the amounts of a forecast that prints
+ * nothing else. `'amountsOnly'` (`get_weather_summary`): the amount line alone, from the gridpoint read that the winter
+ * section makes anyway. It adds no request and no wait, so the alerts of a summary are never later for it.
+ */
+type PeriodPrecipitation = boolean | 'amountsOnly';
+
 /** The settled gridpoint read `formatNOAAForecast` shares across its sections. */
 type GridpointRead =
   | { ok: true; data: GridpointResponse }
@@ -1455,8 +1462,8 @@ async function formatNOAAForecast(
   thermalStress?: boolean,
   // The handoff's core instant (design §2); absent, this is the old path.
   onCore?: () => void,
-  // Per-period liquid precipitation amounts on the daily path; the summary never passes it.
-  periodPrecipitation?: boolean,
+  // Per-period liquid precipitation amounts on the daily path
+  periodPrecipitation?: PeriodPrecipitation,
   // The place's resolved country, when it was named; picks the normals and records station country (D3).
   countryCode?: string
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
@@ -1519,10 +1526,12 @@ async function formatNOAAForecast(
   // The rain amounts come from the gridpoint, so they are asked for here only when the
   // forecast itself prints nothing, and only when a period can get one: a wait for them could
   // otherwise lose the race to another source. The read that decides is the one printed below,
-  // because with the cache off a second read can fail.
+  // because with the cache off a second read can fail. The summary never makes this read: its
+  // second try for the alerts starts when the sections before them have ended, so a slow one
+  // would cost the alerts their time. Another source answers there instead, where one can.
   let decidingRead: GridpointRead | undefined;
   if (leftOut + notPrinted + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
-    if (periodPrecipitation && granularity === 'daily' && periods.some(period => period.startTime && period.endTime)) {
+    if (periodPrecipitation === true && granularity === 'daily' && periods.some(period => period.startTime && period.endTime)) {
       decidingRead = await readGridpoint();
     }
     if (!decidingRead || !periodAmounts(decidingRead).some(isPrintedAmount)) {
@@ -1576,7 +1585,7 @@ async function formatNOAAForecast(
   // is read here, after the waits for the forecast and the gridpoint. NWS's own sentence wins where it is
   // printed. The catch covers all of it: a fault must not reach the outer catch above.
   const periodSnowLevels = (read: GridpointRead): string[] => {
-    if (!read.ok) {
+    if (periodPrecipitation !== true || !read.ok) {
       return [];
     }
     try {
@@ -2568,7 +2577,7 @@ async function formatOpenMeteoForecast(
   let readAtMs: number | undefined;
   const clock = (): number => (readAtMs ??= Date.now());
   const thermalLines = thermalStress
-    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, received, prefs, clock)
+    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, received, prefs, clock, { askedMs, daysAsked })
     : new Map<string, string>();
   const nowMs = clock();
   // The hourly list drops a day that ended on the way by its rows, below.

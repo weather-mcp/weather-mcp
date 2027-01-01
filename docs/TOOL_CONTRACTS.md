@@ -132,7 +132,10 @@ request, but a failure is one stated line. A validation error with minutely, sea
   midnight belongs to the day before and has `(next day)`. A polar day or night has one line. On a day beside the polar
   day the sun can rise and not set; that side reads `none` and the day has no length.
 - *Liquid precipitation amount*: per period on the NOAA daily path, from the NWS gridpoint, shared out by the overlap of
-  the intervals, shown when the display value is not zero. Not hourly, not in the summary.
+  the intervals, shown when the display value is not zero. Not hourly. Also in the summary, from the gridpoint read
+  that the winter section makes anyway: no request more and no wait for it. When that read fails, no line and no word.
+  A forecast whose periods print nothing else: `get_forecast` waits for the amounts before it gives up, the summary never
+  does, because a longer forecast section makes the second try for the alerts later.
 - *NWS snow level*, on the same periods: lowest and highest while it is wet and still ahead, above sea level, with the
   point's own elevation. All or nothing over the wet part. An all-zero series is a fill. Not shown above 1,000 m over
   the point (a project limit), nor where NWS's printed text names one. One note. Its absence never means no snow. Not
@@ -250,7 +253,8 @@ is refused by name.
   cold lines are asked for in the same way.
 - Hourly list, its two ends (Open-Meteo): from the running row to the end of the local days of the call, by the clock
   after the last wait, never by the daily series. When midnight passes while the answer is on its way, no row of the day
-  before is shown, and a line says when fewer days are left, also when none is. No second request.
+  before is shown, and a line says when fewer days are left, also when none is. No second request. The heat and
+  frostbite lines are for the same days.
 - Hourly list: 24 rows (`summary`) or 48 (`standard`); `full` has them all. In spring a list has one row less at the
   clock change, and in autumn one more. With 16 days it ends at 10:00 PM in autumn, and a line says so. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
   falls as snow shows only when the model has it for the whole day and it differs from the freezing level. The limits on
@@ -316,6 +320,17 @@ has `Sea-Level Pressure`.
   so. All or nothing: every group in a known form, heights rising, amounts not falling, all copies equal. `SKC` and a
   height of 000 are refused; remarks are never read. No other line uses these clouds, so the sun wording of the heat
   line stays that of an unknown sky, and no conditions are derived. A missing line asserts nothing.
+
+**METAR, a sky without cloud layers**: the `Sky` line comes from the one clear code in the raw text, never from the feed's
+`cover`, which is `CLR` for `NCD` and `NSC` too. Each code says no more than it means. Heights are above the airport:
+
+- `CLR` of a US station: `No cloud reported below 12000ft (automatic station)`. Elsewhere (Canada) no height, because the
+  limit is another one; the same for `SKC` in an `AUTO` report. `SKC` by a person: `No cloud reported`.
+- `CAVOK`: below 5,000 ft only. `NSC`: no significant cloud. `NCD`: none detected, automatic station.
+- No code, two codes, a code beside a layer, `VV` or `//////`: no line. None either when the
+  remarks name a cloud or a layer (Mexico: `SKC` with `RMK ISOL CI`), when the header is not that of the station shown, or
+  when a second report header follows. The trend is not read. The sun wording of the heat line does
+  not use this line.
 
 **`include_fire_weather`**
 
@@ -1021,6 +1036,8 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
   that runs. In Newfoundland, the Marquesas and every zone after its clock went back inside the range one day more is asked for in the
   same request, and it is not shown. With 7 days the model has no more, and the last line counts the missing hour. A
   midnight on the way is treated as there. A list that begins after today and after the reading counts as incomplete.
+  Without a zone name that can be read, the offset and the coordinates give the clock; without a readable time of the
+  reading, the clock alone chooses the first hour.
 - **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak
   under 3 of an incomplete day is not shown. When hours of the forecast are missing, a line at the top says that a peak
   can be too low.
