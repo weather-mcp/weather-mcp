@@ -486,6 +486,9 @@ function renderTafBody(taf: TafForecast): string[] {
       lines.push(groupBullet(group));
     }
   }
+  if (decoded.groups.length > 0 && decoded.isWeatherLeftOut) {
+    lines.push('', '*The decoded lines may leave out some weather of this forecast, because part of it could not be read with certainty. The raw TAF above is complete.*');
+  }
   if (decoded.truncated) {
     lines.push('', `*Only the first ${MAX_TAF_GROUPS} forecast groups are decoded. The raw TAF above is complete.*`);
   }

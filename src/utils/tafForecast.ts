@@ -6,7 +6,7 @@
  * it is. Fetching, including the tier widening over `SEARCH_TIERS`, is the
  * handler's job; this module only scores what it is given.
  *
- * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`. The one exception is the weather (`weatherReader`).
+ * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`. The one exception is the weather (`readWeather`).
  * The three-layer split holds: the service fetches, this module computes, the
  * handler renders. Constants come from `metarStation.ts` and are not copied.
  */
@@ -216,7 +216,7 @@ export interface TafGroup {
    * `ceilingFt`, or its height is not known at all when that is absent.
    */
   hasLayerWithoutHeight?: true;
-  /** True when every layer of a `clouds` array and the vertical visibility can be read; false backs no word about the ceiling. */
+  /** True when every layer of a `clouds` array has a known cover and the vertical visibility can be read; false backs no word about the ceiling. */
   cloudsStated: boolean;
   weather?: string;
   /** Low-level wind shear: the wind at `heightFt`. */
@@ -230,6 +230,8 @@ export interface DecodedTaf {
   truncated: boolean;
   /** Groups dropped for a non-finite window. */
   skipped: number;
+  /** The raw text has weather, or AWC sent some, that stands in no line because the text could not be read with certainty. */
+  isWeatherLeftOut?: true;
 }
 
 const CEILING_COVERS = new Set(['BKN', 'OVC', 'OVX']);
@@ -263,7 +265,7 @@ const WEATHER_WORD =
 
 /** Every other word that a forecast group can have: wind, visibility, cloud, shear, temperature, pressure, icing. */
 const OTHER_WORD = new RegExp(`^(?:${[
-  'CAVOK|NSC|NCD|SKC|CLR|WSCONDS',
+  'NSC|NCD|SKC|CLR|WSCONDS',
   '(?:\\d{3}|VRB)P?\\d{2,3}(?:GP?\\d{2,3})?(?:KT|MPS|KMH)|\\d{3}V\\d{3}',
   '\\d|[PM]?\\d{1,2}(?:/\\d{1,2})?SM|\\d{4}(?:NDV|[NSEW]{1,2})?',
   '(?:FEW|SCT|BKN|OVC|VV)(?:\\d{3}|///)(?:CB|TCU|///)?',
@@ -273,7 +275,9 @@ const OTHER_WORD = new RegExp(`^(?:${[
 /** One forecast group of the raw text: what it is and when, and its weather words. */
 interface RawGroup {
   key: string;
+  change: string;
   weather: string[];
+  isCavok: boolean;
 }
 
 /** What a raw group and a decoded row have in common. Times in epoch seconds; the end of `initial` and FM is not stated. */
@@ -331,7 +335,7 @@ function readRawGroups(words: readonly string[], near: number): RawGroup[] | und
     const [from, to, ...more] = (words[next++] ?? '').split('/');
     const [start, end] = [from, to].map(time => (time?.length === 4 ? instantOf(time, near) : undefined));
     if (start === undefined || end === undefined || end <= start || more.length > 0) return false;
-    groups.push({ key: groupKey(change, chance, start, change === 'initial' ? undefined : end), weather: [] });
+    groups.push({ key: groupKey(change, chance, start, change === 'initial' ? undefined : end), change, weather: [], isCavok: false });
     return true;
   };
   if (!openPeriod('initial')) return undefined;
@@ -346,9 +350,11 @@ function readRawGroups(words: readonly string[], near: number): RawGroup[] | und
     } else if (/^FM\d{6}$/.test(word)) {
       const start = instantOf(word.slice(2), near);
       if (start === undefined) return undefined;
-      groups.push({ key: groupKey('FM', undefined, start), weather: [] });
+      groups.push({ key: groupKey('FM', undefined, start), change: 'FM', weather: [], isCavok: false });
     } else if (WEATHER_WORD.test(word)) {
       groups[groups.length - 1].weather.push(word);
+    } else if (word === 'CAVOK') {
+      groups[groups.length - 1].isCavok = true;
     } else if (!OTHER_WORD.test(word)) {
       return undefined;
     }
@@ -374,6 +380,10 @@ function isWholeRow(row: TafForecastGroup | null): boolean {
  * The weather words of each raw group, by key, when this forecast is certain; else `undefined`. Certain is a report with
  * station, issue time and period, read in full, with one row for each of its groups and no other row, and every row whole
  * and within the limit. Groups that are alike are left out of the map.
+ *
+ * A BECMG that states no weather does not end it: AWC carries the words of the group in force (initial, FM or BECMG) into
+ * its row, and it gets the raw words of that group. When AWC carries anything else, the forecast is not certain. For CAVOK
+ * AWC sends `NSW`. It carries nothing into FM, TEMPO, INTER or PROB (907 bulletins, 2027-01-01).
  */
 function certainWeather(
   { hasHeader, body }: ReturnType<typeof readReport>,
@@ -385,28 +395,59 @@ function certainWeather(
   const rawCounts = countOf(rawGroups.map(raw => raw.key));
   const rowCounts = countOf(rows.map(rowKey));
   if (rawCounts.size !== rowCounts.size || [...rawCounts].some(([key, count]) => count !== rowCounts.get(key))) return undefined;
-  return new Map(rawGroups.filter(raw => rawCounts.get(raw.key) === 1).map(raw => [raw.key, raw.weather]));
+
+  const rowByKey = new Map(rows.map(row => [rowKey(row), row]));
+  const certain = new Map<string, string[]>();
+  let inForce: { sent: string; weather: string[] } | undefined;
+  for (const { key, change, weather: stated, isCavok } of rawGroups) {
+    const isAlone = rawCounts.get(key) === 1;
+    const sent = rowByKey.get(key)?.wxString ?? '';
+    let weather = stated;
+    if (stated.length === 0 && isCavok) {
+      weather = sent === 'NSW' ? [sent] : [];
+    } else if (stated.length === 0 && change === 'BECMG' && sent !== '' && isAlone) {
+      if (inForce?.sent !== sent) return undefined;
+      weather = inForce.weather;
+    }
+    if (isAlone) certain.set(key, weather);
+    if (/^(?:initial|FM|BECMG)$/.test(change)) inForce = isAlone ? { sent, weather } : undefined;
+  }
+  return certain;
 }
 
 /**
- * How to read the weather of a row, word for word from its own group of the raw text. AWC sends a mixed group in parts
- * (`-SNRA` as `-SN -RA`) and can invent one (the GRID of a remark as `GR`), so its `wxString` is not printed there.
+ * The weather of each row, word for word from its own group of the raw text. AWC sends a mixed group in parts (`-SNRA`
+ * as `-SN -RA`) and can invent one (the GRID of a remark as `GR`), so its `wxString` is not printed there.
  *
  * When the forecast is not certain, and for groups that are alike, the words of `wxString` are kept that stand whole in
- * the body of the report: AWC can put the weather of a group that it left out into another.
+ * the body of the report: AWC can put the weather of a group that it left out into another. `isLeftOut` tells then
+ * whether a word of a row was dropped, or a weather word of the body stands in fewer `shown` rows than groups.
  */
-function weatherReader(rows: readonly TafForecastGroup[], rawTaf: unknown): (row: TafForecastGroup) => string | undefined {
+function readWeather(
+  rows: readonly TafForecastGroup[],
+  shown: readonly TafForecastGroup[],
+  rawTaf: unknown
+): { weatherOf: (row: TafForecastGroup) => string[]; isLeftOut: boolean } {
   const report = readReport(typeof rawTaf === 'string' ? rawTaf : '');
   const standing = new Set(report.body);
   const certain = certainWeather(report, rows);
-  return row => {
-    const sent = typeof row.wxString === 'string' ? row.wxString.split(/\s+/) : [];
-    const weather = certain?.get(rowKey(row)) ?? sent.filter(word => word !== '' && standing.has(word));
-    return weather.length > 0 ? weather.join(' ') : undefined;
-  };
+  const sentWords = (row: TafForecastGroup): string[] =>
+    (typeof row.wxString === 'string' ? row.wxString.split(/\s+/) : []).filter(word => word !== '');
+  const certainOf = (row: TafForecastGroup): string[] | undefined => certain?.get(rowKey(row));
+  const weatherOf = (row: TafForecastGroup): string[] => certainOf(row) ?? sentWords(row).filter(word => standing.has(word));
+
+  const isDropped = (word: string): boolean => !standing.has(word) && !(word === 'GR' && standing.has('GRID'));
+  const stated = countOf(report.body.flatMap(word => word.split('/')).filter(word => WEATHER_WORD.test(word)));
+  const printed = countOf(shown.flatMap(weatherOf));
+  const isLeftOut = shown.some(row => certainOf(row) === undefined && sentWords(row).some(isDropped)) ||
+    [...stated].some(([word, count]) => count > (printed.get(word) ?? 0));
+  return { weatherOf, isLeftOut };
 }
 
 const CLOUD_COVERS = new Set(['FEW', 'SCT', 'BKN', 'OVC', 'OVX']);
+
+/** The covers that say something about a ceiling: that there is one, or that there is none. */
+const KNOWN_COVERS = new Set<unknown>([...CLOUD_COVERS, 'CLR', 'SKC', 'NSC', 'NCD', 'CAVOK']);
 
 function windShearOf(group: TafForecastGroup): TafGroup['windShear'] {
   if (!isFiniteNumber(group.wshearHgt)) return undefined;
@@ -438,7 +479,8 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
   const source = truncated ? all.slice(0, MAX_TAF_GROUPS) : all;
   const groups: TafGroup[] = [];
   let skipped = 0;
-  const weatherOf = weatherReader(all, taf.rawTAF);
+  const usable = source.filter(group => isFiniteNumber(group?.timeFrom) && isFiniteNumber(group?.timeTo));
+  const { weatherOf, isLeftOut } = readWeather(all, usable, taf.rawTAF);
 
   for (const group of source) {
     if (!isFiniteNumber(group?.timeFrom) || !isFiniteNumber(group?.timeTo)) {
@@ -452,7 +494,7 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
       toMs: group.timeTo * 1000,
       change,
       cloudsStated: Array.isArray(group.clouds) && group.clouds.length > 0 &&
-        group.clouds.every(layer => typeof layer?.cover === 'string') && (group.vertVis == null || isFiniteNumber(group.vertVis))
+        group.clouds.every(layer => KNOWN_COVERS.has(layer?.cover)) && (group.vertVis == null || isFiniteNumber(group.vertVis))
     };
     if (isFiniteNumber(group.probability)) decoded.probability = group.probability;
     if (isFiniteNumber(group.timeBec)) decoded.becomingMs = group.timeBec * 1000;
@@ -474,8 +516,8 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
     ) {
       decoded.hasLayerWithoutHeight = true;
     }
-    const weather = weatherOf(group);
-    if (weather !== undefined) decoded.weather = weather;
+    const weather = weatherOf(group).join(' ');
+    if (weather !== '') decoded.weather = weather;
     const windShear = windShearOf(group);
     if (windShear !== undefined) decoded.windShear = windShear;
     const stormClouds = stormCloudsOf(group);
@@ -483,5 +525,5 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
     groups.push(decoded);
   }
 
-  return { groups, truncated, skipped };
+  return { groups, truncated, skipped, ...(isLeftOut ? { isWeatherLeftOut: true } : {}) };
 }
