@@ -609,7 +609,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 
 | Rule | Countries | Why |
 |------|-----------|-----|
-| Never a ✅ (`withholdAllClear`): a fully read, empty list prints the reason and says it is not an all-clear | PH, CM, EG, DZ, DO | PH: only flood advisories and cyclone warnings were seen in its list. CM ends some warnings hours before their own text does. EG sends few warnings through the feed. DZ: its list could not be compared with the service's own map. DO: its index holds only the 50 newest messages, almost all about floods and rain |
+| Never a ✅ (`withholdAllClear`): a fully read, empty list prints the reason and says it is not an all-clear | PH, CM, EG, DZ, DO | PH: only flood advisories and cyclone warnings were seen in its list. CM ends some warnings hours before their own text does. EG sends few warnings through the feed. DZ: its list could not be compared with the service's own map. DO: its index holds only recent messages, 50 at most, almost all about floods and rain |
 | The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, DO, DZ | |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |
@@ -728,6 +728,11 @@ When the country is not known, or the point is in an overseas place that this se
   the rest and asks for a second question in about 15 minutes; over about 360 warnings a third can be needed. No warning
   is requested for 11 minutes after a refusal. SMN labels UTC times as Argentine time; where the document proves it, the
   times are corrected and the answer and footer say so.
+- **Brazil**: INMET labels the UTC issue time of its first messages as Brasília time, so it reads three hours late. The
+  printed issue time is corrected only when the document is read while that time still lies more than 30 minutes ahead,
+  that is in about the first two and a half hours, and the answer and footer say so. Read later, or in any other form
+  than a date, a clock time to the second and `-03:00`, it is printed as published. An update is never corrected:
+  INMET gives it only a date. No other time changes, and nothing is chosen, counted or ordered by the corrected one.
 - **Several languages**: a translation joins its warning only on a safe match. Qatar, Tanzania, Cameroon and Egypt never
   join, because their times differ or are shared by several warnings; such an entry names its language. In Bahrain 8 of
   178 joined pairs gave another wind speed or wave height in Arabic, sometimes a stronger one.

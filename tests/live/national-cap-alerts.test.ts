@@ -163,7 +163,7 @@ const CAP_SMOKE_MAX_ENTRIES = {
 // cr, ec, pa, py and ly: 4, 16, 8, 7 and 10 items on 2026-12-16.
 // qa, bh and tz, for each edition: 4 + 4, 5 + 6 and 1 + 10 items on 2026-12-21.
 // cm and eg, for each edition: 1 + 2 and 10 + 0 items on 2026-12-25.
-// do: the index always holds the 50 newest messages, so a gate below 50 would skip the case for ever.
+// do: the index holds up to 50 recent messages (50 on 2026-12-25, 7 on 2026-12-31).
 // dz: 9 and 10 entries on 2026-12-29, and 27 at most in the archived lists.
 
 /**

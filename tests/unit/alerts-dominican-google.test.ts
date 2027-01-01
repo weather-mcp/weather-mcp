@@ -61,7 +61,7 @@ const DETAILS: Detail[] = ['summary', 'standard', 'full'];
 // ---------------------------------------------------------------------------
 
 const REASON =
-  "INDOMET's list holds only its 50 newest messages, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).";
+  "INDOMET's list holds only its recent messages, 50 at most, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).";
 const INCOMPLETE = `⚠️ *${REASON} This is not a complete list.*\n\n`;
 const HEAD = '# Weather Alerts — Dominican Republic\n\n**Location:** 18.4700, -69.9000\n\n';
 const INDOMET_CREDIT =

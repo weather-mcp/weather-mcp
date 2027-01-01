@@ -1,5 +1,6 @@
 /**
- * Corrects a CAP warning whose local time label sits on UTC times. Pure: no I/O and no clock; the
+ * Corrects a CAP warning whose local time label sits on UTC times: all of them (SMN Argentina,
+ * `correctMislabelledUtc`), or the send time alone (INMET Brazil, `correctMislabelledSent`). Pure: no I/O and no clock; the
  * time of the read is a parameter.
  *
  * SMN Argentina writes UTC clock times with the label `-03:00`, so every time in such a document
@@ -157,6 +158,36 @@ function withShiftedTimes(warning: NationalCapWarning, label: string, offsetMs: 
     if (utcMs !== undefined) corrected[field] = localStamp(utcMs);
   }
   return corrected;
+}
+
+/**
+ * The warning with its true send time in `issued`, or the same object when the read does not prove the
+ * fault. For a publisher that writes only `sent` in UTC with a local label: its other times are right and stay.
+ * `issued` is printed and decides nothing: `sent` stays as published, because references name a message by it.
+ *
+ * The one proof is the clock of the read: the server has a document that says it is not sent yet.
+ * - `sent`, read as labelled, is more than 30 minutes later than the read; and
+ * - read as UTC, it is not. A stamp that is too late either way has some other fault.
+ *
+ * So a document that is first read more than about two and a half hours after its issue proves nothing, and
+ * neither does any document after the publisher repairs the label. An `onset` some three hours before `sent`
+ * is no proof: a forecaster can issue a warning for something that began earlier.
+ *
+ * Only a first message (`Alert`) is corrected: no update with a clock time was seen, so nothing is known of one.
+ * And only a real date with a clock time to the second and this label is corrected (`clockAsUtcMs`). `T00:00:00` is
+ * not: INMET stamps its updates and nearly all cancellations with the date alone.
+ *
+ * @param label The label that the publisher puts on the UTC send time (`NationalCapFeed.sentUtcStampedAs`)
+ * @param readAt When the document was read
+ */
+export function correctMislabelledSent(warning: NationalCapWarning, label: string, readAt: Date): NationalCapWarning {
+  if (warning.msgType !== 'Alert') return warning;
+  const offsetMs = labelOffsetMs(label);
+  const sentClockMs = clockAsUtcMs(warning.sent, label);
+  if (offsetMs === undefined || sentClockMs === undefined || clockText(sentClockMs).endsWith('T00:00:00')) return warning;
+  const isAhead = (ms: number): boolean => ms - readAt.getTime() > MISLABELLED_UTC_MIN_LEAD_MS;
+  if (!isAhead(sentClockMs - offsetMs) || isAhead(sentClockMs)) return warning;
+  return { ...warning, issued: `${clockText(sentClockMs + offsetMs)}${label}` };
 }
 
 /**

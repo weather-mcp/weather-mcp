@@ -440,7 +440,8 @@ describe("Argentina's warning times", () => {
       ).toEqual([]);
     });
 
-    // Brazil's label is the same. This document would meet the second and the third proof.
+    // Brazil's label is the same, but only its issue time is in UTC (`sentUtcStampedAs`). This document would meet
+    // the second and the third proof of Argentina's rule, which would end it three hours early.
     const brazilian: Listed = {
       ...area({
         sent: '2026-12-22T13:01:00-03:00',
@@ -456,20 +457,22 @@ describe("Argentina's warning times", () => {
       return answerLines(service, 'br');
     };
 
-    it('a Brazilian document that would meet a proof is shown as published', async () => {
+    it('a Brazilian document that would meet a proof keeps its start and end: only its issue time is corrected', async () => {
       const lines = await brazilLines(NATIONAL_CAP_FEEDS.br);
 
-      expect(lines).toContain('**Issued:** 2026-12-22 13:01 (-03:00)');
+      expect(lines).toContain('**Issued:** 2026-12-22 10:01 (-03:00)');
+      expect(lines).toContain('**Onset:** 2026-12-22 15:00 (-03:00)');
       expect(lines).toContain('**Expires:** 2026-12-23 14:59 (-03:00)');
       expect(lines.join('\n')).not.toContain('labels UTC times');
       expect(lines.filter(line => line.startsWith('*Data source:'))).toEqual([
-        `*Data source: ${NATIONAL_CAP_FEEDS.br.attribution}; alerts shown unmodified as issued, times as published.*`
+        `*Data source: ${NATIONAL_CAP_FEEDS.br.attribution}; alert text shown unmodified as issued, issue times corrected as stated above.*`
       ]);
     });
 
     it('control: only the setting keeps it so', async () => {
       const lines = await brazilLines({ ...NATIONAL_CAP_FEEDS.br, utcStampedAs: '-03:00' });
       expect(lines).toContain('**Issued:** 2026-12-22 10:01 (-03:00)');
+      expect(lines).toContain('**Expires:** 2026-12-23 11:59 (-03:00)');
     });
   });
 });

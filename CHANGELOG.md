@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts` shows the right issue time for new Brazilian warnings.** INMET writes the time of issue in UTC but labels it as Brasília time, so `**Issued:**` was three hours late and could lie in the future. It is now corrected when the read itself proves the fault, which is in about the first two and a half hours after the issue, and the answer says so. Later it is shown as published. The start and end times were always right.
+- **The reason why the Dominican Republic never gets an all-clear is right again.** It said that INDOMET's list holds its 50 newest messages. The list holds recent messages only, 50 at most, and had 7 on 31 December.
+
 ## [1.152.4] - 2026-12-31
 
 ### Fixed
