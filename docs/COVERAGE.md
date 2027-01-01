@@ -205,6 +205,10 @@ Six countries send each language through a feed of its own: the Turks and Caicos
 
 The Philippines, the Solomon Islands, Cameroon, Egypt, the Dominican Republic and Algeria never get a ✅: only flood advisories and tropical cyclone warnings have been seen in PAGASA's list, the Solomon Islands service does not put every warning into its feed (its own site: https://met.gov.sb/), Cameroon ends some warnings hours before their own text does, Egypt sends few warnings through its feeds, INDOMET's list for the Dominican Republic holds only its recent messages, 50 at most, almost all about floods and heavy rain, and the Algerian list could not be compared with the weather office's own warning map (https://ametvigilance.meteo.dz). When more Dominican or Algerian warnings are in force than an answer shows, it names the areas of the rest.
 
+These countries never get a ✅ either:
+
+- **Costa Rica:** IMN does not put every warning into its feed, or puts it there hours later. Its own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos
+
 ### Warnings whose area cannot be loaded
 
 Any alert whose geometry cannot be loaded is always listed rather than dropped — never silently treated as "not near you".

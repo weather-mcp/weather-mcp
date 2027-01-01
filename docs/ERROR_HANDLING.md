@@ -172,6 +172,7 @@ answer says so. It is not an error result. The same holds for the Dominican Repu
 recent messages of INDOMET, 50 at most, almost all about floods and heavy rain, and for Algeria, whose list could
 not be compared with the weather office's own warning map. The Solomon Islands service does not put every
 warning into its feed, so its answers have no ✅ either and name its own site, https://met.gov.sb/.
+The same holds for Costa Rica, where IMN leaves warnings out or sends them hours later.
 
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
 `INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:

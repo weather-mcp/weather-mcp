@@ -370,8 +370,8 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 | Svalbard, Jan Mayen and the sea around them | MET Norway's own list; NVE avalanche danger (Svalbard) | The point | Never |
 | Switzerland, Austria, Italian Alps, also | Avalanche danger | The region | |
 | India (NDMA SACHET), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Thailand (TMD), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService) | National CAP feed | The area each warning draws, with a 5 km margin | Yes, with [exceptions](#national-cap-feeds) |
-| Turks and Caicos Islands (TCI Emergency Alerts), Botswana, Belize, Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya, Qatar, Bahrain, Tanzania | National CAP feed | The country | Yes: nothing in force in the whole country |
-| Philippines (PAGASA), Solomon Islands, Cameroon, Egypt, Dominican Republic (INDOMET), Algeria | National CAP feed | The country | Never |
+| Turks and Caicos Islands (TCI Emergency Alerts), Botswana, Belize, Madagascar (Météo Madagascar), Nigeria (NiMet), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya, Qatar, Bahrain, Tanzania | National CAP feed | The country | Yes: nothing in force in the whole country |
+| Philippines (PAGASA), Solomon Islands, Costa Rica (IMN), Cameroon, Egypt, Dominican Republic (INDOMET), Algeria | National CAP feed | The country | Never |
 | Malaysia (MET Malaysia) | National list on data.gov.my | The country | Never |
 | Japan (JMA) | Disaster-prevention feed | The warning area of the point | Yes |
 | ~45 more territories, with `GOOGLE_WEATHER_API_KEY` | Official services, through the Google Weather API | The provider's areas | Yes, when the country is known |
@@ -469,6 +469,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
   |---|---|
   | Philippines | Only flood advisories and cyclone warnings were seen in the feed. An empty list says nothing about heavy rain, thunderstorms or gales |
   | Solomon Islands | The service does not put every warning into the feed. See [its own site](https://met.gov.sb/) |
+  | Costa Rica | IMN does not put every warning into the feed, or puts it there hours later. See [its own list](https://www.imn.ac.cr/web/imn/avisos-meteorologicos) |
   | Cameroon | Some warnings end in the feed hours before their own text does |
   | Egypt | Few warnings are sent through the feed |
   | Dominican Republic | The list holds only recent messages, 50 at most, almost all on floods and rain |

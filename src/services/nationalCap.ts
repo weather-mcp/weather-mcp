@@ -727,7 +727,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is often only "Costa Rica", and the places are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // IMN does not put every warning into this feed, or puts it there late. Its own list against the feed, December
+    // 2026: on eight days its warning was not there that day. After that of 30 December 17:40 (gusts to 95 km/h in
+    // the north of Guanacaste) the first message came at 16:58 the next day; until then the newest one had ended
+    // on 29 December (own list read 2027-01-01, feed copy of 2026-12-31 22:12 UTC).
+    withholdAllClear:
+      "IMN does not put every warning into this feed, or puts it there hours later, so a warning can be missing here (IMN's own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos).",
+    scopeEmptyAnswerToFeed: true
   },
   ec: {
     name: 'Ecuador',

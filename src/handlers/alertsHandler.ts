@@ -2797,10 +2797,10 @@ const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFee
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
- * A feed with `withholdAllClear` (the Philippines, the Solomon Islands, Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
+ * A feed with `withholdAllClear` (the Philippines, the Solomon Islands, Costa Rica, Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
  * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
  * the header, also above a list of warnings, which must not look complete either. With `scopeEmptyAnswerToFeed`
- * (the Philippines, the Solomon Islands, the Dominican Republic, Algeria) an answer with no warning speaks for the feed alone, because an
+ * (the Philippines, the Solomon Islands, Costa Rica, the Dominican Republic, Algeria) an answer with no warning speaks for the feed alone, because an
  * alert of Google can stand below it, or a warning in force is known to be missing in the feed. With `nameAreasNotShown` (the Dominican Republic, Algeria) the warnings beyond the display
  * limit are named by area, and so are all of them at `summary`.
  *
@@ -3218,7 +3218,9 @@ async function handleNationalCapAlerts(
           : unservedPlaceHeadline('weather alert');
         // With a warning listed by name, the reason of the feed is in the note under the header.
         const reasons = withheldReason === undefined || !emptyAndFullyRead ? unserved.reason : `${unserved.reason} ${withheldReason}`;
-        output += `*Checked against ${checkedAgainst} — ${scope}. ${reasons}*\n\n`;
+        // Isla del Coco: "none nationwide" is not said of a feed that is known to leave warnings out.
+        const scopeClause = feed?.scopeEmptyAnswerToFeed === true && warnings.length === 0 ? '' : ` — ${scope}`;
+        output += `*Checked against ${checkedAgainst}${scopeClause}. ${reasons}*\n\n`;
         appendNamingOnly();
       } else if (withheldReason !== undefined && feed?.scopeEmptyAnswerToFeed === true && warnings.length === 0) {
         output += `ℹ️ **No active warning found in ${publisher}'s feed. This is not an all-clear.**\n\n`;
