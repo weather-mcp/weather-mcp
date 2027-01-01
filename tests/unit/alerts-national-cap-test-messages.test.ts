@@ -67,6 +67,8 @@ describe('which messages are named', () => {
     ['an Actual message is not', [message('a')], []],
     ['nor one whose status cannot be read, which is counted elsewhere', [message('a', { status: 'Tset' })], []],
     ['an expired test is not', [test('a', { expires: ended })], []],
+    // Argentina: `sent` reads three hours late, and by it the end would be before the issue, so no end at all
+    ['a test that is over by its corrected issue time is not', [test('a', { sent: '2026-09-18T11:00:00-03:00', issued: '2026-09-18T08:00:00-03:00', expires: '2026-09-18T08:50:00-03:00' })], []],
     ['a test that is itself a Cancel is not', [test('a', { msgType: 'Cancel' })], []],
     ['a test that another test cancels is not', [test('a'), test('b', naming(test('a'), { msgType: 'Cancel' }))], []],
     ['a test that a real message cancels is not', [test('a'), message('b', naming(test('a'), { msgType: 'Cancel' }))], []],
@@ -98,7 +100,8 @@ const POINTS = {
   py: { latitude: -25.28, longitude: -57.63 },
   qa: { latitude: 25.2854, longitude: 51.531 },
   nz: { latitude: -41.2866, longitude: 174.7756 },
-  mx: { latitude: 19.4326, longitude: -99.1332 }
+  mx: { latitude: 19.4326, longitude: -99.1332 },
+  ar: { latitude: -54.8, longitude: -68.3 }
 };
 type Code = keyof typeof POINTS;
 /** A box of one degree. Each corner is [latitude, longitude]. */
@@ -189,6 +192,20 @@ describe.each<[string, Caller]>([['get_alerts', getAlerts], ['get_weather_summar
         `so they are not listed as warnings: "H0", "H1", "H2" and 1 more.${LAST}`
     );
     expect(text).toContain('no active warnings nationwide apart from the messages above marked as a test or ');
+  });
+
+  it('names those once that are equal after the cut, and still counts each message', async () => {
+    const long = 'x'.repeat(80);
+    const testMessages = [`${long} north`, `${long} south`, 'Wind', 'Rain', 'Snow'].map((headline, n) => test(`t${n}`, { headline }));
+    expect(await call('py', { testMessages }, 'standard')).toContain(
+      `⚠️ *5 messages in the DMH-DINAC feed are marked as a test, so they are not listed as warnings: "${long}…", "Wind", "Rain" and 1 more.${LAST}`
+    );
+  });
+
+  it('names one that is drawn elsewhere when its text names Tierra del Fuego, and no other', async () => {
+    const drawnFar = (description: string): Partial<NationalCapResult> => ({ testMessages: [test('a', { polygons: [FAR], description })] });
+    expect(await call('ar', drawnFar('Viento en Tierra del Fuego'), 'standard')).toContain(LAST);
+    expect(await call('ar', drawnFar('Viento en Chubut'), 'standard')).not.toContain(LAST);
   });
 
   it('a headline cannot break the line, and one with none gives no quotation marks', async () => {

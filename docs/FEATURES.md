@@ -21,7 +21,7 @@ US queries use NOAA (detailed, includes forecaster narratives); everywhere else 
 
 All of these are shown unmodified, with the issuing service credited.
 
-A European or national warning whose status cannot be read is counted as not loaded, never an all-clear. In the national CAP feeds, a message that the service marked as a test is no warning; while it would be in force, a line names it and there is no all-clear. In the national CAP feeds, so is a message marked as an all-clear that names no earlier message, because some services put that mark on a new warning.
+A European or national warning whose status cannot be read is counted as not loaded, never an all-clear. In the national CAP feeds, so is a message marked as an all-clear that names no earlier message, because some services put that mark on a new warning. In the national CAP feeds, a message that the service marked as a test is no warning; while it would be in force, a line names it and there is no all-clear.
 
 A point in Great Britain also gets the Environment Agency's flood warnings and alerts for flood areas within 1 km (England only), below the MeteoAlarm warnings; a failed Environment Agency request is a stated line, never an all-clear.
 

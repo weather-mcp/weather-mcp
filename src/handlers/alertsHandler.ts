@@ -2704,13 +2704,14 @@ const TEST_NAMES_CAP = 3;
 
 /**
  * The line on messages that the service marked as a test and that would be in force now if they were real. It gives
- * their headlines, without which a reader could not look the matter up, as a line of hazards prints a name.
+ * their headlines, without which a reader could not look the matter up, as a line of hazards prints a name. Those that
+ * read the same after the cut are named once.
  */
 function testMessagesLine(messages: readonly NationalCapWarning[], publisher: string, hasEditions: boolean): string {
   const many = messages.length > 1;
-  const names = [...new Set(messages.flatMap(({ headline, event }) => hazardName(headline) ?? hazardName(event) ?? []))];
+  const names = [...new Set(messages.flatMap(({ headline, event }) => hazardName(headline) ?? hazardName(event) ?? []).map(cutHazardName))];
   const further = names.length - TEST_NAMES_CAP;
-  const named = names.slice(0, TEST_NAMES_CAP).map(name => `"${cutHazardName(name)}"`).join(', ');
+  const named = names.slice(0, TEST_NAMES_CAP).map(name => `"${name}"`).join(', ');
   let line = `⚠️ *${messages.length} message${many ? 's' : ''} in the ${publisher} feed ${many ? 'are' : 'is'} marked ${testKinds(messages)}, `;
   line += `so ${many ? 'they are' : 'it is'} not listed as ${many ? 'warnings' : 'a warning'}`;
   line += named === '' ? '. ' : `: ${named}${further > 0 ? ` and ${further} more` : ''}. `;
