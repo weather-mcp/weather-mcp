@@ -446,19 +446,22 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // here. `!= null` rather than `!== null`: a bare `vi.fn()` stub returns `undefined`, and treating
   // that as an outage would flip every existing fixture onto the outage path.
   const feedUnavailable = blitzortungService.getFeedFailure(safetyStrikes) != null;
-  // A connection that brings no usable strike from anywhere cannot tell a quiet sky from a silent feed.
-  // Judged only after the look-back of the level was watched, and it takes nothing from a level above
-  // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off.
-  const noRecentStrike = !feedUnavailable && safety.level === 'safe' && coverageMinutes >= SAFETY_LOOKBACK_MINUTES
-    ? coverageBound.noRecentStrike
-    : undefined;
   // Counted from the first watch: a reconnect or a full buffer in the first minutes must not bring `safe` back,
   // and in an area that was watched for hours it is no fresh start. With no start at all nothing was watched.
-  const watchedFrom = coverageBound.firstWatchedAt ?? coverageStart;
   // A strike beyond 50 km does not lift it: it says nothing about nearer ones.
+  const watchedFrom = coverageBound.firstWatchedAt ?? coverageStart;
   const justStarted = !feedUnavailable && safety.level === 'safe' &&
     (watchedFrom === null ||
       displayValue((now.getTime() - watchedFrom.getTime()) / (1000 * 60), 1) < JUST_STARTED_MINUTES);
+  // A connection that brings no usable strike from anywhere cannot tell a quiet sky from a silent feed.
+  // Judged only after the look-back of the level was watched, and it takes nothing from a level above
+  // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off. Time that the clocks took
+  // from the coverage counts here, or a sleep or a changed clock would turn this answer into `safe`.
+  const silenceFrom = coverageBound.wallStart ?? coverageStart;
+  const noRecentStrike = !feedUnavailable && !justStarted && safety.level === 'safe' && silenceFrom !== null &&
+    (now.getTime() - silenceFrom.getTime()) / (1000 * 60) >= SAFETY_LOOKBACK_MINUTES
+    ? coverageBound.noRecentStrike
+    : undefined;
   const coverage: LightningMonitoringCoverage = {
     monitoringSince: coverageStart,
     coverageMinutes,
@@ -473,6 +476,7 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     ...(lookbackMinutes > timeWindow ? { lookbackMinutes } : {}),
     ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
     ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {}),
+    ...(coverageBound.boundedBy === 'clock' ? { clockBounded: true } : {}),
     ...(noRecentStrike !== undefined ? { noRecentStrike } : {}),
     ...(justStarted ? { justStarted } : {})
   };
@@ -535,16 +539,6 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         : 'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area ' +
           'this server watches, so there is no data to judge by. This is not an all-clear.');
     }
-    if (justStarted) {
-      safety.message +=
-        ` The watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge ` +
-        `${safety.nearestStrikeDistance === null ? 'by' : 'nearer lightning'}. ` +
-        'This is not an all-clear.';
-      // Before the coverage line is put on top, so it stands right under it
-      safety.recommendations.unshift(
-        'Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.'
-      );
-    }
     if (coverage.feedUnavailable) {
       // No "re-check shortly": during an outage every re-check reads the same zero, so the
       // remedy that works is a different source, not a second look at this one.
@@ -564,6 +558,16 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       safety.recommendations.unshift(
         'No recent lightning data for this area — consult official weather services (the NWS or your ' +
         'national authority) before making safety decisions.'
+      );
+    }
+    if (justStarted) {
+      safety.message +=
+        ` The watch of this area covers only ${coverageMinutes.toFixed(1)} minutes, which is too short to judge ` +
+        `${safety.nearestStrikeDistance === null ? 'by' : 'nearer lightning'}. ` +
+        'This is not an all-clear.';
+      // Last, so it stands on top: it is the only advice that does not need the feed
+      safety.recommendations.unshift(
+        'Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.'
       );
     }
   }
@@ -678,6 +682,10 @@ export function formatLightningActivityResponse(
         ? `the server keeps at most ${new Intl.NumberFormat('en-US').format(STRIKE_BUFFER_MAX_STRIKES)} strikes ` +
           'for all the areas it watches. That limit was reached, and the oldest strikes were removed, ' +
           'so coverage of this area starts after the newest strike that was removed.'
+        : response.coverage.clockBounded === true && coverageRestartedAt !== null
+        ? 'the computer that runs this server slept, or its clock was set forward. Strikes of that time may be ' +
+          `missing, so coverage of this area restarts at ${coverageRestartedAt.toISOString()}, when the server ` +
+          'noticed it, and builds over the following minutes.'
         : 'lightning is monitored via a live feed that only begins buffering strikes once ' +
           'an area is first queried, so a location’s first lookup starts near zero coverage and ' +
           `builds over the following minutes. ${prewarmIsOff ? '' : 'Saved locations are pre-warmed at startup. '}Historical ` +

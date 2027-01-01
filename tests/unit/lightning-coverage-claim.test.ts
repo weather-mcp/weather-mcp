@@ -14,6 +14,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { calculateDistance } from '../../src/utils/distance.js';
 import { encode } from '../../src/vendor/ngeohash.js';
 import { createFakeMqttClient, type FakeMqttClient } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 import type { CoverageStartBound } from '../../src/services/blitzortung.js';
 
 const SEATTLE = { lat: 47.6062, lon: -122.3321 };
@@ -92,6 +93,7 @@ async function textOf(report: ReturnType<typeof startReport>): Promise<string> {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-06-15T18:00:00.000Z'));
+  monotonicWithDate();
 });
 
 afterEach(() => {

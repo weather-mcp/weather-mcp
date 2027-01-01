@@ -11,6 +11,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { encode } from '../../src/vendor/ngeohash.js';
 import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 import type { CoverageStartBound } from '../../src/services/blitzortung.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
@@ -63,6 +64,7 @@ async function arrange() {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(T0);
+  monotonicWithDate();
 });
 
 afterEach(() => {

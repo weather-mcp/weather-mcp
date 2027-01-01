@@ -61,13 +61,14 @@ export interface PrewarmOutcome {
 
 /**
  * Which bound decided a coverage start: a first acceptance of a tile by the broker
- * (`subscription`), an acceptance repeated after a reconnect (`connection`), or the newest strike
- * the full buffer dropped.
+ * (`subscription`), an acceptance repeated after a reconnect (`connection`), the newest strike
+ * the full buffer dropped, or the moment the computer was found to have slept or its clock to have been set
+ * forward (`clock`).
  * An out-parameter of `getCoverageStart`, for the same reason as `PrewarmOutcome`: the service
  * is a shared singleton, so a "last bound" field would be read by the wrong caller.
  */
 export interface CoverageStartBound {
-  boundedBy?: 'subscription' | 'connection' | 'buffer';
+  boundedBy?: 'subscription' | 'connection' | 'buffer' | 'clock';
   /**
    * Set when no usable strike of the last 30 minutes (`FEED_SILENCE_MS`) has come in from any watched
    * area, not only from the one asked for: `refused` when a message of the last 30 minutes could not be
@@ -75,10 +76,15 @@ export interface CoverageStartBound {
    */
   noRecentStrike?: 'silent' | 'refused';
   /**
-   * When the whole area was first watched, set only when a reconnect or the full buffer decided the start.
+   * When the whole area was first watched, set only when something other than that decided the start.
    * It tells an area that was watched for hours from one that is new.
    */
   firstWatchedAt?: Date;
+  /**
+   * The start by the wall clock alone, set only when it is earlier than the start given. It is never a claim
+   * of watched time: the handler uses it so that a shorter coverage does not end the answer "no recent data".
+   */
+  wallStart?: Date;
 }
 
 /**
@@ -192,6 +198,27 @@ const REJECT_WARN_INTERVAL_MS = 60_000;
  */
 export const FEED_SILENCE_MS = 30 * 60 * 1000;
 
+/**
+ * When the wall clock gained more than this on the monotonic clock between two looks, the computer slept or its
+ * clock was set forward, and the watch starts again. One keep-alive interval of the connection: a shorter sleep
+ * leaves it open, and what the broker sent meanwhile still arrives.
+ */
+const CLOCK_GAP_MS = 60 * 1000;
+
+/** One moment on both clocks. `mono` (`performance.now`) cannot be set; on Linux it stands still while the computer sleeps. */
+interface ClockStamp {
+  at: number;
+  mono: number;
+}
+
+/**
+ * `stamp` as a time on the wall clock of `now`, so that the time since it is the shorter of what the two clocks
+ * say. A clock that was set can only shorten it. Never after `now`.
+ */
+function shownStart(stamp: ClockStamp, now: ClockStamp): number {
+  return Math.min(now.at, Math.max(stamp.at, Math.ceil(now.at - (now.mono - stamp.mono))));
+}
+
 /** Failed tiles remembered on one connection, so many refused places cannot grow the set without end. */
 const MAX_FAILED_GEOHASHES = 1_000;
 
@@ -283,14 +310,17 @@ export class BlitzortungService {
   private subscribedGeohashes: Map<string, number> = new Map(); // geohash -> last access timestamp
   // When the broker first accepted a tracked geohash. Survives a reconnect, so a later acceptance
   // of the same geohash is known to be a repeated one.
-  private geohashFirstSubscribed: Map<string, number> = new Map();
+  private geohashFirstSubscribed: Map<string, ClockStamp> = new Map();
   // The newest subscribe attempt that asked for each geohash on the current connection. A result
   // counts only for the geohashes whose newest attempt it answers.
   private geohashAttempts: Map<string, number> = new Map();
   private lastAttempt = 0;
   // Acceptances on the current connection. Strikes arrive for a geohash only from here on, so this
   // is what a query's monitoring coverage starts from.
-  private geohashAccepted: Map<string, { at: number; repeated: boolean }> = new Map();
+  private geohashAccepted: Map<string, ClockStamp & { repeated: boolean }> = new Map();
+  // Wall clock minus monotonic clock at the last look, and the last moment when it had jumped ahead
+  private lastClockLead: number | null = null;
+  private clockGap: ClockStamp | null = null;
   // Geohashes whose newest attempt failed on the current connection. They are no longer tracked, so
   // this is what tells a query already waiting on one that it was refused, not evicted.
   private failedGeohashes: Set<string> = new Set();
@@ -558,7 +588,7 @@ export class BlitzortungService {
    * broker): `parseStrike` validates it, and a reject is counted, never logged per message.
    */
   private handleMessage(topic: string, payload: Buffer): void {
-    const now = Date.now();
+    const now = this.readClocks().at;
     const parsed = parseStrike(payload, now);
     if (!parsed.ok) {
       this.recordReject(parsed.reason);
@@ -633,16 +663,31 @@ export class BlitzortungService {
     return attempt;
   }
 
+  /**
+   * Read both clocks, and note when the wall clock has jumped ahead since the last look: what was missed then is
+   * unknown. Called at each message, acceptance, query and buffer cleanup, so a jump is found within minutes; it
+   * counts from when it is found.
+   */
+  private readClocks(): ClockStamp {
+    const now = { at: Date.now(), mono: performance.now() };
+    const lead = now.at - now.mono;
+    if (this.lastClockLead !== null && lead - this.lastClockLead > CLOCK_GAP_MS) {
+      this.clockGap = now;
+    }
+    this.lastClockLead = lead;
+    return now;
+  }
+
   /** Record the broker's acceptance, unless the attempt is no longer the newest or the link is down. */
   private acceptGeohash(geohash: string, attempt: number): void {
     if (!this.isConnected || this.geohashAttempts.get(geohash) !== attempt) {
       return;
     }
-    const at = Date.now();
+    const now = this.readClocks();
     const repeated = this.geohashFirstSubscribed.has(geohash);
-    this.geohashAccepted.set(geohash, { at, repeated });
+    this.geohashAccepted.set(geohash, { ...now, repeated });
     if (!repeated) {
-      this.geohashFirstSubscribed.set(geohash, at);
+      this.geohashFirstSubscribed.set(geohash, now);
     }
   }
 
@@ -1126,7 +1171,7 @@ export class BlitzortungService {
     // share it and one call's short budget must not abort it. `undefined` outside a tool call
     // (pre-warm, direct service use) leaves every wait exactly as it was.
     const budget = remainingToolBudgetMs();
-    const startedAt = performance.now();
+    const startedAt = this.readClocks().mono;
     if (budget === 0) {
       // Spent before this query started: start no broker work, and report the buffer as degraded,
       // the same shape as a connect that timed out.
@@ -1363,6 +1408,8 @@ export class BlitzortungService {
    * strike the full buffer dropped (never later than now). No strike was received while the link
    * was down, so after a reconnect the watched time restarts when the broker accepts the tiles
    * again. A dropped strike is gone, so the buffer cannot back a claim for its time or earlier.
+   * Time since an acceptance is the shorter of wall and monotonic time, and after a sleep or a clock set forward
+   * the watch starts when that was found, so no change of the clock makes the watch longer.
    * `bound`, when given, receives what decided the start, `firstWatchedAt` when that is not the first
    * acceptance, and `noRecentStrike` when the feed shows no sign of life; it is written only when the
    * result is non-null. The start itself does not depend on that: the minutes were watched.
@@ -1377,8 +1424,10 @@ export class BlitzortungService {
       return null;
     }
 
+    const now = this.readClocks();
     const geohashes = calculateGeohashSubscriptions(latitude, longitude, radiusKm);
     let acceptedAt = 0;
+    let wallAcceptedAt = 0;
     let everyLatestRepeated = false;
     let firstWatchedAt = 0;
 
@@ -1387,11 +1436,14 @@ export class BlitzortungService {
       if (acceptance === undefined) {
         return null;
       }
-      firstWatchedAt = Math.max(firstWatchedAt, this.geohashFirstSubscribed.get(geohash) ?? acceptance.at);
-      if (acceptance.at > acceptedAt) {
-        acceptedAt = acceptance.at;
+      // The newest tile decides for the area, here and below
+      firstWatchedAt = Math.max(firstWatchedAt, shownStart(this.geohashFirstSubscribed.get(geohash) ?? acceptance, now));
+      wallAcceptedAt = Math.max(wallAcceptedAt, acceptance.at);
+      const tileStart = shownStart(acceptance, now);
+      if (tileStart > acceptedAt) {
+        acceptedAt = tileStart;
         everyLatestRepeated = acceptance.repeated;
-      } else if (acceptance.at === acceptedAt) {
+      } else if (tileStart === acceptedAt) {
         everyLatestRepeated = everyLatestRepeated && acceptance.repeated;
       }
     }
@@ -1403,11 +1455,14 @@ export class BlitzortungService {
     const droppedAt = this.strikeBuffer.newestDroppedAt;
     // +1: a query includes a strike exactly at the window start, so the first covered instant is
     // one millisecond after the dropped strike. A feed time ahead of the clock is limited to now.
-    const bufferStart = droppedAt === null ? 0 : Math.min(droppedAt + 1, Date.now());
-    const start = Math.max(acceptedAt, bufferStart);
+    const bufferStart = droppedAt === null ? 0 : Math.min(droppedAt + 1, now.at);
+    const gapStart = this.clockGap === null ? 0 : shownStart(this.clockGap, now);
+    const start = Math.max(acceptedAt, bufferStart, gapStart);
     if (bound) {
       // 'buffer' compares the raw drop time: a tie stays with the acceptance.
-      if (droppedAt !== null && droppedAt > acceptedAt) {
+      if (gapStart > Math.max(acceptedAt, bufferStart)) {
+        bound.boundedBy = 'clock';
+      } else if (droppedAt !== null && droppedAt > acceptedAt) {
         bound.boundedBy = 'buffer';
       } else {
         // A tie between a first and a repeated acceptance reads as a first one.
@@ -1417,9 +1472,12 @@ export class BlitzortungService {
         // Never after the start: a clock that was set back can stamp the first acceptance later than a repeated one.
         bound.firstWatchedAt = new Date(Math.min(firstWatchedAt, start));
       }
-      const now = Date.now();
-      const isRecent = (at: number | null): boolean => at !== null && at <= now && now - at <= FEED_SILENCE_MS;
-      const seenRecently = performance.now() - this.newestStrikeSeenAt <= FEED_SILENCE_MS;
+      const wallStart = Math.max(wallAcceptedAt, bufferStart);
+      if (wallStart < start) {
+        bound.wallStart = new Date(wallStart);
+      }
+      const isRecent = (at: number | null): boolean => at !== null && at <= now.at && now.at - at <= FEED_SILENCE_MS;
+      const seenRecently = now.mono - this.newestStrikeSeenAt <= FEED_SILENCE_MS;
       if (!isRecent(this.newestStrikeAt) || !seenRecently) {
         bound.noRecentStrike = isRecent(this.lastRejectAt) ? 'refused' : 'silent';
       }
@@ -1443,7 +1501,7 @@ export class BlitzortungService {
    * Clean up old strikes from buffer
    */
   private cleanupBuffer(): void {
-    const removedCount = this.strikeBuffer.prune(Date.now());
+    const removedCount = this.strikeBuffer.prune(this.readClocks().at);
 
     if (removedCount > 0) {
       logger.debug('Cleaned up old lightning strikes from buffer', {

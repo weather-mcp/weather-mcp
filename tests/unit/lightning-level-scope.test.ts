@@ -164,8 +164,8 @@ The nearest strike in this report is 80.0 km away. A closer strike may have been
 
 ### Safety Recommendations
 
-- Live monitoring of this area covers only 6.0 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
 - Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.
+- Live monitoring of this area covers only 6.0 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
 - Active thunderstorm detected in the region. Conditions may change rapidly.
 - Continue to monitor weather conditions.
 - Lightning can strike from distant storms, so stay alert to changing conditions.

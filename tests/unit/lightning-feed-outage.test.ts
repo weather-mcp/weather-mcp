@@ -814,9 +814,10 @@ describe('lightning feed-outage — render contracts (lightningHandler.ts)', () 
     expect(result.coverage.isComplete).toBe(false);
     expect(result.safety.message).toContain('does NOT confirm the absence of lightning activity');
     expect(result.safety.message).not.toContain('could not be reached');
-    expect(result.safety.recommendations[0]).toContain('treat this result as inconclusive');
-    expect(result.safety.recommendations[0]).toContain('re-check shortly');
-    expect(result.safety.recommendations[0]).not.toContain('unreachable');
+    expect(result.safety.recommendations[0]).toContain('Look at the sky');
+    expect(result.safety.recommendations[1]).toContain('treat this result as inconclusive');
+    expect(result.safety.recommendations[1]).toContain('re-check shortly');
+    expect(result.safety.recommendations[1]).not.toContain('unreachable');
 
     const out = format(result);
 

@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
   createFakeMqttClient, type FakeMqttClient, type FakeSubscribeCallback
 } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 /** 80.0 km north of Seattle: inside the radius, outside the 50 km threshold of the SAFE level. */
@@ -149,6 +150,7 @@ function sentences(text: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-06-15T18:00:00.000Z'));
+  monotonicWithDate();
 });
 
 afterEach(() => {
@@ -186,9 +188,7 @@ describe.each(PATHS)('Lightning sentences under limited coverage, through the %s
         'limit — a closer strike could have occurred during the minutes that were not monitored. Re-check in a ' +
         'few minutes or consult official weather services before making safety decisions.',
       why: FIRST_LOOKUP_WHY,
-      recommendation:
-        'Live monitoring of this area covers only 0.2 of the requested 60 minutes — treat this result as ' +
-        'inconclusive and re-check shortly.'
+      recommendation: 'Look at the sky and listen for thunder. If you see lightning or hear thunder, go indoors at once.'
     });
   });
 

@@ -921,7 +921,7 @@ describe('Lightning Activity Handler', () => {
 
       expect(result.safety.level).toBe('safe');
       expect(result.safety.message).toContain('does NOT confirm');
-      expect(result.safety.recommendations[0]).toContain('inconclusive');
+      expect(result.safety.recommendations[1]).toContain('inconclusive');
     });
 
     it('should report zero coverage when the area is not monitored at all', async () => {

@@ -1195,7 +1195,12 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   - A strike over 50 km away or in another area does not lift it: it says nothing about nearer ones. An area with no coverage start and no failed query counts as 0 minutes.
   - ELEVATED and above keep their heading from the first second. A far strike is named, and the text then never says
     that no strike was seen.
+  - The advice to look at the sky is the first recommendation.
   - From 15 minutes on, SAFE (LIMITED DATA) stands until the window is covered, or until the rule above applies.
+- **No clock makes the watch longer.** Watched time is the shorter of wall and monotonic time since the acceptance of
+  each tile. When the wall clock gains more than a minute on the monotonic one (on Linux a sleep of the computer, on
+  every system a clock set forward), coverage starts again when the server notices it, and the text says so. Time lost
+  in this way never turns NO RECENT DATA into SAFE. A clock that stays set back gives 0 minutes until it has caught up.
 - The sentence that saved locations are pre-warmed goes when `WEATHER_LIGHTNING_PREWARM` turns that off.
 - When only a part of the window was watched, the strike rate is that of the watched minutes. It feeds `Active
   Thunderstorm` only, never the level.
