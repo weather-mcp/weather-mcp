@@ -211,12 +211,12 @@ describe('through the dispatch', () => {
     });
   });
 
-  it('a French port: the gauge names Shom in the marine answer, the airport its own source in the other one', async () => {
-    vi.spyOn(OpenMeteoService.prototype, 'getCurrentConditions').mockResolvedValue(model('Europe/Paris'));
-    vi.spyOn(OpenMeteoService.prototype, 'getSeaLevelAndTemperature').mockResolvedValue({});
+  /** The marine answer's sources off Brest: no US station, a French gauge, and the given model values. */
+  function marineAtBrest(waves: object, sea: object): void {
+    vi.spyOn(OpenMeteoService.prototype, 'getSeaLevelAndTemperature').mockResolvedValue(sea);
     vi.spyOn(OpenMeteoService.prototype, 'getMarine').mockResolvedValue({
       ...BREST, utc_offset_seconds: 3600, timezone: 'Europe/Paris',
-      current: { time: '2027-01-01T08:00', interval: 3600, wave_height: 1.4, wave_direction: 160, wave_period: 9 }
+      current: { time: '2027-01-01T08:00', interval: 3600, ...waves }
     } as OpenMeteoMarineResponse);
     vi.spyOn(NOAAService.prototype, 'getStations').mockRejectedValue(new Error('not US'));
     for (const index of ['getTideStations', 'getWaterLevelStations', 'getWaterTempStations'] as const) {
@@ -225,6 +225,11 @@ describe('through the dispatch', () => {
     vi.spyOn(NdbcService.prototype, 'getLatestObservations').mockResolvedValue({ rows: [], trimmed: false });
     vi.spyOn(ShomService.prototype, 'getGauges').mockResolvedValue(parseShomGauges(JSON.parse(fixture('tidegauges.json'))).gauges);
     vi.spyOn(ShomService.prototype, 'getReadings').mockResolvedValue(parseShomReadings(fixture('brest.txt'), NOW));
+  }
+
+  it('a French port: the gauge names Shom in the marine answer, the airport its own source in the other one', async () => {
+    vi.spyOn(OpenMeteoService.prototype, 'getCurrentConditions').mockResolvedValue(model('Europe/Paris'));
+    marineAtBrest({ wave_height: 1.4, wave_direction: 160, wave_period: 9 }, {});
     vi.spyOn(Wis2ObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]);
     const airport = vi.spyOn(AviationWeatherService.prototype, 'getAirportReportsNear').mockResolvedValue(airportAt(BREST));
     await withClient(async (call) => {
@@ -243,6 +248,26 @@ describe('through the dispatch', () => {
       const current = await call('get_current_conditions', { location_name: 'brest', units: 'metric' });
       expect(current).toContain('*Source: NOAA Aviation Weather Center (aviationweather.gov).');
       expect(current).not.toMatch(/Shom|tide/i);
+    });
+  });
+
+  it('a French port with no wave from the model: the gauge keeps its own clock, and the noisy tide and the unit their lines', async () => {
+    const noisy = JSON.parse(readFileSync(new URL('../fixtures/open-meteo-sea-level/raw-no-clear-tide.json', import.meta.url), 'utf8')) as { hourly: { time: string[] } };
+    // Saved a few hours after the clock of this file.
+    noisy.hourly.time = noisy.hourly.time.map((time) => new Date(Date.parse(`${time}Z`) - 3 * 3_600_000).toISOString().slice(0, 16));
+    marineAtBrest({}, noisy);
+    await withClient(async (call) => {
+      const marine = (await call('get_marine_conditions', { location_name: 'brest', units: 'metric' })).replace(/\u202f/g, ' ');
+      // No model value above, so the source line of the report is not there; the modelled section has its own.
+      expect(marine).not.toMatch(/Data source: Open-Meteo Marine|NaN|Invalid/);
+      const [, measured] = marine.split('## 🌊 Observed Water Levels, Tides and Buoys');
+      const [gauge, modelled] = measured.split('## 🌊 Modelled Tide and Sea Temperature');
+      expect(gauge).toContain('REFMAR');
+      expect(gauge).toMatch(/ GMT\+1|CET/);
+      expect(modelled.match(/Modelled by Open-Meteo Marine/g)).toHaveLength(1);
+      expect(modelled).toContain('**Sea surface temperature (modelled):** 6.2°C (43.2°F)');
+      expect(modelled).toMatch(/shows no clear tide here: it gives \d+ highs and lows/);
+      expect(marine.match(/official tide table/g)).toHaveLength(1);
     });
   });
 });
