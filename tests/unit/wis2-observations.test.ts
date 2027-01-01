@@ -300,11 +300,16 @@ describe('Niue and Tokelau', () => {
   it('the recorded report of Tokelau, on Nukunonu only', () => {
     const shown = at('tk-metservice', -9.2, -171.848);
     if (shown === null) throw new Error('no station');
-    const text = formatWis2Section('tk', shown, { ...METRIC_PREFERENCES, timeFormat: '24h' }, 'Pacific/Fakaofo');
-    expect(text).toContain('## Measured nearby (MetService (NZ), Tokelau)');
-    expect(text).toContain('- **Station:** NUKUNONU, 0.5 km (0.3 mi) away, elevation 3 m (10 ft)');
-    expect(text).toContain('- **Time of the report:** Dec 30, 2026, 17:00 GMT+13 (48 minutes ago)');
-    expect(text).toContain('- **Temperature:** 27.7°C (81.9°F)');
+    expect(formatWis2Section('tk', shown, { ...METRIC_PREFERENCES, timeFormat: '24h' }, 'Pacific/Fakaofo').split('\n\n').slice(0, 2)).toEqual([
+      '## Measured nearby (MetService (NZ), Tokelau)',
+      [
+        '- **Station:** NUKUNONU, 0.5 km (0.3 mi) away, elevation 3 m (10 ft)',
+        '- **Time of the report:** Dec 30, 2026, 17:00 GMT+13 (48 minutes ago)',
+        '- **Temperature:** 27.7°C (81.9°F)',
+        '- **Dew point:** 26.0°C (78.8°F)',
+        '- **Wind:** 4 km/h from the E (10-minute average)'
+      ].join('\n')
+    ]);
     // Fakaofo and Atafu.
     expect(at('tk-metservice', -9.38, -171.25)).toBeNull();
     expect(at('tk-metservice', -8.56, -172.49)).toBeNull();
