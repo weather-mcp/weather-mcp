@@ -111,7 +111,7 @@ const CASES: Array<[string, Point, string | null, Sources, string[]]> = [
   ["Canada's marine zones", GEORGIA, 'ca', { geoMet: marine('georgia') }, ['for this zone updated 2026-12-17 11:12 PM UTC.*']],
   ["Canada's marine zones, where NWS refused", BEAUFORT, null, { noaa: refusing, geoMet: marine('beaufort') }, ['(updated 2026-12-17 12:50 PM UTC)']],
   ["Canada's marine zones, where no source covers the place", { latitude: 71.5, longitude: -135 }, null, { geoMet: farZone },
-    ['(updated 2026-12-17 12:05 AM UTC)']],
+    ['was last updated 2026-12-17 12:05 AM UTC, so']],
   ['Switzerland', DAVOS, 'ch', { meteoAlarm: alarm, slf }, [
     'valid until 2026-12-28 5:00 PM Swiss time. Details below.', '**Valid:** 2026-12-27 5:00 PM to 2026-12-28 5:00 PM Swiss time\n',
     '**Published:** 2026-12-27 5:00 PM Swiss time\n'

@@ -87,6 +87,8 @@ export interface JmaWarningKind {
   status?: string;
   /** Qualifier, e.g. `浸水害`. */
   condition?: string;
+  /** The `Note` texts of `Addition` and `Attention`, verbatim, e.g. `竜巻` (tornado). Absent when there are none. */
+  notes?: string[];
 }
 
 /** One class10 area block of a warning document. */
@@ -132,9 +134,20 @@ export interface JmaWarningDocument {
   title?: string;
   /**
    * `Head/InfoType` — the document's own kind (`発表`, `訂正`, `遅延`).
-   * Distinct from a kind's `status`.
+   * Distinct from a kind's `status`. `取消` cancels a bulletin (`jmaSetAsideReason`).
    */
   infoType?: string;
+  /** `Control/Status`: `通常` for a real bulletin, `訓練` for a drill, `試験` for a test. */
+  controlStatus?: string;
+  /**
+   * `Head/Headline/Text`, verbatim, all of them where there are several. It can name the level `危険警報` (Urgent Warning). The entries keep the old names and
+   * codes, so the same hazard reads `高潮警報` there.
+   */
+  headlineText?: string;
+  /** Set when the status, the type or the headline is repeated, or one of them or the notice holds other elements. No answer from it is an all-clear. */
+  hasUnclearField?: true;
+  /** `Body/Notice`, verbatim: the municipalities with an Urgent Warning or a flood Emergency Warning, or `なし` (none). */
+  noticeText?: string;
   /** class10 areas carried by this document. Empty is an honest empty, never an error. */
   areas: JmaWarningArea[];
 }

@@ -653,6 +653,18 @@ line. After a failed country lookup the answer says to ask again, because the po
 - A list over the display limit is sorted by type, ECCC's colour, the zone of the point, then time. The alerts that type
   and time alone put within the limit follow with their text. Free places, up to twice the limit, go to those more
   severe than the mildest one shown. The line for the rest and `summary` count the colours.
+- GeoMet is asked for a box of 0.25° around the point: a filter, not a match. `geoMetCountLine` counts the alerts for the
+  point apart from the others. An alert counts as one for the point when its outline holds the point, has its edge within
+  0.5 km, or is missing or damaged (a ring that is not closed, has no area or has an unusable point). None for the point
+  has no ✅ and speaks only of the alerts found.
+- **What is printed** (`arrangeGeoMetAlerts`): every alert whose outline holds the point, above the display limit too,
+  first. The places of the limit are given out as they were before the event end counted. The alerts that are kept only
+  for their event, and those that count by a doubtful outline, have as many places of their own. So none takes the place
+  of another (G477). At `summary` the line of hazards and the lines of the gravest follow the same rule, and
+  `Message ended, event goes on:` stands above the gravest of those kept for their event.
+- An alert goes by time only when its message (`expiration_datetime`) and its event (`event_end_datetime`) are both past.
+  Both are read by `capInstantMs`: a time that is damaged or has no zone keeps the alert. Where no event end is given, the
+  message decides. `ended` goes at once.
 
 **EUMETNET MeteoAlarm (38 European countries)**
 
@@ -847,6 +859,24 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 verbatim and an English gloss where known. The time of the bulletin stays as published, because the licence asks for it, and
 the same moment on Japan's clock stands beside it in the 12-hour or 24-hour form; not when the stamp names no certain moment.
 
+- **Urgent Warning** (`危険警報`, JMA's own English; Level 4, between the Level 3 Warning and the Level 5 Emergency
+  Warning). VPWW53 has it in `Head/Headline/Text` and in `Body/Notice`, which lists the municipalities or `なし` (none).
+  The entries keep the old names. Both texts stand verbatim in a fence above the list at every `detail`
+  (`jmaBulletin.ts`). The line above them never says that it is for the point. A flood Emergency Warning in the notice
+  is named in the same way. No ✅ beside either, nor beside a headline that lifts one. Where the headline
+  only lifts one and the notice names none, the line does not say that one is in force. Each sentence is judged by itself,
+  `解除されるまで` (until it is lifted) lifts nothing, and in doubt the level is in force. The line names the hazards in
+  English only when every mark has a known one (`HAZARDS`).
+- **A drill, a test or a cancellation** (`Control/Status` not `通常`, `InfoType` `取消`) is named and not used. The next
+  older bulletin of the office answers, from the index already read, four bulletins at most. With none left the state is
+  unknown, and the answer says when older bulletins were not checked. **With one set aside there is never a ✅**, also not from the older one, because a cancellation can mean that
+  very bulletin. A bulletin with no status counts as real. A status,
+  type or headline that is repeated, or one of them or the notice that holds other elements, is not absent: the warnings are shown, a line says it, and there
+  is no ✅. The same word twice is that word, and every headline is printed. An old bulletin is normal (121 hours between two), so there
+  is no age check.
+- **Notes** (`Addition`, `Attention`) are verbatim, with English only for words that were seen (`glossJmaNote`).
+- VPWW55 to VPWW61, one bulletin for each hazard since May 2026, are not read.
+
 **MET Malaysia** (the national list on data.gov.my, no CAP)
 
 - Country level, never a ✅, and never a word on whether a warning is for the point, because the areas stand in free
@@ -877,8 +907,9 @@ space), and `*` and check marks are left out.
 
 **United States**
 
-- A cancellation has ✖️ and ` — cancelled`. With `active_only: false` the count reads `N alerts found (K cancelled)`.
-  NWS sends 500 messages at most, the newest first.
+- A cancellation has ✖️ and ` — cancelled`. The count of the active list leaves it out: `N active alerts found, and K
+  cancelled`. A list with only cancellations has a line of its own, no ✅. With `active_only: false` the count reads
+  `N alerts found (K cancelled)`. Messages marked as tests beside them have a sentence of their own. NWS sends 500 messages at most, the newest first.
 - A message marked Test, Exercise, System or Draft has its own heading in place of the severity, stands after the real
   ones and is counted apart. A status that is missing or unknown, or a VTEC code that is not a whole test code
   (hydrologic codes aside), counts as real.
@@ -895,7 +926,13 @@ space), and `*` and check marks are left out.
   point at 50° N or more that is 5 km or more from every public forecast zone (`ecccForecastZones.ts`). The answer gives
   the date of the server's copy of the zones.
 - **Marine zones**: matched up to 10 km outside the outline (this server's limit, because the outlines are coarse), and
-  the answer says so. The warnings have no times, so the zone page's last update is printed, in UTC. A box decides
+  the answer says so. The warnings have no times, so the zone page's last update is printed, in UTC.
+  "No marine warning is in effect" needs a page of the last 24 hours (a project limit), dated at most 5 minutes ahead. One dated later has a line that says so. From an older one, or with no
+  readable time, the line says only that it does not show the state now. 16 of 204 zones were older on 2027-01-01, by
+  up to 4 months. `statusStatement` of the forecast is printed whenever no warning is listed, every different text. One that says
+  that forecasts have ended or are unavailable (`FORECASTS_STOPPED`), for the zone or a part of it, takes that sentence
+  away at any age of the page. Any other text stands below the sentence and never makes it firmer. An event is shown at any age.
+  A box decides
   whether to ask; only a zone match shows a warning. A point whose known country is not Canada never reads the zones.
   With no known country the section follows the answer that the routing gave, with its own credit.
 
@@ -1295,7 +1332,9 @@ forecast.
 ### Details of the get_marine_conditions answer
 
 - **NOAA path**: values are those of the grid interval that holds the time of the request. The name of the water comes
-  from a box, so a point just outside the Golden Gate reads `San Francisco Bay`.
+  from a box, so a point just outside the Golden Gate reads `San Francisco Bay`, and the Atlantic off Virginia
+  Beach, out to 75.9°W, `Chesapeake Bay`: the same east side also holds the sounds on the Eastern Shore farther north,
+  so the line of the capes is not one number. Lake St. Clair has a box of its own, before Lake Erie.
 - **Sea state**: marker, heading, category, `Safety:` line and legend come from one table of nine steps, on both paths
   (`tests/unit/marine-render-parity.test.ts`). They go by the height as shown. A height exactly on a limit takes the
   higher step, while WMO gives it the lower one. `from distant systems` needs a swell period of 8 s (project limit).
@@ -1325,6 +1364,8 @@ forecast.
     Harbor, Cherry Point and Kings Point most matched no official one.
   - The floor of 0.08 m drops false highs and lows (Baltimore had 19 against 7 official ones) and also real small ones
     (Galveston listed 3 of 7). Mean sea level differed from the model's zero by −0.5 to +0.7 m.
+  - A missing hour in the window, or one hour beside it, adds `TIDE_GAP_LINE`, also when the series ends too early or starts too late. So does a CO-OPS prediction row that could
+    not be read.
   - Equal hourly values make a longer window. Across a clock change each end has its own zone.
   - A range under 0.20 m, with every hour known, is one line. It is usual in the Baltic and the Black Sea.
   - More than 17 highs and lows in the window (`MAX_TIDE_TURNS`) are not listed; one line says that the model shows no
@@ -1342,7 +1383,8 @@ forecast.
 
 In TOOLS.md: `### 10. get_weather_imagery`.
 
-- Radar and precipitation from RainViewer, global. GOES and Himawari-9 satellite imagery from NASA GIBS.
+- Radar and precipitation from RainViewer, partial: only where it receives a radar. GOES and Himawari-9 satellite
+  imagery from NASA GIBS.
 - `composite: true` returns an MCP image block: a finished radar map over a NASA GIBS base map, the latest GOES GeoColor
   scan (Americas, eastern Pacific), or the latest Himawari-9 clean infrared scan (East Asia, Australia, western
   Pacific). Elsewhere the satellite answer is a no-coverage note.
@@ -1365,9 +1407,13 @@ In TOOLS.md: `### 10. get_weather_imagery`.
 - **Radar times** are in the zone of the place and follow the server's 12-hour or 24-hour setting, because RainViewer
   gives a number and the server writes the time. Each frame has the offset of its own time. The scan time of a satellite and `Generated` stay in UTC.
 - **Scan time** is the one that GIBS reports (`layer-time-actual`). Several servers can disagree, so the same link can
-  later show another scan. A map of tiles from several scans names the earliest and the latest.
+  later show another scan. From 3 hours on (`SATELLITE_OLD_AFTER_MINUTES`, a project limit) the heading is not `Current
+  Imagery` and a ⚠️ line follows. A time that was not reported has no warning. The attached map
+  has a ⚠️ line by its own scans (`compositeScanWarning`); all ages are read after the last wait. A map of tiles from several
+  scans names the earliest and the latest.
 - **Size**: radar maps 30 to 97 KB, GOES about 530 KB, Himawari 260 to 460 KB, as PNG. Finished satellite maps are kept
-  for 10 minutes. With `animated: true` only the newest observed frame is drawn.
+  for 10 minutes. With `animated: true` only the newest observed frame is drawn. A radar
+  forecast frame has ` (forecast)` in its heading.
 
 ## get_lightning_activity
 

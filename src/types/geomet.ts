@@ -145,6 +145,8 @@ export interface GeoMetMarineProperties {
   lastUpdated?: string | null;
   area?: { value?: GeoMetLocalized | null } | null;
   warnings?: { locations?: unknown } | null;
+  /** Each location can have a `statusStatement`, such as `Forecasts have ended for the season.` */
+  regularForecast?: { locations?: unknown } | null;
 }
 
 /** One feature of `marineweather-realtime`. Untrusted third-party JSON: every member optional. */

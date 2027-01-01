@@ -19,12 +19,25 @@
 import { distanceToRingKm, pointInRing, type Ring } from './pointInPolygon.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
 import { clockText } from './timezone.js';
-import { singleLineText } from './upstreamText.js';
+import { plainPublishedText, singleLineText } from './upstreamText.js';
 import type { TimeFormat } from '../config/units.js';
 import type { GeoMetMarineFeature } from '../types/geomet.js';
 
 /** The kilometres from a zone's outline within which it still applies to the point. */
 export const MARINE_ZONE_MATCH_KM = 10;
+
+/**
+ * From this age on, a zone's page with no warning says nothing about now. A project limit: on 2027-01-01 188 of the 204
+ * zones were from that day, and the other 16 up to 4 months old, most of them closed for the season.
+ */
+export const MARINE_PAGE_OLD_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** How far ahead of this server's clock a page may be dated and still be a current one. */
+const MARINE_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/** A status text that says that nobody forecasts the zone now. Any other text changes no sentence. */
+const FORECASTS_STOPPED =
+  /\bno (?:\w+ )?forecasts?\b|\bforecasts?\b.*\b(?:ended|unavailable|suspended|discontinued|terminated|ceased|stopped|(?:not|no longer|(?:are|is)n['’]t)(?: \w+){0,3} (?:available|issued))\b/i;
 
 const CANADIAN_WATERS_MIN_LAT = 41;
 const CANADIAN_WATERS_MAX_LAT = 84;
@@ -63,8 +76,14 @@ export interface MatchedMarineZone {
   distanceKm: number;
   /** `YYYY-MM-DD HH:MM UTC`, always the 24-hour clock (`formatMarineSection` prints it in the form that is set), or `undefined` when the feed gave no usable instant (I9). */
   updated: string | undefined;
+  /** The same instant in milliseconds, for the age of the page at each answer. */
+  updatedMs: number | undefined;
   /** Parts that hold at least one event that is not ended, in feed order. */
   parts: MarinePart[];
+  /** What the page says of its own forecasts, such as `Forecasts have ended for the season.`; empty when it says nothing. */
+  statements: string[];
+  /** True when one of those texts, for the zone or a part of it, says that forecasts have ended or are unavailable. */
+  forecastsStopped: boolean;
 }
 
 export type MarineReadResult = { ok: true; zones: MatchedMarineZone[] } | { ok: false };
@@ -143,6 +162,34 @@ export function polygonsContain(latitude: number, longitude: number, polygons: r
     pointInRing(latitude, longitude, outer) && !holes.some((hole) => pointInRing(latitude, longitude, hole)));
 }
 
+/** Whether every ring of the geometry is whole: it has an area, it closes, and none of its points is unusable. */
+function isWholeOutline(geometry: unknown): boolean {
+  if (!isRecord(geometry)) return false;
+  const members: unknown = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  const isWholeRing = (value: unknown): boolean => {
+    const ring = readRing(value);
+    if (ring === undefined || ring.length !== (value as unknown[]).length) return false;
+    const [first, last] = [ring[0], ring[ring.length - 1]];
+    const twiceArea = ring.reduce((sum, [lat, lon], i) => {
+      const [nextLat, nextLon] = ring[(i + 1) % ring.length];
+      return sum + (lon - first[1]) * (nextLat - first[0]) - (nextLon - first[1]) * (lat - first[0]);
+    }, 0);
+    return first[0] === last[0] && first[1] === last[1] && Math.abs(twiceArea) > 1e-12;
+  };
+  return Array.isArray(members) && members.length > 0 &&
+    members.every((rings: unknown) => Array.isArray(rings) && rings.length > 0 && rings.every(isWholeRing));
+}
+
+/**
+ * Whether the area can hold the point: it does, its edge is within `marginKm`, or its outline is missing or damaged, so
+ * that nobody can say that the point is outside (G381).
+ */
+export function mayHoldPoint(latitude: number, longitude: number, geometry: unknown, marginKm: number): boolean {
+  const polygons = readPolygons(geometry);
+  return polygons.length === 0 || !isWholeOutline(geometry) || polygonsContain(latitude, longitude, polygons) ||
+    polygons.some(({ outer, holes }) => [outer, ...holes].some((ring) => distanceToRingKm(latitude, longitude, ring) <= marginKm));
+}
+
 /** Kilometres from the point to the zone: 0 inside (a hole is outside), else the nearest outer edge. */
 function distanceToZoneKm(latitude: number, longitude: number, polygons: readonly ZonePolygon[]): number {
   if (polygonsContain(latitude, longitude, polygons)) return 0;
@@ -183,17 +230,34 @@ function readParts(warnings: unknown, zoneName: string): MarinePart[] {
 const OFFSET_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /**
- * `YYYY-MM-DD HH:MM UTC` for an ISO string that carries `Z` or a numeric offset and parses; `undefined`
+ * The status texts of the zone's forecasts. One text for the whole zone stands alone; where the parts differ, each text
+ * has the name of its part.
+ */
+function readStatements(regularForecast: unknown): string[] {
+  if (!isRecord(regularForecast) || !Array.isArray(regularForecast.locations)) return [];
+  const read = (regularForecast.locations as unknown[]).filter(isRecord).map((location) => ({
+    name: plainPublishedText(englishText(location.name)),
+    text: plainPublishedText(englishText(location.statusStatement))
+  }));
+  const shared = read.every(({ text }) => text === read[0].text);
+  const texts = read.flatMap(({ name, text }) =>
+    text === undefined ? [] : [shared || name === undefined ? text : `${name}: ${text}`]);
+  return [...new Set(texts)];
+}
+
+/**
+ * The instant of an ISO string that carries `Z` or a numeric offset and parses; `undefined`
  * otherwise. A naive time is not a UTC time, and is never read in the server's zone (G162, I9).
  */
-function readUpdated(value: unknown): string | undefined {
+function readUpdated(value: unknown): number | undefined {
   if (typeof value !== 'string' || !OFFSET_INSTANT.test(value)) return undefined;
   // `Date.parse` reads 29 February 2026 as 1 March (G355).
   if (!isCalendarDate(value.slice(0, 10))) return undefined;
   const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) return undefined;
-  return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return Number.isFinite(ms) ? ms : undefined;
 }
+
+const utcText = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 /**
  * The zones that apply to the point, nearest first (feed order on a tie), each with the events not
@@ -214,13 +278,18 @@ export function matchMarineZones(
     const properties = isRecord(feature.properties) ? feature.properties : {};
     const area = isRecord(properties.area) ? properties.area : undefined;
     const name = englishText(area?.value) ?? UNNAMED_ZONE;
+    const updatedMs = readUpdated(properties.lastUpdated);
+    const statements = readStatements(properties.regularForecast);
     matched.push({
       order,
       zone: {
         name,
         distanceKm,
-        updated: readUpdated(properties.lastUpdated),
-        parts: readParts(properties.warnings, name)
+        updated: updatedMs === undefined ? undefined : utcText(updatedMs),
+        updatedMs,
+        parts: readParts(properties.warnings, name),
+        statements,
+        forecastsStopped: statements.some((text) => FORECASTS_STOPPED.test(text))
       }
     });
   });
@@ -253,7 +322,31 @@ function statusSuffix(status: MarineEventStatus): string {
   return ` (status: ${status.other})`;
 }
 
-function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
+/** The lines for a zone with no warning on its page. Only a page of the last day, of a zone with forecasts, shows that none is in effect. */
+function noWarningLines(zone: MatchedMarineZone, updated: string | undefined, nowMs: number): string[] {
+  const { name, updatedMs } = zone;
+  const age = updatedMs === undefined ? Infinity : nowMs - updatedMs;
+  const isCurrent = age >= -MARINE_CLOCK_SKEW_MS && age <= MARINE_PAGE_OLD_AFTER_MS;
+  const page = `Environment Canada's marine page for ${name}`;
+  const says = zone.statements.join(' / ');
+  if (zone.forecastsStopped) {
+    const time = updated === undefined ? 'update time not published' : `updated ${updated}`;
+    return [`${page} (${time}) lists no marine warning, but that does not show whether one applies now. The page says: ${says}`];
+  }
+  const unknown = 'so it does not show whether a marine warning is in effect now.';
+  return [
+    isCurrent
+      ? `No marine warning is in effect for ${name} on Environment Canada's marine page (updated ${updated}).`
+      : updated === undefined
+        ? `${page} has no readable update time, ${unknown}`
+        : age < 0
+          ? `${page} has an update time that is still ahead (${updated}), ${unknown}`
+          : `${page} was last updated ${updated}, ${unknown}`,
+    ...(zone.statements.length === 0 ? [] : [`Environment Canada says on that page: ${says}`])
+  ];
+}
+
+function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat, nowMs: number): string {
   const updated = zone.updated?.replace(/\d{2}:\d{2}/, (time) => clockText(time, timeFormat));
   const lines: string[] = [`### ${zone.name}`];
   if (zone.distanceKm >= MARINE_ON_OUTLINE_KM) lines.push(MARINE_NEAR_OUTLINE);
@@ -261,8 +354,7 @@ function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
     part.events.map((event) => `- **${event.name}** — ${part.name}${statusSuffix(event.status)}`)
   );
   if (events.length === 0) {
-    const time = updated === undefined ? 'update time not published' : `updated ${updated}`;
-    lines.push(`No marine warning is in effect for ${zone.name} on Environment Canada's marine page (${time}).`);
+    lines.push(...noWarningLines(zone, updated, nowMs));
   } else {
     lines.push(events.join('\n'));
     lines.push(
@@ -280,12 +372,12 @@ function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
  */
 export function formatMarineSection(
   result: MarineReadResult,
-  options: { attribution: boolean; timeFormat: TimeFormat }
+  options: { attribution: boolean; timeFormat: TimeFormat; nowMs?: number }
 ): string {
   if (!hasMarineSection(result)) return '';
   const blocks: string[] = [MARINE_HEAD];
   if (result.ok) {
-    for (const zone of result.zones) blocks.push(formatZone(zone, options.timeFormat));
+    for (const zone of result.zones) blocks.push(formatZone(zone, options.timeFormat, options.nowMs ?? Date.now()));
   } else {
     blocks.push(MARINE_FAIL);
   }

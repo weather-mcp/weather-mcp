@@ -36,8 +36,8 @@
  *
  * ## Compositional structure (the point of keying this way)
  *
- * JMA's tier is a **suffix** on the Japanese name (`特別警報` / `警報` /
- * `注意報`), and the phenomenon is what is left after stripping it. So
+ * JMA's tier is a **suffix** on the Japanese name (`特別警報` / `危険警報` /
+ * `警報` / `注意報`), and the phenomenon is what is left after stripping it. So
  * rather than a flat `Record<fullName, gloss>` — which would need one entry
  * per phenomenon *times* tier, and would silently miss an unseen combination
  * of a known phenomenon and a known tier — this module keys on the
@@ -109,8 +109,8 @@
  * dropped warning.
  */
 
-/** The three JMA severity tiers, in ascending order of the suffix's specificity check below. */
-export type JmaTier = 'emergency' | 'warning' | 'advisory';
+/** The four JMA severity tiers, in ascending order of the suffix's specificity check below. */
+export type JmaTier = 'emergency' | 'urgent' | 'warning' | 'advisory';
 
 interface TierSuffix {
   readonly suffix: string;
@@ -118,14 +118,15 @@ interface TierSuffix {
 }
 
 /**
- * Tier suffixes, **ordered most-specific-first**. `特別警報` must be checked
- * before `警報` because it ends with `警報` as a substring of itself
+ * Tier suffixes, **ordered most-specific-first**. `特別警報` and `危険警報` must be
+ * checked before `警報` because they end with `警報` as a substring of themselves
  * (`特-別-警-報`) — see the module docblock's "ordering trap" section. Do not
  * reorder this array, and do not replace the loop in `matchTierSuffix` with
  * anything that could iterate it out of order (e.g. sorting by key).
  */
 const TIER_SUFFIXES: readonly TierSuffix[] = [
   { suffix: '特別警報', tier: 'emergency' },
+  { suffix: '危険警報', tier: 'urgent' },
   { suffix: '警報', tier: 'warning' },
   { suffix: '注意報', tier: 'advisory' }
 ];
@@ -133,6 +134,8 @@ const TIER_SUFFIXES: readonly TierSuffix[] = [
 /** English label for a tier, used to compose a full gloss ("`<label>` for `<phenomenon>`"). */
 const TIER_LABELS: Readonly<Record<JmaTier, string>> = {
   emergency: 'Emergency Warning',
+  // JMA's own English for 危険警報, Level 4 since May 2026 (`english_info2026.docx` on its page on the 2026 change).
+  urgent: 'Urgent Warning',
   warning: 'Warning',
   advisory: 'Advisory'
 };
@@ -179,6 +182,19 @@ const CONDITION_GLOSSES: Readonly<Record<string, string>> = {
   '土砂災害': 'landslide (sediment disaster)',
   '浸水害': 'flood damage (inundation)'
 };
+
+/** `Note` text -> English. Only words that were seen in a bulletin; any other note prints in Japanese alone. */
+const NOTE_GLOSSES: ReadonlyMap<string, string> = new Map([
+  ['竜巻', 'tornado'],
+  ['ひょう', 'hail'],
+  ['土砂災害注意', 'landslide'],
+  ['降雪による交通障害', 'traffic disruption due to snow']
+]);
+
+/** The English for a note of a warning, or `undefined` for one that is not in the table. */
+export function glossJmaNote(note: string): string | undefined {
+  return NOTE_GLOSSES.get(note);
+}
 
 /**
  * Find the most specific tier suffix `name` ends with, or `undefined` if it

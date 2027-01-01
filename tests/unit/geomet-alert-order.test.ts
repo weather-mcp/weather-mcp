@@ -160,16 +160,16 @@ describe('get_alerts in Canada', () => {
 
   it('shows the Red warning of the point first and names the colours of those not shown', async () => {
     const text = await render(storm, 'standard');
-    expect(text).toContain('⚠️ **12 active alerts found**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
+    expect(text).toContain('⚠️ **1 active alert for this point, and 11 for areas within about 25 km**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
     expect(text).toContain('**More alerts:**\n\n🔶 **alert m9** (warning)\n');
     expect(text).toContain('*…and 1 more alert (1 Yellow). Use detail="full" to see more.*\n\n');
   });
 
-  it('names a colour and the zone of the point behind the limit', async () => {
+  it('names a colour behind the limit, and prints what is for the zone of the point', async () => {
     const list = [...many(10, { colour: 'Yellow' }), alert('w', { type: 'watch', colour: 'Red', geometry: HERE }), alert('s', { type: 'statement' })];
-    expect(await render(list, 'standard')).toContain(
-      '*…and 2 more alerts (1 Red, 1 no colour; 1 of them for the zone of this place). Use detail="full" to see more.*'
-    );
+    const text = await render(list, 'standard');
+    expect(printed(text, 'w')).toBe(body('w'));
+    expect(text).toContain('*…and 1 more alert. Use detail="full" to see more.*');
   });
 
   it('keeps the old line when no alert left out has a colour or is for the zone', async () => {
@@ -210,7 +210,7 @@ describe('get_alerts in Canada', () => {
 
   it.each([['standard', 10], ['full', 25]] as const)('reads a type with spaces and capitals as that type, at %s', async (detail, limit) => {
     const text = await render([...many(limit, { colour: 'Yellow' }), alert('RED', { type: ' Warning ', colour: 'Red', minutesAgo: 9999 })], detail);
-    expect(text).toContain('found**\n\n🔶 **alert RED** (Warning)\n');
+    expect(text).toContain('none of them for this point**\n\n🔶 **alert RED** (Warning)\n');
     expect(await render([...many(2, {}), alert('x', { type: ' Warning ' })], 'summary')).toContain('**By type:** Warning: 3\n');
   });
 

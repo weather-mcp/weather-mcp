@@ -238,6 +238,11 @@ export function selectCriticalAlert(
   return critical.find(passesCapGate) ?? critical[0];
 }
 
+/** Whether the alert is over: both of its ends can be read and are past. One that is missing or unclear keeps it. */
+export function isOverAlert({ ends, expires }: CriticalAlertCandidate, nowMs: number): boolean {
+  return [ends, expires].map(capInstantMs).every(ms => ms !== undefined && ms <= nowMs);
+}
+
 /**
  * Format the end of the alert for the `in effect until …` clause, or `undefined`.
  *

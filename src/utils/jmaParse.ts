@@ -51,6 +51,7 @@ import type {
   JmaWarningKind
 } from '../types/jma.js';
 import { XML_REFERENCE_DECODER } from './capParse.js';
+import { jmaSetAsideReason } from './jmaBulletin.js';
 
 /**
  * Maximum accepted byte size of the Atom index.
@@ -153,6 +154,30 @@ function textValue(value: unknown): string | undefined {
   }
   const trimmed = raw?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+/** Whether a node that should hold a text only holds other elements. */
+function hasElements(value: unknown): boolean {
+  return isPlainObject(value) && Object.keys(value).some(key => key !== '#text' && !key.startsWith('@_'));
+}
+
+/**
+ * Every text of a field that a bulletin has once, and whether the field is clear: absent, empty, or one readable text.
+ * A repeated field, or one with other elements inside, is not the same as one that JMA left out.
+ */
+function readField(parents: readonly RawRecord[], name: string): { texts: string[]; isClear: boolean } {
+  const values = parents.flatMap(parent => (name in parent ? [parent[name]].flat() : [])) as unknown[];
+  const texts = values.map(textValue).filter(text => text !== undefined);
+  return { texts: [...new Set(texts)], isClear: values.length <= 1 && !values.some(hasElements) };
+}
+
+/** Every text inside a node, also in elements that this server does not know. Without attributes. */
+function textsInside(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(textsInside);
+  if (isPlainObject(value)) {
+    return Object.entries(value).flatMap(([key, inner]) => (key.startsWith('@_') ? [] : textsInside(inner)));
+  }
+  return typeof value === 'string' && value.trim() !== '' ? [value.trim()] : [];
 }
 
 /** Coerce a possibly-single node to an array, dropping non-objects. */
@@ -325,6 +350,11 @@ function parseKind(raw: RawRecord): JmaWarningKind {
   if (code !== undefined) kind.code = code;
   if (status !== undefined) kind.status = status;
   if (condition !== undefined) kind.condition = condition;
+  const notes = [...asRecordArray(raw['Addition']), ...asRecordArray(raw['Attention'])]
+    .flatMap(({ Note: note }) => (Array.isArray(note) ? (note as unknown[]) : [note]))
+    .map(textValue)
+    .filter(note => note !== undefined);
+  if (notes.length > 0) kind.notes = notes;
   return kind;
 }
 
@@ -382,8 +412,40 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
   const report = parsed['Report'];
   const reportRecord: RawRecord = isPlainObject(report) ? report : {};
 
-  const control = isPlainObject(reportRecord['Control']) ? reportRecord['Control'] : undefined;
-  const head = isPlainObject(reportRecord['Head']) ? reportRecord['Head'] : undefined;
+  const controls = asRecordArray(reportRecord['Control']);
+  const heads = asRecordArray(reportRecord['Head']);
+  const [control] = controls;
+  const [head] = heads;
+  const reportDateTime = head ? textValue(head['ReportDateTime']) : undefined;
+  const publishingOffice = control ? textValue(control['PublishingOffice']) : undefined;
+  const title = head ? textValue(head['Title']) : undefined;
+  const types = readField(heads, 'InfoType');
+  const statuses = readField(controls, 'Status');
+  // A level can stand in the headline and in the notice only, so each text there is read, wherever it stands.
+  const headlineNodes = heads.flatMap(({ Headline: headline }) => [headline].flat() as unknown[]);
+  const looseTexts = headlineNodes.flatMap(node =>
+    textsInside(isPlainObject(node) ? { ...node, Text: undefined, Information: undefined } : node));
+  const headline = readField(asRecordArray(headlineNodes), 'Text');
+  const headlineTexts = [...new Set([...textsInside(asRecordArray(headlineNodes).map(({ Text: text }) => text)), ...looseTexts])];
+  // Two texts that differ say nothing certain, so neither hides the warnings; `hasUnclearField` keeps the ✅ away.
+  const infoType = types.texts.length === 1 ? types.texts[0] : undefined;
+  const controlStatus = statuses.texts.length === 1 ? statuses.texts[0] : undefined;
+  const headlineText = headlineTexts.length > 0 ? headlineTexts.join('\n') : undefined;
+  const document: JmaWarningDocument = {
+    ...(reportDateTime !== undefined && { reportDateTime }),
+    ...(publishingOffice !== undefined && { publishingOffice }),
+    ...(title !== undefined && { title }),
+    ...(infoType !== undefined && { infoType }),
+    ...(controlStatus !== undefined && { controlStatus }),
+    ...(headlineText !== undefined && { headlineText }),
+    ...(!(types.isClear && statuses.isClear && headline.isClear && looseTexts.length === 0) && { hasUnclearField: true }),
+    areas: []
+  };
+  // A cancellation can come without a warning block, and nobody may read the warnings of such a bulletin.
+  if (jmaSetAsideReason(document) !== undefined) {
+    return document;
+  }
+
   const body = reportRecord['Body'];
   if (!isPlainObject(body)) {
     throw new Error('JMA warning document is missing its body');
@@ -438,14 +500,9 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
     areas.push(area);
   }
 
-  const document: JmaWarningDocument = { areas };
-  const reportDateTime = head ? textValue(head['ReportDateTime']) : undefined;
-  const publishingOffice = control ? textValue(control['PublishingOffice']) : undefined;
-  const title = head ? textValue(head['Title']) : undefined;
-  const infoType = head ? textValue(head['InfoType']) : undefined;
-  if (reportDateTime !== undefined) document.reportDateTime = reportDateTime;
-  if (publishingOffice !== undefined) document.publishingOffice = publishingOffice;
-  if (title !== undefined) document.title = title;
-  if (infoType !== undefined) document.infoType = infoType;
+  const notices = textsInside(body['Notice']);
+  if (([body['Notice']].flat() as unknown[]).some(hasElements)) document.hasUnclearField = true;
+  if (notices.length > 0) document.noticeText = notices.join('\n');
+  document.areas = areas;
   return document;
 }

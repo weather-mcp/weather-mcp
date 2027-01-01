@@ -12,6 +12,8 @@
  * says the time was not reported rather than printing a guess.
  */
 
+import { pictureAgeText } from './radarFrame.js';
+
 export const GIBS_SCAN_TIME_HEADER = 'layer-time-actual';
 export const SCAN_TIME_FUTURE_SKEW_MS = 5 * 60_000;
 export const SCAN_TIME_MAX_CHARS = 64;
@@ -90,13 +92,38 @@ export function summarizeScanTimes(times: readonly (Date | null)[]): ScanTimeSum
   return { kind: 'range', earliest, latest };
 }
 
+/**
+ * From this age on a satellite scan is called old. A project limit, and wider than for radar: GIBS passes a scan on later.
+ */
+export const SATELLITE_OLD_AFTER_MINUTES = 180;
+
+const OLD_RULE = `The satellite scans every 10 minutes; this server calls a picture old from ${SATELLITE_OLD_AFTER_MINUTES / 60} hours on.`;
+
+/** The line for a scan that must not be read as the present state, or `undefined` for a recent or unreported one. */
+export function satelliteScanWarning(at: Date | null | undefined, renderedAt: Date): string | undefined {
+  if (!at || !(renderedAt.getTime() - at.getTime() >= SATELLITE_OLD_AFTER_MINUTES * 60_000)) {
+    return undefined;
+  }
+  return `⚠️ **This satellite picture is old and does not show the present state.** ${OLD_RULE}`;
+}
+
+/** The same for the attached map, by the scans that it was made from, which are not the scan of the link. */
+export function compositeScanWarning(summary: ScanTimeSummary, renderedAt: Date): string | undefined {
+  if (summary.kind === 'none') return undefined;
+  const [earliest, latest] = summary.kind === 'single' ? [summary.at, summary.at] : [summary.earliest, summary.latest];
+  if (satelliteScanWarning(earliest, renderedAt) === undefined) return undefined;
+  const isOldInPart = satelliteScanWarning(latest, renderedAt) === undefined;
+  return `⚠️ **${isOldInPart ? 'A part of the attached map' : 'The attached map'} is old and does not show the present state.** ${OLD_RULE}`;
+}
+
 /** The single-frame `**Scan time:**` line. */
 export function singleFrameScanTimeLine(at: Date | null | undefined, renderedAt: Date): string {
   if (at === null || at === undefined || !Number.isFinite(at.getTime()) || !Number.isFinite(renderedAt.getTime())) {
     return '**Scan time:** not reported by the tile service';
   }
   const minutes = Math.max(0, Math.floor((renderedAt.getTime() - at.getTime()) / 60_000));
-  return `**Scan time:** ${at.toISOString()} (about ${minutes} min old, as the tile service reported when this answer was made)`;
+  const age = minutes < SATELLITE_OLD_AFTER_MINUTES ? `${minutes} min` : pictureAgeText(minutes);
+  return `**Scan time:** ${at.toISOString()} (about ${age} old, as the tile service reported when this answer was made)`;
 }
 
 /** The composite credit-line sentence for a window's scan time summary. */

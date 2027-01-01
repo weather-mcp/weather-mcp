@@ -7,12 +7,14 @@
  * holds the point, then the newest, and its first rows are shown. The rows that stood first in the order of type and
  * time alone are shown after them: a Red alert moves up, and it never takes the text of another warning away. Places
  * that are then free, up to twice the limit, go to those left that are more severe, by type and then colour, than the
- * least severe one shown. A list that is shown whole keeps the order of type and time.
+ * least severe one shown. A list that is shown whole keeps the order of type and time. Every alert whose area holds the
+ * point is printed, before the others, and no alert takes the place of one that would be printed without it
+ * (`arrangeGeoMetAlerts`).
  */
 
 import type { GeoMetAlertFeature } from '../types/geomet.js';
 import { capInstantMs } from './capTime.js';
-import { polygonsContain, readPolygons } from './ecccMarineZones.js';
+import { mayHoldPoint, polygonsContain, readPolygons } from './ecccMarineZones.js';
 import { singleLineText } from './upstreamText.js';
 
 const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
@@ -50,6 +52,30 @@ function publishedMs(alert: GeoMetAlertFeature): number {
 /** Whether the area of the alert holds the point. An area that cannot be read does not. */
 export function isForPointZone(alert: GeoMetAlertFeature, latitude: number, longitude: number): boolean {
   return polygonsContain(latitude, longitude, readPolygons(alert.geometry));
+}
+
+/** A point this close to the edge of an area can be in it: the outlines are drawn, and the point is often a rounded one. */
+const EDGE_MARGIN_KM = 0.5;
+
+/** Whether the alert counts as one for the point: nothing shows that the point is outside its area. */
+export function countsForPoint(alert: GeoMetAlertFeature, latitude: number, longitude: number): boolean {
+  return mayHoldPoint(latitude, longitude, alert.geometry, EDGE_MARGIN_KM);
+}
+
+/**
+ * The count above a list that is not empty. GeoMet is asked for a box of 0.25° around the point, so the list can hold
+ * alerts of neighbouring zones; they are counted apart. With none for the point the line speaks only of what was found,
+ * because the list can be cut, and it is no all-clear.
+ */
+export function geoMetCountLine(alerts: readonly GeoMetAlertFeature[], latitude: number, longitude: number): string {
+  const here = alerts.filter(alert => countsForPoint(alert, latitude, longitude)).length;
+  const near = alerts.length - here;
+  const plural = (count: number): string => (count > 1 ? 's' : '');
+  if (near === 0) return `⚠️ **${here} active alert${plural(here)} found**`;
+  const areas = near > 1 ? 'areas' : 'an area';
+  return here === 0
+    ? `⚠️ **${near} active alert${plural(near)} found for ${areas} within about 25 km, ${near > 1 ? 'none of them' : 'not'} for this point**`
+    : `⚠️ **${here} active alert${plural(here)} for this point, and ${near} for ${areas} within about 25 km**`;
 }
 
 /**
@@ -134,6 +160,48 @@ export function selectGeoMetAlerts(
   };
 }
 
+/**
+ * Whether the alert is in the list only because its event goes on after the end of its message. The lenient reading is
+ * that of the filter before the event end counted, a number and `true` too, so the others are the alerts that it let through.
+ */
+export function isKeptForEvent({ properties: { expiration_datetime: end } }: GeoMetAlertFeature, nowMs: number): boolean {
+  const value: unknown = end;
+  return Boolean(value) && typeof value !== 'object' && new Date(value as string).getTime() <= nowMs;
+}
+
+/**
+ * The alerts that an answer prints, in two groups, and those that it only counts. Every alert whose area holds the point
+ * is printed, and the first group starts with those that count for it. The places of `limit` are given out without the
+ * alerts that are kept for their event (`isKeptForEvent`). Those have places of their own, and so have the ones for which
+ * only a doubt about the outline speaks: nothing takes the place of an alert that would be printed without it (G477).
+ */
+export function arrangeGeoMetAlerts(
+  alerts: readonly GeoMetAlertFeature[],
+  latitude: number,
+  longitude: number,
+  limit: number,
+  nowMs: number
+): { first: GeoMetAlertFeature[]; more: GeoMetAlertFeature[]; leftOut: GeoMetAlertFeature[] } {
+  const counts = new Set(alerts.filter(alert => countsForPoint(alert, latitude, longitude)));
+  const isInside = (alert: GeoMetAlertFeature): boolean => isForPointZone(alert, latitude, longitude);
+  const choose = (isIn: (alert: GeoMetAlertFeature) => boolean): GeoMetSelection =>
+    selectGeoMetAlerts(alerts.filter(isIn), latitude, longitude, limit);
+  const open = choose(alert => !isKeptForEvent(alert, nowMs));
+  const late = choose(alert => isKeptForEvent(alert, nowMs));
+  const doubtful = choose(alert => counts.has(alert) && !isInside(alert));
+  const printed = new Set([...alerts.filter(isInside), ...doubtful.shown, ...open.shown, ...open.kept, ...late.shown, ...late.kept]);
+  const order = alerts.length <= limit ? byTypeAndTime(alerts) : bySeverity(alerts, latitude, longitude);
+  const inFirst = new Set(alerts.length <= limit ? alerts : open.shown);
+  return {
+    first: [
+      ...order.filter(alert => counts.has(alert) && printed.has(alert)),
+      ...order.filter(alert => !counts.has(alert) && inFirst.has(alert))
+    ],
+    more: order.filter(alert => !counts.has(alert) && printed.has(alert) && !inFirst.has(alert)),
+    leftOut: order.filter(alert => !printed.has(alert))
+  };
+}
+
 /** The colour in the words of this server, so that a count never prints text of the feed. */
 function colourLabel(alert: GeoMetAlertFeature): string {
   const colour = colourOf(alert)?.toLowerCase();
@@ -150,13 +218,8 @@ export function geoMetColourCounts(alerts: readonly GeoMetAlertFeature[]): Array
     .filter(({ count }) => count > 0);
 }
 
-/** What the line for the alerts not shown says about them: " (1 Red, 2 Yellow; 1 of them for the zone of this place)". */
-export function geoMetLeftOut(alerts: readonly GeoMetAlertFeature[], latitude: number, longitude: number): string {
+/** What the line for the alerts not shown says about them: " (1 Red, 2 Yellow)". The area of none of them holds the point. */
+export function geoMetLeftOut(alerts: readonly GeoMetAlertFeature[]): string {
   const colours = geoMetColourCounts(alerts).map(({ colour, count }) => `${count} ${colour}`).join(', ');
-  const here = alerts.filter(alert => isForPointZone(alert, latitude, longitude)).length;
-  const parts = [
-    ...(colours === '' ? [] : [colours]),
-    ...(here === 0 ? [] : [`${here} of them for the zone of this place`])
-  ];
-  return parts.length === 0 ? '' : ` (${parts.join('; ')})`;
+  return colours === '' ? '' : ` (${colours})`;
 }

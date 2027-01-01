@@ -336,13 +336,13 @@ describe('NOAA header, active_only: false', () => {
   });
 });
 
-describe('NOAA header, active_only: true (default) is unchanged', () => {
-  it('no "(… cancelled)" even with cancellations, while the block is still labelled', async () => {
+describe('NOAA header, active_only: true (default) counts cancellations apart', () => {
+  it('the count holds only the alerts in effect, and the block is still labelled', async () => {
     for (const args of [{}, { active_only: true }]) {
       const text = await render([JEFFERSON_CANCEL, GALE_ALERT, SCA_UPDATE, TORNADO_CANCEL], args);
       expect(text).toContain('**Status:** Active alerts only\n');
-      expect(text).toContain('\n\n⚠️ **4 active alerts found**\n\n🟡 **Gale Warning**\n');
-      expect(headerLine(text)).toBe('⚠️ **4 active alerts found**');
+      expect(text).toContain('\n\n⚠️ **2 active alerts found**, and 2 cancelled\n\n🟡 **Gale Warning**\n');
+      expect(headerLine(text)).toBe('⚠️ **2 active alerts found**, and 2 cancelled');
       expect(text).toContain(`✖️ **High Wind Watch** — cancelled\n\n${NOTE}\n\n---\n`);
     }
   });

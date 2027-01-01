@@ -105,7 +105,7 @@ describe('filterActiveGeoMetAlerts', () => {
   });
 
   it('should filter out a feature past its expiration_datetime', () => {
-    const expired = buildFeature({ expiration_datetime: '2026-08-13T00:00:00.000Z' });
+    const expired = buildFeature({ expiration_datetime: '2026-08-13T00:00:00.000Z', event_end_datetime: '2026-08-13T01:00:00.000Z' });
     expect(filterActiveGeoMetAlerts([expired], NOW)).toHaveLength(0);
   });
 

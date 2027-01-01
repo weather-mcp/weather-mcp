@@ -85,6 +85,21 @@ export function nwsTestCountClause(statuses: readonly NwsTestStatus[]): string {
 }
 
 /**
+ * The line in place of the count when every real message of the active list is a cancellation. It is never an all-clear.
+ * With `someUnread` the list also held entries that could not be read. The messages marked as not real (`tests`) are
+ * counted in a sentence of their own, because they are no cancellations.
+ */
+export function nwsOnlyCancelledLine(count: number, someUnread: boolean, tests: readonly NwsTestStatus[] = []): string {
+  const marked = tests.length === 0
+    ? ''
+    : ` The list also has ${nwsTestCountClause(tests).replace(', and ', '')}.`;
+  return (
+    `ℹ️ **Every ${tests.length > 0 ? 'real ' : ''}alert message${someUnread ? ' that could be read' : ''} for this location is a cancellation ` +
+    `(${count} ${count === 1 ? 'message' : 'messages'}).** *${count === 1 ? 'It is' : 'They are'} listed below. This is not an all-clear.*${marked}`
+  );
+}
+
+/**
  * The line in place of the count when no message is real. It is never an all-clear. With `someUnread` the list
  * also held entries that could not be read, so the line speaks only for the others.
  */

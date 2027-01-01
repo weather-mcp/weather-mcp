@@ -38,6 +38,7 @@ import type {
   GeoMetMarineFeature,
   GeoMetAlertFeature,
   GeoMetAlertList,
+  GeoMetAlertProperties,
   GeoMetFeatureCollection,
   GeoMetIncompleteRead
 } from '../types/geomet.js';
@@ -50,6 +51,7 @@ import { CacheConfig } from '../config/cache.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import { capInstantMs } from '../utils/capTime.js';
 import { MARINE_ZONE_MATCH_KM, readPolygons } from '../utils/ecccMarineZones.js';
 
 export interface GeoMetServiceConfig {
@@ -272,22 +274,25 @@ function isEndedStatus(statusEn: unknown): boolean {
   return ENDED_STATUS_VALUES.has(statusEn.trim().toLowerCase());
 }
 
-/** True if a feature's `expiration_datetime` is a parseable timestamp in the past relative to `now`. */
-function isExpired(expirationDatetime: string | undefined, now: Date): boolean {
-  if (!expirationDatetime) {
-    return false;
-  }
-  const expiry = new Date(expirationDatetime);
-  if (isNaN(expiry.getTime())) {
-    return false;
-  }
-  return expiry.getTime() <= now.getTime();
+/** True if a time names exactly one moment, and that moment is not after `now`. Any other value has not passed. */
+function isPast(time: unknown, now: Date): boolean {
+  const ms = capInstantMs(time);
+  return ms !== undefined && ms <= now.getTime();
+}
+
+/**
+ * True when the message and its event have both ended. `expiration_datetime` is the end of the message, which can be
+ * hours before the end of the event, and Environment Canada can renew it late. An end that cannot be read (damaged, or
+ * without a zone) keeps the alert; where no event end is given, the message end decides alone.
+ */
+function isExpired({ expiration_datetime: message, event_end_datetime: event }: GeoMetAlertProperties, now: Date): boolean {
+  return isPast(message, now) && (event === undefined || event === null || isPast(event, now));
 }
 
 /**
  * Filter a raw feature list down to alerts that are still active: drops
- * features whose `status_en` means ended/expired, and features whose
- * `expiration_datetime` is in the past. Pure function, no I/O — applied on
+ * features whose `status_en` means ended/expired, and features whose message
+ * and event are both past (`isExpired`). Pure function, no I/O — applied on
  * every `getAlerts` return (fresh fetch or cache hit) so a cached entry
  * never serves a just-expired alert.
  */
@@ -300,7 +305,7 @@ export function filterActiveGeoMetAlerts(
     if (isEndedStatus(props.status_en)) {
       return false;
     }
-    if (isExpired(props.expiration_datetime, now)) {
+    if (isExpired(props, now)) {
       return false;
     }
     return true;
