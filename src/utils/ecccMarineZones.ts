@@ -19,7 +19,7 @@
 import { distanceToRingKm, pointInRing, type Ring } from './pointInPolygon.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
 import { clockText } from './timezone.js';
-import { singleLineText } from './upstreamText.js';
+import { plainPublishedText, singleLineText } from './upstreamText.js';
 import type { TimeFormat } from '../config/units.js';
 import type { GeoMetMarineFeature } from '../types/geomet.js';
 
@@ -32,11 +32,12 @@ export const MARINE_ZONE_MATCH_KM = 10;
  */
 export const MARINE_PAGE_OLD_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** A status text that says that nobody forecasts the zone now. Any other text changes no sentence. */
-const FORECASTS_STOPPED = /\bforecasts?\b.*\b(?:ended|unavailable|not available)\b/i;
+/** How far ahead of this server's clock a page may be dated and still be a current one. */
+const MARINE_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
-/** How many different status texts of one zone are printed. */
-const MAX_STATUS_STATEMENTS = 6;
+/** A status text that says that nobody forecasts the zone now. Any other text changes no sentence. */
+const FORECASTS_STOPPED =
+  /\bno (?:\w+ )?forecasts?\b|\bforecasts?\b.*\b(?:ended|unavailable|suspended|discontinued|(?:not|no longer)(?: \w+){0,3} (?:available|issued))\b/i;
 
 const CANADIAN_WATERS_MIN_LAT = 41;
 const CANADIAN_WATERS_MAX_LAT = 84;
@@ -161,6 +162,34 @@ export function polygonsContain(latitude: number, longitude: number, polygons: r
     pointInRing(latitude, longitude, outer) && !holes.some((hole) => pointInRing(latitude, longitude, hole)));
 }
 
+/** Whether every ring of the geometry is whole: it has an area, it closes, and none of its points is unusable. */
+function isWholeOutline(geometry: unknown): boolean {
+  if (!isRecord(geometry)) return false;
+  const members: unknown = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  const isWholeRing = (value: unknown): boolean => {
+    const ring = readRing(value);
+    if (ring === undefined || ring.length !== (value as unknown[]).length) return false;
+    const [first, last] = [ring[0], ring[ring.length - 1]];
+    const twiceArea = ring.reduce((sum, [lat, lon], i) => {
+      const [nextLat, nextLon] = ring[(i + 1) % ring.length];
+      return sum + (lon - first[1]) * (nextLat - first[0]) - (nextLon - first[1]) * (lat - first[0]);
+    }, 0);
+    return first[0] === last[0] && first[1] === last[1] && Math.abs(twiceArea) > 1e-12;
+  };
+  return Array.isArray(members) && members.length > 0 &&
+    members.every((rings: unknown) => Array.isArray(rings) && rings.length > 0 && rings.every(isWholeRing));
+}
+
+/**
+ * Whether the area can hold the point: it does, its edge is within `marginKm`, or its outline is missing or damaged, so
+ * that nobody can say that the point is outside (G381).
+ */
+export function mayHoldPoint(latitude: number, longitude: number, geometry: unknown, marginKm: number): boolean {
+  const polygons = readPolygons(geometry);
+  return polygons.length === 0 || !isWholeOutline(geometry) || polygonsContain(latitude, longitude, polygons) ||
+    polygons.some(({ outer, holes }) => [outer, ...holes].some((ring) => distanceToRingKm(latitude, longitude, ring) <= marginKm));
+}
+
 /** Kilometres from the point to the zone: 0 inside (a hole is outside), else the nearest outer edge. */
 function distanceToZoneKm(latitude: number, longitude: number, polygons: readonly ZonePolygon[]): number {
   if (polygonsContain(latitude, longitude, polygons)) return 0;
@@ -207,8 +236,8 @@ const OFFSET_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|
 function readStatements(regularForecast: unknown): string[] {
   if (!isRecord(regularForecast) || !Array.isArray(regularForecast.locations)) return [];
   const read = (regularForecast.locations as unknown[]).filter(isRecord).map((location) => ({
-    name: englishText(location.name),
-    text: englishText(location.statusStatement)
+    name: plainPublishedText(englishText(location.name)),
+    text: plainPublishedText(englishText(location.statusStatement))
   }));
   const shared = read.every(({ text }) => text === read[0].text);
   const texts = read.flatMap(({ name, text }) =>
@@ -259,7 +288,7 @@ export function matchMarineZones(
         updated: updatedMs === undefined ? undefined : utcText(updatedMs),
         updatedMs,
         parts: readParts(properties.warnings, name),
-        statements: statements.slice(0, MAX_STATUS_STATEMENTS),
+        statements,
         forecastsStopped: statements.some((text) => FORECASTS_STOPPED.test(text))
       }
     });
@@ -296,7 +325,8 @@ function statusSuffix(status: MarineEventStatus): string {
 /** The lines for a zone with no warning on its page. Only a page of the last day, of a zone with forecasts, shows that none is in effect. */
 function noWarningLines(zone: MatchedMarineZone, updated: string | undefined, nowMs: number): string[] {
   const { name, updatedMs } = zone;
-  const isCurrent = updatedMs !== undefined && Math.abs(nowMs - updatedMs) <= MARINE_PAGE_OLD_AFTER_MS;
+  const age = updatedMs === undefined ? Infinity : nowMs - updatedMs;
+  const isCurrent = age >= -MARINE_CLOCK_SKEW_MS && age <= MARINE_PAGE_OLD_AFTER_MS;
   const page = `Environment Canada's marine page for ${name}`;
   const says = zone.statements.join(' / ');
   if (zone.forecastsStopped) {

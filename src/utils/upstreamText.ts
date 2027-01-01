@@ -72,6 +72,30 @@ export function decodeDoubledAmpersand(text: string): string {
   return text.replaceAll('&amp;', '&');
 }
 
+/** What a text must not have beside another one on a line, and what stands there instead: the same look, but no Markdown. */
+const MARKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/[|｜¦│∣]/g, '/'], // Stands between two names.
+  [/\\/g, '/'],
+  [/`/g, "'"],
+  [/\*|[✅✔✓☑🗸🗹]\uFE0F?/gu, ''], // A check mark is the sign of an all-clear in these answers.
+  [/_/g, ' '],
+  [/~/g, '∼'],
+  [/\[/g, '('],
+  [/\]/g, ')'],
+  [/</g, '‹'],
+  [/>/g, '›']
+];
+
+/**
+ * A publisher's short text for a line that it shares with others (G459): nothing in it formats, strikes out or looks
+ * like something outside it. An ordinary text stays as published. An entity (`&#124;`) would show as its character, so
+ * it is parted last, when no removed mark can complete one; `&amp;` is only a `&` that was escaped twice.
+ */
+export function plainPublishedText(text: string | undefined): string | undefined {
+  const plain = MARKS.reduce((rest, [mark, instead]) => rest.replace(mark, instead), decodeDoubledAmpersand(text ?? ''));
+  return singleLineText(plain)?.replace(/&(?=#?\w+;)/g, '& ');
+}
+
 /**
  * Names of a publisher joined with `; `. That semicolon would complete an entity which a name leaves open at its end
  * (`&#9989` prints a check mark with it), so a space parts its `&` from the rest, as in `hazardName`. No entity has

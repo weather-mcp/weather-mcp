@@ -51,6 +51,7 @@ import { CacheConfig } from '../config/cache.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import { capInstantMs } from '../utils/capTime.js';
 import { MARINE_ZONE_MATCH_KM, readPolygons } from '../utils/ecccMarineZones.js';
 
 export interface GeoMetServiceConfig {
@@ -273,19 +274,19 @@ function isEndedStatus(statusEn: unknown): boolean {
   return ENDED_STATUS_VALUES.has(statusEn.trim().toLowerCase());
 }
 
-/** True if a time is a parseable timestamp in the past relative to `now`. */
-function isPast(time: string, now: Date): boolean {
-  const ms = new Date(time).getTime();
-  return !isNaN(ms) && ms <= now.getTime();
+/** True if a time names exactly one moment, and that moment is not after `now`. Any other value has not passed. */
+function isPast(time: unknown, now: Date): boolean {
+  const ms = capInstantMs(time);
+  return ms !== undefined && ms <= now.getTime();
 }
 
 /**
  * True when the message and its event have both ended. `expiration_datetime` is the end of the message, which can be
- * hours before the end of the event, and Environment Canada can renew it late. An event end that cannot be read keeps
- * the alert; where none is given, the message end decides alone.
+ * hours before the end of the event, and Environment Canada can renew it late. An end that cannot be read (damaged, or
+ * without a zone) keeps the alert; where no event end is given, the message end decides alone.
  */
 function isExpired({ expiration_datetime: message, event_end_datetime: event }: GeoMetAlertProperties, now: Date): boolean {
-  return Boolean(message) && isPast(message as string, now) && (!event || isPast(event, now));
+  return isPast(message, now) && (event === undefined || event === null || isPast(event, now));
 }
 
 /**

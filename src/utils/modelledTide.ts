@@ -314,8 +314,10 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
     return bounds.endMs > nowMs && bounds.startMs <= horizonMs;
   });
   if (listed.length === 0) return undefined;
-  // An hour is a high or a low only beside two others, so a gap just outside the window counts too.
-  const hasGap = !windowComplete || stamps.some((s, i) =>
+  // An hour is a high or a low only beside two others, so a gap just outside the window counts too, and an hour that
+  // the series does not have counts as one without a value (G478).
+  const hasNeighbours = first <= nowMs - HOUR_MS && last > horizonMs;
+  const hasGap = !windowComplete || !hasNeighbours || stamps.some((s, i) =>
     (heights[i] ?? null) === null && s + 2 * HOUR_MS > nowMs && s <= horizonMs + HOUR_MS);
   return [
     '### Modelled high and low tide',

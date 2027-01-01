@@ -8,7 +8,7 @@
 import { isHighestLevel } from '../utils/alertOrder.js';
 import { capInstantMs } from '../utils/capTime.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
-import { decodeDoubledAmpersand, singleLineText } from '../utils/upstreamText.js';
+import { plainPublishedText, singleLineText } from '../utils/upstreamText.js';
 
 export type Detail = 'summary' | 'standard' | 'full';
 
@@ -154,29 +154,8 @@ export function uncertainCountLine(uncertain: number): string {
 /** How many characters of a hazard's name a line prints. */
 const HAZARD_NAME_CHARS = 80;
 
-/** What a name must not have on the line of hazards, and what stands there instead: the same look, but no Markdown. */
-const HAZARD_NAME_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/[|｜¦│∣]/g, '/'], // Stands between two names.
-  [/\\/g, '/'],
-  [/`/g, "'"],
-  [/\*|[✅✔✓☑🗸🗹]\uFE0F?/gu, ''], // A check mark is the sign of an all-clear in these answers.
-  [/_/g, ' '],
-  [/~/g, '∼'],
-  [/\[/g, '('],
-  [/\]/g, ')'],
-  [/</g, '‹'],
-  [/>/g, '›']
-];
-
-/**
- * A publisher's name as the line of hazards prints it, but for its length: nothing in it formats, strikes out or looks
- * like something outside it. An ordinary name stays as published. An entity (`&#124;`) would show as its character, so
- * it is parted last, when no removed mark can complete one; `&amp;` is only a `&` that was escaped twice.
- */
-export function hazardName(name: string | undefined): string | undefined {
-  const plain = HAZARD_NAME_MARKS.reduce((text, [mark, instead]) => text.replace(mark, instead), decodeDoubledAmpersand(name ?? ''));
-  return singleLineText(plain)?.replace(/&(?=#?\w+;)/g, '& ');
-}
+/** A publisher's name as the line of hazards prints it, but for its length. */
+export const hazardName = plainPublishedText;
 
 /** `name` with at most `HAZARD_NAME_CHARS` characters. */
 export function cutHazardName(name: string): string {

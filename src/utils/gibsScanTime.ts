@@ -97,12 +97,23 @@ export function summarizeScanTimes(times: readonly (Date | null)[]): ScanTimeSum
  */
 export const SATELLITE_OLD_AFTER_MINUTES = 180;
 
+const OLD_RULE = `The satellite scans every 10 minutes; this server calls a picture old from ${SATELLITE_OLD_AFTER_MINUTES / 60} hours on.`;
+
 /** The line for a scan that must not be read as the present state, or `undefined` for a recent or unreported one. */
 export function satelliteScanWarning(at: Date | null | undefined, renderedAt: Date): string | undefined {
   if (!at || !(renderedAt.getTime() - at.getTime() >= SATELLITE_OLD_AFTER_MINUTES * 60_000)) {
     return undefined;
   }
-  return `⚠️ **This satellite picture is old and does not show the present state.** The satellite scans every 10 minutes; this server calls a picture old from ${SATELLITE_OLD_AFTER_MINUTES / 60} hours on.`;
+  return `⚠️ **This satellite picture is old and does not show the present state.** ${OLD_RULE}`;
+}
+
+/** The same for the attached map, by the scans that it was made from, which are not the scan of the link. */
+export function compositeScanWarning(summary: ScanTimeSummary, renderedAt: Date): string | undefined {
+  if (summary.kind === 'none') return undefined;
+  const [earliest, latest] = summary.kind === 'single' ? [summary.at, summary.at] : [summary.earliest, summary.latest];
+  if (satelliteScanWarning(earliest, renderedAt) === undefined) return undefined;
+  const isOldInPart = satelliteScanWarning(latest, renderedAt) === undefined;
+  return `⚠️ **${isOldInPart ? 'A part of the attached map' : 'The attached map'} is old and does not show the present state.** ${OLD_RULE}`;
 }
 
 /** The single-frame `**Scan time:**` line. */

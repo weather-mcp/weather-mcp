@@ -24,7 +24,7 @@ import { ValidationError } from '../errors/ApiError.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { VERSION } from '../utils/version.js';
-import { singleFrameScanTimeLine, compositeScanTimeSentence, satelliteScanWarning, type ScanTimeSummary } from '../utils/gibsScanTime.js';
+import { singleFrameScanTimeLine, compositeScanTimeSentence, compositeScanWarning, satelliteScanWarning, type ScanTimeSummary } from '../utils/gibsScanTime.js';
 import {
   PNG,
   parseRadarTileUrl,
@@ -533,8 +533,10 @@ function satelliteAttachmentLines(
   satellite: GibsSatellite,
   outlineState: OutlineState,
   scanTime: ScanTimeSummary,
-  latitude: number
+  latitude: number,
+  generatedAt: Date
 ): string {
+  const warning = compositeScanWarning(scanTime, generatedAt);
   const himawari = satellite === 'Himawari-9';
   const marker = markerPlaceText(latitude);
   const outlines =
@@ -545,6 +547,7 @@ function satelliteAttachmentLines(
         : `with ${marker}. Coastlines and borders are left out: the outline layer could not be retrieved.`;
   return [
     '',
+    ...(warning === undefined ? [] : [warning, '']),
     himawari
       ? `**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`
       : `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`,
@@ -602,6 +605,9 @@ export async function handleGetWeatherImagery(
       const scanTime = await basemapService.getScanTime(frame.url).catch(() => null);
       answer = { ...result, frames: [{ ...frame, scanTime }, ...rest] };
     }
+    // The link and the map are of different scans; both ages are read from one clock after the last wait (G385).
+    await satelliteComposite;
+    answer = { ...answer, generatedAt: new Date() };
   }
 
   // The map is made before the text, so that the age in both is read from the clock after the last wait (G385).
@@ -630,7 +636,7 @@ export async function handleGetWeatherImagery(
           // Out of view, the text says so already.
           formatted += answer.noFrameReason === undefined ? SATELLITE_NO_COVERAGE_NOTE : '';
         } else {
-          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime, resolved.latitude);
+          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime, resolved.latitude, answer.generatedAt);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
         }
       } else {

@@ -100,6 +100,16 @@ describe('an Urgent Warning in the texts of the bulletin', () => {
     expect(text).not.toContain('✅');
   });
 
+  it('is not called in force when a marked headline lifts it and the notice names none', async () => {
+    const marked = '〈危険警報（高潮）〉根室地方の高潮危険警報を解除します。';
+    const text = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace('注意報を解除します。', marked)]);
+    expect(text).toContain(`⚠️ **JMA's text speaks of an Urgent Warning`);
+    expect(text).toContain(marked);
+    expect(text).not.toContain('in force in the area of this office');
+    expect(text).not.toContain('✅');
+    expect(await ask(NEMURO, '014100', [KUSHIRO.replace(HEADLINE, marked)])).toContain('🔴 **JMA has an Urgent Warning');
+  });
+
   it('adds nothing where the notice says none, which every bulletin has', async () => {
     expect(NIIGATA).toContain('［危険警報・氾濫特別警報の発表状況］\nなし');
     expect(await ask(NIIGATA_CITY, '150000', [NIIGATA])).not.toMatch(/Urgent|Emergency|発表状況/);
@@ -124,6 +134,47 @@ describe('the notes of a warning', () => {
     const text = await ask(NIIGATA_CITY, '150000', [NIIGATA.replaceAll('竜巻', '突風')]);
     expect(text).toContain('- **Notes:** 突風, ひょう (hail)\n');
     expect(text).toContain('### 波浪警報 — Warning for High Waves\n\n');
+  });
+});
+
+it('keeps the marks of one note away from the others', async () => {
+  const notes = '<Note>~~A</Note><Note>竜巻</Note><Note>B~~</Note>';
+  expect(await ask(NIIGATA_CITY, '150000', [NIIGATA.replaceAll('<Note>竜巻</Note>', notes)])).toContain('- **Notes:** ∼∼A, 竜巻 (tornado), B∼∼');
+});
+
+describe('a bulletin with a repeated or damaged field', () => {
+  const CAVEAT = '⚠️ *The status, the type or the headline of this JMA bulletin is repeated or damaged';
+  const status = '<Status>通常</Status>';
+  const type = '<InfoType>発表</InfoType>';
+
+  it.each([
+    ['two statuses', status, `${status}<Status>訓練</Status>`],
+    ['the same status twice', status, status + status],
+    ['a status with an element', status, '<Status><Text>訓練</Text></Status>'],
+    ['two types', type, `${type}<InfoType>取消</InfoType>`],
+    ['a type with an element', type, '<InfoType><Text>取消</Text></InfoType>']
+  ])('%s: keeps the warnings and gives no all-clear', async (_name, from, to) => {
+    const calm = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace(from, to)]);
+    expect(calm).toContain(CAVEAT);
+    expect(calm).not.toContain('✅');
+    expect(await ask(NEMURO, '014100', [KUSHIRO.replace(from, to)])).toContain('⚠️ **6 active warnings for');
+  });
+
+  it('two times a drill is a drill, and two times a cancellation is one', async () => {
+    const drills = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace(status, '<Status>訓練</Status><Status>訓練</Status>')]);
+    expect(drills).toContain('marked as a drill (訓練) and was not used');
+    expect(drills).not.toContain('✅');
+    const cancels = await ask(NEMURO, '014100', [KUSHIRO.replace(type, '<InfoType>取消</InfoType><InfoType>取消</InfoType>')]);
+    expect(cancels).toContain('marked as cancelled (取消) and was not used');
+    expect(cancels).not.toContain('active warning');
+  });
+
+  it('reads every headline', async () => {
+    const second = `<Headline><Text>${HEADLINE}</Text></Headline>`;
+    const text = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace('</Headline>', `</Headline>${second}`)]);
+    expect(text).toContain('🔴 **JMA has an Urgent Warning');
+    expect(text).toContain(`注意報を解除します。\n${HEADLINE}\n`);
+    expect(text).not.toContain('✅');
   });
 });
 
@@ -164,6 +215,14 @@ describe('a bulletin that is no real one', () => {
     mockGet.mockClear();
     await ask(NEMURO, '014100', [KUSHIRO, KUSHIRO]);
     expect(mockGet).toHaveBeenCalledTimes(1 + 1);
+  });
+
+  it('says that older bulletins were not checked, where the feed has more than four', async () => {
+    const text = await ask(NEMURO, '014100', [...Array.from({ length: 4 }, () => drill(KUSHIRO)), KUSHIRO]);
+    expect(text).toContain('⚠️ *The 4 newest JMA bulletins for this area are marked as a drill (訓練) and were not used. Older bulletins were not checked. This is not an all-clear.*\n\n');
+    expect(text).toContain(`ℹ️ **None of the 4 newest JMA warning bulletins for ${AREA} could be used.**`);
+    expect(text).not.toContain('No current JMA warning bulletin');
+    expect(await ask(NEMURO, '014100', Array.from({ length: 4 }, () => drill(KUSHIRO)))).not.toContain('not checked');
   });
 
   it('a bulletin with no status is read as a real one, and an unknown status is not', () => {

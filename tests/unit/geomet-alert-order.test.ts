@@ -165,11 +165,11 @@ describe('get_alerts in Canada', () => {
     expect(text).toContain('*…and 1 more alert (1 Yellow). Use detail="full" to see more.*\n\n');
   });
 
-  it('names a colour and the zone of the point behind the limit', async () => {
+  it('names a colour behind the limit, and prints what is for the zone of the point', async () => {
     const list = [...many(10, { colour: 'Yellow' }), alert('w', { type: 'watch', colour: 'Red', geometry: HERE }), alert('s', { type: 'statement' })];
-    expect(await render(list, 'standard')).toContain(
-      '*…and 2 more alerts (1 Red, 1 no colour; 1 of them for the zone of this place). Use detail="full" to see more.*'
-    );
+    const text = await render(list, 'standard');
+    expect(printed(text, 'w')).toBe(body('w'));
+    expect(text).toContain('*…and 1 more alert. Use detail="full" to see more.*');
   });
 
   it('keeps the old line when no alert left out has a colour or is for the zone', async () => {

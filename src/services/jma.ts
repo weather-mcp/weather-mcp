@@ -152,6 +152,8 @@ export interface JmaWarningsResult {
    * With it no answer is an all-clear, also not one from the older bulletin.
    */
   setAside?: string[];
+  /** Set when none was usable and the feed has older ones that were not read (`JMA_MAX_BULLETINS_TRIED`). */
+  olderUnchecked?: true;
   /** URL the document came from, for attribution and diagnostics. */
   documentUrl?: string;
   /** `<updated>` of the chosen entry, as published. */
@@ -550,6 +552,6 @@ export class JmaService {
       tried: setAside.length,
       securityEvent: true
     });
-    return { ...base, setAside };
+    return { ...base, setAside, ...(forOffice.length > setAside.length ? { olderUnchecked: true } : {}) };
   }
 }

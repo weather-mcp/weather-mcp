@@ -10,12 +10,15 @@
  */
 
 import type { JmaWarningDocument } from '../types/jma.js';
-import { fenceRawText, singleLineText } from './upstreamText.js';
+import { fenceRawText, plainPublishedText } from './upstreamText.js';
 
 const URGENT_WARNING = '危険警報';
 
 /** The mark that JMA puts before the sentence on an Urgent Warning in force, such as `〈危険警報（高潮）〉`. */
 const URGENT_WARNING_MARK = /[〈<＜]危険警報/;
+
+/** A sentence that lifts one. JMA can write it behind the mark too. */
+const URGENT_WARNING_LIFTED = /危険警報[^。\n]*解除/;
 
 /** `Control/Status` of a real bulletin. */
 const REAL_STATUS = '通常';
@@ -31,24 +34,28 @@ export function jmaSetAsideReason({ controlStatus, infoType }: JmaWarningDocumen
   if (infoType === CANCELLED_TYPE) return `cancelled (${CANCELLED_TYPE})`;
   if (controlStatus === undefined || controlStatus === REAL_STATUS) return undefined;
   const known = controlStatus === '訓練' ? 'a drill' : controlStatus === '試験' ? 'a test' : undefined;
-  const published = singleLineText(controlStatus) ?? '';
+  const published = plainPublishedText(controlStatus) ?? 'not readable';
   return known === undefined ? `not a normal one (${published})` : `${known} (${published})`;
 }
 
-/** The line on newer bulletins that were not used, or `''`. `reasons` has one entry for each, the newest first. */
-export function jmaSetAsideLine(reasons: readonly string[], anotherUsed: boolean): string {
+/**
+ * The line on newer bulletins that were not used, or `''`. `reasons` has one entry for each, the newest first. With
+ * `olderUnchecked` the feed has more of them than this server reads.
+ */
+export function jmaSetAsideLine(reasons: readonly string[], anotherUsed: boolean, olderUnchecked = false): string {
   if (reasons.length === 0) return '';
   const what = reasons.length === 1
     ? `The newest JMA bulletin for this area is marked as ${reasons[0]} and was not used.`
     : `The ${reasons.length} newest JMA bulletins for this area are marked as ${[...new Set(reasons)].join(', ')} and were not used.`;
-  return `⚠️ *${what}${anotherUsed ? ' This answer is from the bulletin before.' : ''} This is not an all-clear.*\n\n`;
+  return `⚠️ *${what}${anotherUsed ? ' This answer is from the bulletin before.' : olderUnchecked ? ' Older bulletins were not checked.' : ''} This is not an all-clear.*\n\n`;
 }
 
 /** What the bulletin says of the two highest levels. `inForce` names those that are in force, the higher first. */
 function highestLevels({ headlineText = '', noticeText = '' }: JmaWarningDocument): { inForce: string[]; named: boolean } {
   // The title of the notice has both names, also when the line below it is `なし` (none).
   const stated = noticeText.replace(/［[^］]*］/g, '');
-  const urgent = stated.includes(URGENT_WARNING) || URGENT_WARNING_MARK.test(headlineText);
+  const urgent = stated.includes(URGENT_WARNING) ||
+    (URGENT_WARNING_MARK.test(headlineText) && !URGENT_WARNING_LIFTED.test(headlineText));
   const inForce = [
     ...(stated.includes('特別警報') ? ['an Emergency Warning (特別警報, Level 5)'] : []),
     ...(urgent ? ['an Urgent Warning (危険警報, Level 4, one level above a warning)'] : [])

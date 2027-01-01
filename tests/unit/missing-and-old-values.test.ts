@@ -34,6 +34,14 @@ describe('US alerts that are cancelled or over', () => {
     expect(await headline([TORNADO])).toBe('⚠️ **1 active alert found**');
   });
 
+  it('a cancellation beside a test: each has a sentence of its own', async () => {
+    const test = { ...TORNADO, status: 'Test' };
+    expect(await headline([CANCEL, test])).toBe(
+      'ℹ️ **Every real alert message for this location is a cancellation (1 message).** *It is listed below. This is not an all-clear.* ' +
+      'The list also has 1 message marked Test that is not a real alert.');
+    expect(await headline([TORNADO, CANCEL, test])).toBe('⚠️ **1 active alert found**, and 1 cancelled, and 1 message marked Test that is not a real alert');
+  });
+
   it('the banner leaves out an alert only when both of its ends are past', async () => {
     const banner = (ends: unknown, expires: unknown): Promise<string> =>
       resolveCriticalAlertBanner(noaa([{ ...TORNADO, ends, expires }]), TULSA as never, 'America/Chicago');
@@ -60,6 +68,21 @@ describe('a tide list with a value missing', () => {
     expect(modelled([])).not.toContain(GAP);
     expect(modelled([15, 16, 17, 18])).toMatch(new RegExp(`\\n- [^\\n]*\\n${GAP}\\n\\*In straits`));
     expect(modelled([55])).not.toContain(GAP);
+  });
+
+  it('modelled: an hour that is absent counts as one without a value, at both ends', () => {
+    vi.setSystemTime('2027-01-02T02:10:00Z');
+    const start = Date.parse('2027-01-02T01:00:00Z');
+    const list = (from: number, to: number, empty?: number): string => {
+      const hours = Array.from({ length: to - from }, (_, i) => from + i);
+      return formatModelledSection({
+        tide: { stamps: hours.map(i => start + i * HOUR), heights: hours.map(i => (i === empty ? null : Math.cos((i - 1) * Math.PI / 6))) }, suppressTideList: false
+      }, Date.now(), 'UTC');
+    };
+    const count = (text: string): number => text.match(/^- (High|Low):/gm)?.length ?? 0;
+    expect([count(list(0, 56)), list(0, 56).includes(GAP)]).toEqual([9, false]);
+    for (const text of [list(0, 56, 50), list(0, 50), list(1, 56)]) expect([count(text), text.includes(GAP)]).toEqual([8, true]);
+    expect(list(0, 51)).not.toContain(GAP);
   });
 
   it('CO-OPS: a row that could not be read is said, and a whole list is as before', () => {

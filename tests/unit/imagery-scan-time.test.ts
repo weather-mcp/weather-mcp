@@ -487,3 +487,40 @@ describe('the scan-time HEAD and the satellite composite run side by side', () =
     expect(scanTimeLine(text)).toBe(SCAN_A_LINE);
   });
 });
+
+describe('an old scan behind the attached map or the link', () => {
+  const ago = (minutes: number, from = NOW): Date => new Date(from.getTime() - minutes * 60_000);
+  const MAP_IS_OLD = '⚠️ **The attached map is old and does not show the present state.**';
+
+  it('is judged for each of them by its own scan', async () => {
+    const answer = async (i: number, link: number, map: ScanTimeSummary): Promise<string> => {
+      mockGetScanTime.mockResolvedValue(ago(link));
+      windowAnswers(map);
+      return textOf(await imagery(goesAt(i), 'satellite', true));
+    };
+    const old = await answer(40, 10, { kind: 'single', at: ago(3 * 24 * 60) });
+    expect(old).toContain('(about 10 min old');
+    expect(old).toContain(`${MAP_IS_OLD} The satellite scans every 10 minutes; this server calls a picture old from 3 hours on.\n\n**Composited map attached:**`);
+    expect(old).not.toContain('This satellite picture is old');
+    expect(await answer(41, 10, { kind: 'range', earliest: ago(200), latest: ago(10) })).toContain('⚠️ **A part of the attached map is old');
+    expect(await answer(42, 10, { kind: 'range', earliest: ago(300), latest: ago(200) })).toContain(MAP_IS_OLD);
+    const link = await answer(43, 200, { kind: 'single', at: ago(10) });
+    expect(link).toContain('This satellite picture is old');
+    expect(link).not.toContain('attached map is old');
+    expect(await answer(44, 10, { kind: 'single', at: ago(179) })).not.toContain('is old');
+  });
+
+  it('has the age that it has after the last wait', async () => {
+    for (const composite of [false, true]) {
+      vi.setSystemTime(NOW);
+      windowAnswers({ kind: 'single', at: ago(10) });
+      mockGetScanTime.mockImplementation(async () => {
+        vi.setSystemTime(NOW.getTime() + 2000);
+        return new Date(ago(180).getTime() + 1000);
+      });
+      const text = textOf(await imagery(goesAt(45), 'satellite', composite));
+      expect(text).toContain('(about 3 h 0 min old');
+      expect(text).not.toContain('Current Imagery');
+    }
+  });
+});

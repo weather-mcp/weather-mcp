@@ -130,7 +130,7 @@ import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, N
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
-import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetCountLine, geoMetLeftOut, geoMetPointFirst, isForPointZone, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
+import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, arrangeGeoMetAlerts, countsForPoint, geoMetCountLine, geoMetLeftOut, isForPointZone, isKeptForEvent, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { distanceToRingAcrossAntimeridianKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -828,7 +828,7 @@ async function handleNoaaAlerts(
       // Only marked messages: not "0 alerts", and never the ✅ of the empty answer.
       output += `${nwsOnlyTestsLine(markedStatuses, unreadable > 0)}\n\n`;
     } else if (active_only && realCount === cancelledCount) {
-      output += `${nwsOnlyCancelledLine(cancelledCount, unreadable > 0)}${testClause}\n\n`;
+      output += `${nwsOnlyCancelledLine(cancelledCount, unreadable > 0, markedStatuses)}\n\n`;
     } else if (active_only) {
       const activeCount = realCount - cancelledCount;
       const cancelledClause = cancelledCount === 0 ? '' : `, and ${cancelledCount} cancelled`;
@@ -3841,7 +3841,8 @@ function renderJmaKind(kind: JmaWarningKind, detail: Detail): string {
   }
   const notes = (kind.notes ?? []).map(note => {
     const noteGloss = glossJmaNote(note);
-    return noteGloss ? `${singleLineText(note)} (${noteGloss})` : singleLineText(note);
+    const text = hazardName(note);
+    return noteGloss && text !== undefined ? `${text} (${noteGloss})` : text;
   }).filter(note => note !== undefined);
   if (notes.length > 0) {
     output += `- **Notes:** ${notes.join(', ')}\n`;
@@ -3969,7 +3970,11 @@ async function handleJmaAlerts(
   }
 
   const setAside = result.setAside ?? [];
-  output += jmaSetAsideLine(setAside, result.document !== undefined);
+  output += jmaSetAsideLine(setAside, result.document !== undefined, result.olderUnchecked);
+  const isUnclear = result.document?.hasUnclearField === true;
+  if (isUnclear) {
+    output += `⚠️ *The status, the type or the headline of this JMA bulletin is repeated or damaged, so it is not certain that the bulletin is in force as it stands. This is not an all-clear.*\n\n`;
+  }
 
   // Which of the caveats above, if any, contradict a ✅.
   //
@@ -3984,13 +3989,17 @@ async function handleJmaAlerts(
   // is, because an entry whose filename could not be read might be exactly that.
   // An area whose own warning entries could not all be read is unconfirmed for
   // that area only (`areaUnconfirmed`, below), never for the whole bulletin.
-  const unconfirmed = result.indexStale || result.indexClockUnknown || result.indexUnparsedEntries > 0 || setAside.length > 0;
+  const unconfirmed = result.indexStale || result.indexClockUnknown || result.indexUnparsedEntries > 0 || setAside.length > 0 || isUnclear;
 
   // State 3. Every office publishes this bulletin type continuously, so an
   // office with no entry means the answer is unknown rather than negative.
   if (!result.document) {
-    output += `ℹ️ **No current JMA warning bulletin was found for ${label}.**\n\n`;
-    output += `*The Japan Meteorological Agency publishes warnings for this area, but no current bulletin for it ${setAside.length > 0 ? 'that could be used ' : ''}appeared in the feed, so its status could not be confirmed — this is not an all-clear.*\n\n`;
+    output += result.olderUnchecked
+      ? `ℹ️ **None of the ${setAside.length} newest JMA warning bulletins for ${label} could be used.**\n\n`
+      : `ℹ️ **No current JMA warning bulletin was found for ${label}.**\n\n`;
+    output += `*The Japan Meteorological Agency publishes warnings for this area, but ${result.olderUnchecked
+      ? 'this server does not read more of its bulletins than these'
+      : `no current bulletin for it ${setAside.length > 0 ? 'that could be used ' : ''}appeared in the feed`}, so its status could not be confirmed — this is not an all-clear.*\n\n`;
     output += jmaAttribution();
     return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
   }
@@ -4201,9 +4210,13 @@ const HAZARD_NAMES_CAP = 10;
  * that `others` never hides one of them behind milder ones. A name is printed once for all its spellings in upper and
  * lower case, as published but for `hazardName`; two long names that differ only after the cut stand twice. An entry with
  * no name is counted as `not named`, so that the counts add up. It says only what the warnings are called: every count,
- * note and ✅ stands beside it as before.
+ * note and ✅ stands beside it as before. The names of `groups` have the places each group for itself, so that one group
+ * never moves a name of another into `others`; by default all names are one group.
  */
-function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
+function hazardCountLine(
+  published: ReadonlyArray<string | undefined>,
+  groups: ReadonlyArray<ReadonlyArray<string | undefined>> = [published]
+): string {
   const byName = new Map<string, { name: string; count: number }>();
   for (const name of published.map(hazardName)) {
     const key = name?.toLowerCase() ?? '';
@@ -4218,8 +4231,10 @@ function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
   if (hazards.length === 0 || (hazards.length === 1 && byName.has(''))) {
     return '';
   }
-  const rest = hazards.slice(HAZARD_NAMES_CAP).reduce((sum, { count }) => sum + count, 0);
-  const shown = hazards.slice(0, HAZARD_NAMES_CAP).map(({ name, count }) => `${cutHazardName(name)}: ${count}`);
+  const named = new Set(groups.flatMap(group =>
+    [...new Set(group.map(name => hazardName(name)?.toLowerCase() ?? ''))].slice(0, HAZARD_NAMES_CAP)));
+  const rest = [...byName].reduce((sum, [key, { count }]) => (named.has(key) ? sum : sum + count), 0);
+  const shown = [...byName].filter(([key]) => named.has(key)).map(([, { name, count }]) => `${cutHazardName(name)}: ${count}`);
   return `**By hazard:** ${[...shown, ...(rest > 0 ? [`others: ${rest}`] : [])].join(' | ')}\n`;
 }
 
@@ -4504,6 +4519,7 @@ async function handleGeoMetAlerts(
   const alerts = await geoMetService.getAlerts(resolved.latitude, resolved.longitude);
   // Read the marker here: `sorted` below is a spread copy and does not carry it.
   const incomplete = alerts.incomplete;
+  const nowMs = Date.now();
   const marineResult = await readMarine(resolved, marine);
 
   let output = `# Weather Alerts — Canada\n\n`;
@@ -4559,12 +4575,17 @@ async function handleGeoMetAlerts(
       if (colours.length > 0) {
         output += `\n**By colour:** ${colours.map(({ colour, count }) => `${capitalize(colour)}: ${count}`).join(' | ')}\n`;
       }
-      const hazards = hazardCountLine(
-        geoMetByColourThenType(sorted).map(({ properties }) => singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en))
-      );
+      const byColour = geoMetByColourThenType(sorted);
+      const nameOf = ({ properties }: GeoMetAlertFeature): string | undefined =>
+        singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en);
+      // The alerts that are kept for their event have lines and places of their own (G477).
+      const open = byColour.filter(alert => !isKeptForEvent(alert, nowMs));
+      const late = byColour.filter(alert => isKeptForEvent(alert, nowMs));
+      const own = byColour.filter(alert => countsForPoint(alert, resolved.latitude, resolved.longitude));
+      const hazards = hazardCountLine(byColour.map(nameOf), [open, late, own].map(group => group.map(nameOf)));
       output += hazards === '' ? '' : `\n${hazards}`;
-      const { lines } = gravestWarnings(
-        geoMetByColourThenType(sorted),
+      const lines = [open, late].map(group => gravestWarnings(
+        group,
         // The list is for a box around the point.
         alert => isForPointZone(alert, resolved.latitude, resolved.longitude)
           ? { colour: singleLineText(alert.properties.risk_colour_en)?.toLowerCase() }
@@ -4573,21 +4594,21 @@ async function handleGeoMetAlerts(
           name: singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en),
           times: [lineTime('Issued', properties.publication_datetime), lineTime('Ends', properties.event_end_datetime)]
         })
-      );
+      ).lines).join('');
       output += lines === '' ? '' : `\n${lines}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const { shown, kept, leftOut } = selectGeoMetAlerts(alerts, resolved.latitude, resolved.longitude, cap);
+      const { first, more, leftOut } = arrangeGeoMetAlerts(alerts, resolved.latitude, resolved.longitude, cap, nowMs);
 
-      output += geoMetPointFirst(shown, resolved.latitude, resolved.longitude).map(renderGeoMetAlert).join('');
-      if (kept.length > 0) {
-        output += `**More alerts:**\n\n${kept.map(renderGeoMetAlert).join('')}`;
+      output += first.map(renderGeoMetAlert).join('');
+      if (more.length > 0) {
+        output += `**More alerts:**\n\n${more.map(renderGeoMetAlert).join('')}`;
       }
 
       if (leftOut.length > 0) {
         const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-        const what = geoMetLeftOut(leftOut, resolved.latitude, resolved.longitude);
+        const what = geoMetLeftOut(leftOut);
         output += `*…and ${leftOut.length} more alert${leftOut.length > 1 ? 's' : ''}${what}.${hint}*\n\n`;
       }
     }

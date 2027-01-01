@@ -140,10 +140,12 @@ export interface JmaWarningDocument {
   /** `Control/Status`: `通常` for a real bulletin, `訓練` for a drill, `試験` for a test. */
   controlStatus?: string;
   /**
-   * `Head/Headline/Text`, verbatim. It can name the level `危険警報` (Urgent Warning). The entries keep the old names and
+   * `Head/Headline/Text`, verbatim, all of them where there are several. It can name the level `危険警報` (Urgent Warning). The entries keep the old names and
    * codes, so the same hazard reads `高潮警報` there.
    */
   headlineText?: string;
+  /** Set when the status, the type or the headline is repeated or holds other elements. No answer from it is an all-clear. */
+  hasUnclearField?: true;
   /** `Body/Notice`, verbatim: the municipalities with an Urgent Warning or a flood Emergency Warning, or `なし` (none). */
   noticeText?: string;
   /** class10 areas carried by this document. Empty is an honest empty, never an error. */

@@ -156,6 +156,18 @@ function textValue(value: unknown): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+/**
+ * Every text of a field that a bulletin has once, and whether the field is clear: absent, empty, or one readable text.
+ * A repeated field, or one with other elements inside, is not the same as one that JMA left out.
+ */
+function readField(parents: readonly RawRecord[], name: string): { texts: string[]; isClear: boolean } {
+  const values = parents.flatMap(parent => (name in parent ? [parent[name]].flat() : [])) as unknown[];
+  const hasElements = (value: unknown): boolean =>
+    isPlainObject(value) && Object.keys(value).some(key => key !== '#text' && !key.startsWith('@_'));
+  const texts = values.map(textValue).filter(text => text !== undefined);
+  return { texts: [...new Set(texts)], isClear: values.length <= 1 && !values.some(hasElements) };
+}
+
 /** Coerce a possibly-single node to an array, dropping non-objects. */
 function asRecordArray(value: unknown): RawRecord[] {
   if (Array.isArray(value)) {
@@ -388,15 +400,20 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
   const report = parsed['Report'];
   const reportRecord: RawRecord = isPlainObject(report) ? report : {};
 
-  const control = isPlainObject(reportRecord['Control']) ? reportRecord['Control'] : undefined;
-  const head = isPlainObject(reportRecord['Head']) ? reportRecord['Head'] : undefined;
+  const controls = asRecordArray(reportRecord['Control']);
+  const heads = asRecordArray(reportRecord['Head']);
+  const [control] = controls;
+  const [head] = heads;
   const reportDateTime = head ? textValue(head['ReportDateTime']) : undefined;
   const publishingOffice = control ? textValue(control['PublishingOffice']) : undefined;
   const title = head ? textValue(head['Title']) : undefined;
-  const infoType = head ? textValue(head['InfoType']) : undefined;
-  const controlStatus = control ? textValue(control['Status']) : undefined;
-  const headlines = head ? asRecordArray(head['Headline']) : [];
-  const headlineText = headlines.map(({ Text: text }) => textValue(text)).find(text => text !== undefined);
+  const types = readField(heads, 'InfoType');
+  const statuses = readField(controls, 'Status');
+  const headlines = readField(heads.flatMap(({ Headline: headline }) => asRecordArray(headline)), 'Text');
+  // Two texts that differ say nothing certain, so neither hides the warnings; `hasUnclearField` keeps the ✅ away.
+  const infoType = types.texts.length === 1 ? types.texts[0] : undefined;
+  const controlStatus = statuses.texts.length === 1 ? statuses.texts[0] : undefined;
+  const headlineText = headlines.texts.length > 0 ? headlines.texts.join('\n') : undefined;
   const document: JmaWarningDocument = {
     ...(reportDateTime !== undefined && { reportDateTime }),
     ...(publishingOffice !== undefined && { publishingOffice }),
@@ -404,6 +421,7 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
     ...(infoType !== undefined && { infoType }),
     ...(controlStatus !== undefined && { controlStatus }),
     ...(headlineText !== undefined && { headlineText }),
+    ...(!(types.isClear && statuses.isClear && headlines.isClear) && { hasUnclearField: true }),
     areas: []
   };
   // A cancellation can come without a warning block, and nobody may read the warnings of such a bulletin.
