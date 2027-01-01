@@ -11502,6 +11502,9 @@ earlier. On the day the publisher repairs the feed, a feed-wide correction hides
 **Evidence:** 2026-12-22, argentina-warning-times (`7d2eef66`): 451 of 451 area warnings end at SMN's six-hour period ends only in UTC. The same
 documents rewritten to true local time gave 0 corrections.
 
+**Addition (2026-12-31):** INMET (Brazil) mislabels only the time of issue; start and end are right. Such a feed sets `sentUtcStampedAs`, never
+`utcStampedAs`, which would move the end of a warning.
+
 **Status:** active. Related: [G239], [G246], [G277], [G295].
 
 ---
@@ -14141,6 +14144,54 @@ Flow and threshold go on one scale (`onLevelScale`, cfs with three decimals); wh
 **Evidence:** `.devdocs/archive/completed/plan-river-gaps-diff-triage.md`.
 
 **Status:** active. Related: [G69]. Not lintable.
+
+## G471 — The hours and days of a forecast are chosen from the time of the call and the clock after the last wait
+
+**Trigger:** cutting an hourly or daily list, or asking a source for a number of days.
+
+**Rule:**
+1. Take today from the clock of the place, never from `daily.time`, the first row or the reading's own time: each of them can be damaged or old.
+2. Read the clock again after the last wait. The day can have ended on the way.
+3. The source cuts its days with one offset for the whole range. In a zone with a part hour, and after the clock goes back inside the range, the
+   last hour is in the source's next day: ask for one day more, and do not show it.
+4. The start of a day is its first midnight (`dayStart`). The Azores have two.
+
+**Why:** the last hour of the last day was missing in Newfoundland, and everywhere after the autumn change, with no word about it.
+
+**Verify:** `tests/unit/hours-of-request.test.ts`, `tests/unit/forecast-part-hour-zones.test.ts`, `tests/unit/clear-forecast.test.ts`.
+
+**Evidence:** `.devdocs/archive/completed/plan-question-tour-2-diff-triage-2.md`, `plan-clear-forecast-diff-triage.md`.
+
+**Status:** active. Related: [G338]. Not lintable.
+
+## G472 — An empty cloud list in an airport report is not a clear sky
+
+**Trigger:** reading `clouds` or `cover` of aviationweather.gov.
+
+**Rule:** say that no cloud is reported only from the code in `rawOb` (`CLR`, `SKC`, `NSC`, `NCD`, `CAVOK`), each with its own limit, and only from the one report of
+the station shown. A layer, a hidden sky, `//////` or a cloud in the remarks means no line. `cover: "CLR"` stands for several of the codes.
+
+**Why:** an observer writes `SKC` and adds cirrus in the remarks, and an automatic station sees only up to 12,000 ft.
+
+**Verify:** `tests/unit/metar-clear-sky.test.ts`.
+
+**Evidence:** `.devdocs/archive/completed/plan-rain-and-sky-diff-triage.md`.
+
+**Status:** active. Not lintable.
+
+## G473 — Without `hours` the airport report search returns about the last hour only
+
+**Trigger:** a search in a box on aviationweather.gov that finds no station.
+
+**Rule:** ask again with `hours` before you say that there is no airport. Small airports report every few hours.
+
+**Why:** "no station" stood for an airport that was only silent.
+
+**Verify:** the comment and the request in `getMetarsInBoundingBox` (`src/services/aviationWeather.ts`).
+
+**Evidence:** measured 2026-12-31: the oldest of 34 rows was 71 minutes old.
+
+**Status:** active. Not lintable.
 
 ## Graveyard
 
