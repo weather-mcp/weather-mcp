@@ -9,7 +9,9 @@ const kmh = (value: number | null) => ({ unitCode: 'wmoUnit:km_h-1', value });
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-10T12:30:00Z') }));
 afterEach(() => vi.useRealTimers());
 
-async function answer(wind: Record<string, unknown>, temperatureC = 5): Promise<string> {
+const GRID = { properties: { transportWindSpeed: { uom: 'wmoUnit:km_h-1', values: [{ validTime: '2026-01-10T12:00:00+00:00/PT6H', value: 16 }] } } };
+
+async function answer(wind: Record<string, unknown>, temperatureC = 5, args: Record<string, unknown> = {}, grid: unknown = { properties: {} }): Promise<string> {
   const observation = {
     properties: {
       station: 'https://api.weather.gov/stations/KBFI', timestamp: '2026-01-10T12:20:00+00:00', textDescription: 'Clear',
@@ -17,11 +19,11 @@ async function answer(wind: Record<string, unknown>, temperatureC = 5): Promise<
     }
   };
   return textOf(await handleGetCurrentConditions(
-    { latitude: 47.6062, longitude: -122.3321, units: 'imperial', source: 'noaa' },
+    { latitude: 47.6062, longitude: -122.3321, units: 'imperial', source: 'noaa', ...args },
     {
       getStations: vi.fn().mockResolvedValue({ features: [{ properties: { stationIdentifier: 'KBFI', name: 'Boeing', timeZone: 'America/Los_Angeles' } }] }),
       getLatestObservation: vi.fn().mockResolvedValue(observation),
-      getGridpointDataByCoordinates: vi.fn().mockResolvedValue({ properties: {} })
+      getGridpointDataByCoordinates: vi.fn().mockResolvedValue(grid)
     } as never,
     NONE, NONE, NONE, NONE
   ));
@@ -49,4 +51,34 @@ describe('a gust with no wind speed (NWS station)', () => {
     expect(withGust).toContain('wind not reported — ');
     expect(withGust.replace(/\*\*Wind:\*\* .*\n/, '')).toBe(await answer({ windSpeed: kmh(null), windGust: kmh(null) }, -35));
   });
+
+  it.each([
+    ['a blank unit', { unitCode: '', value: 90 }],
+    ['an unknown unit', { unitCode: 'wmoUnit:kt', value: 25 }],
+    ['a value that overflows', { unitCode: 'wmoUnit:m_s-1', value: 1e308 }],
+    ['a gust that prints as 0', kmh(0.2)]
+  ])('has no line for %s', async (_name, windGust) => {
+    for (const units of ['imperial', 'metric']) {
+      expect(windLine(await answer({ windSpeed: kmh(null), windGust, windDirection: from(0) }, 5, { units }))).toBeUndefined();
+    }
+  });
+
+  it('starts at the first figure above 0, and reads m/s', async () => {
+    expect(windLine(await answer({ windGust: kmh(0.49) }, 5, { units: 'metric' }))).toBeUndefined();
+    expect(windLine(await answer({ windGust: kmh(0.51) }, 5, { units: 'metric' }))).toBe('gusting to 1 km/h (wind speed not reported)');
+    expect(windLine(await answer({ windGust: { unitCode: 'wmoUnit:m_s-1', value: 25 } }))).toBe('gusting to 56 mph (wind speed not reported)');
+  });
+
+  it.each([['a grid with a wind', GRID, true], ['an empty grid', { properties: {} }, false]])(
+    'changes no fire weather line, with %s', async (_name, grid, hasWind) => {
+      const args = { include_fire_weather: true };
+      for (const temperatureC of [-35, 38]) {
+        const withGust = await answer({ windSpeed: kmh(null), windGust: kmh(90) }, temperatureC, args, grid);
+        expect(withGust).toContain('## Fire Weather');
+        expect(withGust.includes('**Transport Wind:** 10 mph')).toBe(hasWind);
+        expect(withGust.replace(/\*\*Wind:\*\* .*\n/, '')).toBe(
+          await answer({ windSpeed: kmh(null), windGust: kmh(null) }, temperatureC, args, grid)
+        );
+      }
+    });
 });
