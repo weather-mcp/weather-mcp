@@ -113,7 +113,7 @@ describe('the circle of a New Zealand warning', () => {
     expect([...text.matchAll(/\*\*rain (\d)\*\*/g)].map(([, n]) => n)).toEqual(['2', '0', '1']);
     const counted = await ask(docs, 'summary');
     expect(counted).toContain('**Matched to your location:** Severe: 1 | Moderate: 2\n');
-    expect(counted).toContain('- Severe: rain 2 — ');
+    expect(counted).toContain('- Red: Heavy Rain 2 — ');
   });
 });
 

@@ -535,9 +535,14 @@ too), national CAP, Canada and Japan
 - The line is never in the private note, so it has no say in the summary's choice between tries. It changes no count,
   note or ✅.
 
+**`By colour` line of a national feed (`summary` only)**: below the severities of a group, when the publisher's own colour of
+one of its warnings is orange or red; one with no colour is `Unknown`.
+
 **Start and end of the gravest (`summary` only)**: one line each for the highest levels at the point (`gravestWarnings`)
 
-- Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). Three lines at
+- Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). On a national feed
+  with a colour of its own (`colourParameter`, New Zealand) the stronger of colour and severity decides, so orange has a
+  line too; such a line has the colour and the headline, unless the severity is above the colour. Three lines at
   most for each source, because each has its own part of the answer and its own credit: those drawn over the point first,
   then `…and N more Red`. Lines that print the same share one.
 - Point: MeteoAlarm's and NVE's groups for the point (one beside it or of uncertain area says so), MET Norway's warnings
@@ -592,8 +597,15 @@ line. After a failed country lookup the answer says to ask again, because the po
 - *A list that is matched to the whole country* and is over the display limit: below the line on the rest, one line names
   the areas of the gravest warnings not shown (`gravestNotShownLine`), those of the highest level among them by the
   order of the list. 40 names and 1,000 characters at most, the rest counted. It says that they are in force or still to
-  come, and how to see them. It changes no order, count or limit. Not at `summary`, which lists none, and not in the
+  come, and how to see them. It changes no order, count or limit. Not at `summary`, which has the next line, and not in the
   countries with `nearKm`.
+- *At `summary`, in every country of this list*: one line on the red warnings of the whole list, or on the orange ones when
+  none is red (`gravestColourLine`): their number, their areas with the limits above (`boundedAreas`), and the first and last
+  onset and expiry. These times are for all of them together, not for one area. A time that is missing or cannot be read
+  is counted, never printed. By the colour alone, so none for a warning with no colour. It is never in the private note and
+  changes no count, note or ✅.
+- *Circle*: that of the severity, or of a red or orange colour when that is the stronger one (`strongerSeverity`); Germany
+  sends red as `Severe`. Never milder than the severity. Yellow does not raise it: `Minor` with yellow stays 🔵.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own
   `awareness_type` word.
 - *The Netherlands* is read from the short Atom list and its CAP documents, because its JSON feed is 38 MB. That list
@@ -704,8 +716,8 @@ Arabia, New Zealand)
   each (event, severity, states as published), because SMN draws only parts of the states it names.
 - *New Zealand*: MetService sends its orange warnings as `Moderate` and its red ones as `Severe`. The circle takes its
   `ColourCode` (exactly `Yellow`, `Orange` or `Red`) when that is stronger than the circle of the severity, never a milder
-  one. Equal copies of one warning keep the highest colour among them, in a summary also when they were read at different tries. The severity line, the order, the counts and the
-  lines on the gravest warnings stay with the published severity.
+  one. Equal copies of one warning keep the highest colour among them, in a summary also when they were read at different tries. The severity line, the order and the
+  counts by severity stay as published; `summary` also counts the colours and has lines for orange and red.
 - *Brazil*: Portuguese. *Argentina*: Spanish. *Thailand*: TMD's English feed. *Colombia, Saudi Arabia, New Zealand*: the
   English or first info variant.
 

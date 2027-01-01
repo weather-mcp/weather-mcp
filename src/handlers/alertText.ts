@@ -195,6 +195,13 @@ export interface LineTime {
   isTime: boolean;
 }
 
+/** What decides whether a warning has such a line. `label` is the word of the line, where it is not the level itself. */
+interface GravestLevel {
+  colour?: string;
+  severity?: string;
+  label?: string;
+}
+
 /** One warning for the lines of the gravest ones. */
 export interface GravestEntry {
   name?: string;
@@ -234,7 +241,7 @@ export function lineTime(label: string, value: unknown, format: (iso: string) =>
  */
 export function gravestWarnings<T>(
   warnings: readonly T[],
-  levelOf: (warning: T) => { colour?: string; severity?: string } | undefined,
+  levelOf: (warning: T) => GravestLevel | undefined,
   view: (warning: T) => GravestEntry
 ): { lines: string; printed: T[] } {
   try {
@@ -247,14 +254,14 @@ export function gravestWarnings<T>(
 
 function gravestLines<T>(
   warnings: readonly T[],
-  levelOf: (warning: T) => { colour?: string; severity?: string } | undefined,
+  levelOf: (warning: T) => GravestLevel | undefined,
   view: (warning: T) => GravestEntry
 ): { lines: string; printed: T[] } {
   const grave = warnings
     .flatMap(warning => {
       const level = levelOf(warning);
       return level !== undefined && isHighestLevel(level)
-        ? [{ warning, level: level.colour === 'red' ? 'Red' : level.severity ?? 'Unknown', ...view(warning) }]
+        ? [{ warning, level: level.label ?? (level.colour === 'red' ? 'Red' : level.severity ?? 'Unknown'), ...view(warning) }]
         : [];
     })
     .sort((a, b) => Number(a.note !== undefined) - Number(b.note !== undefined));

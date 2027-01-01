@@ -1335,7 +1335,9 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
   const colourSuffix = colour
     ? ` — ${capitalize(colour)}${severity ? ` (${severity})` : ''}`
     : '';
-  let output = `${capSeverityEmoji(warning.severity)} **${singleLineText(warning.event) ?? 'Weather warning'}**${colourSuffix}\n`;
+  // Yellow never raises the circle here: an answer with no orange or red warning stays as it was.
+  const raised = ['red', 'orange'].includes(warning.colour ?? '') ? strongerSeverity(warning.severity, warning.colour) : warning.severity;
+  let output = `${capSeverityEmoji(raised)} **${singleLineText(warning.event) ?? 'Weather warning'}**${colourSuffix}\n`;
   output += `\n---\n`;
 
   const headline = singleLineText(warning.headline);
@@ -1402,10 +1404,63 @@ function splitAtLimits<T>(
   return { shown, remainder };
 }
 
+/** "Area: A" or "Areas: A; B; and 3 more; 1 with no area": at most `AREA_NAMES_CAP` names and `AREA_NAMES_CHARS` characters. */
+function boundedAreas(warnings: readonly MeteoAlarmWarning[]): string {
+  const names = [...areasOf(warnings).values()].map(({ name }) => cutHazardName(hazardName(name) ?? 'not named'));
+  const printed: string[] = [];
+  let chars = 0;
+  for (const name of names.slice(0, AREA_NAMES_CAP)) {
+    chars += name.length;
+    if (chars > AREA_NAMES_CHARS) {
+      break;
+    }
+    printed.push(name);
+  }
+  const withoutArea = warnings.filter(({ areaDesc }) => singleLineList(areaDesc).length === 0).length;
+  const parts = [
+    ...printed,
+    ...(names.length > printed.length ? [`and ${names.length - printed.length} more`] : []),
+    ...(withoutArea > 0 ? [`${withoutArea} with no area`] : [])
+  ];
+  return `Area${warnings.length > 1 ? 's' : ''}: ${joinNames(parts)}`;
+}
+
+/** "Onset: A" or "Onset: between A and B", from the first to the last. A time that cannot be read is only counted, never printed. */
+function timeSpan(label: string, values: ReadonlyArray<string | undefined>): string {
+  const times = values
+    .flatMap(value => {
+      const { text, isTime } = lineTime(label, value);
+      return text !== undefined && isTime ? [{ text, ms: capInstantMs(value) ?? capInstantMs(`${value}Z`) ?? 0 }] : [];
+    })
+    .sort((a, b) => a.ms - b.ms);
+  if (times.length === 0) {
+    return `${label}: not given or not clear`;
+  }
+  const [first, last] = [times[0].text, times[times.length - 1].text];
+  const unclear = values.length - times.length;
+  return `${label}: ${first === last ? first : `between ${first} and ${last}`}${unclear > 0 ? ` (${unclear} not given or not clear)` : ''}`;
+}
+
+/**
+ * At detail="summary", which shows no warning: the areas and the times of those of the highest colour in the whole list,
+ * as a paragraph. Only red or orange, '' otherwise. Like the line of hazards it is never in the private note.
+ */
+function gravestColourLine(warnings: readonly MeteoAlarmWarning[]): string {
+  const top = ['red', 'orange'].find(level => warnings.some(({ colour }) => colour === level));
+  if (top === undefined) {
+    return '';
+  }
+  const gravest = warnings.filter(({ colour }) => colour === top);
+  return (
+    `*${gravest.length} ${top} warning${gravest.length > 1 ? 's' : ''}, in force or still to come. ${boundedAreas(gravest)}. ` +
+    `${timeSpan('Onset', gravest.map(({ onset }) => onset))}. ${timeSpan('Expires', gravest.map(({ expires }) => expires))}.*\n\n`
+  );
+}
+
 /**
  * Below the line on the rest of a list for a whole country: the areas of the gravest warnings that are not shown, or a
- * reader takes the shown places for all of them. Only the highest level among them (`awarenessRank`), at most
- * `AREA_NAMES_CAP` names and `AREA_NAMES_CHARS` characters; the other names are counted. It gives no order and moves nothing.
+ * reader takes the shown places for all of them. Only the highest level among them (`awarenessRank`), its names bounded
+ * and the others counted (`boundedAreas`). It gives no order and moves nothing.
  */
 function gravestNotShownLine(shownCount: number, remainder: readonly MeteoAlarmWarning[], detail: Detail): string {
   const level = Math.min(...remainder.map(awarenessRank));
@@ -1416,28 +1471,12 @@ function gravestNotShownLine(shownCount: number, remainder: readonly MeteoAlarmW
   const kind = colour !== undefined && ['red', 'orange', 'yellow'].includes(colour) && gravest.every(warning => warning.colour === colour)
     ? `${colour} `
     : '';
-  const names = [...areasOf(gravest).values()].map(({ name }) => cutHazardName(hazardName(name) ?? 'not named'));
-  const printed: string[] = [];
-  let chars = 0;
-  for (const name of names.slice(0, AREA_NAMES_CAP)) {
-    chars += name.length;
-    if (chars > AREA_NAMES_CHARS) {
-      break;
-    }
-    printed.push(name);
-  }
-  const withoutArea = gravest.filter(({ areaDesc }) => singleLineList(areaDesc).length === 0).length;
-  const parts = [
-    ...printed,
-    ...(names.length > printed.length ? [`and ${names.length - printed.length} more`] : []),
-    ...(withoutArea > 0 ? [`${withoutArea} with no area`] : [])
-  ];
   const where = detail !== 'full' && shownCount + gravest.length <= FULL_DISPLAY_CAP
     ? `Use detail="full" to see ${many ? 'them' : 'it'}.`
     : `${detail === 'full' ? 'This answer' : 'detail="full"'} shows ${FULL_DISPLAY_CAP} warnings at most; all are on https://www.meteoalarm.org.`;
   return (
     `*${gravest.length} ${kind}warning${many ? 's' : ''}${kind === '' ? ' of the highest level among these' : ''}, ` +
-    `in force or still to come, ${many ? 'are' : 'is'} not shown above. Area${many ? 's' : ''}: ${joinNames(parts)}. ${where}*\n\n`
+    `in force or still to come, ${many ? 'are' : 'is'} not shown above. ${boundedAreas(gravest)}. ${where}*\n\n`
   );
 }
 
@@ -2253,7 +2292,7 @@ async function handleMeteoAlarmAlerts(
       }
       output += hazardCountLine(sorted.map(warning => singleLineText(warning.event)));
       output += issuedRangeLine(listed);
-      output += `\n${matched ?? ''}${COUNTS_ONLY_LINE}`;
+      output += `\n${gravestColourLine(sorted)}${matched ?? ''}${COUNTS_ONLY_LINE}`;
     } else {
       output += matched ?? meteoAlarmBlocks(sorted, detail, undefined, true);
       if (detail !== 'full') {
@@ -3331,10 +3370,14 @@ async function handleNationalCapAlerts(
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
-      const gravest = gravestWarnings(matched, ({ severity }) => ({ severity }), warning => {
+      const byLevel = [...matched].sort((a, b) => capSeverityRank(nationalCapLevel(a)) - capSeverityRank(nationalCapLevel(b)));
+      const gravest = gravestWarnings(byLevel, warning => ({ severity: nationalCapLevel(warning), label: nationalCapColour(warning) }), warning => {
         const onset = lineTime('Onset', warning.onset);
+        const [first, second] = nationalCapColour(warning) === undefined
+          ? [warning.event, warning.headline]
+          : [warning.headline, warning.event];
         return {
-          name: singleLineText(warning.event) ?? warning.headline,
+          name: singleLineText(first) ?? second,
           times: [onset.text === undefined ? lineTime('Effective', warning.effective) : onset, lineTime('Expires', warning.expires)]
         };
       });
@@ -4201,7 +4244,10 @@ function hazardCountLine(published: ReadonlyArray<string | undefined>): string {
   return `**By hazard:** ${[...shown, ...(rest > 0 ? [`others: ${rest}`] : [])].join(' | ')}\n`;
 }
 
-/** Severity counts for one national-CAP block at detail="summary", and below them its hazards. `warnings` is sorted, the worst first. */
+/**
+ * Severity counts for one national-CAP block at detail="summary", and below them its hazards. Between them the counts of
+ * the publisher's own colour, the highest first, when one is orange or red. `warnings` is sorted, the worst first.
+ */
 function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]): string {
   if (warnings.length === 0) {
     return '';
@@ -4211,9 +4257,12 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
     const severity = singleLineText(warning.severity) ?? 'Unknown';
     bySeverity.set(severity, (bySeverity.get(severity) ?? 0) + 1);
   }
+  const colours = warnings.some(({ colour }) => colour === 'Red' || colour === 'Orange')
+    ? `**By colour:** ${colourCounts([...warnings].sort((a, b) => colourRank(a.colour) - colourRank(b.colour)))}\n`
+    : '';
   return `**${label}:** ${[...bySeverity.entries()]
     .map(([severity, count]) => `${severity}: ${count}`)
-    .join(' | ')}\n${hazardCountLine(warnings.map(({ event, headline }) => singleLineText(event) ?? singleLineText(headline)))}`;
+    .join(' | ')}\n${colours}${hazardCountLine(warnings.map(({ event, headline }) => singleLineText(event) ?? singleLineText(headline)))}`;
 }
 
 /** The areas of `warnings` by their spelling with case ignored: the first spelling, and the warnings that have the area. */
@@ -4251,12 +4300,25 @@ function areaNames(warnings: readonly NationalCapWarning[], limit: number): stri
 }
 
 /** The CAP severity whose circle has the colour. */
-const SEVERITY_OF_COLOUR: Readonly<Record<CapWarningColour, string>> = { Red: 'Extreme', Orange: 'Severe', Yellow: 'Moderate' };
+const SEVERITY_OF_COLOUR: Readonly<Record<string, string>> = { red: 'Extreme', orange: 'Severe', yellow: 'Moderate' };
 
-/** The circle of a national warning: that of its severity, or of the publisher's own colour when that is the stronger one. */
-function nationalCapEmoji({ severity, colour }: NationalCapWarning): string {
-  const ofColour = colour && SEVERITY_OF_COLOUR[colour];
-  return capSeverityEmoji(capSeverityRank(ofColour) < capSeverityRank(severity) ? ofColour : severity);
+/** The rank of the severity that stands for a colour, in upper or lower case; any other word ranks last. */
+function colourRank(colour: string | undefined): number {
+  const key = colour?.toLowerCase() ?? '';
+  return capSeverityRank(Object.hasOwn(SEVERITY_OF_COLOUR, key) ? SEVERITY_OF_COLOUR[key] : undefined);
+}
+
+/** The severity, or the one that stands for the publisher's own colour when that is the stronger one. Never milder than `severity`. */
+function strongerSeverity(severity: string | undefined, colour: string | undefined): string | undefined {
+  return colourRank(colour) < capSeverityRank(severity) ? SEVERITY_OF_COLOUR[colour?.toLowerCase() ?? ''] : severity;
+}
+
+/** The level of a national warning: its circle, and its place among the gravest ones. */
+const nationalCapLevel = ({ severity, colour }: NationalCapWarning): string | undefined => strongerSeverity(severity, colour);
+
+/** The publisher's own orange or red where the severity is not above it, for the line of a gravest warning. */
+function nationalCapColour({ severity, colour }: NationalCapWarning): CapWarningColour | undefined {
+  return (colour === 'Red' || colour === 'Orange') && colourRank(colour) <= capSeverityRank(severity) ? colour : undefined;
 }
 
 /** What a feed with `languageFeeds` adds to a warning block. */
@@ -4285,7 +4347,7 @@ function renderNationalCapWarning(
   const severity = singleLineText(warning.severity);
   const urgency = singleLineText(warning.urgency);
   const certainty = singleLineText(warning.certainty);
-  let output = `${nationalCapEmoji(warning)} **${event ?? headline ?? 'Weather warning'}**\n`;
+  let output = `${capSeverityEmoji(nationalCapLevel(warning))} **${event ?? headline ?? 'Weather warning'}**\n`;
   output += `\n---\n`;
 
   if (edition?.language) {

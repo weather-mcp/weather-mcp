@@ -105,6 +105,7 @@ describe('the whole Swiss answer from the short list', () => {
       POINT_HEAD + NOTE + count +
         '**By severity:** Severe: 1 | Moderate: 1\n**By colour:** Orange: 1 | Yellow: 1\n' +
         '**Issued:** 2026-12-24 08:16 (+01:00) to 2026-12-25 07:55 (+01:00)\n\n' +
+        '*1 orange warning, in force or still to come. Area: Valley. Onset: not given or not clear. Expires: 2099-12-31 23:00 (+01:00).*\n\n' +
         forPoint +
         '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n' +
         FOOTER

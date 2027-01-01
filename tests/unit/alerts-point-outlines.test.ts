@@ -420,6 +420,8 @@ describe('the United Kingdom', () => {
       head('gb', LONDON) + `\n${note('the United Kingdom')}\n\n⚠️ **2 active warnings for United Kingdom** (all of them begin later)\n\n` +
         '**By severity:** Severe: 1 | Moderate: 1\n**By colour:** Orange: 1 | Yellow: 1\n' +
         '**Issued:** 2026-12-25 10:17 (+00:00) to 2026-12-25 16:30 (+00:00)\n\n' +
+        '*1 orange warning, in force or still to come. Area: South Hayling and South Eastoke seafront. ' +
+        'Onset: 2026-12-25 16:30 (+00:00). Expires: 2027-01-04 16:30 (+00:00).*\n\n' +
         none('the United Kingdom') + '**Elsewhere in the United Kingdom: 2** (Orange: 1 | Yellow: 1)\n\n' +
         COUNTS_ONLY + footer('UK Met Office')
     );

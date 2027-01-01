@@ -145,7 +145,7 @@ export interface NationalCapWarning {
   event?: string;
   /** Severity (Extreme/Severe/Moderate/Minor). */
   severity?: string;
-  /** The publisher's own colour of the warning (`NationalCapFeed.colourParameter`). Only the circle of its heading reads it. */
+  /** The publisher's own colour of the warning (`NationalCapFeed.colourParameter`). Its circle, the counts and the lines of the gravest at `summary` read it. */
   colour?: CapWarningColour;
   /** Urgency (Immediate/Expected/Future/Past). */
   urgency?: string;
@@ -461,8 +461,8 @@ export interface NationalCapFeed {
   /**
    * The name of the CAP parameter that holds the publisher's own colour (`'ColourCode'`). Set it where the colour is
    * higher than the one that stands for the severity here, so that the circle would contradict the headline. Exactly
-   * `Red`, `Orange` or `Yellow` counts. The circle takes it only when it is the stronger one; the severity, the order
-   * and the counts stay. Default: off, and the circle follows the severity.
+   * `Red`, `Orange` or `Yellow` counts. The circle takes it only when it is the stronger one. At `summary` orange and red
+   * are counted below the severities and have a line with headline and times. The severity, the order and the counts stay. Default: off, and the circle follows the severity.
    */
   colourParameter?: string;
   /**
