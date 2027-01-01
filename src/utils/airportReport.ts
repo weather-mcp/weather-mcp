@@ -27,7 +27,7 @@ import { FRESH_MAX_AGE_MINUTES, parseWindDirection, readMetarRow } from './metar
 import { describeMetarWeather, metarWindText } from './metarText.js';
 import { hasText } from './noaaForecastPeriod.js';
 import { distanceText, elevationText, observedText, temperatureText } from './stationReadingText.js';
-import { zoneNameFromCoords } from './timezone.js';
+import { zoneAtInstant, zoneNameFromCoords } from './timezone.js';
 import { singleLineText } from './upstreamText.js';
 
 /** The oldest report shown: the limit up to which `source: "metar"` calls a report fresh. */
@@ -140,7 +140,8 @@ function windText(report: MetarObservation, prefs: UnitPreferences): string | un
  * The section text, with no blank line at either end. Every line is a list item (G233). A value that the report did not
  * give gets no line, and no line ever says that there was no rain or cloud.
  *
- * @param timezone The point's IANA zone; an unknown one falls back to UTC.
+ * @param timezone The point's IANA zone by name; an unknown one falls back to UTC. It is read with the rules in force at the
+ *   time of the report, as the main report's clock is, also where this Node's zone data is older (G359).
  */
 export function formatAirportSection({ reading, report }: AirportReading, prefs: UnitPreferences, timezone: string): string {
   const { temperatureC, dewPointC } = reading;
@@ -150,7 +151,7 @@ export function formatAirportSection({ reading, report }: AirportReading, prefs:
   const height = reading.elevationM === undefined ? '' : `, elevation ${elevationText(reading.elevationM, prefs)}`;
   const lines = [
     `- **Station:** ${station}, ${distanceText(reading.distanceKm, prefs)}${height}`,
-    `- **Time of the report:** ${observedText(reading, prefs, timezone)}`,
+    `- **Time of the report:** ${observedText(reading, prefs, zoneAtInstant(timezone, reading.observedAtMs))}`,
     `- **Temperature:** ${temperatureText(temperatureC, prefs, decimalsOf(temperatureC))}`
   ];
   if (dewPointC !== undefined) lines.push(`- **Dew point:** ${temperatureText(dewPointC, prefs, decimalsOf(dewPointC))}`);

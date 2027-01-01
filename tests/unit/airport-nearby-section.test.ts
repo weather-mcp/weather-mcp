@@ -477,6 +477,28 @@ describe('in get_current_conditions', () => {
     expect(text).toContain(`- **Time of the report:** ${time} (20 minutes ago)`);
   });
 
+  // Smithers stands for Vancouver, which is in the box of the US.
+  // Zones whose present rules a Node can lack: 07:00 UTC is one clock time in both lines, whatever the zone data.
+  it.each([
+    ['America/Vancouver', 54.82, -127.18, -7, 'Jan 1, 2027, 00:00'], ['America/Edmonton', 53.55, -113.49, -6, 'Jan 1, 2027, 01:00'],
+    ['America/Winnipeg', 49.9, -97.14, -5, 'Jan 1, 2027, 02:00'], ['America/Havana', 23.11, -82.37, -4, 'Jan 1, 2027, 03:00'],
+    ['Africa/Casablanca', 33.57, -7.59, 0, 'Jan 1, 2027, 07:00']
+  ])('one instant reads the same in both lines in %s', async (timezone, latitude, longitude, hours, clock) => {
+    const report = metar({ icaoId: 'TEST', lat: latitude, lon: longitude });
+    const model = {
+      ...MODEL, timezone, utc_offset_seconds: hours * 3600,
+      current: { ...MODEL.current, time: `2027-01-01T${clock.slice(-5)}` }
+    };
+    const country = { America: 'ca', Africa: 'ma' }[timezone.split('/')[0]] ?? '';
+    const text = await run({ latitude, longitude, source: 'openmeteo' }, source(async () => [report]), { 6: nominatimAnswering(country) },
+      { getCurrentConditions: async () => model });
+    expect(text).toContain(`**Time:** ${clock} `);
+    expect(text).toContain(`- **Time of the report:** ${clock} `);
+    // Without the zone of a main report the one of the place is read in the same way.
+    const hand: AirportInHand = { latitude, longitude, reports: rowsOf([report]), elevationM: 10, mainTemperatureC: 25 };
+    expect(airportNearbyText(hand, METRIC_PREFERENCES, NOW)).toContain(`- **Time of the report:** ${clock} `);
+  });
+
   // M1: the wait starts with the model answer, not after the normals.
   it.each([[1_900, true], [2_100, false]])('with normals that take 2250 ms, a report after %i ms: shown %s', async (tookMs, shown) => {
     vi.useRealTimers();

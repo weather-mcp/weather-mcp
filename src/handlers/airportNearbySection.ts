@@ -33,7 +33,7 @@ import { runBoundedSection } from '../utils/boundedSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { MEASURED_SECTION_WAIT_MS } from '../utils/measuredNearby.js';
-import { guessTimezoneFromCoords } from '../utils/timezone.js';
+import { zoneNameFromCoords } from '../utils/timezone.js';
 
 /** The one method the section asks for; a test hands in a plain fake. */
 export type AirportReportsSource = Pick<AviationWeatherService, 'getAirportReportsNear'>;
@@ -143,7 +143,7 @@ export function airportNearbyText(inHand: AirportInHand | null, prefs: UnitPrefe
     const chosen = choose(inHand, nowMs);
     return chosen === null
       ? ''
-      : formatAirportSection(chosen, prefs, inHand.timezone ?? guessTimezoneFromCoords(inHand.latitude, inHand.longitude));
+      : formatAirportSection(chosen, prefs, inHand.timezone ?? zoneNameFromCoords(inHand.latitude, inHand.longitude));
   } catch (error) {
     warnOmitted(error);
     return '';
