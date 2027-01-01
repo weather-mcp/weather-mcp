@@ -452,8 +452,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // here. `!= null` rather than `!== null`: a bare `vi.fn()` stub returns `undefined`, and treating
   // that as an outage would flip every existing fixture onto the outage path.
   const feedUnavailable = blitzortungService.getFeedFailure(safetyStrikes) != null;
-  // Counted from the first watch: a reconnect or a full buffer in the first minutes must not bring `safe` back,
-  // and in an area that was watched for hours it is no fresh start. With no start at all nothing was watched.
+  // All the minutes watched, without those of an outage: a reconnect or a full buffer in the first minutes must not
+  // bring `safe` back, and in an area that was watched for hours it is no fresh start. With no start nothing was watched.
   // A strike beyond 50 km does not lift it: it says nothing about nearer ones.
   const watchedFrom = coverageBound.firstWatchedAt ?? coverageStart;
   const justStarted = !feedUnavailable && safety.level === 'safe' &&

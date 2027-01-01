@@ -1187,10 +1187,12 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   minutes from any watched tile (by the strike's own time and by its arrival on the monotonic clock), a safe level reads
   ⚪ UNKNOWN (NO RECENT DATA), never SAFE.
 - ELEVATED and above, the first 30 minutes, and outages do not change by that rule.
-- **A safe level in the first 15 minutes reads ⚪ UNKNOWN (JUST STARTED WATCHING), never SAFE.**
+- **A safe level in the first 15 watched minutes reads ⚪ UNKNOWN (JUST STARTED WATCHING), never SAFE.**
   - 15 minutes is the longest delay that the disclaimer names, and half of the shortest look-back. As a limit for the
     heading it is this project's own (`JUST_STARTED_MINUTES`), judged on the minutes as printed.
-  - It counts from the first watch of the area (`firstWatchedAt`), not from the coverage start: a reconnect or a full buffer
+  - All the minutes that the area was watched count (`firstWatchedAt`), not only those since the coverage start. The time
+    without a connection is not among them: several short watches add up, an outage does not. An outage starts when the
+    client sees that the connection is gone. So a reconnect or a full buffer
     in the first minutes does not bring SAFE back, and an area watched for longer keeps its heading after one.
   - A strike over 50 km away or in another area does not lift it: it says nothing about nearer ones. An area with no coverage start and no failed query counts as 0 minutes.
   - ELEVATED and above keep their heading from the first second. A far strike is named, and the text then never says
@@ -1206,7 +1208,8 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   - The text says so for each such change inside the look-back, also when a reconnect or a full buffer came after it.
   - The 30 silent minutes go on over a sleep, a changed clock and a full buffer, by the clock that gives the longer silence.
     The longest silence that an answer has seen stays until a new usable strike comes in, also when the clock is set back:
-    a strike that was too old once does not become a recent one. A reconnect starts the 30 minutes again.
+    a strike that was too old once does not become a recent one. Only a strike up to 60 seconds ahead of the clock, which was
+    set back by a small step, counts again when the clock is there. A reconnect starts the 30 minutes again.
 - The sentence that saved locations are pre-warmed goes when `WEATHER_LIGHTNING_PREWARM` turns that off.
 - When only a part of the window was watched, the strike rate is that of the watched minutes. It feeds `Active
   Thunderstorm` only, never the level.

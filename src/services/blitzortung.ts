@@ -75,8 +75,8 @@ export interface CoverageStartBound {
    */
   noRecentStrike?: 'silent' | 'refused';
   /**
-   * When the whole area was first watched, set only when something other than that decided the start.
-   * It tells an area that was watched for hours from one that is new.
+   * As far back as the whole area was watched in all, set only when something other than the first watch decided the
+   * start. The time between two connections is left out. It tells an area that was watched for hours from one that is new.
    */
   firstWatchedAt?: Date;
   /** When a sleep or a changed clock was last noticed since the area was first watched, whatever decided the start. */
@@ -314,6 +314,8 @@ export class BlitzortungService {
   // When the broker first accepted a tracked geohash. Survives a reconnect, so a later acceptance
   // of the same geohash is known to be a repeated one.
   private geohashFirstSubscribed: Map<string, number> = new Map(); // geohash -> monotonic time
+  // How long each tracked geohash was accepted before its acceptance of now, in milliseconds. An outage adds nothing.
+  private geohashWatchedBefore: Map<string, number> = new Map();
   // The newest subscribe attempt that asked for each geohash on the current connection. A result
   // counts only for the geohashes whose newest attempt it answers.
   private geohashAttempts: Map<string, number> = new Map();
@@ -533,7 +535,9 @@ export class BlitzortungService {
           this.isConnected = false;
           this.connectionLossGeneration++;
           // A new connection starts with no subscription, and a late result belongs to the old one.
-          this.geohashAccepted.clear();
+          for (const geohash of [...this.geohashAccepted.keys()]) {
+            this.endAcceptance(geohash);
+          }
           this.geohashAttempts.clear();
           this.clearFailedGeohashes();
           logger.warn('MQTT connection closed');
@@ -662,7 +666,7 @@ export class BlitzortungService {
     const attempt = ++this.lastAttempt;
     for (const geohash of geohashes) {
       this.geohashAttempts.set(geohash, attempt);
-      this.geohashAccepted.delete(geohash);
+      this.endAcceptance(geohash);
       this.failedGeohashes.delete(geohash);
     }
     return attempt;
@@ -695,10 +699,21 @@ export class BlitzortungService {
     }
   }
 
+  /** End an acceptance, and keep how long it was. */
+  private endAcceptance(geohash: string): void {
+    const acceptance = this.geohashAccepted.get(geohash);
+    if (acceptance !== undefined) {
+      const before = this.geohashWatchedBefore.get(geohash) ?? 0;
+      this.geohashWatchedBefore.set(geohash, before + performance.now() - acceptance.mono);
+      this.geohashAccepted.delete(geohash);
+    }
+  }
+
   /** Drop a geohash from all tracking, so the next request for it subscribes again. */
   private forgetGeohash(geohash: string): void {
     this.subscribedGeohashes.delete(geohash);
     this.geohashFirstSubscribed.delete(geohash);
+    this.geohashWatchedBefore.delete(geohash);
     this.geohashAttempts.delete(geohash);
     this.geohashAccepted.delete(geohash);
   }
@@ -1439,6 +1454,7 @@ export class BlitzortungService {
     const geohashes = calculateGeohashSubscriptions(latitude, longitude, radiusKm);
     // The newest tile decides for the area, in all of these
     let firstWatched = -Infinity;
+    let watchedFrom = -Infinity;
     let silence = Infinity;
     let acceptedAt = 0;
     let everyLatestRepeated = false;
@@ -1449,6 +1465,7 @@ export class BlitzortungService {
         return null;
       }
       firstWatched = Math.max(firstWatched, this.geohashFirstSubscribed.get(geohash) ?? acceptance.mono);
+      watchedFrom = Math.max(watchedFrom, acceptance.mono - (this.geohashWatchedBefore.get(geohash) ?? 0));
       acceptance.silence = Math.max(acceptance.silence, now.mono - acceptance.mono, now.at - acceptance.at);
       silence = Math.min(silence, acceptance.silence);
       const tileStart = shownAt(acceptance.mono, now);
@@ -1485,7 +1502,7 @@ export class BlitzortungService {
         bound.clockGapAt = new Date(gapStart);
       }
       if (bound.boundedBy !== 'subscription') {
-        bound.firstWatchedAt = new Date(shownAt(firstWatched, now));
+        bound.firstWatchedAt = new Date(shownAt(watchedFrom, now));
       }
       const silenceFrom = Math.ceil(now.at - silence);
       if (silenceFrom < start) {
@@ -1495,8 +1512,12 @@ export class BlitzortungService {
       const seenRecently = now.mono - this.newestStrikeSeenAt <= FEED_SILENCE_MS;
       if (!isRecent(this.newestStrikeAt) || !seenRecently) {
         bound.noRecentStrike = isRecent(this.lastRejectAt) ? 'refused' : 'silent';
-        // Only a new strike ends a silence. This one would read as recent again after the clock is set back.
-        this.newestStrikeAt = null;
+        // Only a new strike ends a silence: this one would read as recent again after the clock is set back. One that is
+        // ahead of the clock by a small step is no silence: it counts as soon as the clock is there again.
+        const ahead = (this.newestStrikeAt ?? 0) - now.at;
+        if (!seenRecently || ahead <= 0 || ahead > CLOCK_GAP_MS) {
+          this.newestStrikeAt = null;
+        }
       }
     }
     return new Date(start);
@@ -1590,6 +1611,7 @@ export class BlitzortungService {
           this.isConnected = false;
           this.subscribedGeohashes.clear();
           this.geohashFirstSubscribed.clear();
+          this.geohashWatchedBefore.clear();
           this.geohashAttempts.clear();
           this.clearFailedGeohashes();
           this.geohashAccepted.clear();
