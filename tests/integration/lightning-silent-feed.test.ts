@@ -6,7 +6,7 @@
  * broker starts and the variable is set before the first import of anything that reaches it, and this
  * file has no static import of such a module.
  *
- * Only `Date` is faked, so 31 minutes pass at once while every timer, the keep-alive included, stays
+ * Only `Date` is faked, and `performance.now` is moved with it once, so 31 minutes pass at once while every timer, the keep-alive included, stays
  * real. Each query waits for its collection window in real time; a small tool budget, which reads
  * `performance.now`, shortens that wait.
  */
@@ -69,6 +69,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   await service?.blitzortungService.disconnect();
   await new Promise<void>(resolve => broker.close(() => resolve()));
@@ -78,9 +79,12 @@ afterAll(async () => {
 
 describe('get_lightning_activity against a silent broker', () => {
   it('is not SAFE until a usable strike has come in', async () => {
-    // Connected and accepted, nothing sent, and not yet watched for 30 minutes
-    expect((await ask(5_000)).heading).toBe('## 🟢 Safety Status: SAFE (LIMITED DATA)');
+    // Connected and accepted, nothing sent, and watched for some seconds
+    expect((await ask(5_000)).heading).toBe('## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)');
 
+    // 31 minutes pass on both clocks; real time goes on from there
+    const real = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => real() + 31 * MINUTE);
     vi.setSystemTime(Date.now() + 31 * MINUTE);
     const silent = await ask(1_000);
     const heading = '## ⚪ Safety Status: UNKNOWN (NO RECENT DATA)';

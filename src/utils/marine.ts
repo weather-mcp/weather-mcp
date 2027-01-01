@@ -500,12 +500,12 @@ export function formatNoMarineCellNote(opts: { fromPlaceName: boolean }): string
     return (
       `*No marine-model cell here — a place name resolves to a land centroid, and the marine model ` +
       `covers ocean and large-lake water cells only. For coastal conditions, pass ` +
-      `\`latitude\`/\`longitude\` for a point just offshore.*\n\n`
+      `\`latitude\`/\`longitude\` for a point just offshore.*\n\n*Smaller lakes are not in the model.*\n\n`
     );
   }
   return (
     `*No marine-model cell here — the marine model covers ocean and large-lake water cells only. ` +
-    `For coastal conditions, try a point just offshore.*\n\n`
+    `For coastal conditions, try a point just offshore.*\n\n*Smaller lakes are not in the model.*\n\n`
   );
 }
 

@@ -9,6 +9,7 @@
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createFakeMqttClient, type FakeMqttClient, type FakeSubscribeCallback } from '../helpers/fakeMqttClient.js';
+import { monotonicWithDate } from '../helpers/monotonicClock.js';
 
 interface Place {
   latitude: number;
@@ -29,6 +30,7 @@ const T0 = Date.parse('2026-06-15T18:00:00.000Z');
 const SCOPE_START = '*The safety level looks at';
 const UNKNOWN = '## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)';
 const LIMITED = '## 🟢 Safety Status: SAFE (LIMITED DATA)';
+const JUST_STARTED = '## ⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)';
 const SAFE = '## 🟢 Safety Status: SAFE';
 
 async function arrange(grantFor: (topic: string) => number = () => 0) {
@@ -69,6 +71,7 @@ function topics(client: FakeMqttClient): string[] {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(T0);
+  monotonicWithDate();
 });
 
 afterEach(() => {
@@ -121,7 +124,7 @@ describe('a 2 km lightning request, through the real service', { timeout: 30_000
 
   it('is a plain SAFE once 30 minutes have been watched, and not before', async () => {
     const { client, report } = await arrange();
-    expect(heading(await report(SEATTLE, { radius: 2, timeWindow: 5 }))).toBe(LIMITED);
+    expect(heading(await report(SEATTLE, { radius: 2, timeWindow: 5 }))).toBe(JUST_STARTED);
     await vi.advanceTimersByTimeAsync(29 * MINUTE);
     const before = await report(SEATTLE, { radius: 2, timeWindow: 5 });
     expect(heading(before)).toBe(LIMITED);
@@ -176,7 +179,7 @@ describe('a 2 km lightning request, through the real service', { timeout: 30_000
 it('get_weather_summary has no line about what the level looks at', async () => {
   const { summary, report } = await arrange();
   const text = await summary(SEATTLE);
-  expect(heading(text)).toBe(LIMITED);
+  expect(heading(text)).toBe(JUST_STARTED);
   expect(text).not.toContain(SCOPE_START);
   // The same place with a small radius does have it
   expect(await report(SEATTLE, { radius: 2 })).toContain(SCOPE_START);

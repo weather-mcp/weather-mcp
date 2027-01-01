@@ -2056,6 +2056,18 @@ tile again. Other areas are not affected by a tile that fails. There are two cas
 No action is usually needed. If every lightning query reports an outage, check outbound access to
 the broker on port 1883, or set `BLITZORTUNG_MQTT_URL` to a reachable one.
 
+#### Lightning: just started watching
+
+The report reads `⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)`. The server began to watch the area less than
+15 minutes ago and has seen no strike within 50 km. A farther one is named. **This is not an all-clear, and it is not a tool error** (`isError` is not
+set). It is normal for the first question about a place, and for a saved place just after the server starts. Look at
+the sky, ask again in some minutes, and consult official weather services before a safety decision. A reconnect or a
+full buffer in these minutes does not end it. A strike within 50 km gives ELEVATED, HIGH or EXTREME at once.
+
+A report can also say that **the computer that runs this server slept, or its clock was changed**. Strikes of that time
+may be missing, so coverage starts again when the server notices it. It takes a change of over a minute, in one step or
+several. If you see this often and the computer does not sleep, check its clock (NTP).
+
 #### No recent lightning data
 
 The report reads `⚪ Safety Status: UNKNOWN (NO RECENT DATA)`. The server has watched the area for 30 minutes
@@ -2097,7 +2109,8 @@ A removed strike cannot be counted any more, so coverage of **every** watched ar
 newest strike removed. When that falls inside the time that the safety level looks at
 (the requested window, or the last 30 minutes when that is longer), a safe-band report reads
 `🟢 Safety Status: SAFE (LIMITED DATA)` and gives the limit as the reason. **This is not an
-all-clear.** An ELEVATED, HIGH or EXTREME verdict keeps its heading. The report sends you to official
+all-clear.** In the first 15 minutes of watching an area it reads `UNKNOWN (JUST STARTED WATCHING)`.
+An ELEVATED, HIGH or EXTREME verdict keeps its heading. The report sends you to official
 weather services and does not say to re-check shortly, because the buffer can stay full while a storm lasts.
 
 The report returns to full coverage when the newest removed strike is older than that time. SAFE also needs

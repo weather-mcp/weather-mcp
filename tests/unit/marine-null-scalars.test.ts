@@ -81,6 +81,14 @@ describe('get_marine_conditions — null current-block scalars omit their own li
     expect(waveSection).not.toContain('**Significant Wave Height:**');
   });
 
+  it('has no Wave Conditions heading when nothing stands under it, and says that smaller lakes are not in the model', async () => {
+    getMarineMock.mockResolvedValue(buildResponse({ wave_height: null, wave_direction: null, wave_period: null }));
+    const text = (await callHandler({ ...COORDS })).content[0].text;
+    expect(text).not.toContain('## 🌊 Wave Conditions');
+    expect(text).toContain('*Smaller lakes are not in the model.*\n\n');
+    expect(text).toContain('### Interpreting Marine Conditions');
+  });
+
   // Live-observed 2026-09-01: examples/boating-and-marine.md:59 renders
   // "**Peak Period:** N/A" for wind_wave_peak_period null at Sydney Heads
   // -33.85,151.35 — this pins the fixed guard against that live shape.

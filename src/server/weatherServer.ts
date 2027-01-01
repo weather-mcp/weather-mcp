@@ -941,7 +941,7 @@ export const TOOL_DEFINITIONS = {
   get_lightning_activity: {
     name: 'get_lightning_activity' as const,
     ...TOOL_METADATA.get_lightning_activity,
-    description: 'Get real-time lightning strike activity and a safety assessment for a location, worldwide. Use this when asked about "lightning nearby", "lightning strikes", "thunderstorm activity", "is it safe from lightning", or "lightning danger". Rates safety by proximity (safe/elevated/high/extreme), or unknown when the live feed is down or silent. SAFETY-CRITICAL tool for outdoor activities.',
+    description: 'Get real-time lightning strike activity and a safety assessment for a location, worldwide. Use this when asked about "lightning nearby", "lightning strikes", "thunderstorm activity", "is it safe from lightning", or "lightning danger". Rates safety by proximity (safe/elevated/high/extreme), or unknown when the live feed is down or silent or the server has only just begun to watch. SAFETY-CRITICAL tool for outdoor activities.',
     inputSchema: {
       type: 'object' as const,
       properties: {

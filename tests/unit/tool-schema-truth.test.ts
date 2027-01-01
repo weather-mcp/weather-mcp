@@ -162,7 +162,7 @@ describe('claims about coverage', () => {
     });
     expect(text).toContain('Safety Status: UNKNOWN');
     expect(text).toContain('**Monitoring Coverage:** 0.0 of 60 minutes');
-    expect(DEFS.get_lightning_activity.description).toContain('or unknown when the live feed is down or silent');
+    expect(DEFS.get_lightning_activity.description).toContain('or unknown when the live feed is down or silent or the server has only just begun to watch');
     expect(property('get_lightning_activity', 'timeWindow').description).toContain('only since the server began watching the area');
   });
 

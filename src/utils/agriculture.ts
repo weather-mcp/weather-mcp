@@ -630,7 +630,12 @@ function gddSection(input: AgriculturalReportInput): string {
       // Without one of its two parts the sum would be the other part under a wrong name.
       if (season.result.usedDays > 0 && week.usedDays > 0) {
         const projected = { ...week, cooling: season.result.cooling + week.cooling };
-        lines.push(`**Projected through ${day(lastDate)}:** ${total(projected)}.`);
+        // The last day that is in the sum: just after midnight the last forecast day can have no value yet.
+        const hasValue = forecast.dates.map((_, i) => gddDays([{ max: forecast.tMaxC[i], min: forecast.tMinC[i] }], rule).usedDays === 1);
+        const lastUsed = hasValue.lastIndexOf(true);
+        const missing = hasValue.slice(0, lastUsed).filter(has => !has).length;
+        const gap = missing === 0 ? '' : `, without ${missing} forecast day${missing === 1 ? '' : 's'} that ${missing === 1 ? 'has' : 'have'} no value`;
+        lines.push(`**Projected through ${day(forecast.dates[lastUsed])}:** ${total(projected)}${gap}.`);
       }
       break;
     case 'failed':

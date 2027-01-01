@@ -864,7 +864,7 @@ Radar, precipitation and satellite pictures of a place.
 | GOES-East, GOES-West | GeoColor: clouds by day, a night view with city lights | The Americas, the eastern Pacific |
 | Himawari-9 | Infrared, day and night. Colours are the temperature of the cloud tops, not true colours | East Asia, Australia, the western Pacific |
 
-Much of Europe, Africa, the Middle East and western India is outside both or at the edge, so a picture there can be blank.
+Most of Europe and Africa and the Middle East are beyond the edge of the Earth in these pictures. There the answer says so and has no link. That says nothing about the weather. Near the edge, as in London, a picture can be blank.
 
 **`composite: true`** returns a map of 512×512 pixels centred on your place, with a marker, beside the text. Radar lies over a base map with coastlines and borders.
 
@@ -903,8 +903,8 @@ Live lightning strikes near a place and a safety level, from the Blitzortung.org
 
 **Two more states. Neither is a plain SAFE.**
 
-- **`🟢 SAFE (LIMITED DATA)`**: the area was watched for only a part of the time. **This is normal for the first question about a place**, because strikes are collected only from then on. Ask again in a few minutes. It also follows a dropped connection or a full buffer, and the answer gives the cause. A closer strike may have been missed.
-- **`⚪ UNKNOWN`**: **not an all-clear.** `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed, messages that cannot be used, or a wrong clock on the server's computer look the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
+- **`🟢 SAFE (LIMITED DATA)`**: the area was watched for only a part of the time. It also follows a dropped connection or a full buffer, and the answer gives the cause. A closer strike may have been missed.
+- **`⚪ UNKNOWN`**: **not an all-clear.** `JUST STARTED WATCHING` means that the place has been watched for less than 15 minutes, with no strike within 50 km so far. **This is normal for the first question about a place**, because strikes are collected only from then on. Look at the sky, and ask again in some minutes. `NO RECENT DATA` means that no strike came in for 30 minutes from any place that the server watches. That is usual in quiet weather, but a stopped feed, messages that cannot be used, or a wrong clock on the server's computer look the same. `LIVE FEED UNAVAILABLE` means that the feed could not be reached for all of the area. Ask an official weather service.
 
 With limited data the nearest distance is an upper limit. When the buffer is full, asking again soon does not help: ask an official weather service. **ELEVATED, HIGH and EXTREME keep their level in all these states.**
 
@@ -960,7 +960,7 @@ Each gauge has its distance, stage and flow, the trend (`↗ rising (+0.5 ft / 6
 - **Old readings.** A reading over 6 hours old has an `**Age:**` line and does not show the river now. Its category reads `(at the time of the reading; the state now is not known)`. The 6 hours are this server's limit.
 - **A category for a time that has passed, is not known or is still ahead** says so. None of these has a ✅.
 - **`Not shown below`** names gauges further away in the radius with a category of ACTION or higher. **`Not shown: 2 gauges … cannot read`** counts rows that the server could not use. That is not an all-clear.
-- A stage is compared with stages and a flow with flows. Just under the action level the share has a decimal (`99.6% of action stage`); `100%` means that the reading is at the level or prints so. When a value or its unit cannot be read, or cannot be compared, a line says so.
+- A stage is compared with stages and a flow with flows. Just under the action level the share has a decimal (`99.6% of action stage`); `100%` means that the reading is at the level or prints so. A stage below 0 has no share. When a value or its unit cannot be read, or cannot be compared, a line says so.
 - `✅ Active` is the state of the gauge, not of the river. `❌ Out of Service` can still show an old reading.
 
 #### Great Britain (Environment Agency)
@@ -1156,7 +1156,7 @@ Saves a place under a short name, so that every weather tool can use it as `loca
 
 ### 15. list_saved_locations
 
-Lists every saved place with its alias, name, coordinates and dates. A broken entry is named. No parameters.
+Lists every saved place with its alias, name, coordinates and dates. A broken entry is named. So is a name that no call matches, because it was typed into the file with a capital letter or a space at an end. No parameters.
 
 ```
 "Show my saved locations"
@@ -1211,7 +1211,7 @@ A full answer is in [`examples/aviation-briefing.md`](../examples/aviation-brief
 **The answer, in this order:**
 
 1. **`## Hazards at this point`**: `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. A SIGMET that starts later is under `**Issued and not valid yet:**`. `tops above 49,000 ft (FL490)` means that there is no upper limit.
-2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. `ceiling height not stated` is a ceiling with no height in the text; `ceiling 3,000 ft (OVC), or lower` means that another layer has none. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
+2. **`## TAF — <airport> (<ICAO>)`**: the raw text and one decoded line for each group. `ceiling height not stated` is a ceiling with no height in the text; `ceiling 3,000 ft (OVC), or lower` means that another layer has none. Weather stands as in the raw text, such as `-SNRA`. `towering cumulus` and `cumulonimbus` are named at any cover, also beside `no ceiling`; low-level wind shear has its height and wind. When the station has no TAF, or for a location, it is the nearest airport with one, named with its distance. Over 54 nm (100 km) away, its forecast may not describe your point. Beyond 135 nm (250 km) none is shown, which **is a statement about distance, not about the weather**.
 3. **`## Latest METAR — <ICAO>`**: of the TAF airport, raw. A `station` with a report and no TAF has its own first, under its own code. From 2 hours of age on the heading gives it (`5.7 hours ago`): a closed airfield sends no new ones.
 4. **`## Pilot reports (PIREPs)`**: within 100 nm (185 km) in the last 3 hours, newest first, up to 10. Two values for turbulence or icing are both named; a second one that is negative is only in the raw text. **None reported says nothing about conditions.**
 
@@ -1291,7 +1291,7 @@ GDD of a day is the mean of its high and low minus the base, and never below 0. 
 **The answer:**
 
 - **`## Daily`**: GDD, ET0 and precipitation for each day, with a total.
-- **`## Growing Degree Days`**: the base used and the total. With `start_date` also `**Since Sep 8 (through Dec 6, Open-Meteo archive):**` and the total projected through the 7 days. When the archive fails, a line says so and the rest stands.
+- **`## Growing Degree Days`**: the base used and the total. With `start_date` also `**Since Sep 8 (through Dec 6, Open-Meteo archive):**` and the total projected through the last forecast day that has a value. When the archive fails, a line says so and the rest stands.
 - **`## Soil Temperature (daily mean)`** at 0, 6, 18 and 54 cm.
 - **`## Soil Moisture (daily mean, % water by volume)`** in five layers down to 81 cm.
 

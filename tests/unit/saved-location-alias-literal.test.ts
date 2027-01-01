@@ -354,7 +354,7 @@ describe('a stored key a tool call cannot name gets no runnable call (C1)', () =
         assertContained(text);
       }
       expect(text).toContain(
-        'Its name cannot be given in a tool call, so repair or remove it in the file below.\n\n'
+        'No tool call can use this entry, so repair or remove it in the file below.\n\n'
       );
       expect(removeLiterals(text)).toEqual([]);
       for (const alias of removeLiterals(text)) {
@@ -369,7 +369,7 @@ describe('a stored key a tool call cannot name gets no runnable call (C1)', () =
       const store = writeStore({ [bad]: { ...validEntry(), latitude: 'invalid' }, [good]: validEntry() });
       const text = textOf(await runWithCallerAudience(true, () => handleListSavedLocations(store)));
       expect(text).toContain(
-        "Its name cannot be given in a tool call, so ask the server's operator to repair the saved-locations file.\n\n"
+        "No tool call can use this entry, so ask the server's operator to repair the saved-locations file.\n\n"
       );
       expect(removeLiterals(text)).toEqual([]);
     });
