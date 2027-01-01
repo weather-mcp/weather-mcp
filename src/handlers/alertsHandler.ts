@@ -4628,19 +4628,24 @@ function parseTimezoneOffsetMinutes(timezoneOffset: unknown): number | undefined
  * renders the instant as published, so on the 24-hour clock) when the offset is absent or unparseable.
  * Deliberately does all arithmetic in UTC so the rendered string never depends
  * on the server's own timezone.
+ * An offset that no clock has counts as absent, and text that names no certain moment stays as published. A value that
+ * is not text is `not clear`, as in `lineTime`: a throw here would lose the whole answer.
  */
 function formatGoogleAlertTime(
-  iso: string | undefined | null,
+  value: unknown,
   timezoneOffset: string | undefined,
   timeFormat: TimeFormat
 ): string | undefined {
-  if (!iso) {
+  if (value === undefined || value === null) {
     return undefined;
   }
+  return typeof value === 'string' ? shiftGoogleTime(value, timezoneOffset, timeFormat) : 'not clear';
+}
 
+function shiftGoogleTime(iso: string, timezoneOffset: string | undefined, timeFormat: TimeFormat): string | undefined {
   const offsetMinutes = parseTimezoneOffsetMinutes(timezoneOffset);
-  const instant = Date.parse(iso);
-  if (offsetMinutes === undefined || Number.isNaN(instant)) {
+  const instant = capInstantMs(iso);
+  if (offsetMinutes === undefined || !Number.isInteger(offsetMinutes) || Math.abs(offsetMinutes) > 18 * 60 || instant === undefined) {
     return formatPublishedTime(iso);
   }
 
@@ -4922,11 +4927,8 @@ function renderGoogleAlerts(
           .join(' | ')}\n`;
       }
       const { lines } = gravestWarnings(sorted, alert => ({ severity: capEnumValue(alert.severity) }), alert => {
-        // With an offset that no clock has, the moment stays as published.
-        const minutes = parseTimezoneOffsetMinutes(alert.timezoneOffset);
-        const offset = Number.isInteger(minutes) && Math.abs(minutes ?? 0) <= 18 * 60 ? alert.timezoneOffset : undefined;
         const clock = (iso: string): string | undefined =>
-          capInstantMs(iso) === undefined ? undefined : formatGoogleAlertTime(iso, offset, timeFormat);
+          capInstantMs(iso) === undefined ? undefined : shiftGoogleTime(iso, alert.timezoneOffset, timeFormat);
         return { name: googleAlertTitle(alert), times: [lineTime('Effective', alert.startTime, clock), lineTime('Expires', alert.expirationTime, clock)] };
       });
       output += lines === '' ? '' : `\n${lines}`;

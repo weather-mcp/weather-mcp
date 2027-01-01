@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rain far below freezing is explained in more places**: in past weather from the archive, by day and by hour, and in `compare_models` and `ensemble_spread` when every high of the day is that low.
 - **Hourly lists no longer end at 10 PM after the clocks go back.** When the clock went back inside the range, the last hour of the last day was missing in `get_forecast` and `get_air_quality`. It is now there, with no more requests. With all the days that the source has, 16 or 7, a line says that the hour is missing.
 
+- **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
+
 ### Changed
 
 - **`get_weather_summary` shows the rain amounts of the US forecast.** `Precipitation Chance: 100%` stood there without the 1.81 in that `get_forecast` gave for the same night. The line is the same as there and costs no further request. When NWS sends no amounts, there is no line; that does not mean that it stays dry.

@@ -501,7 +501,7 @@ one whose own end (NWS `ends`, never `expires`) is not after it, so the number c
 look like a later one), Canada, Japan, Malaysia and Google, whose lists give no certain start.
 
 **Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the
-alert; with no usable offset the time stays as published), the update time of an ECCC marine zone (UTC), and the validity
+alert; with no usable offset the time stays as published, and a value that is not text is `not clear`), the update time of an ECCC marine zone (UTC), and the validity
 and publication of the avalanche bulletins of SLF, Austria and Italy. The clock is a required argument on the way, so a
 caller cannot forget it. All other times print as published (`formatPublishedTime`), in both settings.
 

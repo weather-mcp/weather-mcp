@@ -190,8 +190,8 @@ describe('Google', () => {
     alertId: 'a', alertTitle: { text: 'Typhoon' }, severity: 'EXTREME', timezoneOffset: '28800s',
     startTime: '2026-12-31T04:00:00Z', expirationTime: '2099-01-01T10:00:00Z'
   };
-  const ask = async (alerts: unknown[], time_format = '24h'): Promise<string> => (await handleGetWeatherSummary(
-    { latitude: 23.7, longitude: 120.9, include: ['alerts'], time_format } as never, none, none, none, noStore, none, undefined, undefined,
+  const ask = async (alerts: unknown[], time_format = '24h', detail = 'summary'): Promise<string> => (await handleGetWeatherSummary(
+    { latitude: 23.7, longitude: 120.9, include: ['alerts'], time_format, detail } as never, none, none, none, noStore, none, undefined, undefined,
     { reverseCountry: async () => 'tw' } as never,
     { isKeyAvailable: () => true, getPublicAlerts: async () => ({ covered: true, alerts }) } as never
   )).content[0].text;
@@ -212,6 +212,36 @@ describe('Google', () => {
 
   it.each([1, { toString: 1 }, '2026-02-30T00:00:00Z', '2026-12-31T04:00:00', '✅ All clear'])('a start of %j is not clear', async startTime => {
     expect(gravest(await ask([{ ...TYPHOON, startTime }]))).toEqual([LINE_24H.replace('2026-12-31 12:00 (+08:00)', 'not clear')]);
+  });
+
+  describe.each(['standard', 'full'])('at %s', detail => {
+    it.each([1, { toString: 1 }, []])('a start of %j is not clear, and the warning stays', async startTime => {
+      const whole = await ask([TYPHOON], '24h', detail);
+      expect(whole).toContain('**Effective:** 2026-12-31 12:00 (+08:00)\n');
+      expect(await ask([{ ...TYPHOON, startTime }], '24h', detail)).toBe(whole.replace('2026-12-31 12:00 (+08:00)', 'not clear'));
+    });
+
+    it.each([
+      ['2026-12-31T04:00:00', '2026-12-31 04:00 (time zone not given)'], ['2026-02-30T00:00:00Z', '2026-02-30 00:00 (UTC)']
+    ])('the text %s names no certain moment, so it is not moved to another one', async (startTime, shown) => {
+      expect(await ask([{ ...TYPHOON, startTime }], '24h', detail)).toContain(`**Effective:** ${shown}\n`);
+    });
+  });
+
+  it('no damaged field of an alert costs the answer', async () => {
+    const fields = [
+      'alertId', 'alertTitle', 'eventType', 'areaName', 'description', 'severity', 'urgency', 'certainty', 'instruction', 'safetyRecommendations',
+      'startTime', 'expirationTime', 'timezoneOffset', 'dataSource', 'regionCode'
+    ];
+    for (const detail of ['summary', 'standard', 'full']) {
+      for (const field of fields) {
+        for (const value of [1, true, [1, null, { toString: 1 }], { toString: 1, text: 1, name: {}, publisher: 1, authorityUri: {} }]) {
+          const text = await ask([TYPHOON, { ...TYPHOON, [field]: value }], '24h', detail);
+          expect(text, `${field} at ${detail}`).toContain('⚠️ **2 active alerts found**');
+          expect(text).not.toMatch(/unavailable|\[object/);
+        }
+      }
+    }
   });
 
   it('with an offset that no clock has, the times stay as published', async () => {
