@@ -1120,8 +1120,13 @@ forecast.
     (Hiva Oa, Papeete UHSLC, Nice Vigicrues) the next gauge is asked. The answer never calls it a depth, a prediction or a
     warning, and never "the nearest gauge".
   - At most 3 h old. The newest row decides. One value for 30 minutes or more in at least 6 rows is a sensor that stands
-    still and is not shown. The change is against the row nearest to one hour before (5 minutes at most).
-  - 12 s wait, 10 s for each request, starts 1 s apart, no retry. A failed reading is one stated line. A failed list, no
+    still and is not shown. The change is against the row nearest to one hour before (5 minutes at most). When that row is
+    doubtful (two heights, no height, a sensor that stands still), the level stays and the change is left out.
+  - The age limit is tested again when the answer is written, after the last wait, and the age shown is of that instant.
+    The time is in the zone that the report prints.
+  - One header, before the rows. An answer with a second one is refused and not kept.
+  - 12 s wait, 10 s for each request, starts 1 s apart, no retry. The clock decides before each step, and a request that
+    waits for its turn is not sent when no caller would still wait for it. A failed reading is one stated line. A failed list, no
     gauge in reach and no gauge with a level are silent.
   - The list is kept a day, but only 10 minutes when it is short or has a damaged row: a gauge missing from it must not be
     missed for a day. Its good rows are used meanwhile.

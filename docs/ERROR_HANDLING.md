@@ -2765,14 +2765,15 @@ the request can come later. The failure is not cached, so the next call asks aga
 request that is still under way.
 
 **The French tide gauge part** prints its line when a reading request fails, or when the part has no answer after 12
-seconds, for a place in France with a gauge within 25 km. It prints nothing when:
+seconds or cannot send its request in that time, for a place in France with a gauge within 25 km. It prints nothing when:
 
 - the national gauge list cannot be read, or the country lookup of plain coordinates fails;
 - no gauge lies within 25 km, or none of the four that are asked has a level to show: no value in the last 3 hours, a
   zero that Shom does not know, or one value that did not change for 30 minutes.
 
 Silence says nothing about the sea. Each failed request is logged once as `Shom tide gauge request failed`, with the
-status and error code and no place or gauge. Nothing that failed is cached.
+status and error code and no place or gauge. Nothing that failed is cached. A gauge list with damaged rows is logged as
+`Shom tide gauge list has damaged rows; held for a short time`, and its good rows are used.
 
 **An Open-Meteo failure still fails the tool.** When the marine model cannot be reached, the tool
 returns its error as before, and no observed section is shown: the section is never a fallback for
