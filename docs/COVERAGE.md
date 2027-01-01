@@ -128,6 +128,50 @@ NOAA's drought outlook line below it is a **forecast**, and it is about **the po
 
 ## Weather alerts
 
+### Countries with official warnings
+
+`get_alerts` and `get_weather_summary` read the official warnings of the countries and territories in this table, with no key. Anywhere else nothing is read unless you set the optional [Google key](#google-weather-alerts-optional-key): the answer then says that no warnings were checked, that this is not an all-clear, and links to this table. Ask the national weather service there.
+
+A country in the table can still have no all-clear, or places that its service does not cover; the sections below say where. The overseas places of France, the Netherlands and Norway are not covered by the row of their country.
+
+| Country or territory | Service | How warnings are matched |
+|---|---|---|
+| United States, Puerto Rico, Guam, Northern Mariana Islands, U.S. Virgin Islands, American Samoa | NOAA National Weather Service | to the point |
+| Canada | Environment and Climate Change Canada | to the point |
+| Japan | Japan Meteorological Agency | by warning area |
+| Malaysia | MET Malaysia, its national list | for the whole country |
+| Svalbard, Jan Mayen | MET Norway | by drawn area |
+| Estonia, Latvia, Norway, Sweden, Switzerland, United Kingdom | The national service, through EUMETNET MeteoAlarm | for the whole country, those for the point first |
+| Austria, Belgium, Bosnia and Herzegovina, Bulgaria, Croatia, Cyprus, Czechia, Denmark, Finland, France, Germany, Greece, Hungary, Iceland, Ireland, Israel, Italy, Lithuania, Luxembourg, Malta, Moldova, Montenegro, Netherlands, North Macedonia, Poland, Portugal, Romania, Serbia, Slovakia, Slovenia, Spain, Ukraine | The national service, through EUMETNET MeteoAlarm | for the whole country |
+| Argentina | SMN Argentina | by drawn area |
+| Brazil | INMET | by drawn area |
+| Colombia | IDEAM | by drawn area |
+| Indonesia | BMKG | by drawn area |
+| Mexico | SMN-CONAGUA | by drawn area |
+| New Zealand | MetService | by drawn area |
+| Saudi Arabia | NCM | by drawn area |
+| Thailand | TMD | by drawn area |
+| India | NDMA SACHET | by drawn area, where it can be loaded |
+| Algeria | Office National de la Météorologie | for the whole country |
+| Bahrain | Bahrain Meteorological Directorate | for the whole country |
+| Belize | National Meteorological Service of Belize | for the whole country |
+| Botswana | Botswana Department of Meteorological Services | for the whole country |
+| Cameroon | Cameroon National Meteorology Department | for the whole country |
+| Costa Rica | IMN | for the whole country |
+| Dominican Republic | INDOMET | for the whole country |
+| Ecuador | INAMHI | for the whole country |
+| Egypt | Egyptian Meteorological Authority | for the whole country |
+| Libya | Libyan National Meteorological Center | for the whole country |
+| Madagascar | Météo Madagascar | for the whole country |
+| Nigeria | NiMet | for the whole country |
+| Panama | IMHPA | for the whole country |
+| Paraguay | DMH-DINAC | for the whole country |
+| Philippines | PAGASA-DOST | for the whole country |
+| Qatar | Qatar Civil Aviation Authority | for the whole country |
+| Solomon Islands | Solomon Islands Meteorological Service | for the whole country |
+| Tanzania | Tanzania Meteorological Authority | for the whole country |
+| Turks and Caicos Islands | TCI Emergency Alerts service | for the whole country |
+
 ### Europe
 
 European alerts are matched at **country level** — most of the keyless MeteoAlarm feeds carry no region polygons, and the server reads them for Norway, Sweden, Switzerland, the United Kingdom, Estonia and Latvia only, so warnings for a large country may not affect the requested point; the output says so.

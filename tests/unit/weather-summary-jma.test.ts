@@ -26,6 +26,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
 import type { JmaWarningArea, JmaWarningKind } from '../../src/types/jma.js';
 import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates — verified against the committed class10 artifact by
@@ -213,7 +214,8 @@ describe('handleGetWeatherSummary — JMA pass-through (T11)', () => {
 
     expect(text).not.toContain('出典：気象庁ホームページ');
     expect(text).toContain('not yet available for Japan');
-    expect(text).toContain('Japan (JMA), matched to your point by warning area');
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Japan')).toBe('Japan Meteorological Agency — by warning area');
   });
 
   it('without jmaService, falls through to a keyed Google answer instead', async () => {

@@ -58,7 +58,7 @@ describe('a place with a service and no link', () => {
     const text = await ask();
     expect(text).toContain(
       'so no warnings were checked here. **This is not an all-clear.** Official warnings: MET Norway.\n\n' +
-        'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\nCurrent alert coverage:'
+        'Official warnings of many countries are on a map of the World Meteorological Organization: https://severeweather.wmo.int. Not every country takes part, so an empty map is not an all-clear.\n\nThe countries whose official warnings this server reads are listed here: '
     );
     expect(text).not.toContain('✅');
   });

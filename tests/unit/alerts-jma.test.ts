@@ -49,6 +49,7 @@ import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
 import type { JmaWarningArea, JmaWarningKind } from '../../src/types/jma.js';
 import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates — verified against the committed class10 artifact
@@ -240,7 +241,7 @@ describe('JMA routing', () => {
     expect(jma.getWarnings).not.toHaveBeenCalled();
   });
 
-  it('falls through to the not-covered message, naming Japan, when no jmaService and no Google key', async () => {
+  it('falls through to the not-covered message when no jmaService and no Google key', async () => {
     const { text, jma } = await callAlerts(TOKYO, {
       country: 'jp',
       google: makeGoogleFakeNoKey(),
@@ -249,7 +250,8 @@ describe('JMA routing', () => {
 
     expect(jma.getWarnings).not.toHaveBeenCalled();
     expect(text).toContain('not yet available for Japan');
-    expect(text).toContain('Japan (JMA), matched to your point by warning area');
+    expect(text).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Japan')).toBe('Japan Meteorological Agency — by warning area');
   });
 });
 

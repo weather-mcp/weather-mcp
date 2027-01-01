@@ -554,6 +554,11 @@ link, Google's not-covered answer, a point that NWS refuses) links the World Met
 and says that an empty map is not an all-clear. An answer for which a source was read never has the link. The server never
 asks that site.
 
+The answer for a place with no source does not list the covered countries. It has one line with a link to the table in
+[COVERAGE.md](./COVERAGE.md#countries-with-official-warnings), so **a new country needs its row there**, and a test compares
+the table with the routing. "This is not an all-clear", the official service of an overseas place and the map stand above that
+line. After a failed country lookup the answer says to ask again, because the point may be in a covered country.
+
 **NOAA (US)**
 
 - An out-of-bounds refusal by NWS after a failed country lookup asks the keyed Google fallback; otherwise it is a

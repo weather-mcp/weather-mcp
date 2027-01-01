@@ -56,6 +56,7 @@ import { logger } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { alertNoteOf, nextChoice, type NotedAnswer } from '../../src/utils/unreadParts.js';
 import { inMalaysia, malaysiaRow, noAdvisory, readList, recordedMalaysia } from '../helpers/malaysiaWarningsFixture.js';
+import { COVERED_COUNTRIES_LINE, coverageOf } from '../helpers/coverageDoc.js';
 
 const KUCHING = { latitude: 1.5533, longitude: 110.3592 };
 const HEADING = '# Weather Alerts — Malaysia';
@@ -146,10 +147,9 @@ describe('get_alerts asks MET Malaysia', () => {
     await expect(ask({ service: { getWarnings: down } })).rejects.toThrow(FAILED);
   });
 
-  it('is named in the sentence on coverage, with the mechanism of its own', async () => {
-    expect(await ask({ country: 'sg' })).toContain(
-      'and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), matched to your point by warning area.'
-    );
+  it('stands on the coverage page that the answer links to, with the mechanism of its own', async () => {
+    expect(await ask({ country: 'sg' })).toContain(COVERED_COUNTRIES_LINE);
+    expect(coverageOf('Malaysia')).toBe('MET Malaysia, its national list — for the whole country');
   });
 });
 
