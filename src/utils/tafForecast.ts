@@ -299,14 +299,17 @@ function instantOf(text: string | undefined, near: number): number | undefined {
 }
 
 /** `TAF`, the station and the issue time. */
-const HEADER = /^(?:(?:TAF|AMD|COR) )*\S+(?: (?:AMD|COR|\d{4,6}Z)(?!\S))*/;
+const HEADER = /^(?:(?:TAF|AMD|COR) )*(?:[A-Z][A-Z0-9]{3}(?!\S))?(?: ?(?:AMD|COR|\d{4,6}Z)(?!\S))*/;
 
-/** The words between the header and the end of the report: its first `=`, or a remark. */
+/** What ends a forecast: a remark, or the note on amendments of US bulletins (`AMD NOT SKED`, `LAST NO AMDS AFT 0103`). */
+const ENDING = /^(?:\W*(?:RMK|REMARK)|(?:AMD|LAST)$)/i;
+
+/** The words between the header and the end of the report: its first `=`, or an ending. */
 function bodyWords(rawTaf: string): string[] {
-  const words = rawTaf.split('=', 1)[0].trim().split(/\s+/);
-  const remark = words.findIndex(word => /^\W*(?:RMK|REMARK)/i.test(word));
-  const report = (remark < 0 ? words : words.slice(0, remark)).join(' ');
-  return report.replace(HEADER, '').split(' ').filter(word => word !== '');
+  const report = rawTaf.split('=', 1)[0].trim().split(/\s+/).join(' ');
+  const words = report.replace(HEADER, '').split(' ').filter(word => word !== '');
+  const ending = words.findIndex(word => ENDING.test(word));
+  return ending < 0 ? words : words.slice(0, ending);
 }
 
 /** Read the body in full, or not at all: one word or time that is not understood gives `undefined`. */
@@ -352,8 +355,8 @@ function countOf(keys: readonly string[]): Map<string, number> {
  * The weather of each row, word for word from its own group of the raw text. AWC sends a mixed group in parts
  * (`-SNRA` as `-SN -RA`) and can invent one (the GRID of a remark as `GR`), so its `wxString` is not printed there.
  *
- * That needs a raw text that is read in full and a row for each of its groups, because AWC can put the weather of a
- * group that it left out into another. Else, and for a row that is not alone with its group, the words of `wxString`
+ * That needs a raw text that is read in full, with one row for each of its groups and no other row: AWC can put the
+ * weather of a group that it left out into another. Else, and for groups that are alike, the words of `wxString`
  * are kept that stand whole in the body of the report.
  */
 function weatherOfRows(rows: readonly TafForecastGroup[], rawTaf: unknown): Array<string | undefined> {
@@ -363,7 +366,7 @@ function weatherOfRows(rows: readonly TafForecastGroup[], rawTaf: unknown): Arra
   const rawByKey = new Map(rawGroups.map(raw => [raw.key, raw]));
   const rawCounts = countOf(rawGroups.map(raw => raw.key));
   const rowCounts = countOf(rows.map(rowKey));
-  const isComplete = [...rawCounts].every(([key, count]) => count <= (rowCounts.get(key) ?? 0));
+  const isComplete = rawCounts.size === rowCounts.size && [...rawCounts].every(([key, count]) => count === rowCounts.get(key));
 
   return rows.map(row => {
     const key = rowKey(row);

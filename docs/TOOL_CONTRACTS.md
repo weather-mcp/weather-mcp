@@ -1579,10 +1579,11 @@ The summary does not reach it.
   so their "none" is conditional.
 - **TAF**: the nearest airport is searched in boxes of 0.5°, 2° and 5°. 40 decoded groups at most, read from the fields
   by name. AWC sends a mixed weather group in parts (`-SNRA` as `-SN -RA`) and can invent one (`GR` from the `GRID` of a
-  remark). So the raw text is read into its groups first, up to its first `=` or remark, and the weather of a line comes from
+  remark). So the raw text is read into its groups first, up to its first `=`, remark or note on
+  amendments (`AMD …`, `LAST …`), and the weather of a line comes from
   the one raw group with the same change, chance and times. That needs a text that is read in full: one word or time that
-  is not understood, or a raw group with no row of its own, makes the whole forecast uncertain. Then, and where two groups
-  are alike, a line has the words of AWC that stand whole in the body. Station, issue time and remarks are never weather.
+  is not understood, or a raw group or a row with no counterpart, makes the whole forecast uncertain. Then, and where two groups
+  are alike, a line has the words of AWC that stand whole in the body. Station, issue time and what follows such an ending are never weather.
   Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
   their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list says nothing about a ceiling.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the

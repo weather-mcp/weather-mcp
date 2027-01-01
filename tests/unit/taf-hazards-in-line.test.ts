@@ -141,6 +141,40 @@ describe('weather of a TAF group', () => {
       expect(read(`TAF KTST 010520Z ${period} -RASN`, row(hour(1, Number(period.slice(2, 4))), hour(2, 12), null, '-RA -SN'))).toEqual([undefined]);
     });
 
+    describe('endings and groups of US and military bulletins', () => {
+      const raw = (more: string): string => `TAF KTST 010520Z 0106/0212 -RASN FM011200 -SNRA ${more}`;
+      const from = (wxString: string) => row(hour(1, 12), hour(2, 12), 'FM', wxString);
+
+      it.each([
+        'AMD NOT SKED', 'AMD NOT SKED 0102/0112', 'AMD NOT SKED AFT 0103', 'AMD LTD TO CLD VIS AND WIND TIL 011200', 'LAST NO AMDS AFT 0103 NEXT 0111',
+        'TX28/0118Z TNM02/0110Z', 'QNH2992INS', 'WSCONDS', '510004 620304 QNH2992INS TX28/0118Z TNM02/0110Z LAST NO AMDS AFT 0103 NEXT 0111'
+      ])('reads the forecast before or beside %s', more => {
+        expect(read(raw(more), first('-RA -SN'), from('-SN -RA'))).toEqual(['-RASN', '-SNRA']);
+      });
+
+      it.each(['AMD NOT SKED', 'LAST NO AMDS AFT 0103 NEXT 0111', 'RMK'])('what stands behind %s is never weather', ending => {
+        expect(read(raw(`${ending} +SN GR`), first('+SN'), from('GR -SN -RA'))).toEqual(['-RASN', '-SNRA']);
+        expect(read(raw(`${ending} +SN GR CNL`), first('+SN'), row(1, 2, 'FM', 'GR'))).toEqual([undefined, undefined]);
+      });
+
+      it.each(['AMD NOT SKED', 'LAST NO AMDS AFT 0103 NEXT 0111', 'RMK'])('a group behind %s with a row of its own makes all uncertain', ending => {
+        expect(read(raw(`${ending} TEMPO 0114/0116 +SHSN`), first('-RA -SN'), from('-SNRA'), row(hour(1, 14), hour(1, 16), 'TEMPO', '+SHSN')))
+          .toEqual([undefined, '-SNRA', undefined]);
+      });
+
+      it.each(['CNL', 'NIL', 'NIL AMD', 'NO AMDS', 'LIMITED METWATCH 0103 TIL 0111', '710004', 'GRID'])('is uncertain with %s', more => {
+        expect(read(raw(more), first('-RA -SN'), from('-SNRA'))).toEqual([undefined, '-SNRA']);
+      });
+
+      it.each(['TAF AMD KTST 010520Z', 'TAF KTST 010520Z AMD', 'TAF AMD TAF KTST 010520Z COR'])('AMD in the header ends nothing: %s', head => {
+        expect(read(`${head} 0106/0212 -RASN AMD NOT SKED`, row(hour(1, 6), hour(2, 12), null, '-RA -SN'))).toEqual(['-RASN']);
+      });
+
+      it.each(['TAF CNL', 'TAF KTST 010520Z NIL', 'TAF AMD KTST 010520Z 0106/0212 CNL', 'TAF RMK SN'])('no weather from %s', text => {
+        expect(read(text, first('SN'))).toEqual([undefined]);
+      });
+    });
+
     it('one row does not stand for two raw groups', () => {
       const raw = 'TAF KTST 010520Z 0106/0212 CAVOK TEMPO 0107/0109 +SHRA TEMPO 0107/0109 +SN';
       const tempo = (wxString: string) => row(hour(1, 7), hour(1, 9), 'TEMPO', wxString);
