@@ -1570,10 +1570,12 @@ The summary does not reach it.
 - **The area test** for G-AIRMET coverage is wide on purpose: Juneau, San Juan, Toronto and Mexico City are inside it,
   so their "none" is conditional.
 - **TAF**: the nearest airport is searched in boxes of 0.5°, 2° and 5°. 40 decoded groups at most, read from the fields
-  by name. AWC sends a mixed weather group in parts (`-SNRA` as `-SN -RA`): parts that together are one raw group print as
-  that raw group, and a part of a raw group is kept. A token that is in no raw weather group is dropped (`GR` from
-  `GRID`). Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
-  their group, also beside `no ceiling`. A group with no cloud list says nothing about a ceiling.
+  by name. AWC sends a mixed weather group in parts (`-SNRA` as `-SN -RA`) and can invent one (`GR` from the `GRID` of a
+  remark). So the raw text is cut into its groups, and the weather of a line is read from the one raw group with the same
+  change, chance and times. When that one is not certain (two fit, or AWC left a group out), the line has the words of AWC
+  that stand whole in some group. Station, issue time and remarks are never weather; 40 words of AWC are read at most.
+  Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
+  their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list says nothing about a ceiling.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
   feed's maximum, a line says that older ones can be missing.
 - **Cache**: TAF and METAR 10 minutes, station details 24 hours, hazard feeds and PIREPs 5 minutes, the feeds whole for

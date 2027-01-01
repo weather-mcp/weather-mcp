@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { renderTafSection } from '../../src/handlers/aviationWeatherHandler.js';
+import { decodeTafGroups, MAX_WEATHER_PARTS } from '../../src/utils/tafForecast.js';
 import type { TafForecast, TafForecastGroup } from '../../src/types/aviationWeather.js';
 
 const at = (iso: string): number => Date.parse(iso) / 1000;
@@ -41,15 +42,63 @@ describe('weather of a TAF group', () => {
     expect(weather(body, wxString)).toBe(expected);
   });
 
-  it('keeps a part whose other part AWC did not send', () => {
-    expect(weather('29006KT 1SM RASN OVC004', 'SN')).toBe('SN');
+  it('reads the raw group when AWC sent only a part of it', () => {
+    expect(weather('29006KT 1SM RASN OVC004', 'SN')).toBe('RASN');
   });
 
   it.each([
-    ['QNH2882INS ALL WINDS GRID', 'GR'],
-    ['29006KT 3SM -RA OVC020 GRID', 'SN']
-  ])('invents nothing: %s with %s', (body, wxString) => {
-    expect(lines(body, { wxString })[0]).not.toContain('weather');
+    ['QNH2882INS ALL WINDS GRID', 'GR', undefined],
+    ['29006KT 3SM -RA OVC020 GRID', 'SN', '-RA'],
+    ['29006KT 3SM -RA BR', '+RA', '-RA BR'],
+    ['29006KT CAVOK RMK RASN', 'RASN', undefined],
+    ['29006KT CAVOK RMK TEMPO SN', 'SN', undefined]
+  ])('invents nothing: %s with %s reads %s', (body, wxString, expected) => {
+    expect(weather(body, wxString)).toBe(expected);
+  });
+
+  describe('each group reads its own place in the raw text', () => {
+    const hour = (day: number, h: number): number => Date.UTC(2027, 0, day, h) / 1000;
+    const row = (from: number, to: number, fcstChange: string | null, wxString: string | null, more = {}): TafForecastGroup =>
+      ({ timeFrom: from, timeTo: to, fcstChange, wxString, ...more });
+    const read = (rawTAF: string, ...fcsts: TafForecastGroup[]) => decodeTafGroups({ rawTAF, fcsts } as TafForecast).groups.map(g => g.weather);
+    const first = (wxString: string | null) => row(hour(1, 6), hour(1, 12), null, wxString);
+
+    it.each(['TAF KTST 010520Z', 'TAF AMD KTST 010520Z', 'TAF COR KTST 010520Z', 'TAF KTST AMD 010520Z', 'KTST 010520Z'])('%s', head => {
+      expect(read(
+        `${head} 0106/0212 3SM -RA +SN FM011200 1SM -RASN BECMG 0115/0117 +SHSN TEMPO 0118/0124 -FZRASN PROB30 TEMPO 0200/0204 TSRAGR PROB40 0206/0208 FG RMK SN`,
+        first('-RA +SN'),
+        row(hour(1, 12), hour(2, 12), 'FM', '-RA -SN'),
+        row(hour(1, 15), hour(2, 12), 'BECMG', '+SHSN', { timeBec: hour(1, 17) }),
+        row(hour(1, 18), hour(2, 0), 'TEMPO', '-FZRA -SN'),
+        row(hour(2, 0), hour(2, 4), 'TEMPO', 'TSRA GR', { probability: 30 }),
+        row(hour(2, 6), hour(2, 8), 'PROB', 'FG', { probability: 40 })
+      )).toEqual(['-RA +SN', '-RASN', '+SHSN', '-FZRASN', 'TSRAGR', 'FG']);
+    });
+
+    it('two TEMPOs with equal times: whole words only, and the first group is not touched', () => {
+      expect(read('TAF KTST 010520Z 0106/0212 -RASN TEMPO 0107/0109 +SHSN TEMPO 0107/0109 -SNRA',
+        first('-RA -SN'), row(hour(1, 7), hour(1, 9), 'TEMPO', '+SHSN'), row(hour(1, 7), hour(1, 9), 'TEMPO', '-SN -RA')
+      )).toEqual(['-RASN', '+SHSN', undefined]);
+    });
+
+    it('two groups of AWC for one raw group: whole words only', () => {
+      expect(read('TAF KTST 010520Z 0106/0212 -RASN BR', first('-RA -SN'), first('BR'))).toEqual([undefined, 'BR']);
+    });
+
+    it('a raw group that AWC left out: whole words only', () => {
+      expect(read('TAF KTST 010520Z 0106/0212 -RASN INTER 0107/0109 +SHRA', first('+SHRA -SN'))).toEqual(['+SHRA']);
+    });
+
+    it.each([['TAF RASN 010520Z CAVOK', 'RASN'], ['TAF RASN 010520Z 0106/0212 CAVOK', 'RASN'], ['TAF KTST 010520Z CAVOK RMK SN', 'SN']])(
+      'no evidence from station or remark without a certain place: %s', (raw, wxString) => {
+        expect(read(raw, row(1, 2, null, wxString))).toEqual([undefined]);
+      });
+
+    it('reads no more than the limit of the parts', () => {
+      const long = `${'SN '.repeat(MAX_WEATHER_PARTS)}RA`;
+      expect(read('TAF KTST 010520Z RA', row(1, 2, null, long))).toEqual([undefined]);
+      expect(read('TAF KTST 010520Z RA', row(1, 2, null, long.slice(3)))).toEqual(['RA']);
+    });
   });
 
   it('reads no station code as weather', () => {
@@ -71,6 +120,22 @@ describe('wind shear and storm clouds of a TAF group', () => {
   it('names cumulonimbus beside the ceiling, and a layer with no height', () => {
     const [line] = lines('29006KT BKN030CB', { clouds: [{ cover: 'BKN', base: 3000, type: 'CB' }, { cover: 'FEW', base: null, type: 'CB' }] });
     expect(line).toContain('; ceiling 3,000 ft (BKN); cumulonimbus (BKN, 3,000 ft), cumulonimbus (FEW, height not stated)');
+  });
+
+  it('each group has its own storm cloud, and none is carried over', () => {
+    const [initial, tempo, from] = lines('29006KT SCT020TCU TEMPO 0106/0112 BKN030CB FM010600 SCT020',
+      { clouds: clouds('TCU') }, { fcstChange: 'TEMPO', clouds: [{ cover: 'BKN', base: 3000, type: 'CB' }] }, { fcstChange: 'FM', clouds: clouds(null) });
+    expect(initial).toContain('towering cumulus (SCT, 2,000 ft)');
+    expect(initial).not.toContain('cumulonimbus');
+    expect(tempo).toContain('cumulonimbus (BKN, 3,000 ft)');
+    expect(tempo).not.toContain('towering');
+    expect(from).not.toMatch(/towering|cumulonimbus/);
+  });
+
+  it('prints no cover that is not a known code', () => {
+    const [line] = lines('29006KT', { clouds: [{ cover: '~~SCT', base: 2000, type: 'TCU' }, { cover: 'FEW~~', base: 3000, type: 'CB' }] });
+    expect(line).toContain('towering cumulus (2,000 ft), cumulonimbus (3,000 ft)');
+    expect(line).not.toContain('~');
   });
 
   it('a shear with no wind keeps its height', () => {
