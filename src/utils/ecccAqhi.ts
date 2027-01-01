@@ -300,7 +300,7 @@ function freshness(ms: number, now: number, maxAgeHours: number): 'value' | 'sta
 
 /**
  * Classify a per-community observation answer. The newest row by its own stamp wins, never row order;
- * every row's `location_id` must equal `requestedId`; `aqhi` must be a finite number that shows as 1 or more (a string such
+ * every row's `location_id` must equal `requestedId`; `aqhi` must be a finite number of 1 or more (a string such
  * as `"10+"` is `failed`); a stamp more than 1 hour ahead of `now` is `failed`; more than 3 hours old is
  * `stale`. Never throws.
  */
@@ -312,9 +312,9 @@ export function parseAqhiObservation(body: unknown, requestedId: string, now: nu
   return { state, observation: read.observation };
 }
 
-/** A number that shows as 1 or more, where the scale begins. A lower one (-1 for "missing") is no value, never Low. */
+/** The scale begins at 1, tested before rounding. A lower number (-1 for "missing") is no value, never Low. */
 function isAqhiReading(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && displayValue(value, 0) >= 1;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1;
 }
 
 /** Structural part of the observation classifier (no clock). */
