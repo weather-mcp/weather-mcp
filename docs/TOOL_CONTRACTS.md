@@ -512,6 +512,20 @@ caller cannot forget it. All other times print as published (`formatPublishedTim
   a message marked `AllClear` that names no earlier message. One that names an earlier message is an end: hidden, not
   counted.
 
+**Messages marked Test, Exercise, System or Draft, on the national feeds** (`testMessagesInForce`, `testMessagesLine`)
+
+- Never listed, in no count of warnings or of messages not loaded, and they end no real warning.
+- One that would be in force now if it were real is named in one line: how many, marked as what, and three headlines at
+  most. Any answer with the line has no ✅. Reason: IMHPA sent a real three-day warning as `Test` (September 2026).
+- Same line at each `detail` and in `get_weather_summary`. Each language edition's message counts on its own, and the
+  line says so.
+- Not named: one that has ended, a `Cancel` or `AllClear`, one that another message ended (a real one or a test), one that a
+  real warning in force repeats in text, area and drawing, and one with a whole drawing that is not within 5 km of
+  the point. In Mexico the drawing leaves none out, because the drawings there are only parts.
+- There is no rule for routine tests: in the saved documents of 2026 no feed has one always in force.
+- No request is made for one: a linked area file (India) is not fetched, so there it is named for the whole country.
+- MeteoAlarm, NWS, ECCC and JMA are not changed by this.
+
 **`By hazard` line (`summary` only)**: MeteoAlarm, MET Norway (each group, those of uncertain area and elsewhere
 too), national CAP, Canada and Japan
 

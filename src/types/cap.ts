@@ -572,6 +572,12 @@ export interface NationalCapResult {
    */
   uncertainEndCount?: number;
   /**
+   * The messages marked as not real (`Test`, `Exercise`, `System`, `Draft`) that would be in force now if they were
+   * (`testMessagesInForce`, `src/utils/capParse.ts`). Not in `warnings`, nor in any count. Some services have sent real
+   * warnings so, so an answer that names one is never an all-clear. Present only when there is one.
+   */
+  testMessages?: NationalCapWarning[];
+  /**
    * The names of the language editions that could not be read. A warning sent only in one of them is
    * missing from `warnings`, so a result with this field is never an all-clear. Absent when every
    * edition was read, and always absent for a feed without `languageFeeds`.

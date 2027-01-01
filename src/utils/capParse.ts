@@ -81,7 +81,7 @@ import {
   parseCapReferences
 } from './capActiveFilter.js';
 import type { CapLifecycleView, CapOtherBlock, CapReference } from './capActiveFilter.js';
-import { statusWithoutContent } from './capStatus.js';
+import { readCapStatus, statusWithoutContent } from './capStatus.js';
 import { capInstantMs, isoDatePartRoundTrips } from './capTime.js';
 import {
   LARGE_OUTLINE_MAX_POINTS,
@@ -2228,6 +2228,41 @@ export function judgeActiveCapWarnings(
   const { active, unread } = judgeCapLifecycle(warnings, now, capTextSignature);
   const isWarning = (warning: NationalCapWarning): boolean => !isAllClear(warning);
   return { active: active.filter(isWarning), unread: unread.filter(isWarning) };
+}
+
+/**
+ * The messages marked `Test`, `Exercise`, `System` or `Draft` that would be in force at `now` if they were real.
+ * Some services have sent real warnings so (Panama, September 2026), so a caller names them and gives no all-clear.
+ * They stay out of both lists above and out of every count of warnings.
+ *
+ * All of them are judged in one list as if they were real. So a test is over when it expires, and when an `Actual`
+ * message or another test ends it (Costa Rica ends its tests with a `Cancel` that is a test too). What a test would do
+ * to a real warning is not read: `judgeActiveCapWarnings` decides that, and there a test ends nothing.
+ *
+ * One that a real warning in force repeats is left out, because the answer has that warning. The text, the
+ * named area and the drawing must be equal, so with any difference the test is named.
+ */
+export function testMessagesInForce(warnings: NationalCapWarning[], now: Date): NationalCapWarning[] {
+  const isTest = (warning: NationalCapWarning): boolean => readCapStatus(warning.status) === 'not-actual';
+  if (!warnings.some(isTest)) {
+    return [];
+  }
+  const messageOf = new Map<NationalCapWarning, NationalCapWarning>();
+  const asReal = warnings.map(warning => {
+    if (!isTest(warning)) {
+      return warning;
+    }
+    const real: NationalCapWarning = { ...warning, status: 'Actual' };
+    messageOf.set(real, warning);
+    return real;
+  });
+  const contentOf = (warning: NationalCapWarning): string =>
+    JSON.stringify([capTextSignature(warning), warning.areaDesc, warning.polygons, warning.linkedPolygonUrl]);
+  const listed = new Set(filterActiveCapWarnings(warnings, now).map(contentOf));
+  return filterActiveCapWarnings(asReal, now).flatMap(real => {
+    const message = messageOf.get(real);
+    return message !== undefined && !listed.has(contentOf(message)) ? [message] : [];
+  });
 }
 
 function isAllClear(warning: NationalCapWarning): boolean {

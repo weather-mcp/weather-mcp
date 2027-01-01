@@ -530,11 +530,14 @@ describe.each(CALLERS)('Cameroon and Egypt, through %s', (_name, call) => {
     it.each<[string, Doc[]]>([
       ['only an expired message', [{ ...d, expires: '2026-12-25T09:00:00+02:00' }]],
       ['only a test message', [{ ...d, status: 'Test' }]]
-    ])('%s', async (_label, docs) => {
+    ])('%s', async (label, docs) => {
       for (const detail of DETAILS) {
         start(EG, EG.at.main);
         serve(EG, 'main', docs);
-        expect(await textOf(call, EG, detail)).toContain(' — no active warnings nationwide. ');
+        const text = await textOf(call, EG, detail);
+        const isTest = label === 'only a test message';
+        expect(text).toContain(` — no active warnings nationwide${isTest ? ' apart from the message above marked as a test' : ''}. `);
+        expect(text.includes('feed is marked as a test, so it is not listed as a warning')).toBe(isTest);
       }
     });
 

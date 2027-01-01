@@ -496,6 +496,8 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
 
 **All national feeds.** A message that may be a warning but cannot be trusted (unreadable, an unclear status, an "all clear" that names no earlier message) is counted as not loaded, and takes the ✅ away. In Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria the same holds for 24 hours for a warning whose end is not after its time of issue. At most 200 entries are checked (600 in Argentina), and the answer says when a list is longer.
 
+**Messages marked as a test.** When a service marked a message as a test, an exercise, a system message or a draft, it is not listed as a warning and is in no count. Some services have sent real warnings marked this way. So while such a message would be in force, one line gives its number and its headline, and there is no ✅: `⚠️ *1 message in the DMH-DINAC feed is marked as a test, so it is not listed as a warning: "…".` A test drawn wholly elsewhere, one that has ended and one that a real warning in force repeats word for word are not named.
+
 #### Malaysia
 
 Every warning in the country is listed, and **your point is not compared with it**. Read the states and districts in the text.

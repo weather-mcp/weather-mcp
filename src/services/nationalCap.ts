@@ -221,6 +221,7 @@ import {
   countOtherCapBlocks,
   filterActiveCapWarnings,
   judgeActiveCapWarnings,
+  testMessagesInForce,
   flattenCapAlert,
   isAllowedFeedUrl,
   isHtmlIndexBody,
@@ -2093,6 +2094,7 @@ export class NationalCapService {
     }
 
     const warnings: NationalCapWarning[] = [];
+    const testMessages: NationalCapWarning[] = [];
     const documentOutcomes = { loaded: 0, unusable: 0, refused: 0, unreachable: 0, unsettled: 0 };
     const unreadLanguages: string[] = [];
     let unavailableCount = 0;
@@ -2108,6 +2110,7 @@ export class NationalCapService {
       }
       const { result } = outcome.value;
       warnings.push(...copiesOfEdition(result.warnings, editions[index], editions));
+      testMessages.push(...(result.testMessages ?? []));
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;
@@ -2129,6 +2132,7 @@ export class NationalCapService {
       documentOutcomes,
       ...(limitedCount > 0 ? { limitedCount } : {}),
       ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
+      ...(testMessages.length > 0 ? { testMessages } : {}),
       ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
     };
   }
@@ -3457,6 +3461,7 @@ function viewAt(list: CachedList, now: Date, feed: NationalCapFeed): NationalCap
       : warning
   );
   const uncertainEndCount = feed.discloseImpossibleExpiry === true ? warnings.filter(hasUncertainExpiry).length : 0;
+  const testMessages = testMessagesInForce(list.warnings, now);
   return {
     warnings,
     unavailableCount: unavailableAt(list, now, feed),
@@ -3468,7 +3473,8 @@ function viewAt(list: CachedList, now: Date, feed: NationalCapFeed): NationalCap
     // A copy: the cached counts are never handed to a caller to mutate.
     documentOutcomes: { ...list.documentOutcomes },
     ...(list.limitedCount > 0 ? { limitedCount: list.limitedCount } : {}),
-    ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
+    ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
+    ...(testMessages.length > 0 ? { testMessages } : {})
   };
 }
 

@@ -215,6 +215,10 @@ These countries never get a ✅ either:
 - **Belize:** the service often renews a warning in its feed only after the earlier one has ended. Its own site: https://nms.gov.bz/
 - **Bahrain:** the service has sent messages with the text of a usual warning through its feeds marked as tests. Its own site: https://www.bahrainweather.gov.bh/
 
+### Messages marked as a test
+
+National weather services mark some messages in their CAP feeds as a test. They are not listed as warnings. Some of them were real warnings (Panama, September 2026), so in every country with a national CAP feed, one that would be in force now is named in a line, and the answer is then no all-clear. India and Argentina were not looked at for such messages; the same rule holds there.
+
 ### Warnings whose area cannot be loaded
 
 Any alert whose geometry cannot be loaded is always listed rather than dropped — never silently treated as "not near you".

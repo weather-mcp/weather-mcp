@@ -180,6 +180,13 @@ It holds for the Turks and Caicos Islands, where a warning ended two days before
 It holds for Belize, whose service often renews a warning only after the earlier one has ended.
 It holds for Bahrain, whose service has sent messages with the text of a usual warning marked as tests.
 
+In any national feed, a message that the service marked as a test takes the ✅ away while it would be in force. It is not
+an error result. The line above the headline is, for example:
+
+```
+⚠️ 1 message in the DMH-DINAC feed is marked as a test, so it is not listed as a warning: "Lluvias y tormentas". Some services have sent real warnings marked this way — this is not an all-clear.
+```
+
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
 `INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:
 

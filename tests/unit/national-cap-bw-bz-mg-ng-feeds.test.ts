@@ -619,7 +619,7 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
           [{ ...feed.active, msgType: 'Cancel', references: tripleOf(target) }, target]
         ],
         ['an expired warning', [{ ...feed.active, expires: feed.expired }]],
-        ['a Test message', [{ ...feed.active, status: 'Test' }]]
+        ['an expired Test message', [{ ...feed.active, status: 'Test', expires: feed.expired }]]
       ])('does not show %s, and reads the rest as quiet', async (_label, docs) => {
         serveDocs(feed, docs);
         const text = await call(feed, feed.inside);
@@ -628,6 +628,16 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
         expect(text).not.toContain('could not be loaded');
         // Every document was read, so the answer comes from the lifecycle rules.
         expect(requested()).toEqual([indexUrl(feed), ...docs.map((_, n) => docUrl(feed, n))]);
+      });
+
+      it('a Test message alone is no warning: one line names it, and there is no all-clear', async () => {
+        serveDocs(feed, [{ ...feed.active, status: 'Test' }]);
+        const text = await call(feed, feed.inside);
+
+        expect(text).toContain(`⚠️ *1 message in the ${feed.publisher} feed is marked as a test, so it is not listed as a warning`);
+        expect(text).not.toContain('✅');
+        expect(text).not.toContain(COUNTRY_LEVEL_LINE);
+        expect(text).not.toContain('**Severity:**');
       });
 
       it('shows the new half of an Update pair and not the old one', async () => {

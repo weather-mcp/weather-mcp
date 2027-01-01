@@ -623,13 +623,21 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
 
     it.each<[string, Doc[]]>([
       ['an expired one', [{ ...d, expires: d.onset, onset: d.sent }]],
-      ['a test', [{ ...d, status: 'Test' }]],
+      ['an expired test', [{ ...d, status: 'Test', expires: d.onset, onset: d.sent }]],
       ['a cancelled one', [{ ...later, msgType: 'Cancel', references: tripleOf(d) }, d]]
     ])('%s is not shown', async (label, docs) => {
-      if (label === 'an expired one') vi.setSystemTime(new Date(Date.parse(d.onset) + 60_000));
+      if (label.startsWith('an expired')) vi.setSystemTime(new Date(Date.parse(d.onset) + 60_000));
       serve(c, edition, docs);
       const text = await textOf(call, c, 'full');
       expect(lines(text)).toContain(quietHeadline(c));
+      expect(text).not.toContain(d.description);
+    });
+
+    it('a test is not shown, and one line names it in place of an all-clear', async () => {
+      serve(c, edition, [{ ...d, status: 'Test' }]);
+      const text = await textOf(call, c, 'full');
+      expect(text).toContain(`⚠️ *1 message in the ${c.publisher} feed is marked as a test, so it is not listed as a warning`);
+      expect(text).not.toContain('✅');
       expect(text).not.toContain(d.description);
     });
 
