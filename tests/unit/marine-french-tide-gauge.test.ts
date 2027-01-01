@@ -148,6 +148,7 @@ describe('the French tide gauge part', () => {
   it.each<[string, typeof SILENT]>([
     ['has an unknown zero', { ...BREST_READINGS, chartZero: false }],
     ['stands still', { ...parseShomReadings(fixture('cancale-stuck.txt'), NOW), station: 'BREST' }],
+    ['jumps', parseShomReadings(fixture('brest.txt').replace(';4.6199;', ';9.85;'), NOW)],
   ])('shows the second gauge when the first %s, and asks no third', async (_name, first) => {
     const s = stub('fr');
     const third = { ...(GAUGES.find((g) => g.id === '152') as (typeof GAUGES)[number]), id: '999', name: 'THIRD', longitude: -4.79 };

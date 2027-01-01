@@ -13,6 +13,8 @@
  *   the working ones first. So the text says "gauge", never "nearest gauge".
  * - **A value that stays the same for half an hour is not a reading.** At Cancale the water fell below the sensor, which
  *   then sent 5.825 m for 95 minutes.
+ * - **A height more than 1.5 m from the median of the 15 minutes before it is not shown.** Nobody checks these values. A
+ *   real jump of that size (a tsunami) then shows no level, which is the safe side.
  * - The newest row decides. No older value stands in for an unusable, doubtful or future one, and an
  *   answer with a future one is refused when it arrives, so that it cannot grow into the present in the cache. The row for the change
  *   passes the same checks; when it is doubtful the level stays and the change is left out.
@@ -43,6 +45,12 @@ export const SHOM_FUTURE_SKEW_MS = 5 * MINUTE_MS;
 /** One value for this long, at `SHOM_STUCK_MIN_ROWS` instants or more, is a sensor that stands still. */
 export const SHOM_STUCK_MS = 30 * MINUTE_MS;
 export const SHOM_STUCK_MIN_ROWS = 6;
+/**
+ * A height farther than this from the median of the `SHOM_JUMP_WINDOW_MS` before it is doubtful, in metres. A tide of 14 m
+ * range moves 0.9 m at most in that time.
+ */
+export const SHOM_MAX_JUMP_M = 1.5;
+export const SHOM_JUMP_WINDOW_MS = 15 * MINUTE_MS;
 /** How far the row for the change may lie from one hour before the newest. */
 const CHANGE_TOLERANCE_MS = 5 * MINUTE_MS;
 /** Heights outside this are faults, in metres. The highest French tides reach about 14 m above the chart zero. */
@@ -324,16 +332,33 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
   if (!isShomLevelCurrent(newest, nowMs)) return null;
   const { timeMs } = newest;
   const { sound, opening } = soundHeights(rows);
-  const metres = sound.get(timeMs);
+  const metres = steadyHeight(sound, timeMs);
   if (metres === undefined) return null;
 
   // The row nearest to one hour before decides. When it is doubtful there is no change line, and no neighbour stands in.
   const hourBefore = timeMs - HOUR_MS;
   const gapOf = (row: { timeMs: number }): number => Math.abs(row.timeMs - hourBefore);
   const smallestGap = Math.min(...rows.map(gapOf));
-  const references = rows.filter((row) => gapOf(row) === smallestGap).map((row) => (opening.has(row.timeMs) ? undefined : sound.get(row.timeMs)));
+  const references = rows.filter((row) => gapOf(row) === smallestGap).map((row) => (opening.has(row.timeMs) ? undefined : steadyHeight(sound, row.timeMs)));
   const before = smallestGap <= CHANGE_TOLERANCE_MS && !references.includes(undefined) ? references[0] : undefined;
   return { timeMs, metres, ...(before !== undefined ? { changeMetres: metres - before } : {}) };
+}
+
+/**
+ * The height at an instant, or `undefined` when it lies too far from the median of the minutes before it. With no height
+ * in those minutes it cannot be judged and counts as doubtful: a sensor that comes back can send a false value first, and
+ * the gauges send a row every 1 or 5 minutes, so the next one shows the level.
+ */
+function steadyHeight(sound: ReadonlyMap<number, number>, timeMs: number): number | undefined {
+  const metres = sound.get(timeMs);
+  const earlier = [...sound]
+    .filter(([at]) => at < timeMs && timeMs - at <= SHOM_JUMP_WINDOW_MS)
+    .map(([, height]) => height)
+    .sort((a, b) => a - b);
+  const low = earlier[Math.floor((earlier.length - 1) / 2)];
+  const high = earlier[Math.floor(earlier.length / 2)];
+  if (metres === undefined || low === undefined || high === undefined) return undefined;
+  return Math.abs(metres - (low + high) / 2) <= SHOM_MAX_JUMP_M ? metres : undefined;
 }
 
 /**
@@ -342,8 +367,8 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
  * heights, is a hole: it has no height, and it neither ends the run of a sensor that stood still nor counts for it.
  * Every instant of such a run is out.
  *
- * `opening`: the instants of a shorter run with which the answer begins. It can have begun before the answer, so nobody
- * knows whether the sensor stood still, and the change does not use it.
+ * `opening`: the instants of the run with which the answer begins. It can have begun before the answer, so nobody knows
+ * whether the sensor stood still, and the change does not use it.
  */
 function soundHeights(rows: ShomReadings['rows']): { sound: Map<number, number>; opening: ReadonlySet<number> } {
   const instants = new Map<number, number | undefined>();
@@ -358,7 +383,7 @@ function soundHeights(rows: ShomReadings['rows']): { sound: Map<number, number>;
     const times = heights.slice(start, end).map(([timeMs]) => timeMs);
     const lasted = (times[times.length - 1] ?? 0) - (times[0] ?? 0);
     if (times.length >= SHOM_STUCK_MIN_ROWS && lasted >= SHOM_STUCK_MS) times.forEach((timeMs) => sound.delete(timeMs));
-    else if (start === 0 && times.length > 1 && lasted < SHOM_STUCK_MS) opening = new Set(times);
+    else if (start === 0) opening = new Set(times);
   }
   return { sound, opening };
 }

@@ -81,6 +81,9 @@ describe('the gauge list', () => {
   it('uses a gauge that comes twice only when both rows name one place, in any order of the rows', () => {
     const [first, other] = LIST as Array<Record<string, unknown>>;
     const moved = { ...first, latitude: 10 };
+    for (const change of [{ name: 'X' }, { longitude: 10 }, { reseau: 'REFMAR' }]) {
+      expect(parseShomGauges([first, { ...first, ...change }, other]).gauges.map((g) => g.id)).toEqual(['6118']);
+    }
     for (const rows of [[first, moved, other], [moved, first, other], [first, moved, first, other]]) {
       const { gauges, damagedRows } = parseShomGauges(rows);
       expect(gauges.some((g) => g.id === '300')).toBe(false);
@@ -179,11 +182,13 @@ describe('the readings', () => {
     expect(shomLevelNow(gauge('6438'), readings, NOW)).toBeNull();
   });
 
-  it('still shows a slack tide of less than 30 minutes, and two equal rows far apart', () => {
+  it('still shows a slack tide of less than 30 minutes, and five equal rows far apart', () => {
     const flat = (n: number): Array<[number, string]> => Array.from({ length: n }, (_v, i) => [n - i, '1.00']);
     expect(shomLevelNow(BREST, answer(flat(30)), NOW)?.metres).toBe(1);
     expect(shomLevelNow(BREST, answer(flat(31)), NOW)).toBeNull();
-    expect(shomLevelNow(BREST, answer([[45, '1.00'], [5, '1.00']]), NOW)?.metres).toBe(1);
+    const apart = (...ago: number[]): Array<[number, string]> => ago.map((minutes) => [minutes, '1.00']);
+    expect(shomLevelNow(BREST, answer(apart(37, 29, 21, 13, 5)), NOW)?.metres).toBe(1);
+    expect(shomLevelNow(BREST, answer(apart(35, 29, 23, 17, 11, 5)), NOW)).toBeNull();
   });
 
   it('reads a header with no rows as a gauge that is silent', () => {
@@ -193,14 +198,14 @@ describe('the readings', () => {
   });
 
   it.each<[string, Array<[number, string]>, number | null]>([
-    ['exactly 3 hours old', [[180, '1.20']], 1.2],
-    ['older than 3 hours', [[181, '1.20']], null],
-    ['5 minutes ahead', [[-5, '1.20']], 1.2],
-    ['6 minutes ahead', [[-6, '1.20']], null],
+    ['exactly 3 hours old', [[181, '1.20'], [180, '1.20']], 1.2],
+    ['older than 3 hours', [[182, '1.20'], [181, '1.20']], null],
+    ['5 minutes ahead', [[-4, '1.20'], [-5, '1.20']], 1.2],
+    ['6 minutes ahead', [[-4, '1.20'], [-6, '1.20']], null],
     ['an empty newest value: no older one stands in', [[10, '1.20'], [9, '']], null],
     ['a newest value out of range', [[10, '1.20'], [9, '99.99']], null],
-    ['two heights for the newest minute', [[9, '1.20'], [9, '1.50']], null],
-    ['a height below the zero', [[9, '-0.12']], -0.12],
+    ['two heights for the newest minute', [[10, '1.20'], [9, '1.20'], [9, '1.50']], null],
+    ['a height below the zero', [[10, '-0.10'], [9, '-0.12']], -0.12],
   ])('%s', (_name, rows, expected) => {
     expect(shomLevelNow(BREST, answer(rows), NOW)?.metres ?? null).toBe(expected);
   });
@@ -221,10 +226,17 @@ describe('the readings', () => {
   });
 
   it('has no change without a row about an hour before', () => {
-    expect(shomLevelNow(BREST, answer([[75, '1.00'], [9, '1.20']]), NOW)).toEqual({ timeMs: NOW - 9 * MINUTE, metres: 1.2 });
+    expect(shomLevelNow(BREST, answer([[85, '1.00'], [80, '1.00'], [75, '1.00'], [10, '1.20'], [9, '1.20']]), NOW)).toEqual({ timeMs: NOW - 9 * MINUTE, metres: 1.2 });
+  });
+
+  /** Good rows before the hour before and before the newest one, so that only the row under test decides. */
+  const STEADY: Array<[number, string]> = [[78, '3.20'], [77, '3.30'], [76, '3.40'], [5, '4.00'], [4, '4.00']];
+  it('has a change when the hour before is good', () => {
+    expect(shomLevelNow(BREST, answer([...STEADY, [63, '3.50'], [3, '4.00']]), NOW)?.changeMetres).toBe(0.5);
   });
 
   it.each<[string, Array<[number, string]>]>([
+    ['a height 1.51 m from the median before it', [[63, '4.81'], [3, '4.00']]],
     ['two heights, one order', [[63, '3.00'], [63, '6.00'], [3, '4.00']]],
     ['two heights, the other order', [[63, '6.00'], [63, '3.00'], [3, '4.00']]],
     ['two heights, and a good neighbour', [[64, '3.50'], [63, '3.00'], [63, '6.00'], [3, '4.00']]],
@@ -233,12 +245,13 @@ describe('the readings', () => {
     ['a sensor that stood still around it', [...Array.from({ length: 31 }, (_v, i): [number, string] => [75 - i, '2.00']), [3, '4.00']]],
     ['a still sensor with one hole', [...Array.from({ length: 31 }, (_v, i): [number, string] => [75 - i, i === 15 ? '' : '2.00']), [3, '4.00']]],
   ])('keeps the level and leaves out the change when the hour before has %s', (_name, rows) => {
-    expect(shomLevelNow(BREST, answer(rows), NOW)).toEqual({ timeMs: NOW - 3 * MINUTE, metres: 4 });
+    expect(shomLevelNow(BREST, answer([...STEADY, ...rows]), NOW)).toEqual({ timeMs: NOW - 3 * MINUTE, metres: 4 });
   });
 
-  it('shows Cancale again at its first value after the dry hours, with no change', () => {
-    const readings = read(`${text('cancale-stuck')}\n01/01/2027 06:30:00;5.95;1`);
-    expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:30:00Z'), metres: 5.95 });
+  it('shows Cancale again at its second value after the dry hours, with no change', () => {
+    const back = `${text('cancale-stuck')}\n01/01/2027 06:30:00;5.95;1`;
+    expect(shomLevelNow(gauge('6438'), read(back), NOW)).toBeNull();
+    expect(shomLevelNow(gauge('6438'), read(`${back}\n01/01/2027 06:35:00;6.01;1`), NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:35:00Z'), metres: 6.01 });
   });
 
   describe.each([['before', 18], ['after', 19]] as const)('a second height %s the one of Cancale at 04:55', (_name, at) => {
@@ -251,7 +264,7 @@ describe('the readings', () => {
     });
 
     it('gives the next value no change', () => {
-      const readings = read([...lines, '01/01/2027 06:25:00;5.95;1'].join('\n'));
+      const readings = read([...lines, '01/01/2027 06:20:00;5.90;1', '01/01/2027 06:25:00;5.95;1'].join('\n'));
       expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:25:00Z'), metres: 5.95 });
     });
   });
@@ -264,8 +277,61 @@ describe('the readings', () => {
     expect(shomLevelNow(BREST, answer(rows(1)), NOW)?.changeMetres).toBeCloseTo(-1.075, 6);
   });
 
+  it('gives no change from such a run of 30 minutes in four rows', () => {
+    const rows = Array.from({ length: 10 }, (_v, i): [number, string] => [240 - 10 * i, i < 4 ? '5.0' : (4 + i / 100).toFixed(2)]);
+    expect(shomLevelNow(BREST, answer(rows), NOW)).toEqual({ timeMs: NOW - 150 * MINUTE, metres: 4.09 });
+  });
+
+  describe('a height that jumps', () => {
+    const at = (time: string, height: string): string => text('brest').replace(new RegExp(`(01/01/2027 ${time}:00);[\\d.]+;`), `$1;${height};`);
+
+    it.each(['9.85', '0.000', '-0.5', '16.999'])('shows no level for a last value of %s at Brest', (height) => {
+      expect(shomLevelNow(BREST, read(at('07:29', height)), NOW)).toBeNull();
+    });
+
+    it('leaves out the change for one in the hour before, and shows the level right after one', () => {
+      expect(shomLevelNow(BREST, read(at('06:29', '9.85')), NOW)).toEqual({ timeMs: Date.parse('2027-01-01T07:29:00Z'), metres: 4.6199 });
+      expect(shomLevelNow(BREST, read(at('07:28', '9.85')), NOW)?.changeMetres).toBeCloseTo(BREST_CHANGE, 6);
+    });
+
+    it.each<[string, Array<[number, string]>, number | null]>([
+      ['1.49 m from the median', [[6, '2.00'], [5, '2.10'], [4, '9.00'], [3, '3.59']], 3.59],
+      ['1.51 m from the median', [[6, '2.00'], [5, '2.10'], [4, '9.00'], [3, '3.61']], null],
+      ['1.51 m below it', [[5, '2.10'], [3, '0.59']], null],
+      ['between two heights, the mean of which counts', [[5, '2.00'], [4, '3.00'], [3, '3.99']], 3.99],
+      ['the last height 15 minutes before', [[18, '2.00'], [3, '2.10']], 2.1],
+      ['the last height 16 minutes before: nothing to judge it by', [[19, '2.00'], [3, '2.10']], null],
+    ])('%s', (_name, rows, expected) => {
+      expect(shomLevelNow(BREST, answer(rows), NOW)?.metres ?? null).toBe(expected);
+    });
+
+    it.each(['brest', 'noumea-numbo', 'hiva-oa-unknown-zero'])('refuses no row of %s but the first', (name) => {
+      const all = read(text(name));
+      const one: ShomGauge = { ...BREST, name: all.station };
+      const levels = all.rows.map(({ timeMs }, i) => shomLevelNow(one, { ...all, chartZero: true, rows: all.rows.slice(0, i + 1) }, timeMs));
+      expect(levels.flatMap((level, i) => (level === null ? [i] : []))).toEqual([0]);
+    });
+
+    it.each([1, 5, 10])('refuses no row of a tide of 14 m range with a row every %d minutes', (step) => {
+      const tide = (minute: number): number => 7 + 7 * Math.sin((2 * Math.PI * minute) / 745);
+      const steepest = 745;
+      for (let end = steepest - 30; end <= steepest + 30; end++) {
+        for (const spike of [null, -3, 17]) {
+          const rows = Array.from({ length: 25 }, (_v, i) => {
+            const minute = end - step * (24 - i);
+            return { timeMs: NOW + (minute - end) * MINUTE, metres: spike !== null && i === 23 ? spike : tide(minute) };
+          });
+          const level = shomLevelNow(BREST, { station: 'BREST', chartZero: true, rows }, NOW);
+          // At 10 minutes the false value is the only one to judge the next by: that one row is not shown.
+          if (spike !== null && step === 10) expect(level).toBeNull();
+          else expect(level?.metres).toBe(tide(end));
+        }
+      }
+    });
+  });
+
   it('gives one result for any order of the rows, also with three rows of one minute', () => {
-    const times: Array<[number, string]> = [[63, '3.00'], [63, '6.00'], [63, '3.00'], [20, '4.10'], [3, '4.00'], [3, '4.00']];
+    const times: Array<[number, string]> = [...STEADY, [63, '3.00'], [63, '6.00'], [63, '3.00'], [20, '4.10'], [3, '4.00'], [3, '4.00']];
     for (const rows of [times, [...times].reverse(), [...times.slice(1), ...times.slice(0, 1)]]) {
       expect(shomLevelNow(BREST, answer(rows), NOW)).toEqual({ timeMs: NOW - 3 * MINUTE, metres: 4 });
     }

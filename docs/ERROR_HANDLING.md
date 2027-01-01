@@ -2771,7 +2771,8 @@ none has a level. It prints nothing when:
 
 - the national gauge list cannot be read, or the country lookup of plain coordinates fails;
 - no gauge lies within 25 km, or none of the four that are asked has a level to show: no value in the last 3 hours, a
-  zero that Shom does not know, or one value that did not change for 30 minutes.
+  zero that Shom does not know, one value that did not change for 30 minutes, or a newest row with no height, with two
+  heights, with one outside −3 to 17 m, or with one that lies more than 1.5 m from the 15 minutes before or has none there.
 
 Silence says nothing about the sea. Each failed request is logged once as `Shom tide gauge request failed`, with the
 status and error code and no place or gauge. Nothing that failed is cached. A gauge list with damaged rows is logged as

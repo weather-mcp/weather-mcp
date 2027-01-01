@@ -1126,6 +1126,11 @@ forecast.
     The time is in the zone that the report prints.
     Rows of one minute are read as one, in any order; two heights or none make a hole, which neither ends the run of a
     sensor that stands still nor counts for it. No change from a run of one height with which the answer begins.
+  - **A height more than 1.5 m from the median of the 15 minutes before it is doubtful**, as the level and as the row for
+    the change: nobody checks these values. A 14 m tide moves 0.9 m at most in that time. A real jump of that size (a
+    tsunami) shows no level either, which is the safe side; a false step under 1.5 m is not seen. With no height in those
+    minutes the row cannot be judged and is not shown, because a sensor that comes back can send a false value first. The
+    gauges send a row every 1 or 5 minutes, so the next one shows the level.
   - One header, before the rows. An answer with a second one is refused and not kept. So is one with a value more than 5
     minutes later than the clock at its arrival: kept, it would pass the same test some minutes later.
   - An answer that cannot be used is a fault of one gauge: the next one is asked, and the failure is stated only when none

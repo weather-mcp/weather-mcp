@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`get_marine_conditions` shows the measured sea level at a French tide gauge.** For mainland France, Corsica, Monaco, New Caledonia, French Polynesia, Wallis and Futuna, and the overseas departments, a gauge within 25 km gives its newest height above the chart zero, the change in the hour before, the time and the operator. The data is from Shom and its REFMAR partners. It is raw and unchecked: not a water depth, no tide prediction and no flood warning. A gauge whose zero Shom does not know is not shown, nor is one that is silent or stands still. No key is needed.
+- **`get_marine_conditions` shows the measured sea level at a French tide gauge.** For mainland France, Corsica, Monaco, New Caledonia, French Polynesia, Wallis and Futuna, Saint-Martin, Saint-Pierre and Miquelon, and the overseas departments, a gauge within 25 km gives its newest height above the chart zero, the change in the hour before, the time and the operator. The data is from Shom and its REFMAR partners. It is raw and unchecked: not a water depth, no tide prediction and no flood warning. A gauge whose zero Shom does not know is not shown, nor is one that is silent, stands still or jumps. No key is needed.
 
 ### Fixed
 
