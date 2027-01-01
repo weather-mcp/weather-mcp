@@ -58,7 +58,7 @@ import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { KM_PER_ARC_DEGREE, roundBoxOutward, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { MEASURED_REQUEST_RADIUS_KM, measuredPoint } from '../utils/measuredNearby.js';
-import { createCircuitBreaker, type CircuitBreaker, type SourceOutcome } from '../utils/circuitBreaker.js';
+import { classifySourceFailure, createCircuitBreaker, type CircuitBreaker, type SourceOutcome } from '../utils/circuitBreaker.js';
 import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { readAirportRow, type AirportRow } from '../utils/airportReport.js';
@@ -186,13 +186,11 @@ const UNEXPECTED_RESPONSE = 'AviationWeather API returned an unexpected response
 /** The fixed message of a world feed that answered with no body (a 204, delivered by axios as `''`, G111). */
 export const EMPTY_FEED_RESPONSE = 'AviationWeather API returned an empty response';
 
-/** What a failed request says about the source, for the breaker. A refusal of one box says nothing. */
-function outcomeOfFailure(error: unknown): SourceOutcome {
-  if (error instanceof ServiceUnavailableError) return { kind: 'failure', failure: 'transport' };
-  if (!(error instanceof ApiError)) return { kind: 'neutral' };
-  if (error.statusCode === 429) return { kind: 'failure', failure: 'quota' };
-  return error.statusCode >= 500 ? { kind: 'failure', failure: 'payload' } : { kind: 'neutral' };
-}
+/**
+ * What the request error behind a mapped one says about the source, for the breaker. Read before the mapping, which
+ * drops the proxy's mark and the `Retry-After`. Beside the error, as the mark of `loggedFailure.ts` is, so that nothing prints it.
+ */
+const sourceOutcomes = new WeakMap<object, SourceOutcome>();
 
 /** A cached lookup that may legitimately be `null`, so a cached `null` is never read as a miss. */
 interface CachedLookup<T> {
@@ -270,13 +268,6 @@ function holdsOneValidTime(rows: GAirmetAdvisory[]): boolean {
   return new Set(rows.map(row => row.validTime)).size <= 1;
 }
 
-/** One METAR search: what is asked, where its answer is kept, and that answer. */
-interface MetarEntry {
-  requestBox: BoundingBox;
-  cacheKey: string;
-  cached: MetarObservation[] | undefined;
-}
-
 /** Format a bounding box as the API's `bbox` query value. */
 function bboxParam(bbox: BoundingBox): string {
   return `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`;
@@ -291,7 +282,7 @@ export class AviationWeatherService {
   private maxRetries: number;
   /** The cap of `getAirportReportsNear`: the client's own timeout when that is shorter. `0` is none to axios. */
   private readonly airportReportsTimeoutMs: number;
-  /** In-flight world-feed pulls by cache key, so concurrent callers share one request. */
+  /** In-flight pulls of the world feeds and of `getAirportReportsNear` by cache key, so concurrent callers share one request. */
   private inFlight = new Map<string, Promise<unknown>>();
   /** For `getAirportReportsNear` alone: a contract request never meets it. */
   private airportBreaker: CircuitBreaker | undefined = CIRCUIT_BREAKER.enabled ? createCircuitBreaker(CIRCUIT_BREAKER) : undefined;
@@ -340,29 +331,65 @@ export class AviationWeatherService {
    * has several rows, and an answer of `METAR_MAX_ROWS` rows may be cut.
    */
   async getMetarsInBoundingBox(bbox: BoundingBox, retry = true, hours?: number): Promise<(MetarObservation | null)[]> {
-    const entry = this.metarEntry(bbox, hours);
-    return entry.cached ?? (await this.fetchMetars(entry, retry, hours)).map(readMetarRow);
+    const requestBox = roundBoxOutward(clampBoundingBox(bbox), 2);
+    const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox), ...(hours === undefined ? [] : [hours]));
+
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as MetarObservation[] | undefined;
+      if (cached) {
+        // Without the key: the middle of the box is the caller's place.
+        logger.info('METAR bbox cache hit');
+        return cached;
+      }
+    }
+
+    const data = await this.makeRequest(
+      '/metar',
+      {
+        bbox: bboxParam(requestBox),
+        format: 'json',
+        ...(hours === undefined ? {} : { hours: String(hours) })
+      },
+      retry
+    );
+    const observations = parseList(data).map(readMetarRow);
+
+    // An answer with a row that cannot be read is not kept, so that the next call sees a repaired one.
+    if (CacheConfig.enabled && !observations.includes(null)) {
+      this.cache.set(cacheKey, observations, CacheConfig.ttl.metarObservations);
+    }
+
+    return observations;
   }
 
   /**
    * The newest report of each airport within 26 km of the 2 dp point, for the section below a model answer. Garnish: one
-   * attempt with a cap of its own, and a source that keeps failing rests. A stored answer is given also then. Two
-   * boxes at the date line; when one fails, all does. A row that cannot be read keeps its station and time, so that
-   * an older report does not take its place. One without them makes the whole answer unusable here.
+   * attempt with a cap of its own, and a source that keeps failing rests. A stored answer is given also then. A row that
+   * cannot be read keeps its station and time, so that an older report does not take its place. One without them makes
+   * the whole answer a failure: it is not kept, and it counts for the breaker.
+   *
+   * Two boxes at the date line, one after the other: when the first fails, the second is not asked, so one call has one
+   * failure and one log line. Calls for one box share its request, so an older answer never replaces a newer one.
    */
   async getAirportReportsNear(latitude: number, longitude: number): Promise<AirportRow[]> {
     const point = measuredPoint(latitude, longitude);
     const boxes = sphericalCapBoxes(point.latitude, point.longitude, MEASURED_REQUEST_RADIUS_KM / KM_PER_ARC_DEGREE);
-    const lists = await Promise.all(boxes.map(box => this.metarsForSection(box)));
-    const rows = lists.flat().map(readAirportRow);
-    if (!rows.every(row => row !== null)) throw new Error('Airport reports with a row of no known station or time');
+    const rows: AirportRow[] = [];
+    for (const box of boxes) rows.push(...(await this.airportBox(bboxParam(roundBoxOutward(clampBoundingBox(box), 2)))));
     return rows;
   }
 
-  private async metarsForSection(bbox: BoundingBox): Promise<readonly unknown[]> {
-    const entry = this.metarEntry(bbox);
-    if (entry.cached) return entry.cached;
+  /** One box from the cache, from the request on its way, or from a new one. A key of its own: `source: "metar"` keeps other rows. */
+  private async airportBox(bbox: string): Promise<AirportRow[]> {
+    const cacheKey = Cache.generateKey('airport-reports', bbox);
+    const cached = CacheConfig.enabled ? (this.cache.get(cacheKey) as AirportRow[] | undefined) : undefined;
+    return cached ?? sharedPull(this.inFlight, cacheKey, () => this.pullAirportBox(bbox, cacheKey), () => {
+      // The caller's time is over. That says nothing about the source, so the breaker does not hear of it.
+      throw budgetTimeoutError();
+    });
+  }
 
+  private async pullAirportBox(bbox: string, cacheKey: string): Promise<AirportRow[]> {
     // No await between the permit and the request (G20), and every way out settles it.
     const permit = this.airportBreaker?.acquire();
     if (permit === null) {
@@ -384,53 +411,27 @@ export class AviationWeatherService {
         logger.info('Optional source answering again', { service: 'AirportReports', state });
       }
     };
+
+    let data: unknown;
     try {
-      const rows = await this.fetchMetars(entry, false, undefined, this.airportReportsTimeoutMs);
+      data = await this.makeRequest('/metar', { bbox, format: 'json' }, false, 0, this.airportReportsTimeoutMs);
+    } catch (error) {
+      settle((typeof error === 'object' && error !== null ? sourceOutcomes.get(error) : undefined) ?? { kind: 'neutral' });
+      throw error;
+    }
+    try {
+      const rows = parseList(data).map(readAirportRow);
+      if (!rows.every(row => row !== null)) throw new Error('Airport reports with a row of no known station or time');
+      // As above: not kept with a row that cannot be read.
+      if (CacheConfig.enabled && rows.every(row => row.report !== null)) {
+        this.cache.set(cacheKey, rows, CacheConfig.ttl.metarObservations);
+      }
       settle({ kind: 'success' });
       return rows;
     } catch (error) {
-      settle(outcomeOfFailure(error));
+      settle({ kind: 'failure', failure: 'payload' });
       throw error;
     }
-  }
-
-  /** The request box of a search, its cache key, and the stored answer when there is one. */
-  private metarEntry(bbox: BoundingBox, hours?: number): MetarEntry {
-    const requestBox = roundBoxOutward(clampBoundingBox(bbox), 2);
-    const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox), ...(hours === undefined ? [] : [hours]));
-    const cached = CacheConfig.enabled ? (this.cache.get(cacheKey) as MetarObservation[] | undefined) : undefined;
-    // Without the key: the middle of the box is the caller's place.
-    if (cached) logger.info('METAR bbox cache hit');
-    return { requestBox, cacheKey, cached };
-  }
-
-  /** One request. Returns the rows as sent, and keeps them as read when every one could be. */
-  private async fetchMetars(
-    { requestBox, cacheKey }: MetarEntry,
-    retry: boolean,
-    hours?: number,
-    timeoutMs?: number
-  ): Promise<unknown[]> {
-    const data = await this.makeRequest(
-      '/metar',
-      {
-        bbox: bboxParam(requestBox),
-        format: 'json',
-        ...(hours === undefined ? {} : { hours: String(hours) })
-      },
-      retry,
-      0,
-      timeoutMs
-    );
-    const rows = parseList(data);
-    const observations = rows.map(readMetarRow);
-
-    // An answer with a row that cannot be read is not kept, so that the next call sees a repaired one.
-    if (CacheConfig.enabled && !observations.includes(null)) {
-      this.cache.set(cacheKey, observations, CacheConfig.ttl.metarObservations);
-    }
-
-    return rows;
   }
 
   /**
@@ -710,6 +711,16 @@ export class AviationWeatherService {
    * @private
    */
   private async handleError(error: unknown): Promise<never> {
+    const outcome = classifySourceFailure(error, Date.now());
+    try {
+      return this.throwMapped(error);
+    } catch (mapped) {
+      sourceOutcomes.set(mapped as object, outcome);
+      throw mapped;
+    }
+  }
+
+  private throwMapped(error: unknown): never {
     if (isAxiosLikeError(error)) {
       // An oversize answer, before the `response` branch (it carries none). A plain, non-retryable
       // ApiError, never a ServiceUnavailableError: `makeRequest` retries every one of those whose

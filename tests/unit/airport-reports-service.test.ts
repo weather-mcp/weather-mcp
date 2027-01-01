@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 
 const ROW = { icaoId: 'NFNA', name: 'Nausori', lat: -18.043, lon: 178.559, obsTime: 1798786800, rawOb: 'METAR NFNA 010700Z', temp: 26 };
 const SUVA = [-18.1416, 178.4419] as const;
@@ -41,7 +42,9 @@ describe('getAirportReportsNear', () => {
     expect(await whole.service.getAirportReportsNear(...SUVA)).toEqual([]);
     expect(await whole.service.getAirportReportsNear(-18.1412, 178.4401)).toEqual([]);
     expect(whole.get).toHaveBeenCalledTimes(1);
-    // M2: the box has the caller's place in its middle.
+    // M2: a box has the caller's place in its middle.
+    expect(logger.info).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++) await whole.service.getMetarsInBoundingBox(box);
     expect(vi.mocked(logger.info).mock.calls).toEqual([['METAR bbox cache hit']]);
   });
 
@@ -56,9 +59,14 @@ describe('getAirportReportsNear', () => {
   it.each([
     [{ ...newer, obsTime: -1e20 }], [{ ...newer, obsTime: 1e20 }], [{ ...newer, obsTime: -8.65e12 }], [{ ...newer, obsTime: 'soon' }], [{ ...newer, obsTime: null }], [{ ...newer, icaoId: undefined }], [null],
     [{ ...newer, icaoId: 'NFNA\n## Extra\n' }], [{ ...newer, icaoId: 'NFNA\n## Extra\n', name: null }]
-  ])('a row of no known station or time: no report at all, also from the cache (%#)', async (damaged) => {
-    const { service } = serviceWith(async () => [ROW, damaged]);
+  ])('a row of no known station or time: no report at all, and the next call asks again (%#)', async (damaged) => {
+    let list: unknown[] = [ROW, damaged];
+    const { service, get } = serviceWith(async () => list);
     for (let i = 0; i < 2; i++) await expect(service.getAirportReportsNear(...SUVA)).rejects.toThrow('no known station or time');
+    list = [ROW];
+    for (let i = 0; i < 2; i++) expect(await service.getAirportReportsNear(...SUVA)).toHaveLength(1);
+    expect(get).toHaveBeenCalledTimes(3);
+    list = [ROW, damaged];
     expect(await service.getMetarsInBoundingBox(box)).toHaveLength(2);
   });
 
@@ -94,6 +102,56 @@ describe('getAirportReportsNear', () => {
     answer = async () => [ROW];
     expect(await service.getMetarsInBoundingBox(box)).toHaveLength(1);
     expect(get.mock.calls[4][1]).not.toHaveProperty('timeout');
+  });
+
+  it('calls for one box share its request, so an older answer never replaces a newer one', async () => {
+    const answers: ((rows: unknown[]) => void)[] = [];
+    const { service, get } = serviceWith(() => new Promise((resolve) => { answers.push(resolve); }));
+    const both = [service.getAirportReportsNear(...SUVA), service.getAirportReportsNear(...SUVA)];
+    await new Promise((resolve) => setImmediate(resolve));
+    answers.reverse().forEach((answer, i) => answer([{ ...ROW, obsTime: ROW.obsTime - 600 * i }]));
+    const all = [...(await Promise.all(both)), await service.getAirportReportsNear(...SUVA)];
+    expect(all.map((rows) => rows[0].obsTime)).toEqual([ROW.obsTime, ROW.obsTime, ROW.obsTime]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['a row of no known station', async () => [null]], ['no list', async () => ({})]])('rests after three answers with %s', async (_name, answer) => {
+    const { service, get } = serviceWith(answer);
+    for (const latitude of [10, 11, 12, 13]) await expect(service.getAirportReportsNear(latitude, 10)).rejects.toThrow();
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([[expect.stringContaining('resting'), expect.objectContaining({ failure: 'payload' })]]);
+  });
+
+  it.each([[[503, 503], 1], [[200, 503], 2], [[503, 200], 1]])('at the date line, answers %j: no report and one log line', async (codes, requests) => {
+    const answers = codes.map((code) => (code === 200 ? async (): Promise<unknown> => [ROW] : status(code)));
+    const { service, get } = serviceWith(() => answers.shift()!());
+    const error = await service.getAirportReportsNear(-16.8, 179.95).catch((e: unknown) => e);
+    expect(wasLogged(error)).toBe(true);
+    expect(get).toHaveBeenCalledTimes(requests);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  /** A 429 as the proxy's refusal looks (not encrypted), or as the source sends it. */
+  const quota = (encrypted: boolean) => (): Promise<never> => Promise.reject({
+    response: {
+      status: 429, statusText: 'Proxy refused CONNECT', headers: { 'retry-after': '300' }, request: { protocol: 'https:', socket: { encrypted } }
+    }
+  });
+  it.each([[true, 3, [300_000]], [false, 4, []]])('three times 429, over an encrypted socket: %s', async (encrypted, requests, rests) => {
+    const { service, get } = serviceWith(quota(encrypted));
+    for (const latitude of [10, 11, 12, 13]) await expect(service.getAirportReportsNear(latitude, 10)).rejects.toThrow();
+    expect(get).toHaveBeenCalledTimes(requests);
+    const resting = vi.mocked(logger.warn).mock.calls.filter(([text]) => text.includes('resting'));
+    expect(resting.map(([, fields]) => (fields as { restMs: number }).restMs)).toEqual(rests);
+  });
+
+  it('a caller with no time left sends nothing, and the source does not rest for it', async () => {
+    const { service, get } = serviceWith(async () => [ROW]);
+    for (let i = 0; i < 4; i++) {
+      await expect(runWithToolBudget(0, () => service.getAirportReportsNear(...SUVA))).rejects.toThrow('timeout of 0ms exceeded');
+    }
+    expect(get).not.toHaveBeenCalled();
+    expect(await service.getAirportReportsNear(...SUVA)).toHaveLength(1);
   });
 
   it('a refusal of a box does not rest the source', async () => {
