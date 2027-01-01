@@ -147,7 +147,8 @@ export interface NationalCapWarning {
   event?: string;
   /** Severity (Extreme/Severe/Moderate/Minor). */
   severity?: string;
-  /** The publisher's own colour of the warning (`NationalCapFeed.colourParameter`). Only the circle of its heading reads it. */
+  /** The publisher's own colour of the warning (`NationalCapFeed.colourParameter`). The circle of its heading reads it, and the
+   * test whether a real warning repeats one that is marked as a test. */
   colour?: CapWarningColour;
   /** Urgency (Immediate/Expected/Future/Past). */
   urgency?: string;

@@ -569,7 +569,7 @@ caller cannot forget it. All other times print as published (`formatPublishedTim
 - Same line at each `detail` and in `get_weather_summary`. Each language edition's message counts on its own, and the
   line says so.
 - Not named: one whose texts have all ended, a `Cancel`, an `AllClear` that names an earlier message, one that a later
-  message ended (a real one or a test), one that a real warning in force repeats in text, area and drawing, and one with
+  message ended (a real one or a test), one that a real warning in force repeats in text, colour, area and drawing, and one with
   a whole drawing that is not within 5 km of the point. In Mexico the drawing leaves none out, because the drawings
   there are only parts.
 - What is not known for certain leaves it named, for the whole country where that is the area: a drawing with a part that

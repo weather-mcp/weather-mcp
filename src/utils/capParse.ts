@@ -2315,7 +2315,7 @@ function wholeContentOf(warning: NationalCapWarning): string | undefined {
  *  - it is a `Cancel`, or a message that was certainly sent later ends it: an `Actual` one, or another test (Costa Rica
  *    ends its tests so). A test that is an `Update` and has a further or an unclear text ends none. To a real warning
  *    a test does nothing (`judgeActiveCapWarnings`);
- *  - a real warning in force repeats it, so the answer has that warning. Text, named area and drawing must be equal, and
+ *  - a real warning in force repeats it, so the answer has that warning. Text, colour, named area and drawing must be equal, and
  *    known in full on both sides (`wholeContentOf`).
  */
 export function testMessagesInForce(warnings: NationalCapWarning[], now: Date): NationalCapWarning[] {
