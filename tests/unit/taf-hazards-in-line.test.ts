@@ -241,6 +241,31 @@ describe('weather of a TAF group', () => {
           .toEqual([undefined, 'BR', 'BR', 'BR']);
       });
 
+      it('an FM with weather is in force too', () => {
+        expect(read(raw('FM011000 1200 -SNRA BECMG 0112/0114 30025KT', 'CAVOK'), first('NSW'), row(hour(1, 10), hour(2, 12), 'FM', '-SN -RA'), becoming(12, '-SN -RA')))
+          .toEqual(['NSW', '-SNRA', '-SNRA']);
+      });
+
+      it.each<[string, string, string | null, Array<[string, string | null]>, boolean]>([
+        ['nothing', '+SN', '+SN', [['30025KT', null]], true],
+        ['only a part', '-RA BR', '-RA BR', [['30025KT', 'BR']], true],
+        ['nothing, after NSW', 'NSW', 'NSW', [['30025KT', null]], false],
+        ['nothing, after CAVOK', 'CAVOK', 'NSW', [['30025KT', null]], false],
+        ['nothing, and the group says CAVOK', '+SN', '+SN', [['CAVOK', null]], false],
+        ['nothing, in a later BECMG', '+SN', '+SN', [['30025KT', '+SN'], ['BKN010', null]], true],
+        ['nothing, after a BECMG with NSW', '+SN', '+SN', [['NSW', 'NSW'], ['BKN010', null]], false],
+        ['nothing, and no weather is in force', '9999', null, [['30025KT', null]], false]
+      ])('a line says so when AWC carries %s', (_, before, sentBefore, groups, isLeftOut) => {
+        const text = raw(groups.map(([words], index) => `BECMG 01${10 + 2 * index}/01${12 + 2 * index} ${words}`).join(' '), before);
+        const decoded = decodeTafGroups({ rawTAF: text, fcsts: [first(sentBefore), ...groups.map(([, wxString], index) => becoming(10 + 2 * index, wxString))] } as TafForecast);
+        expect(decoded.isWeatherLeftOut ?? false).toBe(isLeftOut);
+      });
+
+      it('a word that a BECMG prints again does not stand for a lost group', () => {
+        const text = raw('BECMG 0108/0110 8000 BECMG 0117/0119 35010KT PROB40 INTER 0122/0124 0300 BCFG', '2000 BCFG');
+        expect(decodeTafGroups({ rawTAF: text, fcsts: [first('BCFG'), becoming(8, 'BCFG'), becoming(17, 'BCFG')] } as TafForecast).isWeatherLeftOut).toBe(true);
+      });
+
       it.each([[null, 'FM', 'FM011000'], [null, 'TEMPO', 'TEMPO 0110/0112'], [null, 'PROB', 'PROB30 0110/0112']])(
         'CAVOK reads the NSW that AWC sends, and nothing else: %s %s', (_, change, head) => {
           const group = (wxString: string) => row(hour(1, 10), hour(1, 12), change, wxString, change === 'PROB' ? { probability: 30 } : {});
@@ -279,6 +304,14 @@ describe('weather of a TAF group', () => {
         ['no weather at all', '9999 LIMITED', [null], false],
         ['the GR that AWC makes of GRID', '-RA QNH2992INS ALL WINDS GRID', ['-RA GR'], false],
         ['a hail that is there, beside GRID', '-SHGR QNH2992INS ALL WINDS GRID', ['GR'], true],
+        ['another dropped word beside GRID', '-RA, QNH2992INS ALL WINDS GRID', ['-RA GR'], true],
+        ['GR without GRID', '-RA LIMITED', ['-RA GR'], true],
+        ['the NSW that AWC sends for CAVOK', 'CAVOK LIMITED', ['NSW'], false],
+        ['NSW without CAVOK', '9999 LIMITED', ['NSW'], true],
+        ['one word in two groups, and one has no row', 'BR TEMPO 0107/0109 9999 TEMPO 0110/0112 BR', ['BR', null], true],
+        ['one word in two groups, and one row has none', 'BR TEMPO 0107/0109 BR LIMITED', ['BR', null], true],
+        ['a group with no row, and no weather in the text', '9999 TEMPO 0107/0109 8000', [null], false],
+        ['a group with a chance is one group', '-RA PROB30 TEMPO 0107/0109 BR LIMITED', ['-RA', 'BR'], false],
         ['a remark', '-RA RMK SN', ['-RA SN'], false]
       ])('a line says that weather may be left out, and only then: %s', (_, body, sent, isLeftOut) => {
         const taf = { icaoId: 'KTST', rawTAF: `TAF KTST 010520Z 0106/0212 ${body}`, fcsts: sent.map((wxString, index) =>
