@@ -1583,11 +1583,14 @@ The summary does not reach it.
   by name. AWC sends a mixed weather group in parts (`-SNRA` as `-SN -RA`) and can invent one (`GR` from the `GRID` of a
   remark). So the raw text is read into its groups first, up to its first `=`, remark or note on
   amendments (`AMD …`, `LAST …`), and the weather of a line comes from
-  the one raw group with the same change, chance and times. That needs a text that is read in full: one word or time that
-  is not understood, or a raw group or a row with no counterpart, makes the whole forecast uncertain. Then, and where two groups
-  are alike, a line has the words of AWC that stand whole in the body. Station, issue time and what follows such an ending are never weather.
+  the one raw group with the same change, chance and times. That needs a certain forecast (`certainWeather`): station, issue
+  time and period in the header, a text that is read in full, one row for each raw group and no other row, no row skipped or
+  behind the limit of 40, and change, chance and times of their own type. Else, and where two groups are alike, a line has
+  the words of AWC that stand whole in the body. Station, issue time and what follows such an ending are never weather, nor is
+  a field that is no text. A change that is no text reads `change type not stated`.
   Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
-  their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list says nothing about a ceiling.
+  their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list, or with a cover or
+  vertical visibility that cannot be read, never says `no ceiling`.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
   feed's maximum, a line says that older ones can be missing.
 - **Cache**: TAF and METAR 10 minutes, station details 24 hours, hazard feeds and PIREPs 5 minutes, the feeds whole for

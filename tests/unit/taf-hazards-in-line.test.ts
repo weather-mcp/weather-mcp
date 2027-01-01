@@ -54,7 +54,7 @@ describe('weather of a TAF group', () => {
     ['29006KT CAVOK RMK RASN', 'RASN', undefined],
     ['29006KT CAVOK RMK TEMPO SN', 'SN', undefined],
     ['CAVOK RMK: SN', 'SN', undefined],
-    ['CAVOK (RMK SN)', 'SN', undefined],
+    ['CAVOK (RMK SN )', 'SN', undefined],
     ['CAVOK RMK:SN FM010600 SN', 'SN', undefined],
     ['CAVOK RMK: SN', '', undefined],
     ['CAVOK= SN', '', undefined],
@@ -170,8 +170,49 @@ describe('weather of a TAF group', () => {
         expect(read(`${head} 0106/0212 -RASN AMD NOT SKED`, row(hour(1, 6), hour(2, 12), null, '-RA -SN'))).toEqual(['-RASN']);
       });
 
-      it.each(['TAF CNL', 'TAF KTST 010520Z NIL', 'TAF AMD KTST 010520Z 0106/0212 CNL', 'TAF RMK SN'])('no weather from %s', text => {
+      it.each(['TAF CNL', 'TAF KTST 010520Z NIL', 'TAF AMD KTST 010520Z 0106/0212 CNL', 'TAF RMK SN',
+        'TAF KTST 010520Z AMD NOT SKED SN', 'TAF KTST AMD NOT SKED SN', 'TAF AMD NOT SKED SN', 'TAF KTST 010520Z AMD', 'TAF KTST 010520Z LAST NO AMDS SN', 'TAF LAST NO AMDS SN'])('no weather from %s', text => {
         expect(read(text, first('SN'))).toEqual([undefined]);
+      });
+    });
+
+    describe('a forecast is certain only when nothing about it is missing or damaged', () => {
+      const whole = 'TAF KTST 010520Z 0106/0212 -RASN FM011200 CAVOK';
+      const rows = (more: Record<string, unknown> = {}, other: Record<string, unknown> = {}) =>
+        [{ ...first('-RA -SN'), ...more }, { ...row(hour(1, 12), hour(2, 12), 'FM', null), ...other }] as TafForecastGroup[];
+
+      it('this one is', () => {
+        expect(read(whole, ...rows())).toEqual(['-RASN', undefined]);
+      });
+
+      it.each([
+        '0106/0212 -RASN FM011200 CAVOK', 'TAF 0106/0212 -RASN FM011200 CAVOK', 'TAF KTST 0106/0212 -RASN FM011200 CAVOK', 'TAF 010520Z 0106/0212 -RASN FM011200 CAVOK',
+        'KTST 0520Z 0106/0212 -RASN FM011200 CAVOK', 'TAF 010520Z KTST 0106/0212 -RASN FM011200 CAVOK', 'TAF KTST 010520Z -RASN FM011200 CAVOK'
+      ])('no station, issue time or period: %s', text => {
+        expect(read(text, ...rows())).toEqual([undefined, undefined]);
+        expect(read(text, ...rows({ wxString: '-RASN' }))).toEqual(['-RASN', undefined]);
+      });
+
+      it.each([
+        ['fcstChange', 9], ['fcstChange', { toString: null }], ['fcstChange', ['FM']], ['probability', '30'], ['probability', { toString: null }], ['probability', []],
+        ['timeBec', '1'], ['timeBec', { toString: null }], ['wxString', 9999], ['wxString', { toString: null }], ['wxString', ['-RASN']], ['wxString', true]
+      ])('a field of another type: %s %j', (field, value) => {
+        const other = field === 'wxString' ? {} : { wxString: '-RASN' };
+        expect(read(whole, ...rows({}, { [field]: value }))).toEqual([undefined, undefined]);
+        expect(read(`${whole} 9999 GRID`, ...rows({ ...other, [field]: value }))).toEqual([field === 'wxString' ? undefined : '-RASN', undefined]);
+      });
+
+      it.each([['no start', { timeFrom: null }], ['an end that is text', { timeTo: '1' }], ['no object', null]])('a row with %s is skipped', (_, bad) => {
+        const extra = (bad === null ? null : { ...first('BR'), ...bad }) as TafForecastGroup;
+        expect(read(whole, ...rows(), extra)).toEqual([undefined, undefined]);
+      });
+
+      it('a row behind the limit is cut', () => {
+        const tempos = (count: number) => Array.from({ length: count }, () => row(hour(1, 7), hour(1, 9), 'TEMPO', 'BR'));
+        const text = `TAF KTST 010520Z 0106/0212 -RASN${' TEMPO 0107/0109 BR'.repeat(39)}`;
+        expect(read(text, first('-RA -SN'), ...tempos(39))[0]).toBe('-RASN');
+        expect(read(text, first('-RA -SN'), ...tempos(39), first('-RA -SN'))[0]).toBeUndefined();
+        expect(read(`${text} TEMPO 0107/0109 BR`, first('-RA -SN'), ...tempos(40))[0]).toBeUndefined();
       });
     });
 
@@ -220,6 +261,20 @@ describe('wind shear and storm clouds of a TAF group', () => {
     expect(tempo).toContain('cumulonimbus (BKN, 3,000 ft)');
     expect(tempo).not.toContain('towering');
     expect(from).not.toMatch(/towering|cumulonimbus/);
+  });
+
+  it.each([['TEMPO'], [9], [{ toString: null }], [['FM']]])('change %j is not called Initial', change => {
+    const [line] = lines('29006KT SCT020', { fcstChange: change as string });
+    expect(line).toContain(change === 'TEMPO' ? ', TEMPO (temporary): wind' : ', change type not stated: wind');
+  });
+
+  it.each([
+    ['a layer with no cover', [{ cover: null, base: 300 }], null], ['a cover that is a number', [{ cover: 8, base: 300 }], null],
+    ['a layer that is no object', [7], null], ['one damaged layer of two', [{ cover: 'SCT', base: 2000 }, null], null],
+    ['a vertical visibility that is text', [{ cover: 'SCT', base: 2000 }], '200']
+  ])('says nothing about a ceiling with %s', (_, layers, vertVis) => {
+    const [line] = lines('29006KT', { clouds: layers as never, vertVis: vertVis as never });
+    expect(line).toBe('- 2027-01-01 06:00Z to 12:00Z, Initial: wind 290° at 6 kt');
   });
 
   it('prints no cover that is not a known code', () => {
