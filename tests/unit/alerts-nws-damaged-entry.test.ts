@@ -156,7 +156,7 @@ describe('get_alerts with a damaged entry beside a warning', () => {
     ['Update', '⚠️ **1 active alert found**\n\n🟠 **Weather alert (type not given)** (update)\n\n---\n'],
     [
       'Cancel',
-      '⚠️ **1 active alert found**\n\n✖️ **Weather alert (type not given)** — cancelled\n\n' +
+      'ℹ️ **Every alert message for this location is a cancellation (1 message).** *It is listed below. This is not an all-clear.*\n\n✖️ **Weather alert (type not given)** — cancelled\n\n' +
         '*This NWS message cancels the alert. It is no longer in effect.*\n\n---\n'
     ]
   ])('a message of type %s with no event has a title', async (messageType, expected) => {

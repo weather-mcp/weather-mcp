@@ -51,6 +51,7 @@ import type {
   JmaWarningKind
 } from '../types/jma.js';
 import { XML_REFERENCE_DECODER } from './capParse.js';
+import { jmaSetAsideReason } from './jmaBulletin.js';
 
 /**
  * Maximum accepted byte size of the Atom index.
@@ -325,6 +326,11 @@ function parseKind(raw: RawRecord): JmaWarningKind {
   if (code !== undefined) kind.code = code;
   if (status !== undefined) kind.status = status;
   if (condition !== undefined) kind.condition = condition;
+  const notes = [...asRecordArray(raw['Addition']), ...asRecordArray(raw['Attention'])]
+    .flatMap(({ Note: note }) => (Array.isArray(note) ? (note as unknown[]) : [note]))
+    .map(textValue)
+    .filter(note => note !== undefined);
+  if (notes.length > 0) kind.notes = notes;
   return kind;
 }
 
@@ -384,6 +390,27 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
 
   const control = isPlainObject(reportRecord['Control']) ? reportRecord['Control'] : undefined;
   const head = isPlainObject(reportRecord['Head']) ? reportRecord['Head'] : undefined;
+  const reportDateTime = head ? textValue(head['ReportDateTime']) : undefined;
+  const publishingOffice = control ? textValue(control['PublishingOffice']) : undefined;
+  const title = head ? textValue(head['Title']) : undefined;
+  const infoType = head ? textValue(head['InfoType']) : undefined;
+  const controlStatus = control ? textValue(control['Status']) : undefined;
+  const headlines = head ? asRecordArray(head['Headline']) : [];
+  const headlineText = headlines.map(({ Text: text }) => textValue(text)).find(text => text !== undefined);
+  const document: JmaWarningDocument = {
+    ...(reportDateTime !== undefined && { reportDateTime }),
+    ...(publishingOffice !== undefined && { publishingOffice }),
+    ...(title !== undefined && { title }),
+    ...(infoType !== undefined && { infoType }),
+    ...(controlStatus !== undefined && { controlStatus }),
+    ...(headlineText !== undefined && { headlineText }),
+    areas: []
+  };
+  // A cancellation can come without a warning block, and nobody may read the warnings of such a bulletin.
+  if (jmaSetAsideReason(document) !== undefined) {
+    return document;
+  }
+
   const body = reportRecord['Body'];
   if (!isPlainObject(body)) {
     throw new Error('JMA warning document is missing its body');
@@ -438,14 +465,10 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
     areas.push(area);
   }
 
-  const document: JmaWarningDocument = { areas };
-  const reportDateTime = head ? textValue(head['ReportDateTime']) : undefined;
-  const publishingOffice = control ? textValue(control['PublishingOffice']) : undefined;
-  const title = head ? textValue(head['Title']) : undefined;
-  const infoType = head ? textValue(head['InfoType']) : undefined;
-  if (reportDateTime !== undefined) document.reportDateTime = reportDateTime;
-  if (publishingOffice !== undefined) document.publishingOffice = publishingOffice;
-  if (title !== undefined) document.title = title;
-  if (infoType !== undefined) document.infoType = infoType;
+  const notices = (Array.isArray(body['Notice']) ? (body['Notice'] as unknown[]) : [body['Notice']])
+    .map(textValue)
+    .filter(text => text !== undefined);
+  if (notices.length > 0) document.noticeText = notices.join('\n');
+  document.areas = areas;
   return document;
 }

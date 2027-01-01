@@ -68,9 +68,9 @@ describe('NWS', () => {
       '⚠️ **2 active alerts found**'],
     ['a message that ends before the hazard begins', [alert(LATER, { expires: '2026-12-31T13:00:00.500-07:00' })], '⚠️ **1 active alert found** (it begins later)'],
     ['no end, and an end that is no date', [alert(LATER, { ends: null }), alert(LATER, { ends: 'soon' })], '⚠️ **2 active alerts found** (all of them begin later)'],
-    ['a later cancellation and a later test are not named, and the count is as before',
+    ['a later cancellation and a later test are not named as later, and are counted apart',
       [alert(BEGUN), alert(LATER, { messageType: 'Cancel' }), alert(LATER, { status: 'Test' })],
-      '⚠️ **2 active alerts found**, and 1 message marked Test that is not a real alert'],
+      '⚠️ **1 active alert found**, and 1 cancelled, and 1 message marked Test that is not a real alert'],
   ])('%s', async (_label, alerts, line) => {
     expect(headlineOf(await nws(alerts))).toEqual([line]);
   });

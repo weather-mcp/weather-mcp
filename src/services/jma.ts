@@ -74,6 +74,7 @@ import {
   parseJmaIndex,
   parseJmaWarningDocument
 } from '../utils/jmaParse.js';
+import { jmaSetAsideReason } from '../utils/jmaBulletin.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import type { JmaIndexEntry, JmaIndexResult, JmaWarningDocument } from '../types/jma.js';
@@ -121,6 +122,9 @@ const INDEX_FRESHNESS_MS = CacheConfig.ttl.alerts;
  */
 export const JMA_INDEX_STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
+/** How many bulletins of one office are read, the newest first, to find one that is no drill, test or cancellation. */
+export const JMA_MAX_BULLETINS_TRIED = 4;
+
 /** What the index cache entry holds: the parse, its validator, and when it was last confirmed current. */
 interface CachedIndex {
   result: JmaIndexResult;
@@ -143,6 +147,11 @@ export interface JmaWarningsResult {
    * unknown, and the renderer discloses that rather than reporting no warnings.
    */
   document?: JmaWarningDocument;
+  /**
+   * Why each newer bulletin of the office was not used, the newest first (`jmaSetAsideReason`). Absent when none was.
+   * With it no answer is an all-clear, also not one from the older bulletin.
+   */
+  setAside?: string[];
   /** URL the document came from, for attribution and diagnostics. */
   documentUrl?: string;
   /** `<updated>` of the chosen entry, as published. */
@@ -483,7 +492,7 @@ export class JmaService {
    * The newest VPWW53 warning document for one office.
    *
    * Index entries are newest-first, so the first match per office is the
-   * current one.
+   * current one, unless it is a drill, a test or a cancellation.
    */
   async getWarnings(officeCode: string): Promise<JmaWarningsResult> {
     const index = await this.getIndex();
@@ -492,7 +501,7 @@ export class JmaService {
       entry => entry.infoType === JMA_WARNING_INFO_TYPE
     );
     const newest = warningEntries[0];
-    const forOffice = warningEntries.find(entry => entry.officeCode === officeCode);
+    const forOffice = warningEntries.filter(entry => entry.officeCode === officeCode);
 
     // A missing or unparseable `<updated>` is NOT evidence of freshness. The
     // staleness check is the one positive control against a feed that answers
@@ -515,16 +524,32 @@ export class JmaService {
 
     // No entry for this office. Not an all-clear — every office publishes
     // VPWW53 continuously, so this means the answer is unknown.
-    if (!forOffice) {
+    if (forOffice.length === 0) {
       return base;
     }
 
-    const document = await this.getDocument(forOffice.documentUrl);
-    return {
-      ...base,
-      document,
-      documentUrl: forOffice.documentUrl,
-      ...(forOffice.updated ? { documentUpdated: forOffice.updated } : {})
-    };
+    // A drill, a test or a cancelled bulletin is not the state of the area, so the one before it answers. The entries
+    // come from the index already read, one after the other, and all requests share the budget of the tool call.
+    const setAside: string[] = [];
+    for (const entry of forOffice.slice(0, JMA_MAX_BULLETINS_TRIED)) {
+      const document = await this.getDocument(entry.documentUrl);
+      const reason = jmaSetAsideReason(document);
+      if (reason === undefined) {
+        return {
+          ...base,
+          document,
+          documentUrl: entry.documentUrl,
+          ...(entry.updated ? { documentUpdated: entry.updated } : {}),
+          ...(setAside.length > 0 ? { setAside } : {})
+        };
+      }
+      setAside.push(reason);
+    }
+    logger.warn('No usable JMA bulletin: the newest ones are drills, tests or cancelled', {
+      service: 'JMA',
+      tried: setAside.length,
+      securityEvent: true
+    });
+    return { ...base, setAside };
   }
 }

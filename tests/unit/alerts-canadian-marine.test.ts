@@ -263,12 +263,15 @@ async function call(c: Call): Promise<{ text: string; result: Awaited<ReturnType
 }
 
 beforeEach(() => {
+  // The day of the recorded pages: an older page shows nothing about now.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T23:59:00Z') });
   vi.spyOn(logger, 'info').mockImplementation(() => {});
   vi.spyOn(logger, 'warn').mockImplementation(() => {});
   vi.spyOn(logger, 'debug').mockImplementation(() => {});
   vi.spyOn(logger, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -488,8 +491,10 @@ const BEAUFORT_SECTION =
   `\n${MARINE_HEAD}\n\n` +
   '### Tuktoyaktuk\n\n' +
   "No marine warning is in effect for Tuktoyaktuk on Environment Canada's marine page (updated 2026-12-17 12:50 PM UTC).\n\n" +
+  'Environment Canada says on that page: Forecasts are unavailable until further request.\n\n' +
   '### Mackenzie\n\n' +
   "No marine warning is in effect for Mackenzie on Environment Canada's marine page (updated 2026-12-17 12:50 PM UTC).\n\n" +
+  'Environment Canada says on that page: Forecasts are unavailable until further request.\n\n' +
   `${MARINE_ATTR}\n`;
 
 describe('70.50, -135.00 (Beaufort Sea, in the Alaska box): the NOAA arm with NWS out of bounds', () => {

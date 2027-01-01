@@ -40,6 +40,7 @@ import {
   formatCriticalAlertBanner,
   formatNwsTestNotice,
   isCriticalAlertBanner,
+  isOverAlert,
   selectCriticalAlert,
   type CriticalAlertCandidate,
 } from '../utils/criticalAlert.js';
@@ -169,9 +170,11 @@ export async function resolveCriticalAlertBanner(
     // `properties` is required on the documented shape but a third-party
     // response may omit it, so the map tolerates a feature without one rather
     // than throwing inside a garnish path.
-    const candidates: CriticalAlertCandidate[] = features.map(
-      (feature) => (feature?.properties ?? {}) as CriticalAlertCandidate
-    );
+    // A list that is kept for some minutes can hold an alert that has ended since.
+    const nowMs = Date.now();
+    const candidates: CriticalAlertCandidate[] = features
+      .map((feature) => (feature?.properties ?? {}) as CriticalAlertCandidate)
+      .filter((candidate) => !isOverAlert(candidate, nowMs));
 
     const real = candidates.filter((candidate) => nwsTestStatus(candidate) === undefined);
     const critical = selectCriticalAlert(real);

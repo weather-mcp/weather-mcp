@@ -52,6 +52,38 @@ export function isForPointZone(alert: GeoMetAlertFeature, latitude: number, long
   return polygonsContain(latitude, longitude, readPolygons(alert.geometry));
 }
 
+/** Whether the alert counts as one for the point: its area holds the point, or cannot be read. */
+function countsForPoint(alert: GeoMetAlertFeature, latitude: number, longitude: number): boolean {
+  const polygons = readPolygons(alert.geometry);
+  return polygons.length === 0 || polygonsContain(latitude, longitude, polygons);
+}
+
+/** The same alerts, those for the point first. Each group keeps its order. */
+export function geoMetPointFirst(
+  alerts: readonly GeoMetAlertFeature[],
+  latitude: number,
+  longitude: number
+): GeoMetAlertFeature[] {
+  const here = (alert: GeoMetAlertFeature): boolean => countsForPoint(alert, latitude, longitude);
+  return [...alerts.filter(here), ...alerts.filter(alert => !here(alert))];
+}
+
+/**
+ * The count above a list that is not empty. GeoMet is asked for a box of 0.25° around the point, so the list can hold
+ * alerts of neighbouring zones; they are counted apart. With none for the point the line speaks only of what was found,
+ * because the list can be cut, and it is no all-clear.
+ */
+export function geoMetCountLine(alerts: readonly GeoMetAlertFeature[], latitude: number, longitude: number): string {
+  const here = alerts.filter(alert => countsForPoint(alert, latitude, longitude)).length;
+  const near = alerts.length - here;
+  const plural = (count: number): string => (count > 1 ? 's' : '');
+  if (near === 0) return `⚠️ **${here} active alert${plural(here)} found**`;
+  const areas = near > 1 ? 'areas' : 'an area';
+  return here === 0
+    ? `⚠️ **${near} active alert${plural(near)} found for ${areas} within about 25 km, ${near > 1 ? 'none of them' : 'not'} for this point**`
+    : `⚠️ **${here} active alert${plural(here)} for this point, and ${near} for ${areas} within about 25 km**`;
+}
+
 /**
  * The order of type and then time that a list shown whole has. It is kept as it was, with its lenient reading of both
  * fields, because an answer that is not cut must not change. Two rows with a time that cannot be read stay as they stand.

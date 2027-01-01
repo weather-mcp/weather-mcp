@@ -52,11 +52,11 @@ async function summaryAlerts(
 
 describe('get_weather_summary: NWS cancellations (G19)', () => {
   for (const extra of [{}, { detail: 'standard' }, { detail: 'full' }]) {
-    it(`labels the cancellation, sorts it after the live alert, keeps the active header (${JSON.stringify(extra)})`, async () => {
+    it(`labels the cancellation, sorts it after the live alert, counts it apart (${JSON.stringify(extra)})`, async () => {
       const { text, getAlerts } = await summaryAlerts([JEFFERSON_CANCEL, GALE_ALERT], extra);
 
       expect(getAlerts).toHaveBeenCalledWith(US_POINT.latitude, US_POINT.longitude, true);
-      expect(text).toContain('\n\n⚠️ **2 active alerts found**\n\n🟡 **Gale Warning**\n');
+      expect(text).toContain('\n\n⚠️ **1 active alert found**, and 1 cancelled\n\n🟡 **Gale Warning**\n');
       expect(text).not.toContain('cancelled)');
       expect(text).toContain(CANCEL_OPENING);
       expect(text).not.toContain('🟠 **High Wind Watch**');

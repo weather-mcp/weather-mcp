@@ -130,15 +130,17 @@ import type { KeptDocument, KeptSelection, NationalCapFeed, NationalCapResult, N
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
-import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetLeftOut, isForPointZone, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
+import { geoMetAlertType, geoMetByColourThenType, geoMetColourCounts, geoMetCountLine, geoMetLeftOut, geoMetPointFirst, isForPointZone, selectGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { distanceToRingAcrossAntimeridianKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
 import {
   classifyJmaTier,
   glossJmaCondition,
+  glossJmaNote,
   glossJmaWarningName
 } from '../utils/jmaWarningNames.js';
+import { jmaSetAsideLine, jmaUrgentWarningBlock, namesJmaUrgentWarning } from '../utils/jmaBulletin.js';
 import type { JmaWarningArea, JmaWarningKind } from '../types/jma.js';
 import {
   resolveLocationAsync,
@@ -219,6 +221,7 @@ import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import { isReadableNwsAlert } from '../utils/nwsAlertList.js';
 import {
+  nwsOnlyCancelledLine,
   nwsOnlyTestsLine,
   nwsTestCountClause,
   nwsTestStatus,
@@ -824,12 +827,16 @@ async function handleNoaaAlerts(
     if (realCount === 0) {
       // Only marked messages: not "0 alerts", and never the ✅ of the empty answer.
       output += `${nwsOnlyTestsLine(markedStatuses, unreadable > 0)}\n\n`;
+    } else if (active_only && realCount === cancelledCount) {
+      output += `${nwsOnlyCancelledLine(cancelledCount, unreadable > 0)}${testClause}\n\n`;
     } else if (active_only) {
+      const activeCount = realCount - cancelledCount;
+      const cancelledClause = cancelledCount === 0 ? '' : `, and ${cancelledCount} cancelled`;
       // The end of the hazard, never `expires`: a message can end before its hazard begins.
       const spans = alerts
         .filter((_alert, index) => testStatuses[index] === undefined && labels[index] !== 'cancel')
         .map(({ properties }) => ({ start: properties.onset, end: properties.ends }));
-      output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${beginLaterClause(spans, realCount, Date.now())}${testClause}\n\n`;
+      output += `⚠️ **${activeCount} active alert${activeCount > 1 ? 's' : ''} found**${beginLaterClause(spans, activeCount, Date.now())}${cancelledClause}${testClause}\n\n`;
     } else {
       output += `⚠️ **${realCount} alert${realCount > 1 ? 's' : ''} found**`;
       output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : '';
@@ -3728,11 +3735,11 @@ async function handleNationalCapAlerts(
 
 
 /**
- * JMA's three tiers, in the order a reader should see them. `解除` (lifted) is
+ * JMA's four tiers, in the order a reader should see them. `解除` (lifted) is
  * not a tier — a lifted kind is not an active warning at all and never reaches
  * this ranking.
  */
-const JMA_TIER_RANK: Record<string, number> = { emergency: 0, warning: 1, advisory: 2 };
+const JMA_TIER_RANK: Record<string, number> = { emergency: 0, urgent: 1, warning: 2, advisory: 3 };
 
 /**
  * Statuses that mean a kind is **not in force**.
@@ -3786,15 +3793,16 @@ interface JmaRenderableKind {
 
 const JMA_TIER_LABEL: Record<string, string> = {
   emergency: 'Emergency Warning',
+  urgent: 'Urgent Warning',
   warning: 'Warning',
   advisory: 'Advisory'
 };
 
 /** Rank of a `JMA_TIER_LABEL` word for the remainder line; lower is more severe. Read by own key. */
-const JMA_LABEL_RANK: Record<string, number> = { 'Emergency Warning': 0, 'Warning': 1, 'Advisory': 2 };
+const JMA_LABEL_RANK: Record<string, number> = { 'Emergency Warning': 0, 'Urgent Warning': 1, 'Warning': 2, 'Advisory': 3 };
 
 function jmaSeverityRank(severity: string): number {
-  return Object.prototype.hasOwnProperty.call(JMA_LABEL_RANK, severity) ? JMA_LABEL_RANK[severity] : 3;
+  return Object.prototype.hasOwnProperty.call(JMA_LABEL_RANK, severity) ? JMA_LABEL_RANK[severity] : 4;
 }
 
 function toRenderable(kind: JmaWarningKind): JmaRenderableKind {
@@ -3805,7 +3813,7 @@ function toRenderable(kind: JmaWarningKind): JmaRenderableKind {
 function byJmaTier(a: JmaRenderableKind, b: JmaRenderableKind): number {
   const rank = (r: JmaRenderableKind): number => {
     const tier = r.kind.name ? classifyJmaTier(r.kind.name) : undefined;
-    return tier ? JMA_TIER_RANK[tier] : 3;
+    return tier ? JMA_TIER_RANK[tier] : 4;
   };
   return rank(a) - rank(b);
 }
@@ -3830,6 +3838,13 @@ function renderJmaKind(kind: JmaWarningKind, detail: Detail): string {
     output += conditionGloss
       ? `- **For:** ${condition} (${conditionGloss})\n`
       : `- **For:** ${condition}\n`;
+  }
+  const notes = (kind.notes ?? []).map(note => {
+    const noteGloss = glossJmaNote(note);
+    return noteGloss ? `${singleLineText(note)} (${noteGloss})` : singleLineText(note);
+  }).filter(note => note !== undefined);
+  if (notes.length > 0) {
+    output += `- **Notes:** ${notes.join(', ')}\n`;
   }
   // At `full`, every status shows. At `standard`, only a status that is *not*
   // one of the two plain in-force values does — so a downgrade, or a status
@@ -3953,6 +3968,9 @@ async function handleJmaAlerts(
     output += `⚠️ *The JMA feed's most recent bulletin carries no readable timestamp, so how current this is could not be checked — this is not an all-clear.*\n\n`;
   }
 
+  const setAside = result.setAside ?? [];
+  output += jmaSetAsideLine(setAside, result.document !== undefined);
+
   // Which of the caveats above, if any, contradict a ✅.
   //
   // A caveat saying "this may not be the current picture" and a ✅ saying "no
@@ -3966,16 +3984,20 @@ async function handleJmaAlerts(
   // is, because an entry whose filename could not be read might be exactly that.
   // An area whose own warning entries could not all be read is unconfirmed for
   // that area only (`areaUnconfirmed`, below), never for the whole bulletin.
-  const unconfirmed = result.indexStale || result.indexClockUnknown || result.indexUnparsedEntries > 0;
+  const unconfirmed = result.indexStale || result.indexClockUnknown || result.indexUnparsedEntries > 0 || setAside.length > 0;
 
   // State 3. Every office publishes this bulletin type continuously, so an
   // office with no entry means the answer is unknown rather than negative.
   if (!result.document) {
     output += `ℹ️ **No current JMA warning bulletin was found for ${label}.**\n\n`;
-    output += `*The Japan Meteorological Agency publishes warnings for this area, but no current bulletin for it appeared in the feed, so its status could not be confirmed — this is not an all-clear.*\n\n`;
+    output += `*The Japan Meteorological Agency publishes warnings for this area, but no current bulletin for it ${setAside.length > 0 ? 'that could be used ' : ''}appeared in the feed, so its status could not be confirmed — this is not an all-clear.*\n\n`;
     output += jmaAttribution();
     return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
   }
+
+  // Above every branch below: the level stands in the texts of the bulletin only, and speaks for the whole area of the office.
+  output += jmaUrgentWarningBlock(result.document);
+  const urgentNamed = namesJmaUrgentWarning(result.document);
 
   const office = singleLineText(result.document.publishingOffice) ?? 'the Japan Meteorological Agency';
   const matchedArea: JmaWarningArea | undefined = result.document.areas.find(
@@ -4000,7 +4022,7 @@ async function handleJmaAlerts(
   if (unreadHere > 0) {
     output += `*Note: ${unreadHere} warning entr${unreadHere > 1 ? 'ies' : 'y'} for ${label} in this bulletin could not be read and ${unreadHere > 1 ? 'are' : 'is'} not shown.*\n\n`;
   }
-  const areaUnconfirmed = unconfirmed || unreadHere > 0;
+  const areaUnconfirmed = unconfirmed || unreadHere > 0 || urgentNamed;
 
   // `解除` means lifted. Rendering a lifted warning as active is a fabricated
   // warning — the mirror image of a fabricated all-clear, and just as wrong.
@@ -4035,7 +4057,7 @@ async function handleJmaAlerts(
     // current picture. No ✅: an all-clear that its own output contradicts is
     // worse than no answer.
     output += `ℹ️ **No warnings are in force for ${label} in the bulletin that could be read.**\n\n`;
-    output += `*The bulletin from ${office}${issuedPhrase} carries nothing for this area, but the caveat above means it may not be the current picture, so this could not be confirmed — this is not an all-clear.*\n\n`;
+    output += `*The bulletin from ${office}${issuedPhrase} carries nothing for this area, but ${urgentNamed ? 'the text above names a higher level in the area of this office' : 'the caveat above means it may not be the current picture'}, so this could not be confirmed — this is not an all-clear.*\n\n`;
   } else if (activeKinds.length === 0) {
     // An honest empty: the bulletin was fetched, it names this area, the area
     // carries nothing in force, and nothing above casts doubt on the feed.
@@ -4518,7 +4540,7 @@ async function handleGeoMetAlerts(
       output += `✅ **No active weather alerts for this area.**\n\n`;
     }
   } else {
-    output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    output += `${geoMetCountLine(alerts, resolved.latitude, resolved.longitude)}\n\n`;
     if (incomplete) {
       output += geoMetIncompleteNoteText(incomplete);
     }
@@ -4558,7 +4580,7 @@ async function handleGeoMetAlerts(
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
       const { shown, kept, leftOut } = selectGeoMetAlerts(alerts, resolved.latitude, resolved.longitude, cap);
 
-      output += shown.map(renderGeoMetAlert).join('');
+      output += geoMetPointFirst(shown, resolved.latitude, resolved.longitude).map(renderGeoMetAlert).join('');
       if (kept.length > 0) {
         output += `**More alerts:**\n\n${kept.map(renderGeoMetAlert).join('')}`;
       }

@@ -99,9 +99,12 @@ const resolve = (properties: Props[]): Promise<string> => resolveFeatures(proper
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  // Before the end of every message here: one that is over gives no banner and no notice.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T10:00:00-08:00') });
   warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

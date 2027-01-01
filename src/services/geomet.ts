@@ -38,6 +38,7 @@ import type {
   GeoMetMarineFeature,
   GeoMetAlertFeature,
   GeoMetAlertList,
+  GeoMetAlertProperties,
   GeoMetFeatureCollection,
   GeoMetIncompleteRead
 } from '../types/geomet.js';
@@ -272,22 +273,25 @@ function isEndedStatus(statusEn: unknown): boolean {
   return ENDED_STATUS_VALUES.has(statusEn.trim().toLowerCase());
 }
 
-/** True if a feature's `expiration_datetime` is a parseable timestamp in the past relative to `now`. */
-function isExpired(expirationDatetime: string | undefined, now: Date): boolean {
-  if (!expirationDatetime) {
-    return false;
-  }
-  const expiry = new Date(expirationDatetime);
-  if (isNaN(expiry.getTime())) {
-    return false;
-  }
-  return expiry.getTime() <= now.getTime();
+/** True if a time is a parseable timestamp in the past relative to `now`. */
+function isPast(time: string, now: Date): boolean {
+  const ms = new Date(time).getTime();
+  return !isNaN(ms) && ms <= now.getTime();
+}
+
+/**
+ * True when the message and its event have both ended. `expiration_datetime` is the end of the message, which can be
+ * hours before the end of the event, and Environment Canada can renew it late. An event end that cannot be read keeps
+ * the alert; where none is given, the message end decides alone.
+ */
+function isExpired({ expiration_datetime: message, event_end_datetime: event }: GeoMetAlertProperties, now: Date): boolean {
+  return Boolean(message) && isPast(message as string, now) && (!event || isPast(event, now));
 }
 
 /**
  * Filter a raw feature list down to alerts that are still active: drops
- * features whose `status_en` means ended/expired, and features whose
- * `expiration_datetime` is in the past. Pure function, no I/O — applied on
+ * features whose `status_en` means ended/expired, and features whose message
+ * and event are both past (`isExpired`). Pure function, no I/O — applied on
  * every `getAlerts` return (fresh fetch or cache hit) so a cached entry
  * never serves a just-expired alert.
  */
@@ -300,7 +304,7 @@ export function filterActiveGeoMetAlerts(
     if (isEndedStatus(props.status_en)) {
       return false;
     }
-    if (isExpired(props.expiration_datetime, now)) {
+    if (isExpired(props, now)) {
       return false;
     }
     return true;

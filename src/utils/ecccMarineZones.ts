@@ -26,6 +26,15 @@ import type { GeoMetMarineFeature } from '../types/geomet.js';
 /** The kilometres from a zone's outline within which it still applies to the point. */
 export const MARINE_ZONE_MATCH_KM = 10;
 
+/**
+ * From this age on, a zone's page with no warning says nothing about now. A project limit: on 2027-01-01 188 of the 204
+ * zones were from that day, and the other 16 up to 4 months old, most of them closed for the season.
+ */
+export const MARINE_PAGE_OLD_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** How many different status texts of one zone are printed. */
+const MAX_STATUS_STATEMENTS = 6;
+
 const CANADIAN_WATERS_MIN_LAT = 41;
 const CANADIAN_WATERS_MAX_LAT = 84;
 const CANADIAN_WATERS_MIN_LON = -141;
@@ -63,8 +72,12 @@ export interface MatchedMarineZone {
   distanceKm: number;
   /** `YYYY-MM-DD HH:MM UTC`, always the 24-hour clock (`formatMarineSection` prints it in the form that is set), or `undefined` when the feed gave no usable instant (I9). */
   updated: string | undefined;
+  /** The same instant in milliseconds, for the age of the page at each answer. */
+  updatedMs: number | undefined;
   /** Parts that hold at least one event that is not ended, in feed order. */
   parts: MarinePart[];
+  /** What the page says of its own forecasts, such as `Forecasts have ended for the season.`; empty when it says nothing. */
+  statements: string[];
 }
 
 export type MarineReadResult = { ok: true; zones: MatchedMarineZone[] } | { ok: false };
@@ -183,17 +196,34 @@ function readParts(warnings: unknown, zoneName: string): MarinePart[] {
 const OFFSET_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /**
- * `YYYY-MM-DD HH:MM UTC` for an ISO string that carries `Z` or a numeric offset and parses; `undefined`
+ * The status texts of the zone's forecasts. One text for the whole zone stands alone; where the parts differ, each text
+ * has the name of its part.
+ */
+function readStatements(regularForecast: unknown): string[] {
+  if (!isRecord(regularForecast) || !Array.isArray(regularForecast.locations)) return [];
+  const read = (regularForecast.locations as unknown[]).filter(isRecord).map((location) => ({
+    name: englishText(location.name),
+    text: englishText(location.statusStatement)
+  }));
+  const shared = read.every(({ text }) => text === read[0].text);
+  const texts = read.flatMap(({ name, text }) =>
+    text === undefined ? [] : [shared || name === undefined ? text : `${name}: ${text}`]);
+  return [...new Set(texts)].slice(0, MAX_STATUS_STATEMENTS);
+}
+
+/**
+ * The instant of an ISO string that carries `Z` or a numeric offset and parses; `undefined`
  * otherwise. A naive time is not a UTC time, and is never read in the server's zone (G162, I9).
  */
-function readUpdated(value: unknown): string | undefined {
+function readUpdated(value: unknown): number | undefined {
   if (typeof value !== 'string' || !OFFSET_INSTANT.test(value)) return undefined;
   // `Date.parse` reads 29 February 2026 as 1 March (G355).
   if (!isCalendarDate(value.slice(0, 10))) return undefined;
   const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) return undefined;
-  return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return Number.isFinite(ms) ? ms : undefined;
 }
+
+const utcText = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 /**
  * The zones that apply to the point, nearest first (feed order on a tie), each with the events not
@@ -214,13 +244,16 @@ export function matchMarineZones(
     const properties = isRecord(feature.properties) ? feature.properties : {};
     const area = isRecord(properties.area) ? properties.area : undefined;
     const name = englishText(area?.value) ?? UNNAMED_ZONE;
+    const updatedMs = readUpdated(properties.lastUpdated);
     matched.push({
       order,
       zone: {
         name,
         distanceKm,
-        updated: readUpdated(properties.lastUpdated),
-        parts: readParts(properties.warnings, name)
+        updated: updatedMs === undefined ? undefined : utcText(updatedMs),
+        updatedMs,
+        parts: readParts(properties.warnings, name),
+        statements: readStatements(properties.regularForecast)
       }
     });
   });
@@ -253,7 +286,23 @@ function statusSuffix(status: MarineEventStatus): string {
   return ` (status: ${status.other})`;
 }
 
-function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
+/** The lines for a zone with no warning on its page. Only a page of the last day shows that none is in effect. */
+function noWarningLines(zone: MatchedMarineZone, updated: string | undefined, nowMs: number): string[] {
+  const { name, updatedMs } = zone;
+  const isCurrent = updatedMs !== undefined && Math.abs(nowMs - updatedMs) <= MARINE_PAGE_OLD_AFTER_MS;
+  const page = `Environment Canada's marine page for ${name}`;
+  const unknown = 'so it does not show whether a marine warning is in effect now.';
+  return [
+    isCurrent
+      ? `No marine warning is in effect for ${name} on Environment Canada's marine page (updated ${updated}).`
+      : updated === undefined
+        ? `${page} has no readable update time, ${unknown}`
+        : `${page} was last updated ${updated}, ${unknown}`,
+    ...(zone.statements.length === 0 ? [] : [`Environment Canada says on that page: ${zone.statements.join(' / ')}`])
+  ];
+}
+
+function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat, nowMs: number): string {
   const updated = zone.updated?.replace(/\d{2}:\d{2}/, (time) => clockText(time, timeFormat));
   const lines: string[] = [`### ${zone.name}`];
   if (zone.distanceKm >= MARINE_ON_OUTLINE_KM) lines.push(MARINE_NEAR_OUTLINE);
@@ -261,8 +310,7 @@ function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
     part.events.map((event) => `- **${event.name}** — ${part.name}${statusSuffix(event.status)}`)
   );
   if (events.length === 0) {
-    const time = updated === undefined ? 'update time not published' : `updated ${updated}`;
-    lines.push(`No marine warning is in effect for ${zone.name} on Environment Canada's marine page (${time}).`);
+    lines.push(...noWarningLines(zone, updated, nowMs));
   } else {
     lines.push(events.join('\n'));
     lines.push(
@@ -280,12 +328,12 @@ function formatZone(zone: MatchedMarineZone, timeFormat: TimeFormat): string {
  */
 export function formatMarineSection(
   result: MarineReadResult,
-  options: { attribution: boolean; timeFormat: TimeFormat }
+  options: { attribution: boolean; timeFormat: TimeFormat; nowMs?: number }
 ): string {
   if (!hasMarineSection(result)) return '';
   const blocks: string[] = [MARINE_HEAD];
   if (result.ok) {
-    for (const zone of result.zones) blocks.push(formatZone(zone, options.timeFormat));
+    for (const zone of result.zones) blocks.push(formatZone(zone, options.timeFormat, options.nowMs ?? Date.now()));
   } else {
     blocks.push(MARINE_FAIL);
   }

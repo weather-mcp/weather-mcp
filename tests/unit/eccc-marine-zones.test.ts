@@ -257,7 +257,7 @@ describe('event status and names', () => {
   it('an ENDED-only zone says none in effect and never names the event', () => {
     const zone = zoneFor([gale({ en: ' ended ' }, { en: 'Storm warning' })]);
     expect(zone.parts).toEqual([]);
-    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h' });
+    const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false, timeFormat: '24h', nowMs: Date.parse('2026-12-17T19:00:00Z') });
     expect(text).toBe(
       `${MARINE_HEAD}\n\n### Test Zone\n\n` +
         "No marine warning is in effect for Test Zone on Environment Canada's marine page (updated 2026-12-17 18:05 UTC).\n\n"
@@ -367,7 +367,7 @@ describe('the update time (I9)', () => {
     );
     const none = matchMarineZones(50.5, -99.5, [square({ lastUpdated: null })]);
     expect(formatMarineSection({ ok: true, zones: none }, { attribution: false, timeFormat: '24h' })).toContain(
-      "No marine warning is in effect for Test Zone on Environment Canada's marine page (update time not published).\n\n"
+      "Environment Canada's marine page for Test Zone has no readable update time, so it does not show whether a marine warning is in effect now.\n\n"
     );
   });
 });
