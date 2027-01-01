@@ -211,6 +211,28 @@ describe('the readings', () => {
     expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:30:00Z'), metres: 5.95 });
   });
 
+  describe.each([['before', 18], ['after', 19]] as const)('a second height %s the one of Cancale at 04:55', (_name, at) => {
+    // 04:50 to 05:25: one height at seven other instants, 35 minutes long.
+    const lines = text('cancale-stuck').split('\n').slice(0, 25);
+    lines.splice(at, 0, '01/01/2027 04:55:00;6.000;1');
+
+    it('does not hide that the sensor stands still', () => {
+      expect(shomLevelNow(gauge('6438'), parseShomReadings(lines.join('\n')), NOW)).toBeNull();
+    });
+
+    it('gives the next value no change', () => {
+      const readings = parseShomReadings([...lines, '01/01/2027 06:25:00;5.95;1'].join('\n'));
+      expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:25:00Z'), metres: 5.95 });
+    });
+  });
+
+  it('gives one result for any order of the rows, also with three rows of one minute', () => {
+    const times: Array<[number, string]> = [[63, '3.00'], [63, '6.00'], [63, '3.00'], [20, '4.10'], [3, '4.00'], [3, '4.00']];
+    for (const rows of [times, [...times].reverse(), [...times.slice(1), ...times.slice(0, 1)]]) {
+      expect(shomLevelNow(BREST, answer(rows), NOW)).toEqual({ timeMs: NOW - 3 * MINUTE, metres: 4 });
+    }
+  });
+
   it.each<[string, unknown]>([
     ['the error page', '<!DOCTYPE html>\n<html></html>'],
     ['an empty body', ''],

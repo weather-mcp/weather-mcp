@@ -39,7 +39,7 @@ export const SHOM_MAX_AGE_MS = 3 * HOUR_MS;
 export const SHOM_WINDOW_MS = SHOM_MAX_AGE_MS + HOUR_MS;
 /** A reading stamped later than now plus this is refused (clock skew). */
 export const SHOM_FUTURE_SKEW_MS = 5 * MINUTE_MS;
-/** One value for this long, in at least `SHOM_STUCK_MIN_ROWS` rows, is a sensor that stands still. */
+/** One value for this long, at `SHOM_STUCK_MIN_ROWS` instants or more, is a sensor that stands still. */
 export const SHOM_STUCK_MS = 30 * MINUTE_MS;
 export const SHOM_STUCK_MIN_ROWS = 6;
 /** How far the row for the change may lie from one hour before the newest. */
@@ -316,25 +316,24 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
 }
 
 /**
- * The height of each instant that can be trusted, over the whole series: an instant with a row that has no height, or
- * with two heights, is out, and so is every row of a sensor that stood still. The level and the change both read it.
+ * The height of each instant that can be trusted, over the whole series; the level and the change both read it. The rows
+ * are first made one instant each, so their order says nothing. An instant with a row that has no height, or with two
+ * heights, is a hole: it has no height, and it neither ends the run of a sensor that stood still nor counts for it.
+ * Every instant of such a run is out.
  */
 function soundHeights(rows: ShomReadings['rows']): Map<number, number> {
-  const sound = new Map<number, number>();
-  const doubtful = new Set<number>();
+  const instants = new Map<number, number | undefined>();
   for (const { timeMs, metres } of rows) {
-    if (metres === undefined || (sound.get(timeMs) ?? metres) !== metres) doubtful.add(timeMs);
-    else sound.set(timeMs, metres);
+    instants.set(timeMs, !instants.has(timeMs) || instants.get(timeMs) === metres ? metres : undefined);
   }
-  // A row without a height does not end a run: the sensor still repeats its value after it.
-  const heights = rows.filter((row) => row.metres !== undefined);
+  const heights = [...instants].filter((instant): instant is [number, number] => instant[1] !== undefined);
+  const sound = new Map(heights);
   for (let start = 0, end = 0; start < heights.length; start = end) {
-    while (end < heights.length && heights[end]?.metres === heights[start]?.metres) end++;
-    const run = heights.slice(start, end);
-    const lasted = (run[run.length - 1]?.timeMs ?? 0) - (run[0]?.timeMs ?? 0);
-    if (run.length >= SHOM_STUCK_MIN_ROWS && lasted >= SHOM_STUCK_MS) run.forEach((row) => doubtful.add(row.timeMs));
+    while (end < heights.length && heights[end]?.[1] === heights[start]?.[1]) end++;
+    const times = heights.slice(start, end).map(([timeMs]) => timeMs);
+    const lasted = (times[times.length - 1] ?? 0) - (times[0] ?? 0);
+    if (times.length >= SHOM_STUCK_MIN_ROWS && lasted >= SHOM_STUCK_MS) times.forEach((timeMs) => sound.delete(timeMs));
   }
-  doubtful.forEach((timeMs) => sound.delete(timeMs));
   return sound;
 }
 
