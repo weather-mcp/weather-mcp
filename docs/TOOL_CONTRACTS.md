@@ -1083,7 +1083,7 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
     reading exists. A failed file drops its column.
 - **Smoke Forecast Near the Ground (NOAA model)**: garnish section before UV, in the contiguous US, Alaska and Hawaii.
   - A day with a missing hour and a later hour at the limit says `highest known … (hours missing)` and opens the section.
-    With a low known peak it is `not known`. A date with fewer than 6 hours left and one missing is not listed.
+    With a low known peak it is `not known`.
   - RAP model smoke about 8 m above the ground, now and the highest hour per local day (three at most), shown only from
     5 μg/m³ (project limit), from a run at most 30 h old. No band, no advice.
   - One NWS map-service request at 2 dp, 5 s cap, 6 s wait. A known non-`us` country makes no request.

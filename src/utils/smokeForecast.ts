@@ -254,7 +254,7 @@ export function formatSmokeSection(
   const runningMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const now = byTime.get(runningMs) ?? null;
   const listed = smokeDays(byTime, runningMs, lastMs, zone).filter(
-    (day) => day.hoursLeft >= SMOKE_MIN_DAY_HOURS || (!day.hourMissing && hasSmoke(day))
+    (day) => day.hoursLeft >= SMOKE_MIN_DAY_HOURS || hasSmoke(day)
   );
   // Only what is listed can open the section, or it could open with nothing to say (G262).
   if (!(now !== null && reachesLimit(now)) && !listed.some(hasSmoke)) return null;

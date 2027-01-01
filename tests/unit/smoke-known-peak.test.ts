@@ -16,8 +16,8 @@ const run = (special: Record<string, number | null>): SmokeForecast => ({
     return { validAtMs, ugPerM3: key in special ? special[key]! : 1 };
   })
 });
-const lines = (special: Record<string, number | null>, timeFormat: '12h' | '24h' = '12h'): string[] | null =>
-  formatSmokeSection(run(special), NOW, ZONE, timeFormat)?.split('\n\n')[1]!.split('\n') ?? null;
+const lines = (special: Record<string, number | null>, timeFormat: '12h' | '24h' = '12h', now = NOW): string[] | null =>
+  formatSmokeSection(run(special), now, ZONE, timeFormat)?.split('\n\n')[1]!.split('\n') ?? null;
 
 describe('a day of the smoke forecast with a missing hour', () => {
   it('says the highest known amount, on both clocks', () => {
@@ -32,6 +32,16 @@ describe('a day of the smoke forecast with a missing hour', () => {
       '**Sat, Dec 26:** under 5 μg/m³',
       '**Sun, Dec 27:** highest known about 5 μg/m³, around 3 PM (hours missing)'
     ]);
+  });
+
+  it('opens the section late in the evening, with under 6 hours left', () => {
+    const now = Date.parse('2026-12-27T01:10:00Z');
+    expect(lines({ '12-27T03': 180, '12-27T04': null }, '12h', now)).toEqual([
+      '**Now:** under 5 μg/m³',
+      '**Sat, Dec 26:** highest known about 180 μg/m³, around 9 PM (hours missing)',
+      '**Sun, Dec 27:** under 5 μg/m³'
+    ]);
+    expect(lines({ '12-27T03': 4, '12-27T04': null }, '12h', now)).toBeNull();
   });
 
   it('with a low known peak it stays not known, and opens nothing', () => {

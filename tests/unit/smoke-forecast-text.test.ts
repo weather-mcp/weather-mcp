@@ -194,8 +194,9 @@ describe('days', () => {
     expect(dates('2026-12-27T00:10:00Z')).toEqual(['Now:** unde', 'Sat, Dec 26', 'Sun, Dec 27']);
     expect(dates('2026-12-27T01:10:00Z')).toEqual(['Now:** unde', 'Sun, Dec 27']);
     expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 9 })).toEqual(['Now:** unde', 'Sat, Dec 26', 'Sun, Dec 27']);
-    // With a missing hour the short date is not listed, whatever its other hours say.
-    expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 9, '2026-12-27T04:00:00Z': null })).toEqual(['Now:** unde', 'Sun, Dec 27']);
+    // A missing hour does not hide a known peak of the short date; with a low one the date is not listed.
+    expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 9, '2026-12-27T04:00:00Z': null })).toEqual(['Now:** unde', 'Sat, Dec 26', 'Sun, Dec 27']);
+    expect(dates('2026-12-27T01:10:00Z', { '2026-12-27T03:00:00Z': 4, '2026-12-27T04:00:00Z': null })).toEqual(['Now:** unde', 'Sun, Dec 27']);
   });
 
   it('Honolulu: the dates are those of the place, and the last one says when the data end', () => {
