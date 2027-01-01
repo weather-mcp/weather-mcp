@@ -464,6 +464,7 @@ const notLoaded = (feed: Feed): string =>
 
 /** Why no answer of a feed is an all-clear: a warning of the service can be missing from it. */
 const WITHHELD: Record<string, string> = {
+  bw: 'The Botswana Department of Meteorological Services has left warnings out of this feed before (floods of February 2025), so a warning can be missing here (its own site: https://www.meteo.gov.bw).',
   mg: 'Météo Madagascar has a separate alert system for cyclones, and this feed held no message when cyclone Gezani struck in February 2026, so a warning can be missing here (its own page: https://www.meteomadagascar.mg/vigilance/).'
 };
 

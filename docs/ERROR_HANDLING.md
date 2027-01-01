@@ -174,6 +174,7 @@ not be compared with the weather office's own warning map. The Solomon Islands s
 warning into its feed, so its answers have no ✅ either and name its own site, https://met.gov.sb/.
 The same holds for Costa Rica, where IMN leaves warnings out or sends them hours later.
 It holds for Madagascar too, where cyclones have a separate alert system.
+It also holds for Botswana, whose service has left warnings out of its feed before.
 
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
 `INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:

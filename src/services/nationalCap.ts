@@ -643,7 +643,14 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is often only "Most Districts.", and the districts are in the description.
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    // One case. The feed's history has a message of 10 January 2025 and then none until 25 June 2025, and a press
+    // report of 20 February 2025 (APA) quotes the ministry's warning of heavy rain and flash floods. The limits: a
+    // press report, and an old one; the feed is used more now (eight messages in December 2026); and the office's
+    // own site did not answer on 2027-01-01, so it is not known whether that site lists the warnings.
+    withholdAllClear:
+      'The Botswana Department of Meteorological Services has left warnings out of this feed before (floods of February 2025), so a warning can be missing here (its own site: https://www.meteo.gov.bw).',
+    scopeEmptyAnswerToFeed: true
   },
   bz: {
     name: 'Belize',

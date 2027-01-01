@@ -209,6 +209,7 @@ These countries never get a ✅ either:
 
 - **Costa Rica:** IMN does not put every warning into its feed, or puts it there hours later. Its own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos
 - **Madagascar:** Météo Madagascar has a separate alert system for cyclones, and its feed held no message when cyclone Gezani struck in February 2026. Its own page: https://www.meteomadagascar.mg/vigilance/
+- **Botswana:** the service has left warnings out of its feed before (floods of February 2025). Its own site: https://www.meteo.gov.bw
 
 ### Warnings whose area cannot be loaded
 
