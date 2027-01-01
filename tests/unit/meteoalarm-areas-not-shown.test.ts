@@ -109,6 +109,14 @@ describe('the areas of the gravest MeteoAlarm warnings that are not shown', () =
     expect(line).toContain('; and 8 more. ');
   });
 
+  it.each([40, 41])('1,000 characters are all named, and one more is not: a last name of %i', async last => {
+    const names = [...Array.from({ length: 12 }, (_, i) => String.fromCharCode(97 + i).repeat(80)), 'z'.repeat(last)];
+    const [line] = naming(await ask([...districts(10, 'red'), ...names.map(area => ({ area, colour: 'orange' }))]));
+    expect(line.includes('z'.repeat(last))).toBe(last === 40);
+    expect(line.includes('; and 1 more. ')).toBe(last === 41);
+    expect(line).toContain('l'.repeat(80));
+  });
+
   it('counts a warning with no area, and does not call a level by a colour that one of them lacks', async () => {
     expect(naming(await ask([...districts(10, 'red'), { area: 'Lienz', colour: 'orange' }, { severity: 'Severe' }]))).toEqual([
       '*2 warnings of the highest level among these, in force or still to come, are not shown above. ' +
