@@ -2,6 +2,8 @@
 
 Every public source that the server reads, what it provides and where. All free, all public, no authentication required. The licence is named where the source sets one that asks for it. [SECURITY.md](../SECURITY.md#what-leaves-your-machine-and-what-stays-on-it) lists what is sent to each source. The credits for data under a licence are also in the [README](../README.md#license), which is part of the npm package.
 
+Two optional services of Google need a key of your own and are not in these tables: the Pollen API and the Weather API (alerts only). See [Optional API keys](./CONFIGURATION.md#optional-api-keys).
+
 ## Worldwide models and place names
 
 | Source | Provides | Coverage |

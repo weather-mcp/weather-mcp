@@ -1221,7 +1221,8 @@ forecast.
   (`tests/unit/marine-render-parity.test.ts`). They go by the height as shown. A height exactly on a limit takes the
   higher step, while WMO gives it the lower one. `from distant systems` needs a swell period of 8 s (project limit).
 - **No sea cell**: the note makes no claim about the distance to a coast. For a named place it explains that the name
-  can resolve to a point inland.
+  can resolve to a point inland. The model's source line, the glossary and the colour key stand only in an answer with a
+  model value (a wave or current line, or a forecast day).
 - **Rip currents**: the offices with the word on 2026-12-21 were Boston, Brownsville, Corpus Christi, Guam,
   Jacksonville, Los Angeles, Melbourne (Florida), Miami, Mobile, San Diego, San Juan, Tallahassee and Tampa Bay.
   Honolulu, Eureka, San Francisco Bay Area, Medford and Portland had none. Galveston, Key West, Tybee Island, Myrtle
