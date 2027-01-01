@@ -174,6 +174,8 @@ export async function handleGetMarineConditions(
           await ripCurrentPromise
         );
 
+        // The last wait, so that the clock of the observed section is the clock of the answer. It never rejects.
+        await modelledPromise;
         return prependLocationLine({
           content: [
             {
@@ -223,6 +225,9 @@ export async function handleGetMarineConditions(
   const output = formatOpenMeteoMarineConditions(
     marineData, latitude, longitude, forecast, resolved, await ripCurrentPromise
   );
+
+  // The last wait, as above.
+  await modelledPromise;
 
   return prependLocationLine({
     content: [

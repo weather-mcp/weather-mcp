@@ -23,6 +23,7 @@ import {
   fetchObservedWaterData,
   type TideGaugeRequest,
 } from '../../src/handlers/observedWaterSection.js';
+import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { CoopsService } from '../../src/services/coops.js';
 import { LocationStore } from '../../src/services/locationStore.js';
@@ -85,6 +86,7 @@ describe('the French tide gauge part', () => {
   let warn: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -160,6 +162,74 @@ describe('the French tide gauge part', () => {
 
   it('without the source the section is as before', async () => {
     expect(await section(BREST, undefined)).toBe(OLD_TEXT);
+  });
+});
+
+describe('the clock of the answer', () => {
+  const LAST_ROW = Date.parse('2027-01-01T07:29:00Z');
+  const THREE_HOURS = 10_800_000;
+  const MARINE = {
+    utc_offset_seconds: 3600,
+    timezone: 'Europe/Paris',
+    current: { time: '2027-01-01T08:29', interval: 3600, wave_height: 1.4 },
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The whole tool; the model report, or the modelled section, arrives `lateMs` after the gauge was read. */
+  async function report(
+    at: { lat: number; lon: number },
+    readAtMs: number,
+    lateMs: number,
+    late: 'report' | 'modelled' = 'report',
+    name = 'BREST'
+  ): Promise<string> {
+    let now = readAtMs;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const pass = async (part: string): Promise<void> => {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (part === late) now += lateMs;
+    };
+    const s = stub('fr');
+    s.getReadings.mockResolvedValue({ ...BREST_READINGS, station: name });
+    const meteo = {
+      getMarine: async () => {
+        await pass('report');
+        return { latitude: at.lat, longitude: at.lon, ...MARINE };
+      },
+    } as unknown as OpenMeteoService;
+    const seaLevel = {
+      getSeaLevelAndTemperature: async () => {
+        await pass('report');
+        await pass('modelled');
+        return {};
+      },
+    };
+    const result = await handleGetMarineConditions(
+      { latitude: at.lat, longitude: at.lon },
+      { getStations: async () => ({ features: [] }) } as unknown as NOAAService,
+      meteo,
+      undefined as never,
+      undefined as never,
+      noaa.coops as unknown as CoopsService,
+      noaa.ndbc as unknown as NdbcService,
+      late === 'modelled' ? seaLevel : undefined,
+      undefined,
+      undefined,
+      undefined,
+      s.request.source,
+      { reverseCountry: async () => 'fr' } as unknown as NominatimService
+    );
+    return (result.content[0]?.text ?? '').replace(/\u202f/g, ' ');
+  }
+
+  it.each(['report', 'modelled'] as const)('judges and ages the level after the last wait (%s)', async (late) => {
+    const inTime = await report(BREST, LAST_ROW + THREE_HOURS - 2_000, 2_000, late);
+    expect(inTime).toContain('- **Observed:** Jan 1, 2027, 8:29 AM GMT+1 (3 hours ago)');
+    const expired = await report(BREST, LAST_ROW + THREE_HOURS - 2_000, 2_001, late);
+    expect(expired).toContain(OLD_TEXT);
+    expect(expired).not.toContain('French');
+    expect(await report(BREST, NOW, 120_000, late)).toContain('(6 minutes ago)');
   });
 });
 

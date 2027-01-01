@@ -288,6 +288,11 @@ export function shomGaugesNear(gauges: readonly ShomGauge[], latitude: number, l
     .slice(0, SHOM_MAX_TRIES);
 }
 
+/** The age limit of a level, both ends included: when it is chosen, and again when the answer is written. */
+export function isShomLevelCurrent(level: { timeMs: number }, nowMs: number): boolean {
+  return level.timeMs <= nowMs + SHOM_FUTURE_SKEW_MS && nowMs - level.timeMs <= SHOM_MAX_AGE_MS;
+}
+
 /** The height to show from one gauge's answer, or `null`. Each refusal is explained in the module header. */
 export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: number): ShomLevel | null {
   // An answer about another gauge is no answer to this question (G208).
@@ -295,8 +300,8 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
   const { rows } = readings;
   const newest = rows[rows.length - 1];
   if (newest === undefined) return null;
+  if (!isShomLevelCurrent(newest, nowMs)) return null;
   const { timeMs } = newest;
-  if (timeMs > nowMs + SHOM_FUTURE_SKEW_MS || nowMs - timeMs > SHOM_MAX_AGE_MS) return null;
   const sound = soundHeights(rows);
   const metres = sound.get(timeMs);
   if (metres === undefined) return null;
