@@ -27,6 +27,7 @@ import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js'
 import { buildSingaporeSection, type SingaporeReadingsSource } from './singaporeSection.js';
 import { buildSwobSection, type SwobReadingsSource } from './swobSection.js';
 import { startWis2Nearby, wis2NearbyText, type Wis2ReadingsSource } from './wis2NearbySection.js';
+import { airportNearbyText, startAirportNearby, type AirportReportsSource } from './airportNearbySection.js';
 import { measuredNearbyText, startMeasuredNearby, type MeasuredSources } from './measuredNearbySection.js';
 import { validateOptionalBoolean, validateSource, CURRENT_CONDITIONS_SOURCES } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
@@ -45,7 +46,6 @@ import {
   convertTemperatureFromC,
   formatDistanceFromKm,
   formatElevationFromM,
-  convertWindFromMps,
   convertDistanceFromKm,
   temperatureLabel,
   windSpeedLabel,
@@ -65,13 +65,13 @@ import {
   METAR_MAX_ROWS,
   STALE_MAX_AGE_MINUTES,
   parseVisibilityMiles,
-  parseWindDirection,
   type StationPick
 } from '../utils/metarStation.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import { isAirportReportAsked } from '../utils/airportReport.js';
+import { describeMetarWeather, isCalmReport, metarWindText } from '../utils/metarText.js';
 import type { MetarObservation } from '../types/aviationWeather.js';
 import {
-  windDirectionFromDegrees,
   relativeHumidityFromDewpoint,
   celsiusToFahrenheit,
   fahrenheitToCelsius,
@@ -179,9 +179,6 @@ interface CurrentConditionsArgs extends UnitArgs {
   source?: 'auto' | 'noaa' | 'openmeteo' | 'metar';
 }
 
-/** METAR reports wind in knots; every project converter takes m/s. */
-const KNOTS_TO_MPS = 0.514444;
-
 /** Printed under the header when the NOAA observation shown has an empty core. */
 const noCoreReadingsNote = (): string =>
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.**' +
@@ -284,6 +281,11 @@ function isGustToShow(gust: QuantitativeValue | undefined, prefs: UnitPreference
   return Number.isFinite(printed) && printed > 0;
 }
 
+/** Whether one of the station sections has something to show. None of them ever rejects. */
+async function hasAnswer(sections: ReadonlyArray<Promise<unknown> | undefined>): Promise<boolean> {
+  return (await Promise.all(sections)).some(Boolean);
+}
+
 export async function handleGetCurrentConditions(
   args: unknown,
   noaaService: NOAAService,
@@ -301,7 +303,8 @@ export async function handleGetCurrentConditions(
   swobService?: SwobReadingsSource,
   measuredSources?: MeasuredSources,
   droughtOutlook?: DroughtOutlookSource,
-  wis2Service?: Wis2ReadingsSource
+  wis2Service?: Wis2ReadingsSource,
+  airportReports?: AirportReportsSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the location lookup and before
   // the drought promise, so a refused request makes no request at all.
@@ -399,17 +402,34 @@ export async function handleGetCurrentConditions(
   const finishWis2 = wis2Service && requestedSource !== 'metar' && requestedSource !== 'noaa'
     ? startWis2Nearby(wis2Service, nominatimService, latitude, longitude, resolved.country_code, lookupCountry)
     : undefined;
+  // An airport's report, where none of the four above has text. Without a section that waits for the country's own
+  // network it starts beside the main request; else, and where NOAA is asked first, only after the main answer.
+  const finishAirport =
+    airportReports && requestedSource !== 'metar' && requestedSource !== 'noaa' &&
+    isAirportReportAsked(latitude, longitude, resolved.country_code)
+      ? startAirportNearby(
+          airportReports,
+          latitude,
+          longitude,
+          useNOAA || finishMeasured ? undefined : hasAnswer([singaporePromise, swobPromise])
+        )
+      : undefined;
   let elevationM: unknown;
   let mainTemperatureC: number | undefined;
-  const onMainAnswer: OnMainAnswer = (elevation, temperatureC) => {
+  let sayAnswered: (yes: boolean | Promise<boolean>) => void = () => undefined;
+  const answered = new Promise<boolean>((resolve) => { sayAnswered = resolve; });
+  let airportPromise: ReturnType<NonNullable<typeof finishAirport>> | undefined;
+  const onMainAnswer: OnMainAnswer = (elevation, temperatureC, timezone) => {
     elevationM = elevation;
     mainTemperatureC = temperatureC;
+    // Its wait starts here, before the normals and the drought lines, which have waits of their own. It never rejects.
+    airportPromise = finishAirport?.(elevation, temperatureC, answered, timezone);
   };
 
   let output: string;
   try {
     if (requestedSource === 'metar') {
-      // METAR is never auto-routed (D1): `auto` keeps its exact US-NOAA /
+      // METAR is never auto-routed as the main report (D1): `auto` keeps its exact US-NOAA /
       // elsewhere-Open-Meteo semantics, and this arm is reached only on an
       // explicit request. A model estimate at the caller's coordinates and a
       // measurement at an airport 40 km away answer different questions.
@@ -512,6 +532,8 @@ export async function handleGetCurrentConditions(
     // No main answer, so no measured section either: a read of it that has not started yet never does.
     void finishMeasured?.(undefined);
     void finishWis2?.(undefined);
+    sayAnswered(true);
+    void finishAirport?.(undefined);
     // The observation failed, but the banner may still have resolved. Carry it
     // on the error so the dispatch's single error-rendering site can show the
     // warning above the failure message, with the place that a name was matched
@@ -525,6 +547,9 @@ export async function handleGetCurrentConditions(
   // sections below, which have waits of their own. It never rejects.
   const measuredPromise = finishMeasured?.(elevationM, mainTemperatureC);
   const wis2Promise = finishWis2?.(elevationM, mainTemperatureC);
+  // NOAA's answer has no airport section, and a request for one that has not started never does.
+  if (airportPromise === undefined) void finishAirport?.(undefined);
+  sayAnswered(hasAnswer([singaporePromise, swobPromise, measuredPromise, wis2Promise]));
 
   // The flag check gated the fetch at the start (before any await), so an
   // absent flag adds no latency to the no-op path. The banner is prepended
@@ -555,6 +580,7 @@ export async function handleGetCurrentConditions(
   // Last, so that the age is tested against the clock after every wait (G385).
   const measuredInHand = measuredPromise ? await measuredPromise : null;
   const wis2InHand = wis2Promise ? await wis2Promise : null;
+  const airportInHand = airportPromise ? await airportPromise : null;
   const measured = measuredNearbyText(measuredInHand, prefs, Date.now());
   if (measured) {
     output += `\n${measured}\n`;
@@ -563,6 +589,11 @@ export async function handleGetCurrentConditions(
   const wis2 = wis2NearbyText(wis2InHand, prefs, Date.now());
   if (wis2) {
     output += `\n${wis2}\n`;
+  }
+  // A national service's station goes first.
+  const airport = singapore || swob || measured || wis2 ? '' : airportNearbyText(airportInHand, prefs, Date.now());
+  if (airport) {
+    output += `\n${airport}\n`;
   }
 
   return prependCriticalAlertBanner(prependLocationLine({
@@ -1949,8 +1980,8 @@ function precipitationPeriodLabel(interval: unknown, unit: unknown): string {
   return minutes === 60 ? 'Last hour' : `Last ${minutes / 60} hours`;
 }
 
-/** Called once with the elevation of the answer, unchecked, and its unrounded temperature in °C. */
-type OnMainAnswer = (elevationM: unknown, temperatureC: number | undefined) => void;
+/** Called once, as soon as the answer is there, with its elevation, unchecked, its unrounded temperature in °C and its zone. */
+type OnMainAnswer = (elevationM: unknown, temperatureC: number | undefined, timezone: string) => void;
 
 /**
  * Format current conditions from Open-Meteo model data (non-US locations).
@@ -1985,13 +2016,14 @@ async function formatOpenMeteoCurrentConditions(
   );
   // getCurrentConditions rejects responses without a `current` block.
   const current = response.current!;
+  // The clock of the place, also when this Node does not know the zone name.
+  const timezone = clockZoneOfAnswer(response.timezone, response.utc_offset_seconds, latitude, longitude, Date.now());
   // Open-Meteo answers in the caller's unit, so the temperature goes back to °C, unrounded.
   onMainAnswer?.(
     response.elevation,
-    current.temperature_2m == null ? undefined : prefsTempToCelsius(current.temperature_2m, prefs)
+    current.temperature_2m == null ? undefined : prefsTempToCelsius(current.temperature_2m, prefs),
+    timezone
   );
-  // The clock of the place, also when this Node does not know the zone name.
-  const timezone = clockZoneOfAnswer(response.timezone, response.utc_offset_seconds, latitude, longitude, Date.now());
 
   let output = `# Current Weather Conditions\n\n`;
   output += `**Time:** ${formatOpenMeteoTime(current.time, response.utc_offset_seconds, timezone, prefs.timeFormat)}\n\n`;
@@ -2196,74 +2228,6 @@ const METAR_CLOUD_COVER: Record<string, string> = {
  */
 const METAR_OVERCAST_COVERS = new Set(['OVC', 'OVX']);
 
-/**
- * Present-weather abbreviations from the `wxString` field. Only the codes
- * that actually appear with any frequency are decoded; anything else falls
- * through as the raw token, which is still meaningful to a pilot and honest
- * to everyone else.
- */
-const METAR_WEATHER_CODES: Record<string, string> = {
-  BR: 'mist', FG: 'fog', FU: 'smoke', HZ: 'haze', DU: 'dust', SA: 'sand',
-  VA: 'volcanic ash', PY: 'spray', PO: 'dust whirls', SQ: 'squalls',
-  FC: 'funnel cloud', SS: 'sandstorm', DS: 'duststorm',
-  DZ: 'drizzle', RA: 'rain', SN: 'snow', SG: 'snow grains', IC: 'ice crystals',
-  PL: 'ice pellets', GR: 'hail', GS: 'small hail', UP: 'unknown precipitation',
-  TS: 'thunderstorm', SH: 'showers', FZ: 'freezing', BL: 'blowing',
-  DR: 'drifting', MI: 'shallow', BC: 'patches', PR: 'partial'
-};
-
-/**
- * Decode a `wxString` such as `-RA BR` or `+TSRA` into readable text.
- * Intensity prefixes and the `VC` (vicinity) qualifier are handled; the
- * two-letter codes are then decoded in order and joined.
- */
-function describeMetarWeather(wxString: string): string {
-  const groups = wxString.trim().split(/\s+/).filter(Boolean);
-
-  const described = groups.map(group => {
-    // No sign is an intensity before `FC`: `+FC` is the code for a tornado or a waterspout, and
-    // no code means a light funnel cloud.
-    const funnelFirst = /^[+-](?:VC)?FC/.test(group);
-    const tornado = funnelFirst && group.startsWith('+');
-
-    let rest = group;
-    const qualifiers: string[] = [];
-
-    if (rest.startsWith('-')) {
-      if (!funnelFirst) qualifiers.push('light');
-      rest = rest.slice(1);
-    } else if (rest.startsWith('+')) {
-      if (!funnelFirst) qualifiers.push('heavy');
-      rest = rest.slice(1);
-    }
-    if (rest.startsWith('VC')) {
-      qualifiers.push('in the vicinity');
-      rest = rest.slice(2);
-    }
-
-    const parts: string[] = [];
-    for (let i = 0; i + 1 < rest.length + 1; i += 2) {
-      const code = rest.slice(i, i + 2);
-      if (code.length < 2) break;
-      parts.push(METAR_WEATHER_CODES[code] ?? code);
-    }
-    if (tornado) {
-      parts.splice(0, 1, parts.length > 1 ? 'tornado or waterspout with' : 'tornado or waterspout');
-    }
-
-    if (parts.length === 0) return group;
-
-    // "in the vicinity" reads as a suffix; intensity reads as a prefix.
-    const vicinity = qualifiers.includes('in the vicinity');
-    const intensity = qualifiers.filter(q => q !== 'in the vicinity');
-    const body = [...intensity, ...parts].join(' ');
-    return vicinity ? `${body} in the vicinity` : body;
-  });
-
-  const joined = described.join(', ');
-  return joined.charAt(0).toUpperCase() + joined.slice(1);
-}
-
 /** ICAO prefixes of US stations, where `CLR` is the code of an automatic station for no cloud up to 12,000 ft. */
 const US_STATION = /^(?:K|P[AFGHMOP]|T[IJ])/;
 /** A cloud that the remarks name, as a kind or a layer. An observer can write `SKC` and add `RMK ISOL CI`. */
@@ -2329,14 +2293,6 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
   });
 
   return layers.join(', ');
-}
-
-/**
- * Direction 0 with speed 0 is the code of a report for calm (`00000KT`); north is 360. A light wind that rounds to 0
- * keeps its direction, and a report with a gust is shown as it came.
- */
-function isCalmReport(direction: unknown, speed: number, gust: number | null | undefined): boolean {
-  return direction === 0 && speed === 0 && !(gust != null && gust > 0);
 }
 
 /**
@@ -2602,35 +2558,8 @@ async function formatMetarCurrentConditions(
     output += `**Dew Point:** ${dewpText}\n`;
   }
 
-  // Wind: knots natively, so kt -> m/s -> the caller's unit.
-  const windDirection = parseWindDirection(obs.wdir);
-  if (obs.wspd != null && Number.isFinite(obs.wspd)) {
-    const speed = withLabel(
-      convertWindFromMps(obs.wspd * KNOTS_TO_MPS, prefs),
-      windSpeedLabel(prefs),
-      0
-    );
-
-    let wind: string;
-    if (isCalmReport(windDirection, obs.wspd, obs.wgst)) {
-      wind = 'calm';
-    } else if (windDirection === 'variable') {
-      // No compass point for a wind that has no direction.
-      wind = `Variable at ${speed}`;
-    } else if (windDirection !== undefined) {
-      wind = `${windDirectionFromDegrees(windDirection)} (${Math.round(windDirection)}°) at ${speed}`;
-    } else {
-      wind = speed;
-    }
-
-    if (obs.wgst != null && Number.isFinite(obs.wgst)) {
-      wind += `, gusting to ${withLabel(
-        convertWindFromMps(obs.wgst * KNOTS_TO_MPS, prefs),
-        windSpeedLabel(prefs),
-        0
-      )}`;
-    }
-
+  const wind = metarWindText(obs, prefs);
+  if (wind !== undefined) {
     output += `**Wind:** ${wind}\n`;
   }
 

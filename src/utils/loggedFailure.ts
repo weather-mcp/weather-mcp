@@ -28,6 +28,7 @@
  * current-conditions Canadian station section, the current-conditions
  * measured station section (Finland, Denmark, Greenland, Faroe Islands, Austria, Sweden, Switzerland,
  * Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands, Norway), the
+ * current-conditions airport report section, the
  * get_space_weather sections, the
  * get_alerts Environment Agency flood warnings section, the get_air_quality
  * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the

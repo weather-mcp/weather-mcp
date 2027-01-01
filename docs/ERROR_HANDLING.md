@@ -697,6 +697,15 @@ omitted`. These lines carry no coordinate, station name or URL. After three fail
 in a row the source rests for a while, as above. A missing section says nothing about the
 weather. See [Station reports in 50 more countries](TOOLS.md#station-reports-in-50-more-countries).
 
+The `## Measured nearby (airport report)` section comes from one request to the Aviation Weather
+Center, or two near longitude 180°. It is left out with no message when a request fails, takes more than
+5 seconds, or is not there 2 seconds after the main report (or after the national sections, and at most 6
+seconds after the main report), or has a row that does not say which station it is from, or when. A newest
+report that is damaged, or two newest ones that differ, leave their station out. There is no retry. A good answer is cached for 10 minutes, a
+failed one is not. A failure is logged once, and after three failed requests in a row this section
+rests for a while, as above; `source: "metar"` and `get_aviation_weather` go on. A missing section says
+nothing about the weather. See [Airport report below model values](TOOLS.md#airport-report-below-model-values).
+
 When the newest report of a US station names rain or snow and gives no amounts, the
 server asks once for that station's recent reports, to show the amounts of its last
 hourly report. When that request fails or takes longer than 2 seconds, or when
@@ -1541,8 +1550,8 @@ or unrecognised answer is always an error and never an empty "no alerts" answer.
 
 ### Aviation Weather Center Errors
 
-Two tools read NOAA's Aviation Weather Center: `get_current_conditions` with `source="metar"`, and
-`get_aviation_weather`. `get_weather_summary` reaches neither: it does not accept the `metar`
+Two tools read NOAA's Aviation Weather Center: `get_current_conditions` with `source="metar"` (and for the
+[airport section](TOOLS.md#airport-report-below-model-values), whose failure is silent), and `get_aviation_weather`. `get_weather_summary` reaches neither: it does not accept the `metar`
 source and has no aviation section.
 
 Most requests retry a gateway error (502, 503 or 504) or a failed connection (refused or

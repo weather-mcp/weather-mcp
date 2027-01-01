@@ -265,8 +265,9 @@ const acisService = new AcisService();
 /**
  * Initialize the Aviation Weather service (aviationweather.gov, the AWC data API)
  * Keyless (no signup) — one instance backs source="metar" on get_current_conditions,
- * which returns real station instrument readings at airports worldwide, and
- * every request of get_aviation_weather (station info, TAF, METAR, SIGMET, G-AIRMET, PIREP).
+ * which returns real station instrument readings at airports worldwide, the
+ * airport section below a model answer there (never in the summary), and every
+ * request of get_aviation_weather (station info, TAF, METAR, SIGMET, G-AIRMET, PIREP).
  */
 const aviationWeatherService = new AviationWeatherService();
 
@@ -1384,7 +1385,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources, cpcDroughtOutlookService, wis2Service)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources, cpcDroughtOutlookService, wis2Service, aviationWeatherService)
             );
 
           case 'get_alerts':

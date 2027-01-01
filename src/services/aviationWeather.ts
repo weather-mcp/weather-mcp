@@ -6,8 +6,8 @@
  * User-Agent advised. One client, one retry rule and one error mapper serve
  * every endpoint this file reads:
  *
- *   - `/metar` by bounding box (`get_current_conditions`, `source="metar"`)
- *     and by station (`get_aviation_weather`, garnish: never retried);
+ *   - `/metar` by bounding box (`get_current_conditions`: `source="metar"`, and as garnish the
+ *     airport section below a model answer) and by station (`get_aviation_weather`, garnish: never retried);
  *   - `/taf` by station and by bounding box;
  *   - `/stationinfo` by station;
  *   - `/pirep` by bounding box (garnish: never retried);
@@ -56,7 +56,12 @@ import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { roundBoxOutward } from '../utils/tafForecast.js';
+import { KM_PER_ARC_DEGREE, roundBoxOutward, sphericalCapBoxes } from '../utils/tafForecast.js';
+import { MEASURED_REQUEST_RADIUS_KM, measuredPoint } from '../utils/measuredNearby.js';
+import { classifySourceFailure, createCircuitBreaker, type CircuitBreaker, type SourceOutcome } from '../utils/circuitBreaker.js';
+import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
+import { markLogged } from '../utils/loggedFailure.js';
+import { readAirportRow, type AirportRow } from '../utils/airportReport.js';
 import { readMetarRow } from '../utils/metarStation.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { ApiError, ServiceUnavailableError } from '../errors/ApiError.js';
@@ -69,6 +74,9 @@ export interface AviationWeatherServiceConfig {
 
 /** Descriptive User-Agent for this service only — does not touch the shared `getUserAgent()`. */
 const METAR_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
+
+/** Per-request cap of `getAirportReportsNear`, as of the other measured sections. The smaller of this and the client's applies. */
+export const AIRPORT_REPORTS_TIMEOUT_MS = 5_000;
 
 /** HTTP statuses treated as transient (Azure gateway failures observed live) — the only statuses that trigger a retry. */
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
@@ -178,6 +186,12 @@ const UNEXPECTED_RESPONSE = 'AviationWeather API returned an unexpected response
 /** The fixed message of a world feed that answered with no body (a 204, delivered by axios as `''`, G111). */
 export const EMPTY_FEED_RESPONSE = 'AviationWeather API returned an empty response';
 
+/**
+ * What the request error behind a mapped one says about the source, for the breaker. Read before the mapping, which
+ * drops the proxy's mark and the `Retry-After`. Beside the error, as the mark of `loggedFailure.ts` is, so that nothing prints it.
+ */
+const sourceOutcomes = new WeakMap<object, SourceOutcome>();
+
 /** A cached lookup that may legitimately be `null`, so a cached `null` is never read as a miss. */
 interface CachedLookup<T> {
   value: T | null;
@@ -266,8 +280,12 @@ export class AviationWeatherService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
   private maxRetries: number;
-  /** In-flight world-feed pulls by cache key, so concurrent callers share one request. */
+  /** The cap of `getAirportReportsNear`: the client's own timeout when that is shorter. `0` is none to axios. */
+  private readonly airportReportsTimeoutMs: number;
+  /** In-flight pulls of the world feeds and of `getAirportReportsNear` by cache key, so concurrent callers share one request. */
   private inFlight = new Map<string, Promise<unknown>>();
+  /** For `getAirportReportsNear` alone: a contract request never meets it. */
+  private airportBreaker: CircuitBreaker | undefined = CIRCUIT_BREAKER.enabled ? createCircuitBreaker(CIRCUIT_BREAKER) : undefined;
 
   constructor(config: AviationWeatherServiceConfig = {}) {
     const {
@@ -277,6 +295,7 @@ export class AviationWeatherService {
     } = config;
 
     this.maxRetries = maxRetries;
+    this.airportReportsTimeoutMs = timeout > 0 ? Math.min(timeout, AIRPORT_REPORTS_TIMEOUT_MS) : AIRPORT_REPORTS_TIMEOUT_MS;
     this.cache = new Cache(CacheConfig.maxSize);
 
     this.client = axios.create({
@@ -318,7 +337,8 @@ export class AviationWeatherService {
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey) as MetarObservation[] | undefined;
       if (cached) {
-        logger.info('METAR bbox cache hit', { cacheKey });
+        // Without the key: the middle of the box is the caller's place.
+        logger.info('METAR bbox cache hit');
         return cached;
       }
     }
@@ -340,6 +360,78 @@ export class AviationWeatherService {
     }
 
     return observations;
+  }
+
+  /**
+   * The newest report of each airport within 26 km of the 2 dp point, for the section below a model answer. Garnish: one
+   * attempt with a cap of its own, and a source that keeps failing rests. A stored answer is given also then. A row that
+   * cannot be read keeps its station and time, so that an older report does not take its place. One without them makes
+   * the whole answer a failure: it is not kept, and it counts for the breaker.
+   *
+   * Two boxes at the date line, one after the other: when the first fails, the second is not asked, so one call has one
+   * failure and one log line. Calls for one box share its request, so an older answer never replaces a newer one.
+   */
+  async getAirportReportsNear(latitude: number, longitude: number): Promise<AirportRow[]> {
+    const point = measuredPoint(latitude, longitude);
+    const boxes = sphericalCapBoxes(point.latitude, point.longitude, MEASURED_REQUEST_RADIUS_KM / KM_PER_ARC_DEGREE);
+    const rows: AirportRow[] = [];
+    for (const box of boxes) rows.push(...(await this.airportBox(bboxParam(roundBoxOutward(clampBoundingBox(box), 2)))));
+    return rows;
+  }
+
+  /** One box from the cache, from the request on its way, or from a new one. A key of its own: `source: "metar"` keeps other rows. */
+  private async airportBox(bbox: string): Promise<AirportRow[]> {
+    const cacheKey = Cache.generateKey('airport-reports', bbox);
+    const cached = CacheConfig.enabled ? (this.cache.get(cacheKey) as AirportRow[] | undefined) : undefined;
+    return cached ?? sharedPull(this.inFlight, cacheKey, () => this.pullAirportBox(bbox, cacheKey), () => {
+      // The caller's time is over. That says nothing about the source, so the breaker does not hear of it.
+      throw budgetTimeoutError();
+    });
+  }
+
+  private async pullAirportBox(bbox: string, cacheKey: string): Promise<AirportRow[]> {
+    // No await between the permit and the request (G20), and every way out settles it.
+    const permit = this.airportBreaker?.acquire();
+    if (permit === null) {
+      logger.debug('Optional source request skipped', { service: 'AirportReports' });
+      const skipped = new Error('Airport reports request skipped: the source is resting');
+      markLogged(skipped);
+      throw skipped;
+    }
+    const settle = (outcome: SourceOutcome): void => {
+      const state = permit && this.airportBreaker?.settle(permit, outcome);
+      if (state === 'opened' && outcome.kind === 'failure') {
+        logger.warn('Optional source resting after repeated failures', {
+          service: 'AirportReports',
+          state,
+          failure: outcome.failure,
+          restMs: this.airportBreaker?.currentRestMs()
+        });
+      } else if (state === 'recovered') {
+        logger.info('Optional source answering again', { service: 'AirportReports', state });
+      }
+    };
+
+    let data: unknown;
+    try {
+      data = await this.makeRequest('/metar', { bbox, format: 'json' }, false, 0, this.airportReportsTimeoutMs);
+    } catch (error) {
+      settle((typeof error === 'object' && error !== null ? sourceOutcomes.get(error) : undefined) ?? { kind: 'neutral' });
+      throw error;
+    }
+    try {
+      const rows = parseList(data).map(readAirportRow);
+      if (!rows.every(row => row !== null)) throw new Error('Airport reports with a row of no known station or time');
+      // As above: not kept with a row that cannot be read.
+      if (CacheConfig.enabled && rows.every(row => row.report !== null)) {
+        this.cache.set(cacheKey, rows, CacheConfig.ttl.metarObservations);
+      }
+      settle({ kind: 'success' });
+      return rows;
+    } catch (error) {
+      settle({ kind: 'failure', failure: 'payload' });
+      throw error;
+    }
   }
 
   /**
@@ -583,10 +675,11 @@ export class AviationWeatherService {
     path: string,
     params: Record<string, string>,
     retry: boolean,
-    retries = 0
+    retries = 0,
+    timeoutMs?: number
   ): Promise<unknown> {
     try {
-      const response = await this.client.get(path, { params });
+      const response = await this.client.get(path, timeoutMs === undefined ? { params } : { params, timeout: timeoutMs });
       return response.data;
     } catch (error) {
       if (!retry) {
@@ -601,7 +694,7 @@ export class AviationWeatherService {
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
         if (!backoffFitsToolBudget(delay)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
-        return this.makeRequest(path, params, retry, retries + 1);
+        return this.makeRequest(path, params, retry, retries + 1, timeoutMs);
       }
       throw error;
     }
@@ -618,6 +711,16 @@ export class AviationWeatherService {
    * @private
    */
   private async handleError(error: unknown): Promise<never> {
+    const outcome = classifySourceFailure(error, Date.now());
+    try {
+      return this.throwMapped(error);
+    } catch (mapped) {
+      sourceOutcomes.set(mapped as object, outcome);
+      throw mapped;
+    }
+  }
+
+  private throwMapped(error: unknown): never {
     if (isAxiosLikeError(error)) {
       // An oversize answer, before the `response` branch (it carries none). A plain, non-retryable
       // ApiError, never a ServiceUnavailableError: `makeRequest` retries every one of those whose
@@ -659,7 +762,9 @@ export class AviationWeatherService {
             status,
             securityEvent: true
           });
-          throw new ServiceUnavailableError('AviationWeather', detail);
+          const unavailable = new ServiceUnavailableError('AviationWeather', detail);
+          markLogged(unavailable);
+          throw unavailable;
         }
 
         logger.warn('AviationWeather API returned a non-retryable error', {
@@ -667,7 +772,7 @@ export class AviationWeatherService {
           status,
           securityEvent: true
         });
-        throw new ApiError(
+        const refused = new ApiError(
           `AviationWeather API request failed with status ${status}`,
           status,
           'AviationWeather',
@@ -675,6 +780,8 @@ export class AviationWeatherService {
           [],
           false
         );
+        markLogged(refused);
+        throw refused;
       }
 
       const cause = error instanceof Error ? error : undefined;

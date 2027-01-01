@@ -63,7 +63,7 @@ How the server gets its data (waits, retries, station choice, caching, failure r
 
 **Parts of `get_forecast`**: [heat stress and frostbite](#forecast-heat-stress-and-frostbite) · [conditions word](#conditions-word-of-a-day) · [precipitation type](#precipitation-type-line) · [hours with precipitation](#hours-with-precipitation-line) · [solar](#solar-radiation-section) · [SPC outlook](#spc-convective-outlook-line) · [CPC outlooks](#cpc-6-10-and-8-14-day-outlook-section) · [hourly rows](#hourly-forecast-start-hour-pressure-and-visibility) · [hourly snow and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level) · [MET Malaysia](#met-malaysia-district-forecast-section) · [Environment Canada](#environment-canada-city-forecast-section) · [Singapore](#singapore-two-hour-forecast-section)
 
-**Parts of `get_current_conditions`**: [US Drought Monitor](#us-drought-monitor-line) · [drought outlook](#drought-outlook) · [mountain snowpack](#mountain-snowpack-section) · [Singapore readings](#singapore-readings-section) · [Canadian stations](#canadian-station-readings-section) · [Europe and Greenland](#measured-station-readings-in-europe-and-greenland) · [50 more countries](#station-reports-in-50-more-countries)
+**Parts of `get_current_conditions`**: [US Drought Monitor](#us-drought-monitor-line) · [drought outlook](#drought-outlook) · [mountain snowpack](#mountain-snowpack-section) · [Singapore readings](#singapore-readings-section) · [Canadian stations](#canadian-station-readings-section) · [Europe and Greenland](#measured-station-readings-in-europe-and-greenland) · [50 more countries](#station-reports-in-50-more-countries) · [airport report](#airport-report-below-model-values)
 
 **For all tools**: [alert banner](#life-threatening-alert-banner) · [titles and approval hints](#tool-titles-and-approval-hints) · [prompts](#prompts-and-server-instructions) · [finding coordinates](#finding-coordinates) · [using saved locations](#using-saved-locations-with-weather-tools) · [units](#units--localization) · [errors and service status](#error-handling--service-status)
 
@@ -255,7 +255,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 | `auto` | NOAA in the US, else Open-Meteo. When NOAA does not cover the point or its station list cannot be read, Open-Meteo answers with a note. Any other NOAA failure is an error |
 | `noaa` | US station reports only. An error elsewhere |
 | `openmeteo` | Anywhere. **Model values for your point, not a measurement**; the footer says so |
-| `metar` | Anywhere. **A real measurement, but at an airport** that can be tens of kilometres away. Never chosen by itself |
+| `metar` | Anywhere. **A real measurement, but at an airport** that can be tens of kilometres away. Never the main report by itself; below model values a [near airport's report](#airport-report-below-model-values) can stand as an addition |
 
 **Examples:**
 ```
@@ -1676,6 +1676,27 @@ Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, 
 - This server does not check the values, and a nearer station can be missing.
 - Niue and Tokelau have one station each, published by New Zealand's MetService. Tokelau's is on Nukunonu, out of reach of Atafu and Fakaofo.
 - Station names are cut at 20 characters, and lost letters show as `?`.
+- **A missing section says nothing about the weather.** Not in `get_weather_summary`.
+
+## Airport report below model values
+
+Where no section above gives a station, the Open-Meteo answer can end with the report (METAR) of the nearest airport:
+
+```
+## Measured nearby (airport report)
+
+- **Station:** Fiji/Nausori Intl, C, FJ (NFNA), 16.5 km (10.3 mi) away, elevation 6 m (20 ft)
+- **Time of the report:** Jan 1, 2027, 19:10 GMT+12 (24 minutes ago)
+- **Temperature:** 26°C (79°F)
+- **Dew point:** 25°C (77°F)
+- **Wind:** ENE (70°) at 7 km/h
+- **Weather:** Showers rain
+```
+
+- At most 25 km away and 90 minutes old, within 200 m of the elevation in the main report and within 25 °C of its temperature.
+- Most airports report whole degrees Celsius; the note then says so.
+- **No `Weather` line does not mean that it is dry.** Cloud, visibility, pressure and the raw text come with `source: "metar"`.
+- Not for US places, except Guam, American Samoa, the Northern Marianas and the US Virgin Islands. Near the US border, as in Toronto, Vancouver or Tijuana, plain coordinates get no such section, because their country is not known; a city name or a saved place whose country is known does.
 - **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 
 ## Life-threatening alert banner
