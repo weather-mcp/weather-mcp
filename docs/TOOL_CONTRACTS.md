@@ -306,6 +306,10 @@ has `Sea-Level Pressure`.
   period ended. They also follow the amount of a report sent between two hourly ones, which is labelled `Since the last
   hourly report (an hour at most)`, not `Last Hour`. An amount that NWS flags `X` or `Q` is none. One more NWS request,
   2 s cap, garnish; absence is never dry.
+- *A station that is silent on rain and snow.* When the report has no weather text, no weather code, no amount and an
+  empty raw text, `**Rain or snow:** not in the report of this station …` stands in the place of the conditions
+  (`isSilentOnPrecipitation`), with a blank line around it. Road, snow and citizen stations are so. An airport that saw no rain leaves the same
+  fields empty, but sends a raw text, so it gets no such line. No other line may read the silence as dry.
 - *Values from the raw text.* When `latest` and the last three reports have no decoded temperature, dew point, wind or
   pressure, and the 25 km search finds no decoded reading, the values are read from the raw text of the newest report
   that reads. All or nothing, same station and minute, and an older raw report must fit it. Never value by value, except
@@ -488,6 +492,13 @@ says otherwise. Everything here that `get_alerts` shows, the summary shows too.
 follow its 12-hour or 24-hour setting. `expires` is the end of the message and `ends` the end of the hazard (NWS API), so
 `Expires` says so when `ends` is later; not on a cancellation or a test, or when one of the two cannot be read. The tool has no clock parameter, and the summary passes the clock of its call. No
 decision reads the formatted text. NWS's own prose stays as published.
+
+**Warnings that begin later**: behind the count of the headline, `(N of them begin later)` (`beginLaterClause`). The count,
+the order, the blocks and every ✅ stay as they are, and only the line of the server has it. Only for sources whose start is
+certain: NWS `onset` (not on a cancellation or a test), MeteoAlarm `onset` (not on a message with a second part), and the
+interval of MET Norway's own list. A start that is missing or has no offset is not counted, and neither is
+one whose own end (NWS `ends`, never `expires`) is not after it, so the number can be too low, never too high by it. Not for the national CAP feeds (some label their times wrongly, which could make a warning in force
+look like a later one), Canada, Japan, Malaysia and Google, whose lists give no certain start.
 
 **Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the
 alert; with no usable offset the time stays as published), the update time of an ECCC marine zone (UTC), and the validity
@@ -685,7 +696,8 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
     `matchTranslations` is set only after a replay of that publisher's history.
 
 **JMA (Japan)**: matched to the point by class10 warning area from a committed geometry artifact, with the Japanese name
-verbatim and an English gloss where known.
+verbatim and an English gloss where known. The time of the bulletin stays as published, because the licence asks for it, and
+the same moment on Japan's clock stands beside it in the 12-hour or 24-hour form; not when the stamp names no certain moment.
 
 **MET Malaysia** (the national list on data.gov.my, no CAP)
 
@@ -811,6 +823,8 @@ Historical weather`.
 
 - **Sources**: the Open-Meteo archive from 1940, global; NOAA for recent US dates. The NOAA rows have no precipitation
   amounts and no gusts, and one line above them says so and that it does not mean there were none.
+- **Snowfall** is a depth: cm with `mm`, inches with `inch`, in the hourly and daily rows, as in the forecast and in the
+  station record. It is never printed in mm, which would read like water.
 - **Hours without reports** (NOAA rows): a hole at the start or between two reports is named below the rows, 8 at most,
   when it is longer than 3.5 usual steps of the station (`REPORT_GAP_RULE`, `src/utils/reportGaps.ts`; the step is the
   median, 1 to 3 hours). Only reports inside the asked range, up to now, count. Not at the start of an answer that `limit` can have cut. The end has its own older line, from 2

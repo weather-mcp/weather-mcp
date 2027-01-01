@@ -414,6 +414,15 @@ describe('NOAA current conditions: note for an empty core', () => {
     expect(rainText).toContain(`\n${NO_CORE_NOTE}\n\n## `);
   });
 
+  it('keeps one blank line after the note on rain or snow too, when no reading follows it', async () => {
+    const silent = buildNulledNoVisibility('KAAA', nulledAt);
+    Object.assign(silent.properties, { textDescription: '', presentWeather: [], rawMessage: '' });
+    const text = textOf(await callHandler(buildNoaaFake(ONE_STATION, { KAAA: silent }, { KAAA: 'error' })));
+    expect(text).toContain(
+      `\n${NO_CORE_NOTE}\n\n**Rain or snow:** not in the report of this station. This does not mean that it is dry.\n\n---\n`
+    );
+  });
+
   it('prints no note when a usable list entry replaces the nulled body', async () => {
     const noaa = buildNoaaFake(
       ONE_STATION,

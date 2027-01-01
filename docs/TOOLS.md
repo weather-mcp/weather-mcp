@@ -275,7 +275,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 - **Which station.** The report names it, with its code, distance and height when NWS gives them. When the nearest station has no usable values, one within 25 km (15.5 mi) answers. When its report is over 6 hours old or cannot be read, the next station answers, **at any distance**. A note names the station and gives its distance: read it. Some places, as in Alaska, have no NWS station list; then the nearest station within 25 km (15.5 mi) is named with its distance and height.
 - **Age.** Read it. `⚠️ This observation is dated later than this computer's clock` means that the age is unknown and the report may be old. So does a time that is not readable.
 - **Values from the raw text.** NWS sometimes sends no decoded values, often in Hawaii and Puerto Rico. The server then reads the raw text of the report, and the line says so. NWS may not have checked those values.
-- **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. Rain or snow after the time in `Hour to …` is not in that amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
+- **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Rain or snow: not in the report of this station` stands for road and citizen stations that send nothing about it. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. Rain or snow after the time in `Hour to …` is not in that amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
 - **Clouds.** Many automatic stations do not see clouds above 12,000 ft, so `Clear` can mean `Clear below 12500ft`. `Sky hidden, vertical visibility 1411ft` means that the sky cannot be seen. No cloud line does not mean a clear sky.
 - **Visibility words** (`clear`, `haze/mist`, `fog`, `dense fog`) follow the figure as shown. When the report names another cause, such as snow, rain, smoke or dust, and no fog, mist or haze that fits, there is only the number.
 
@@ -321,7 +321,9 @@ Official weather warnings in force for a place, from the authority of its countr
 | `active_only` | boolean | `true` | US: `false` also lists ended alerts. Every other source gives current warnings only, and a note says so |
 | `detail` | `summary`, `standard`, `full` | `standard` | `summary`: counts, or headline and times. `standard`: up to 10 warnings with instructions. `full`: up to 25, with the complete description and web links. The US list has no such limit: every alert is shown at every level. A Canadian list with several types or colours can show up to twice as many. In the groups for your point, each kind of warning has the limit for itself |
 
-There are no unit parameters. These times follow the server's 12-hour or 24-hour setting (`WEATHER_TIME_FORMAT`, `WEATHER_UNITS`): US alerts (zone of the place), Google's alerts (offset of the alert), Canada's marine zones (UTC), and the avalanche bulletins of Switzerland, Austria and Italy. All other times are shown as published.
+There are no unit parameters. These times follow the server's 12-hour or 24-hour setting (`WEATHER_TIME_FORMAT`, `WEATHER_UNITS`): US alerts (zone of the place), Google's alerts (offset of the alert), Canada's marine zones (UTC), and the avalanche bulletins of Switzerland, Austria and Italy. All other times are shown as published; for Japan the time of the bulletin is given on Japan's clock too.
+
+For the US, for the European countries of MeteoAlarm and for MET Norway's own list, the line with the count also says how many of the warnings begin later. They are in the count.
 
 **Examples:**
 ```
@@ -333,7 +335,7 @@ There are no unit parameters. These times follow the server's 12-hour or 24-hour
 
 **Example of an answer** (Switzerland, `detail: "summary"`):
 
-> ⚠️ **79 active warnings for Switzerland**
+> ⚠️ **79 active warnings for Switzerland** (13 of them begin later)
 >
 > **By severity:** Moderate: 79<br>
 > **By colour:** Yellow: 79<br>
@@ -1754,7 +1756,7 @@ The default is **imperial**. Set another default for the server with environment
 | `units` | `imperial`, `metric` | All of the below | `WEATHER_UNITS` |
 | `temperature_unit` | `F`, `C` | Temperature, dewpoint, feels-like, normals | `WEATHER_TEMPERATURE_UNIT` |
 | `wind_speed_unit` | `mph`, `kmh`, `ms`, `kn` | Wind and gusts | `WEATHER_WIND_SPEED_UNIT` |
-| `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall | `WEATHER_PRECIPITATION_UNIT` |
+| `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall (with `mm`, in cm in the forecast and in past weather) | `WEATHER_PRECIPITATION_UNIT` |
 | `pressure_unit` | `inHg`, `hPa` | Barometric pressure | `WEATHER_PRESSURE_UNIT` |
 | `distance_unit` | `mi`, `km` | Visibility, elevation, levels of most river gauges | `WEATHER_DISTANCE_UNIT` |
 | `time_format` | `12h`, `24h` | Clock times; imperial has 12 hours, metric 24 | `WEATHER_TIME_FORMAT` |

@@ -21,6 +21,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
+import { separateLines } from '../../src/utils/answerLines.js';
 import { textOf } from '../helpers/toolResult.js';
 
 /** Burlington, Vermont. */
@@ -545,5 +546,46 @@ describe('NOAAService.getObservations', () => {
     await noaa.getObservations('KAAA', undefined, undefined, 20);
     await noaa.getObservations('KAAA', undefined, undefined, 3);
     expect(requests).toEqual([LIST_URL, '/stations/KAAA/observations?limit=3']);
+  });
+});
+
+describe('a station that reports neither weather nor an amount', () => {
+  const LINE = '**Rain or snow:** not in the report of this station. This does not mean that it is dry.';
+  const SILENT = { textDescription: '', presentWeather: [], precipitationLast3Hours: mm(null), rawMessage: '' };
+
+  it.each([['get_current_conditions', handleGetCurrentConditions, {}], ['the summary', handleGetWeatherSummary, { include: ['current'] }]] as const)(
+    'says so once, above the temperature, in %s', async (_tool, handler, args) => {
+      world(report('2026-12-25T03:30:00+00:00', SILENT));
+      const text = await call(args, handler);
+      expect(text.split(LINE)).toHaveLength(2);
+      expect(text).toContain(`\n\n${LINE}\n\n**Temperature:** 41°F\n`);
+      expect(text).not.toContain('**Conditions:**');
+      expect(requests).not.toContain(LIST_URL);
+    }
+  );
+
+  /** Without an empty raw text the same report has no note, and is the answer as it was. */
+  const ALONE = { dewpoint: null, windSpeed: null, barometricPressure: null };
+  it.each<[string, Json]>([
+    ['several readings', {}],
+    ['the temperature alone', ALONE],
+  ])('as dispatched, only the note and its blank line are new: %s', async (_label, readings) => {
+    for (const [handler, args] of [[handleGetCurrentConditions, {}], [handleGetWeatherSummary, { include: ['current'] }]] as const) {
+      world(report('2026-12-25T03:30:00+00:00', { ...SILENT, ...readings }), { body: listOf() });
+      const text = separateLines(await call(args, handler));
+      noaa.clearCache();
+      world(report('2026-12-25T03:30:00+00:00', { ...SILENT, ...readings, rawMessage: undefined }), { body: listOf() });
+      const before = separateLines(await call(args, handler));
+      expect(text).not.toBe(before);
+      expect(text.replace(`${LINE}\n\n`, '')).toBe(before);
+      noaa.clearCache();
+    }
+  });
+
+  it('an airport report that is silent because nothing fell has no such line', async () => {
+    world(report('2026-12-25T03:30:00+00:00', { ...SILENT, rawMessage: 'KAAA 250330Z AUTO 24007KT 10SM CLR 05/04 A2997 RMK AO2' }));
+    const text = await call();
+    expect(text).toContain('**Temperature:** 41°F');
+    expect(text).not.toContain('Rain or snow');
   });
 });

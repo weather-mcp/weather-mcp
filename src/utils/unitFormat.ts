@@ -167,6 +167,14 @@ export function formatAmount(value: number, label: string, decimals: number): st
   return `${amountNumber(value, decimals)} ${label}`;
 }
 
+/**
+ * An Open-Meteo `snowfall` or `snowfall_sum` as a depth, in the unit that it is sent in: cm, or inches where
+ * `precipitation_unit=inch` was asked for. Never mm, which would read like water.
+ */
+export function formatSnowfallDepth(value: number, prefs: UnitPreferences): string {
+  return formatAmount(value, prefs.precipitation === 'mm' ? 'cm' : 'in', 1);
+}
+
 /** The number of `formatAmount`, for a table or a list that has the unit elsewhere. */
 export function amountNumber(value: number, decimals: number): string {
   return value > 0 && displayValue(value, decimals) === 0

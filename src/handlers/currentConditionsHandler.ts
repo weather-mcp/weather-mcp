@@ -124,6 +124,7 @@ import {
   HOURLY_PRECIPITATION_RESERVE_MS,
   HOURLY_PRECIPITATION_ROWS,
   isHourlyReport,
+  isSilentOnPrecipitation,
   needsHourlyPrecipitation,
   observedPrecipitationMm,
   pickHourlyPrecipitation
@@ -184,6 +185,10 @@ const KNOTS_TO_MPS = 0.514444;
 const noCoreReadingsNote = (): string =>
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.**' +
   toolText(' For an airport report, call get_current_conditions with source "metar".');
+
+/** Printed under the header when the report holds nothing at all on rain or snow (`isSilentOnPrecipitation`). */
+const SILENT_ON_PRECIPITATION_NOTE =
+  '**Rain or snow:** not in the report of this station. This does not mean that it is dry.';
 
 /** Printed under the header when the values shown were read from the raw text of the station's report. */
 const rawReportNote = (withDewpoint: boolean): string =>
@@ -1336,6 +1341,9 @@ async function formatNOAACurrentConditions(
   // Main conditions
   if (hasText(props.textDescription)) {
     output += `**Conditions:** ${props.textDescription}\n`;
+  } else if (isSilentOnPrecipitation(picked.observation, picked.unreadable)) {
+    // Apart from the readings, so that the dispatch makes no list of it and the line below.
+    output += `${SILENT_ON_PRECIPITATION_NOTE}\n\n`;
   }
 
   // Temperature section.
@@ -1735,9 +1743,9 @@ async function formatNOAACurrentConditions(
 
   // Every block after the header opens with its own newline, so a note with no
   // reading under it would end in two blank lines. Keep one.
-  return coreEmpty
-    ? output.replace(`${noCoreReadingsNote()}\n\n\n`, `${noCoreReadingsNote()}\n\n`)
-    : output;
+  return [noCoreReadingsNote(), SILENT_ON_PRECIPITATION_NOTE].reduce(
+    (text, note) => text.replace(`${note}\n\n\n`, `${note}\n\n`), output
+  );
 }
 
 /**

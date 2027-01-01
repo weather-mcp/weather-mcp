@@ -200,11 +200,11 @@ describe('MeteoAlarm failed, the recorded list of 25 December', () => {
   it('Hvaler, the whole answer at standard and at summary', async () => {
     const metAlerts = metList(met.features);
     expect(await ask(HVALER, { metAlerts })).toBe(
-      head(HVALER) + LEAD + NOTE + '⚠️ **1 active warning for this point**\n\n' + GALE + ELSEWHERE + TEN +
+      head(HVALER) + LEAD + NOTE + '⚠️ **1 active warning for this point** (it begins later)\n\n' + GALE + ELSEWHERE + TEN +
         '*…and 7 more warnings, mostly Moderate.*\n\n' + AWAY_TWO + HINT + FOOTER
     );
     expect(await ask(HVALER, { metAlerts }, { detail: 'summary' })).toBe(
-      head(HVALER) + LEAD + NOTE + '⚠️ **1 active warning for this point**\n\n**For this point:** Yellow: 1\n\n' +
+      head(HVALER) + LEAD + NOTE + '⚠️ **1 active warning for this point** (it begins later)\n\n**For this point:** Yellow: 1\n\n' +
         '**Elsewhere in Norway or off its coast:** Yellow: 17\n\n' + AWAY_TWO + COUNTS_ONLY + FOOTER
     );
   });
@@ -222,13 +222,13 @@ describe('MeteoAlarm failed, the recorded list of 25 December', () => {
     expect(text.endsWith('*…and 8 more warnings, mostly Moderate.*\n\n' + AWAY_TWO + FOOTER)).toBe(true);
   });
 
-  it.each<[string, Point, string]>([
-    ['Oslo', OSLO, 'Parts of Agder and Østlandet'],
-    ['Vardø', { latitude: 70.37, longitude: 31.1 }, 'Eastern Finnmark']
-  ])('the ice warnings of February 2025, %s: the one drawn over it', async (_town, point, area) => {
+  it.each<[string, Point, string, string]>([
+    ['Oslo', OSLO, 'Parts of Agder and Østlandet', ''],
+    ['Vardø', { latitude: 70.37, longitude: 31.1 }, 'Eastern Finnmark', ' (it begins later)']
+  ])('the ice warnings of February 2025, %s: the one drawn over it', async (_town, point, area, later) => {
     vi.setSystemTime(new Date('2025-02-21T08:35:00Z'));
     const text = await ask(point, { metAlerts: metList(met.ice, '2025-02-21T08:34:30+00:00') });
-    expect(text).toContain('⚠️ **1 active warning for this point**\n\n🟡 **Ice** — Yellow (Moderate)\n');
+    expect(text).toContain(`⚠️ **1 active warning for this point**${later}\n\n🟡 **Ice** — Yellow (Moderate)\n`);
     expect(text).toContain(`\n**Area:** ${area}\n`);
     expect(text.split(ELSEWHERE)[1].match(/^- Yellow: Ice/gm)).toHaveLength(2);
   });

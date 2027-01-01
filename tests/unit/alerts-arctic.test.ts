@@ -162,7 +162,7 @@ describe('routing', () => {
   });
 
   it('the sea at 78.2, 11 with no country, and after a failed lookup with its note', async () => {
-    const block = '⚠️ **1 active warning for this point**\n\n🟡 **Gale Force** — Yellow (Moderate)\n';
+    const block = '⚠️ **1 active warning for this point** (it begins later)\n\n🟡 **Gale Force** — Yellow (Moderate)\n';
     expect(await ask(SEA, fakes([a4]), { country: null })).toContain(svalbard(SEA) + block);
     expect(await ask(SEA, fakes([a4]), { nominatim: nominatimFailing() })).toContain(
       head('Svalbard', SEA) + LOOKUP_FAILED + SVALBARD_NOTE + block
@@ -288,13 +288,20 @@ describe('warnings', () => {
   it('yellow with the severity Severe is marked yellow, and orange stands before it', async () => {
     const orange = made('Orange wind', { awareness_level: '3; orange; Severe', eventAwarenessName: 'Wind' }, OVER_LAND);
     const text = await ask(LONGYEARBYEN, fakes([nordenskioldLand, orange]));
-    expect(text).toContain('⚠️ **2 active warnings for this point**\n\n🟠 **Wind** — Orange (Moderate)\n');
+    expect(text).toContain('⚠️ **2 active warnings for this point** (1 of them begins later)\n\n🟠 **Wind** — Orange (Moderate)\n');
     expect(text.indexOf('🟡 **Possiblity of very strong wind gusts** — Yellow (Severe)\n')).toBeGreaterThan(text.indexOf('🟠'));
+  });
+
+  it('one that ends before it begins is counted, and not named as later', async () => {
+    const turned = { ...made('Turned', {}, OVER_LAND), when: { interval: ['2026-12-26T22:00:00+00:00', '2026-12-26T06:00:00+00:00'] } };
+    expect(await ask(LONGYEARBYEN, fakes([turned, made('Wind', {}, OVER_LAND)]))).toContain(
+      '⚠️ **2 active warnings for this point** (1 of them begins later)\n\n'
+    );
   });
 
   it('no level: in force, marked by severity', async () => {
     const text = await ask(LONGYEARBYEN, fakes([made('Storm', { awareness_level: null, severity: 'Severe', event: 'storm' }, OVER_LAND), made('Near', { awareness_level: null })]));
-    expect(text).toContain('⚠️ **1 active warning for this point**\n\n🟠 **storm**\n');
+    expect(text).toContain('⚠️ **1 active warning for this point** (it begins later)\n\n🟠 **storm**\n');
     expect(text).toContain(`${AROUND}- Warning: Near\n`);
   });
 
@@ -320,7 +327,7 @@ describe('warnings', () => {
     });
     expect(text).toBe(
       svalbard(LONGYEARBYEN) +
-        '⚠️ **3 active warnings for this point**\n\n' +
+        '⚠️ **3 active warnings for this point** (2 of them begin later)\n\n' +
         '**For this point:** Orange: 1 | Yellow: 1 | Unknown: 1\n\n**Around Svalbard:** Yellow: 3\n\n' +
         '**Cancelled, downgraded or test messages:** 2\n\n' +
         COUNTS_ONLY +
@@ -417,7 +424,7 @@ describe('a cancellation that is not green', () => {
     const features = [made('Wind', over, OVER_LAND), made('Near', over), made('Lost', over, null)];
     for (const detail of ['standard', 'full']) {
       const text = await ask(LONGYEARBYEN, fakes(features), { args: { detail } });
-      expect(text).toContain('⚠️ **1 active warning for this point**\n\n');
+      expect(text).toContain('⚠️ **1 active warning for this point** (it begins later)\n\n');
       expect(text).toContain(`**Headline:** Wind${MARK}\n`);
       expect(text).toContain(`${AROUND}- Yellow: Near${MARK}\n`);
       expect(text).toContain(`- Yellow: Lost${MARK}${UNCERTAIN_MARK}`);
@@ -455,7 +462,7 @@ describe('ended and test messages', () => {
 
   it('the status "actual" over the point is a real warning, as a block and in the counts', async () => {
     const real = made('Wind', { status: 'actual', event: 'wind' }, OVER_LAND);
-    expect(await ask(LONGYEARBYEN, fakes([real]))).toContain('⚠️ **1 active warning for this point**\n\n🟡 **wind** — Yellow (Moderate)\n');
+    expect(await ask(LONGYEARBYEN, fakes([real]))).toContain('⚠️ **1 active warning for this point** (it begins later)\n\n🟡 **wind** — Yellow (Moderate)\n');
     expect(await summary(LONGYEARBYEN, fakes([real]))).toContain('**For this point:** Yellow: 1\n\n');
   });
 });
@@ -491,7 +498,7 @@ it('one whole answer as MET Norway served it: A4 over the sea at 78.2, 11, with 
   const sources = fakes([]);
   sources.metAlerts.getWarnings = vi.fn(async () => readMetAlerts(recordedMetAlertsBody()));
   const text = await ask(SEA, sources);
-  expect(text).toContain(svalbard(SEA) + '⚠️ **1 active warning for this point**\n\n🟡 **Gale Force** — Yellow (Moderate)\n');
+  expect(text).toContain(svalbard(SEA) + '⚠️ **1 active warning for this point** (it begins later)\n\n🟡 **Gale Force** — Yellow (Moderate)\n');
   expect(text).toContain(
     AROUND +
       '- Yellow: Gale Force, A5, 26 December 13:00 UTC to 26 December 22:00 UTC.\n' +
