@@ -45,16 +45,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_current_conditions` says when the US station stands much higher or lower than your point.** At Donner Pass the station is 17.7 miles away and some 1,800 ft lower. Its line now ends with `much lower than your point (about 7064ft)`, from a difference of more than 200 m. The height comes with the forecast, so the words are there after a forecast for the place or with `include_fire_weather`, and no new request is made. No value is corrected.
 - **The fire weather section has no empty `Atmospheric Monitoring:` bullet.** Mixing height and transport wind stand there as before.
 - **`get_river_conditions` says when NOAA's river forecast has more times** than the one shown: `NOAA's forecast for more times: use detail="full".`
-- **`get_alerts` no longer hides a message that a weather service marked as a test.** Some services have sent real warnings marked this way, and this server left them out without a word, under an all-clear. In the countries read from a national CAP feed, a line now says how many such messages would be in force, with their headlines, and the answer gives no all-clear. They are still not listed or counted as warnings. This also holds for `get_weather_summary`.
-- **`get_alerts` no longer gives an all-clear for eight more countries where a warning can be missing from the feed that this server reads.** An answer there says why and, where one is known, gives the service's own page. Warnings in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
-  - **Panama:** the weather service sent a three-day warning of rain and storms (17 to 20 September 2026) marked as a test, and this server left it out.
-  - **Turks and Caicos Islands:** the small craft advisory of 19 October 2026 was to hold until 21 October by its text, and ended in the feed on 19 October.
-  - **Belize:** the weather service often renews a warning only after the earlier one has ended, 5 minutes to 2.5 hours later.
-  - **Bahrain:** the weather service has sent messages with the text of a usual warning marked as tests, eight of them in the second half of 2026 with no other warning beside them.
-  - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed.
-  - **Tanzania:** press reports name advisories of heavy rain for 25 to 30 December 2026 that were not in the feed.
-  - **Libya:** a message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test.
-  - **Thailand:** only heavy rain warnings have been seen in the list, so a warning of strong wind, high waves or storms can be missing.
 - **`get_current_conditions` shows a gust that a US station reports without a wind speed.** There was no wind line at all. It now reads, for example, `gusting to 56 mph from 230° (wind speed not reported)`.
 - **The river forecast of the flood model names its first day.** It said `starting today` also when the model gave no value for today. It now reads, for example, `starting Jan 3, the first day that has a value`.
 - **US current conditions say when the report has no temperature or no wind.** At Crater Lake the answer was a wind of 0 mph and nothing else; at Key West the wind line was simply missing. A line now says that NWS gives no readable value for this report. Without a temperature it also names `source: "openmeteo"`, which gives a model value for your place.
@@ -78,6 +68,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cancelled US alerts are no longer counted as active** in `get_alerts`. The headline reads, for example, `1 active alert found, and 1 cancelled`. The banner for a life-threatening alert leaves out one whose ends are both past.
 - **`get_marine_conditions` says when a high or low water may be missing**, because the tide list had hours without a value. Lake St. Clair has its own name and is no longer called Lake Erie.
 - **`get_weather_imagery` no longer calls an old satellite picture current.** From 3 hours on it has another heading and a warning, and its age is in hours or days. The attached map is judged by its own scan time. A radar forecast frame has `(forecast)` in its heading.
+
+## [1.153.1] - 2027-01-01
+
+### Fixed
+
+- **`get_alerts` no longer hides a message that a weather service marked as a test.** Some services have sent real warnings marked this way, and this server left them out without a word, under an all-clear. In the countries read from a national CAP feed, a line now says how many such messages would be in force, with their headlines, and the answer gives no all-clear. They are still not listed or counted as warnings. This also holds for `get_weather_summary`.
+- **`get_alerts` no longer gives an all-clear for eight more countries where a warning can be missing from the feed that this server reads.** An answer there says why and, where one is known, gives the service's own page. Warnings in the feed are listed as before, under a line that the list is not complete. This also holds for `get_weather_summary`.
+  - **Panama:** the weather service sent a three-day warning of rain and storms (17 to 20 September 2026) marked as a test, and this server left it out.
+  - **Turks and Caicos Islands:** the small craft advisory of 19 October 2026 was to hold until 21 October by its text, and ended in the feed on 19 October.
+  - **Belize:** the weather service often renews a warning only after the earlier one has ended, 5 minutes to 2.5 hours later.
+  - **Bahrain:** the weather service has sent messages with the text of a usual warning marked as tests, eight of them in the second half of 2026 with no other warning beside them.
+  - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed.
+  - **Tanzania:** press reports name advisories of heavy rain for 25 to 30 December 2026 that were not in the feed.
+  - **Libya:** a message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test.
+  - **Thailand:** only heavy rain warnings have been seen in the list, so a warning of strong wind, high waves or storms can be missing.
 
 ## [1.153.0] - 2027-01-01
 
@@ -6014,7 +6019,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.1...HEAD
+[1.153.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.153.0...v1.153.1
 [1.153.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.4...v1.153.0
 [1.152.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.3...v1.152.4
 [1.152.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.152.2...v1.152.3
