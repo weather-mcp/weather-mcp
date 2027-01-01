@@ -404,7 +404,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 #### Canada
 
 - Alerts are ordered by type (warning, watch, advisory, statement) and colour. There is no severity.
-- **The count tells the point from its surroundings**: `1 active alert for this point, and 7 for areas within about 25 km`. The point's own stand first. None for your point is not an all-clear. An alert whose area cannot be read, or whose edge is within 0.5 km, counts as one for the point. Every alert whose area holds the point is printed, also above the display limit.
+- **The count tells the point from its surroundings**: `1 active alert for this point, and 7 for areas within about 25 km`. The point's own stand first. At `summary` a line says that the counts below are for both, with the colours for your point. None for your point is not an all-clear. An alert whose area cannot be read, or whose edge is within 0.5 km, counts as one for the point. Every alert whose area holds the point is printed, also above the display limit.
 - **`## Marine warnings — Environment Canada`** is a section of its own for each marine zone within 10 km of the point, with the time the zone's page was updated. A page over 24 hours old, or with no readable time, does not show whether a warning is in effect now, and the answer says so. The same holds for a page that says that its forecasts have ended or are unavailable, as is usual in winter on lakes and in the north. **The ✅ covers the public alerts only.** A point at sea with no country, in Canadian waters, can get this section below another answer.
 - **No ✅ where no public forecast zone reaches**: most of the Arctic between the settlements, and parts of Nunavik, Labrador, northern British Columbia and the Northwest Territories, with Alert, Eureka and Sable Island.
 
@@ -846,9 +846,9 @@ Waves, swell, wind and currents for any sea, with tides, buoys and US rip curren
 
 - **Not for navigation.** Each tide is an hour window. On open coasts the official time can fall up to about two hours outside it. **In straits, sounds, estuaries and behind islands it can be wrong by several hours.**
 - **Heights are against global mean sea level, not chart datum.** Use them to compare tides, not to read a depth.
-- Highs and lows less than 0.08 m apart are left out, so a gap is not a missing tide. With a range under 0.20 m one line says so and there is no list. The same holds where the model gives more than 17 highs and lows, which no tide has.
+- Highs and lows less than 0.08 m apart are left out, so a gap in the list alone is not a missing tide. With a range under 0.20 m one line says so and there is no list. The same holds where the model gives more than 17 highs and lows, which no tide has.
 - Where the observed section lists official predictions, the modelled tides are left out.
-- When hours have no value, a last line says that a high or low water may be missing. The list of official predictions has it too.
+- When hours have no value, a last line says that a high or low water may be missing. The list of official predictions says it when an entry could not be read.
 - **A missing part is never a statement about the tide.**
 
 ### 10. get_weather_imagery

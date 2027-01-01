@@ -94,8 +94,9 @@ describe('a tide list with a value missing', () => {
       if (outcome.kind !== 'data' || outcome.product !== 'predictions') throw new Error('no list');
       return formatTideLines(near, outcome.predictions, NOW, 'UTC', outcome.rowsSkipped);
     };
-    expect(lines(null)).toContain(GAP);
-    expect(lines('0.2')).not.toContain(GAP);
+    expect(lines(null)).toContain('Some entries could not be read, so a high or low water may be missing here.');
+    expect(lines(null)).not.toContain(GAP);
+    expect(lines('0.2')).not.toContain('may be missing');
   });
 });
 

@@ -1364,8 +1364,8 @@ forecast.
     Harbor, Cherry Point and Kings Point most matched no official one.
   - The floor of 0.08 m drops false highs and lows (Baltimore had 19 against 7 official ones) and also real small ones
     (Galveston listed 3 of 7). Mean sea level differed from the model's zero by −0.5 to +0.7 m.
-  - A missing hour in the window, or one hour beside it, adds `TIDE_GAP_LINE`, also when the series ends too early or starts too late. So does a CO-OPS prediction row that could
-    not be read.
+  - A missing hour in the window, or one hour beside it, adds `TIDE_GAP_LINE`, also when the series ends too early or starts too late. A CO-OPS prediction row that could
+    not be read has a line of its own (`TIDE_ROW_SKIPPED_LINE`).
   - Equal hourly values make a longer window. Across a clock change each end has its own zone.
   - A range under 0.20 m, with every hour known, is one line. It is usual in the Baltic and the Black Sea.
   - More than 17 highs and lows in the window (`MAX_TIDE_TURNS`) are not listed; one line says that the model shows no
