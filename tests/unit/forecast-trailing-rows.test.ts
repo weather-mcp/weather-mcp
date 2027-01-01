@@ -231,9 +231,12 @@ describe('the daily list', () => {
   });
 
   it('a last day with one other value stays, with its UV index and rain chance', async () => {
-    const both = { uv_index_max: seriesOf(7, () => 1.5), precipitation_probability_max: seriesOf(7, () => 69) };
+    const both = { uv_index_max: seriesOf(7, i => (i === 6 ? 1.5 : 3)), precipitation_probability_max: seriesOf(7, i => (i === 6 ? 69 : 10)) };
     const text = await range(daily(7, 6, { ...both, precipitation_sum: seriesOf(7, () => 0) }), { days: 7 });
     expect(headings(text)).toHaveLength(7);
+    const last = text.split('\n## ').at(-1);
+    expect(last).toContain('**UV Index:** 1.5\n');
+    expect(last).toContain('**Precipitation Chance:** 69%\n');
     expect(text).not.toContain(NO_VALUES);
   });
 
