@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`get_weather_summary` shows the rain amounts of the US forecast.** `Precipitation Chance: 100%` stood there without the 1.81 in that `get_forecast` gave for the same night. The line is the same as there and costs no further request. When NWS sends no amounts, there is no line; that does not mean that it stays dry.
+- **`get_current_conditions` with `source: "metar"` says when no cloud is reported.** About four in ten airport reports had no `Sky` line, because the sky was clear. It now reads, for example, `No cloud reported below 12000ft (automatic station)`. Each code in the report is taken at its word: `CAVOK` speaks only of the sky below 5,000 ft. A report that says nothing about clouds still gets no line.
 - **US current conditions name the station.** The line read `https://api.weather.gov/stations/KCCU`. It now reads like `Copper Mountain - Red Cliff Pass (KCCU), 5.2 mi away, elevation 12028ft`, with the units that you set. What NWS does not give is left out.
 - **Radar times are on the clock of the place.** `get_weather_imagery` printed `2026-12-31T22:20:00.000Z`; it now prints `Dec 31, 2026, 5:20 PM EST`, or the 24-hour form if the server is set to it. Satellite scan times stay in UTC, as published.
 

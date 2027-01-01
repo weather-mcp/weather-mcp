@@ -681,13 +681,14 @@ export async function handleGetWeatherSummary(
           // the 9th parameter, so appending it here would bind it to
           // `acisService` instead: a strict-type failure at best, and a
           // service handed to the wrong slot at worst. Count the omitted
-          // parameters rather than trusting the tail. The seven after `metnoService`
-          // (10th to 16th) are sections and lines that the summary does not show; the
-          // 17th hands a NOAA timeout to MET Norway at once.
+          // parameters rather than trusting the tail. The ones left out after `metnoService`
+          // (10th to 12th, 14th to 16th) are sections and lines that the summary does not show. The
+          // 13th prints the NWS rain amounts from the read that the forecast makes anyway; the 17th
+          // hands a NOAA timeout to MET Norway at once.
           sectionResult = await handleGetForecast(
             { ...subArgs, days }, sectionNoaa, openMeteoService, locationStore, geocodingService,
             nceiService, undefined, undefined, metnoService,
-            undefined, undefined, undefined, undefined, undefined, undefined, undefined, true
+            undefined, undefined, undefined, 'amountsOnly', undefined, undefined, undefined, true
           );
           break;
         case 'alerts':

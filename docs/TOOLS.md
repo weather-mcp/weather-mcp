@@ -284,6 +284,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 **From METAR:** the station with its code, distance, bearing and elevation, the age, temperature, wind, visibility, sky, present weather, pressure, flight category (VFR, MVFR, IFR, LIFR) and the raw text.
 
 - `10+` is a floor: "at least 10".
+- **Sky.** `No cloud reported below 12000ft (automatic station)` does not exclude higher cloud. No sky line does not mean a clear sky.
 - A line says when the station is far (100–250 km), when the report is old (over 90 minutes; 6 hours at most), when it is a `SPECI` (sent off the hourly cycle), and when the search was not complete.
 - When no station has a report of about the last hour, those of the last 6 hours are looked at. When there is none within 250 km, the answer says so. Model data never takes its place.
 - `get_weather_summary` does not accept `metar`. For TAF, SIGMETs and pilot reports use [get_aviation_weather](#18-get_aviation_weather).
@@ -635,7 +636,7 @@ One call for the usual questions: current conditions, forecast and warnings, wit
 "What's the weather like at home, and is there any lightning?"  (include=["current","forecast","lightning"])
 ```
 
-**The answer** has a `# Weather Summary` header and then each section as its own tool gives it. The forecast is always daily.
+**The answer** has a `# Weather Summary` header and then each section as its own tool gives it. The forecast is always daily. In the US it has NWS's precipitation amounts, as in [get_forecast](#1-get_forecast): no line does not mean no rain.
 
 - **A section that fails or is not covered says so**, and the others stand. A failed or missing alerts section is not an all-clear.
 - **At `summary` the alerts section mostly has counts.** Use `detail: "standard"`, or [get_alerts](#3-get_alerts), to read the warnings.

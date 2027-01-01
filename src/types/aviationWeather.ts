@@ -95,12 +95,15 @@ export interface MetarObservation {
    * Sky condition layers, low to high. `base` is **feet AGL** (verified:
    * `SCT110` → base `11000`, `BKN024` → base `2400`). ~96% presence.
    *
-   * Present but **empty** for a clear sky (`CLR`/`SKC`), so an empty array
-   * means "no layers", not "no data".
+   * Present but **empty** for a clear sky (`CLR`, `SKC`, `CAVOK`, `NSC`, `NCD`), and for
+   * `VV///`, a hidden sky. Which one it is stands only in `rawOb`.
    */
   clouds?: Array<{ cover: string; base?: number | null }>;
 
-  /** Summary sky cover for the report, duplicating the dominant `clouds[].cover`. ~96% presence. */
+  /**
+   * Summary sky cover for the report, duplicating the dominant `clouds[].cover`. ~96% presence.
+   * Also `CLR` for a report that says `NCD` or `NSC`, so never read it as a clear sky.
+   */
   cover?: string;
 
   /** Pre-computed flight category: VFR / MVFR / IFR / LIFR. ~96% presence. */
