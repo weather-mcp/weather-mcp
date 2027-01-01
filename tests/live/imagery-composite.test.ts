@@ -515,7 +515,8 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
 
     expect(result.content.find((block) => block.type === 'image')).toBeUndefined();
 
-    expect(text).toContain('No satellite that this tool uses can see this place');
+    expect(text.split('No satellite that this tool uses can see this place')).toHaveLength(2);
+    expect(text).toContain('worldview.earthdata.nasa.gov');
     expect(text).not.toContain('No geostationary satellite coverage at this location');
     expect(result.content).toHaveLength(1);
     expect(warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN)).toHaveLength(0);

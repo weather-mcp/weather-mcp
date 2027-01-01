@@ -60,6 +60,10 @@ interface RemoveLocationArgs {
 const REMOTE_REPAIR_REMEDY = "ask the server's operator to repair the saved-locations file";
 const REMOTE_REPAIR_SENTENCE = "Ask the server's operator to repair the saved-locations file.";
 
+/** What a stored name that no call matches means, for a whole entry and a damaged one alike. */
+const UNMATCHED_NAME = 'No call matches this name itself, because it has a capital letter or a space at an end. ' +
+  'Weather tools look through the alternate names too.';
+
 /**
  * The `*Storage location: <path>*` footer. The machine's owner reads where the
  * file is. A remote caller (the HTTP entry) reads nothing: the path is a fact
@@ -688,8 +692,12 @@ export async function handleListSavedLocations(
       if (!isAddressableAlias(alias)) {
         // A call naming this key would reach a different record (or none), so none is offered.
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
-          `Its name cannot be given in a tool call, so ` +
-          (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`);
+          (['entry', 'latitude', 'longitude'].includes(defect.field)
+            ? `Its name cannot be given in a tool call, so ` +
+              (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`)
+            // The position can be good, and then a weather tool finds the place by an alternate name.
+            : `${UNMATCHED_NAME} ` +
+              (isRemoteCaller() ? `${REMOTE_REPAIR_SENTENCE}\n\n` : `Repair or remove it in the file below.\n\n`));
       } else if (!namesOnlyTools('remove_saved_location')) {
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
           (isRemoteCaller() ? `${REMOTE_REPAIR_SENTENCE}\n\n` : `Repair it in the file below.\n\n`);
@@ -707,8 +715,7 @@ export async function handleListSavedLocations(
     }
 
     if (!isAddressableAlias(alias)) {
-      output += `⚠️ No call matches this name itself, because it has a capital letter or a space at an end. ` +
-        `Weather tools look through the alternate names too. ` +
+      output += `⚠️ ${UNMATCHED_NAME} ` +
         (isRemoteCaller()
           ? `Save the place again under a new name in small letters, or ${REMOTE_REPAIR_REMEDY}.\n\n`
           : `Save the place again under a new name in small letters, or change the name in the file below.\n\n`);

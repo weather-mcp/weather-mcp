@@ -50,7 +50,8 @@ describe('satellite picture and the edge of the view', () => {
     expect(scan).not.toHaveBeenCalled();
     expect(result.content).toHaveLength(1);
     const { text } = result.content[0] as { text: string };
-    expect(text).toContain('No satellite that this tool uses can see this place');
+    expect(text.split('No satellite that this tool uses can see this place')).toHaveLength(2);
+    expect(text.match(/https?:\/\/\S+/g)).toEqual([expect.stringContaining('https://worldview.earthdata.nasa.gov/')]);
     expect(text).not.toContain('No geostationary satellite coverage at this location');
   });
 });
