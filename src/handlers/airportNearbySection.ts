@@ -8,7 +8,9 @@
  *
  * **A national section goes first.** When one has text, this one has none, and nobody waits for it. When the request
  * starts is the caller's choice:
- * - with `early`, beside the main request, once that promise says that nothing else answers;
+ * - with `early`, beside the main request, once that promise says that nothing else answers. Its reports are kept when
+ *   they arrive within the wait, also after another section had text: that text can pass its age limit while
+ *   the answer waits for something else, and this section then takes its place (G441). Nobody waits for that;
  * - without it, only after every other section ended with nothing. So a country with many stations of its own costs
  *   no request in most answers.
  *
@@ -16,7 +18,9 @@
  * `MEASURED_SECTION_WAIT_MS` after the main answer, when those end too. So no answer takes longer than the slowest one
  * with a national section could. A request on its way goes on, and its answer is cached.
  *
- * The choice is made again at the handler's last clock (G385). **Logs:** one line for a failure that nobody logged, with
+ * The clock decides as well as the timer, so an answer after the wait is never shown (G293).
+ *
+ * The choice is made again at the handler's last clock (G385), and the time is printed in the zone of the main report. **Logs:** one line for a failure that nobody logged, with
  * class and code only. No coordinate, station or URL.
  */
 
@@ -34,12 +38,15 @@ export type AirportReportsSource = Pick<AviationWeatherService, 'getAirportRepor
 
 /** Reports of which one can be shown, with what the choice needs. */
 export interface AirportInHand {
+  /** Empty until they arrive, when another section has text. */
   reports: readonly AirportRow[];
   latitude: number;
   longitude: number;
   elevationM: number;
   /** The temperature of the main answer in °C, unrounded and unchecked. */
   mainTemperatureC: unknown;
+  /** The zone of the main report's clock. Absent: the one of the coordinates. */
+  timezone?: string;
 }
 
 const LOG_SERVICE = 'AirportReports';
@@ -62,16 +69,17 @@ function choose(hand: AirportInHand, nowMs: number): ReturnType<typeof selectAir
 /**
  * @param early Whether one of the sections that can be known before the main answer has text. Given, the request starts as soon
  *   as it says no. Absent, the request waits for `answered` below. Must not reject.
- * @returns A function to call once, when the main answer is there, with its elevation, its unrounded temperature in °C and
- *   whether any other station section has text, which must not reject. When there is no model answer, call it with `undefined`:
- *   that ends the section, and a request that has not started never does.
+ * @returns A function to call as soon as the main answer is there, because the wait starts with the call: with its
+ *   elevation, its unrounded temperature in °C, whether any other station section has text (must not reject), and the zone of
+ *   its clock. When there is no model answer, call it with `undefined`: that ends the section, and a request that has not
+ *   started never does.
  */
 export function startAirportNearby(
   source: AirportReportsSource,
   latitude: number,
   longitude: number,
   early?: Promise<boolean>
-): (elevationM: unknown, mainTemperatureC?: unknown, answered?: Promise<boolean>) => Promise<AirportInHand | null> {
+): (elevationM: unknown, mainTemperatureC?: unknown, answered?: Promise<boolean>, timezone?: string) => Promise<AirportInHand | null> {
   let ended = false;
   /** `null` when another section answers. The async frame turns a synchronous throw into a rejection. */
   const readUnless = async (answered: Promise<boolean>): Promise<AirportRow[] | null> =>
@@ -81,7 +89,7 @@ export function startAirportNearby(
   // A main request that fails abandons this one, so its rejection is handled from the start.
   started?.catch(() => undefined);
 
-  return async (elevationM, mainTemperatureC, answered = Promise.resolve(false)) => {
+  return async (elevationM, mainTemperatureC, answered = Promise.resolve(false), timezone) => {
     if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) {
       ended = true;
       return null;
@@ -91,27 +99,29 @@ export function startAirportNearby(
     const waitMs = Math.min(AIRPORT_WAIT_MS, lastMs - performance.now());
     if (waitMs <= 0) return null;
 
-    let inHand: AirportInHand | null = null;
-    // The helper races texts, so reports in hand are a word that is never shown.
+    const hand: AirportInHand = {
+      reports: [], latitude, longitude, elevationM, mainTemperatureC, ...(timezone === undefined ? {} : { timezone })
+    };
+    // The helper races texts, so what ended the wait is a word that is never shown.
     const outcome = await runBoundedSection(
       waitMs,
-      async () => {
+      (state) => {
         // Another section with text ends the wait at once.
-        const otherAnswers = new Promise<null>((resolve) => {
-          void answered.then((yes) => { if (yes) resolve(null); });
+        const otherAnswers = new Promise<string>((resolve) => {
+          void answered.then((yes) => { if (yes) resolve('another section'); });
         });
-        const reports = await Promise.race([started ?? readUnless(answered), otherAnswers]);
-        if (reports === null) return '';
-        const hand = { reports, latitude, longitude, elevationM, mainTemperatureC };
-        if (choose(hand, Date.now()) === null) return '';
-        inHand = hand;
-        return 'in hand';
+        const read = (started ?? readUnless(answered)).then((reports) => {
+          if (reports === null || state.isOver()) return '';
+          hand.reports = reports;
+          return 'in hand';
+        });
+        return Promise.race([read, otherAnswers]);
       },
       warnOmitted,
       () => logger.info('Airport report section omitted: wait expired', { service: LOG_SERVICE })
     );
     ended = true;
-    return outcome === '' ? null : inHand;
+    return outcome === '' ? null : hand;
   };
 }
 
@@ -127,7 +137,7 @@ export function airportNearbyText(inHand: AirportInHand | null, prefs: UnitPrefe
     const chosen = choose(inHand, nowMs);
     return chosen === null
       ? ''
-      : formatAirportSection(chosen, prefs, guessTimezoneFromCoords(inHand.latitude, inHand.longitude));
+      : formatAirportSection(chosen, prefs, inHand.timezone ?? guessTimezoneFromCoords(inHand.latitude, inHand.longitude));
   } catch (error) {
     warnOmitted(error);
     return '';

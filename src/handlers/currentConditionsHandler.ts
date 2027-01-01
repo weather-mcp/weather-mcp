@@ -404,9 +404,14 @@ export async function handleGetCurrentConditions(
       : undefined;
   let elevationM: unknown;
   let mainTemperatureC: number | undefined;
-  const onMainAnswer: OnMainAnswer = (elevation, temperatureC) => {
+  let sayAnswered: (yes: boolean | Promise<boolean>) => void = () => undefined;
+  const answered = new Promise<boolean>((resolve) => { sayAnswered = resolve; });
+  let airportPromise: ReturnType<NonNullable<typeof finishAirport>> | undefined;
+  const onMainAnswer: OnMainAnswer = (elevation, temperatureC, timezone) => {
     elevationM = elevation;
     mainTemperatureC = temperatureC;
+    // Its wait starts here, before the normals and the drought lines, which have waits of their own. It never rejects.
+    airportPromise = finishAirport?.(elevation, temperatureC, answered, timezone);
   };
 
   let output: string;
@@ -515,6 +520,7 @@ export async function handleGetCurrentConditions(
     // No main answer, so no measured section either: a read of it that has not started yet never does.
     void finishMeasured?.(undefined);
     void finishWis2?.(undefined);
+    sayAnswered(true);
     void finishAirport?.(undefined);
     // The observation failed, but the banner may still have resolved. Carry it
     // on the error so the dispatch's single error-rendering site can show the
@@ -529,11 +535,9 @@ export async function handleGetCurrentConditions(
   // sections below, which have waits of their own. It never rejects.
   const measuredPromise = finishMeasured?.(elevationM, mainTemperatureC);
   const wis2Promise = finishWis2?.(elevationM, mainTemperatureC);
-  const airportPromise = finishAirport?.(
-    elevationM,
-    mainTemperatureC,
-    hasAnswer([singaporePromise, swobPromise, measuredPromise, wis2Promise])
-  );
+  // NOAA's answer has no airport section, and a request for one that has not started never does.
+  if (airportPromise === undefined) void finishAirport?.(undefined);
+  sayAnswered(hasAnswer([singaporePromise, swobPromise, measuredPromise, wis2Promise]));
 
   // The flag check gated the fetch at the start (before any await), so an
   // absent flag adds no latency to the no-op path. The banner is prepended
@@ -1959,8 +1963,8 @@ function precipitationPeriodLabel(interval: unknown, unit: unknown): string {
   return minutes === 60 ? 'Last hour' : `Last ${minutes / 60} hours`;
 }
 
-/** Called once with the elevation of the answer, unchecked, and its unrounded temperature in °C. */
-type OnMainAnswer = (elevationM: unknown, temperatureC: number | undefined) => void;
+/** Called once, as soon as the answer is there, with its elevation, unchecked, its unrounded temperature in °C and its zone. */
+type OnMainAnswer = (elevationM: unknown, temperatureC: number | undefined, timezone: string) => void;
 
 /**
  * Format current conditions from Open-Meteo model data (non-US locations).
@@ -1995,13 +1999,14 @@ async function formatOpenMeteoCurrentConditions(
   );
   // getCurrentConditions rejects responses without a `current` block.
   const current = response.current!;
+  // The clock of the place, also when this Node does not know the zone name.
+  const timezone = clockZoneOfAnswer(response.timezone, response.utc_offset_seconds, latitude, longitude, Date.now());
   // Open-Meteo answers in the caller's unit, so the temperature goes back to °C, unrounded.
   onMainAnswer?.(
     response.elevation,
-    current.temperature_2m == null ? undefined : prefsTempToCelsius(current.temperature_2m, prefs)
+    current.temperature_2m == null ? undefined : prefsTempToCelsius(current.temperature_2m, prefs),
+    timezone
   );
-  // The clock of the place, also when this Node does not know the zone name.
-  const timezone = clockZoneOfAnswer(response.timezone, response.utc_offset_seconds, latitude, longitude, Date.now());
 
   let output = `# Current Weather Conditions\n\n`;
   output += `**Time:** ${formatOpenMeteoTime(current.time, response.utc_offset_seconds, timezone, prefs.timeFormat)}\n\n`;

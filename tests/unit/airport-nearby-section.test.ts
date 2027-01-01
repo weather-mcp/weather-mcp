@@ -222,7 +222,7 @@ describe('the request and the wait', () => {
 
   it('another section with text ends the wait at once', async () => {
     const finish = startAirportNearby(source(() => new Promise(() => undefined)), SUVA.latitude, SUVA.longitude, no);
-    expect(await finish(10, 25, Promise.resolve(true))).toBeNull();
+    expect(airportNearbyText(await finish(10, 25, Promise.resolve(true)), METRIC_PREFERENCES, NOW)).toBe('');
     expect(info).not.toHaveBeenCalled();
   });
 
@@ -247,6 +247,25 @@ describe('the request and the wait', () => {
     await vi.advanceTimersByTimeAsync(took + more + 1);
     expect(done).toBe(true);
     expect(from.getAirportReportsNear).toHaveBeenCalledTimes(requests);
+  });
+
+  // M5: the other section's reading can pass its age limit while the answer waits for something else.
+  it.each([[1_999, true], [2_001, false]])('a report that comes %i ms after another section answered is kept: %s', async (tookMs, kept) => {
+    useClock();
+    const from = source(async () => { await new Promise((resolve) => setTimeout(resolve, tookMs)); return [metar()]; });
+    const hand = await startAirportNearby(from, SUVA.latitude, SUVA.longitude, no)(10, 25, Promise.resolve(true));
+    expect(airportNearbyText(hand, METRIC_PREFERENCES, NOW)).toBe('');
+    await vi.advanceTimersByTimeAsync(tookMs + 1);
+    expect(airportNearbyText(hand, METRIC_PREFERENCES, NOW) !== '').toBe(kept);
+  });
+
+  // M1: the clock moves and no timer runs, as in synchronous work (G293).
+  it.each([[1_999, true], [2_000, false]])('a report that is read after %i ms, before the timer: shown %s', async (tookMs, shown) => {
+    useClock();
+    const start = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
+    const from = source(async () => { clock.mockReturnValue(start + tookMs); return [metar()]; });
+    expect((await startAirportNearby(from, SUVA.latitude, SUVA.longitude, no)(10, 25, no)) !== null).toBe(shown);
   });
 
   it('no model answer: a request that waits never starts, and a failed one is handled', async () => {
@@ -284,15 +303,15 @@ const MODEL = {
 describe('in get_current_conditions', () => {
   type Args = Parameters<typeof handleGetCurrentConditions>;
   /** The optional services by their place after the six required ones. */
-  const run = async (args: object, from: { getAirportReportsNear: Read } | undefined, others: Record<number, unknown> = {}, noaa: object = {}): Promise<string> => {
+  const run = async (args: object, from: { getAirportReportsNear: Read } | undefined, others: Record<number, unknown> = {}, weather: object = {}): Promise<string> => {
     const optional: unknown[] = Array(11).fill(undefined);
     optional[1] = { getMetarsInBoundingBox: async () => [metar()] };
     optional[6] = nominatimAnswering('fj');
     for (const [index, service] of Object.entries(others)) optional[Number(index)] = service;
     const all = [
       { units: 'metric', ...args },
-      noaa as NOAAService,
-      { getCurrentConditions: async () => MODEL, getWeatherDescription: () => 'TESTWX' } as unknown as OpenMeteoService,
+      {} as NOAAService,
+      { getCurrentConditions: async () => MODEL, getWeatherDescription: () => 'TESTWX', ...weather } as unknown as OpenMeteoService,
       { isAvailable: () => false } as unknown as NCEIService,
       {} as unknown as LocationStore,
       {} as unknown as GeocodingService,
@@ -375,6 +394,71 @@ describe('in get_current_conditions', () => {
     expect(text).toContain('NOAA does not cover this location');
     expect(text).toContain('**Station:** Toronto City (CYTZ)');
     expect(asked).toBe(0);
+  });
+
+  // M5: both rows are at the point, and the station list of the snowpack section takes 70 ms.
+  it('a national report that passes its age limit during another wait leaves its place to the airport', async () => {
+    const tijuana = { latitude: 32.51, longitude: -117.04 };
+    const store = { get: () => ({ name: 'Tijuana', ...tijuana, country_code: 'mx', saved_at: '', updated_at: '' }) };
+    const answerWith = async (age: number): Promise<string> => {
+      vi.setSystemTime(NOW);
+      const optional: unknown[] = Array(11).fill(undefined);
+      optional[4] = {
+        getStations: async () => { await new Promise((resolve) => setTimeout(resolve, 70)); vi.setSystemTime(NOW + 70); return []; }
+      };
+      optional[10] = { getReadingsNear: async () => [{
+        centre: 'mx-smn', stationId: '1', name: 'NATIONAL', ...tijuana, elevationM: 10, observedAtMs: NOW - age, temperatureC: 25
+      }] };
+      const all: unknown[] = [
+        { location_name: 'here', source: 'openmeteo', units: 'metric' }, {},
+        { getCurrentConditions: async () => MODEL, getWeatherDescription: () => 'TESTWX' }, { isAvailable: () => false }, store, {}, ...optional,
+        source(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          return [metar({ icaoId: 'MMTJ', name: 'Tijuana Intl', lat: tijuana.latitude, lon: tijuana.longitude })];
+        })
+      ];
+      return (await handleGetCurrentConditions(...(all as unknown as Args))).content[0].text;
+    };
+    expect((await answerWith(7_199_000)).match(/^(?:## Measured|- \*\*Station).*/gm)).toEqual([
+      expect.stringContaining('Mexico'), expect.stringContaining('NATIONAL')
+    ]);
+    expect((await answerWith(7_199_990)).match(/^(?:## Measured|- \*\*Station).*/gm)).toEqual([
+      '## Measured nearby (airport report)', expect.stringContaining('Tijuana Intl (MMTJ)')
+    ]);
+  });
+
+  // B2: the coordinates of Kilpisjärvi give the zone of Norway.
+  it.each([['metric', 'Jan 1, 2027, 09:00 GMT+2'], ['imperial', 'Jan 1, 2027, 9:00 AM GMT+2']])('the clock is that of the main report (%s)', async (units, time) => {
+    const point = { latitude: 69.045, longitude: 20.79 };
+    const from = source(async () => [metar({ icaoId: 'TEST', lat: point.latitude, lon: point.longitude })]);
+    const model = { ...MODEL, timezone: 'Europe/Helsinki', utc_offset_seconds: 7200, current: { ...MODEL.current, time: '2027-01-01T09:00', temperature_2m: units === 'metric' ? 25 : 77 } };
+    const text = await run({ ...point, units }, from, {}, { getCurrentConditions: async () => model });
+    expect(text).toContain(`**Time:** ${time}\n`);
+    expect(text).toContain(`- **Time of the report:** ${time} (20 minutes ago)`);
+  });
+
+  // M1: the wait starts with the model answer, not after the normals.
+  it.each([[1_900, true], [2_100, false]])('with normals that take 2250 ms, a report after %i ms: shown %s', async (tookMs, shown) => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    const from = source(async () => { await new Promise((resolve) => setTimeout(resolve, tookMs)); return [metar()]; });
+    const weather = {
+      getClimateNormals: async () => { await new Promise((resolve) => setTimeout(resolve, 2_250)); throw new Error('no normals'); }
+    };
+    let text: string | undefined;
+    void run({ ...SUVA, include_normals: true }, from, {}, weather).then((answer) => { text = answer; });
+    await vi.advanceTimersByTimeAsync(2_249);
+    expect(text).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(text?.includes('## Measured nearby (airport report)')).toBe(shown);
+  });
+
+  it('a main answer that fails later ends the section, with no request left behind', async () => {
+    const from = source(async () => [metar()]);
+    const broken = { getCurrentConditions: async () => ({ ...MODEL, get daily() { throw new Error('broken'); } }) };
+    await expect(run({ latitude: 48.2082, longitude: 16.3738 }, from, { 6: nominatimAnswering('at'), 8: { geosphere: { getReadingsNear: async () => [] } } }, broken)).rejects.toThrow('broken');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(from.getAirportReportsNear).not.toHaveBeenCalled();
   });
 
   it('a failure leaves the model answer as it is', async () => {
