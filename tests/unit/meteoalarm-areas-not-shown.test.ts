@@ -16,6 +16,8 @@ import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 interface Entry {
   area?: string;
+  /** Several areas of one warning. */
+  areas?: string[];
   colour?: string;
   severity?: string;
 }
@@ -26,7 +28,7 @@ const districts = (count: number, colour: string, name = 'District'): Entry[] =>
 /** The end of each warning is a minute after that of the one before, so the list keeps this order within a colour. */
 const body = (entries: Entry[]): string =>
   JSON.stringify({
-    warnings: entries.map(({ area, colour, severity }, i) => ({
+    warnings: entries.map(({ area, areas = area === undefined ? [] : [area], colour, severity }, i) => ({
       uuid: `uuid-${i}`,
       alert: {
         identifier: `A-${i}`,
@@ -42,7 +44,7 @@ const body = (entries: Entry[]): string =>
           urgency: 'Expected',
           certainty: 'Likely',
           expires: new Date(Date.UTC(2026, 11, 25, 9, i)).toISOString().replace('.000Z', '+00:00'),
-          area: area === undefined ? [] : [{ areaDesc: area }],
+          area: areas.map(areaDesc => ({ areaDesc })),
           ...(colour === undefined ? {} : { parameter: [{ valueName: 'awareness_level', value: `3; ${colour}; x` }] })
         }]
       }
@@ -135,5 +137,34 @@ describe('no such line', () => {
     const text = await ask(districts(60, 'orange'), undefined, ['sweden', 'se']);
     expect(text).toContain('*…and 50 more warnings (50 orange)');
     expect(naming(text)).toEqual([]);
+  });
+});
+
+describe('an area name that leaves an entity open at its end', () => {
+  const tail = (areas: string[]): Entry[] => [...districts(10, 'orange'), ...areas.map(area => ({ area, colour: 'orange' }))];
+
+  it.each([
+    ['&#9989', '& #9989'],
+    ['&#x2705', '& #x2705'],
+    ['&check', '& check'],
+    // `hazardName` takes the doubled ampersand back first
+    ['&amp;#9989', '& #9989'],
+    // The cut at 80 characters ends the name with its own mark
+    [`${'x'.repeat(75)}&#9989 and more`, `${'x'.repeat(75)}&#998…`]
+  ])('%s prints no mark with the semicolon between two names', async (area, printed) => {
+    const [line] = naming(await ask(tail([area, 'Innsbruck'])));
+    expect(line).toContain(` Areas: ${printed}; Innsbruck. `);
+    expect(line).not.toMatch(/&#?\w+;/);
+  });
+
+  it('nor with the one before a count', async () => {
+    const counted = naming(await ask([...tail(Array.from({ length: 39 }, (_, i) => `Town ${i}`)), { area: '&#9989', colour: 'orange' }, { area: 'Z', colour: 'orange' }]))[0];
+    expect(counted).toContain('; & #9989; and 1 more. ');
+    expect(naming(await ask([...tail(['&#9989']), { colour: 'orange' }]))[0]).toContain(' Areas: & #9989; 1 with no area. ');
+  });
+
+  it('nor in the area line of a warning', async () => {
+    const text = await ask([{ colour: 'orange', areas: ['&#9989', 'Innsbruck'] }]);
+    expect(text).toContain('**Area:** & #9989; Innsbruck\n');
   });
 });

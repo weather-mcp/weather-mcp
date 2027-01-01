@@ -213,7 +213,7 @@ import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { fenceRawText, joinNames, singleLineText } from '../utils/upstreamText.js';
 import { awarenessRank, capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
@@ -1345,7 +1345,7 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
   output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${singleLineText(warning.urgency) ?? 'Unknown'} | **Certainty:** ${singleLineText(warning.certainty) ?? 'Unknown'}\n`;
   const areas = singleLineList(warning.areaDesc);
   if (areas.length > 0) {
-    output += `**Area:** ${areas.join('; ')}\n`;
+    output += `**Area:** ${joinNames(areas)}\n`;
   }
   if (areaNote !== undefined) {
     output += `**Area note:** ${areaNote}\n`;
@@ -1437,7 +1437,7 @@ function gravestNotShownLine(shownCount: number, remainder: readonly MeteoAlarmW
     : `${detail === 'full' ? 'This answer' : 'detail="full"'} shows ${FULL_DISPLAY_CAP} warnings at most; all are on https://www.meteoalarm.org.`;
   return (
     `*${gravest.length} ${kind}warning${many ? 's' : ''}${kind === '' ? ' of the highest level among these' : ''}, ` +
-    `in force or still to come, ${many ? 'are' : 'is'} not shown above. Area${many ? 's' : ''}: ${parts.join('; ')}. ${where}*\n\n`
+    `in force or still to come, ${many ? 'are' : 'is'} not shown above. Area${many ? 's' : ''}: ${joinNames(parts)}. ${where}*\n\n`
   );
 }
 
@@ -4094,7 +4094,7 @@ function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], count
     const head = [singleLineText(warning.event), singleLineText(warning.severity)]
       .filter((part): part is string => part !== undefined)
       .join(', ');
-    const areas = singleLineList(warning.areaDesc).join('; ');
+    const areas = joinNames(singleLineList(warning.areaDesc));
     const parts = head && areas ? `${head}: ${areas}` : head || areas;
     out += parts
       ? `- **Warning:** ${parts}\n`
@@ -4217,7 +4217,7 @@ function areaNames(warnings: readonly NationalCapWarning[], limit: number): stri
   if (withoutArea > 0) {
     parts.push(`${withoutArea} with no area`);
   }
-  return parts.join('; ');
+  return joinNames(parts);
 }
 
 /** The CAP severity whose circle has the colour. */
@@ -4271,7 +4271,7 @@ function renderNationalCapWarning(
   }
   const areas = singleLineList(warning.areaDesc);
   if (areas.length > 0) {
-    output += `**Area:** ${areas.join('; ')}\n`;
+    output += `**Area:** ${joinNames(areas)}\n`;
   }
   if (areaNote !== undefined) {
     output += `**Area note:** ${areaNote}\n`;

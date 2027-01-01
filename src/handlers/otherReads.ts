@@ -17,7 +17,7 @@ import { capSeverityRank, compareByColourThenSeverity } from '../utils/alertOrde
 import type { CapReference } from '../utils/capActiveFilter.js';
 import { capInstantMs } from '../utils/capTime.js';
 import type { AlertNote } from '../utils/unreadParts.js';
-import { singleLineText } from '../utils/upstreamText.js';
+import { joinNames, singleLineText } from '../utils/upstreamText.js';
 import { capitalize, formatPublishedTime } from './alertText.js';
 
 /** Most warnings that are named; the rest are counted. */
@@ -74,7 +74,7 @@ function warningLine({ event, colour, severity, areaDesc, sent, expires }: Meteo
   const areas = areaDesc.flatMap(area => singleLineText(area) ?? []);
   const more = areas.length > AREA_LIMIT ? ` and ${areas.length - AREA_LIMIT} more` : '';
   return `- **Warning:** ${singleLineText(event) ?? 'Weather warning'}${level && ` (${level})`}` +
-    (areas.length > 0 ? `, for ${areas.slice(0, AREA_LIMIT).join('; ')}${more}` : '') +
+    (areas.length > 0 ? `, for ${joinNames(areas.slice(0, AREA_LIMIT))}${more}` : '') +
     `, issued ${formatPublishedTime(sent) ?? '(time not stated)'}, until ${formatPublishedTime(expires) ?? '(end not stated)'}\n`;
 }
 

@@ -35,7 +35,7 @@ import type {
 import { InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { resolveLocationAsync, prependLocationLine, type LocationInput } from '../utils/locationResolver.js';
 import { validateStationId } from '../utils/validation.js';
-import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { fenceRawText, joinNames, singleLineText } from '../utils/upstreamText.js';
 import { getDefaultLocation } from '../config/defaultLocation.js';
 import { SEARCH_TIERS, FAR_MAX_KM, NEAR_MAX_KM } from '../utils/metarStation.js';
 import {
@@ -1081,7 +1081,7 @@ function pirepBlock(report: ListedPirep): string {
     report.urgent ? '**URGENT**' : undefined
   ].filter((part): part is string => part !== undefined);
   const time = formatZulu(report.obsMs) ?? 'time not stated';
-  const line = `- **${time}** — ${[facts.join(', '), ...hazards].join('; ')}`;
+  const line = `- **${time}** — ${joinNames([facts.join(', '), ...hazards])}`;
   return report.raw.length > 0 ? `${line}\n\n${fenceRawText(report.raw)}` : line;
 }
 

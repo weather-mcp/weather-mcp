@@ -101,3 +101,15 @@ describe('no such line', () => {
     expect(text).toContain('**Also in force in Mexico, not drawn over this point:**');
   });
 });
+
+describe('an area name that leaves an entity open at its end', () => {
+  const areaDesc = ['&#9989', 'Centro'];
+
+  it('prints no mark in the block of a warning', async () => {
+    expect(await ask('id', [warning('id', 'over', { areaDesc })])).toContain('**Area:** & #9989; Centro\n');
+  });
+
+  it('nor in the list of warnings that are drawn elsewhere', async () => {
+    expect(await ask('mx', [warning('mx', 'elsewhere', { areaDesc })])).toContain(', Moderate: & #9989; Centro\n');
+  });
+});

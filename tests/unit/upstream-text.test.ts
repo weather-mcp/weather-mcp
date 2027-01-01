@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   fenceRawText,
+  joinNames,
   singleLineText,
   UNSAFE_TEXT_CHAR_CLASS,
   UNSAFE_TEXT_CHARS
@@ -89,5 +90,23 @@ describe('UNSAFE_TEXT_CHAR_CLASS', () => {
     expect(UNSAFE_TEXT_CHAR_CLASS).not.toContain('`');
     expect(/^[ -~]*$/.test(UNSAFE_TEXT_CHAR_CLASS)).toBe(true);
     expect(UNSAFE_TEXT_CHARS.global).toBe(true);
+  });
+});
+
+describe('joinNames', () => {
+  it.each([
+    [[], ''],
+    [['Texel'], 'Texel'],
+    [['A & B', 'R&D', 'C&D Bay', 'E &', 'F'], 'A & B; R&D; C&D Bay; E &; F'],
+    // The last one has no semicolon after it
+    [['A', 'B &#9989'], 'A; B &#9989']
+  ])('an ordinary list is the plain join: %j', (names, text) => {
+    expect(joinNames(names)).toBe(text);
+  });
+
+  it.each(['#9989', '#x2705', '#X2705', 'check', 'mu', 'amp&#9989'])('the semicolon completes no entity &%s', open => {
+    const text = joinNames([`A &${open}`, 'B']);
+    expect(text).not.toMatch(/&#?\w+;/);
+    expect(text.replaceAll('& ', '&')).toBe(`A &${open}; B`);
   });
 });

@@ -194,6 +194,12 @@ describe('a warning that only another try had', () => {
     expect([shown(text), named(text)]).toEqual([['N'], ['F']]);
   });
 
+  it('completes no entity with the semicolon between two of its areas', async () => {
+    const earlier = { A: capDocument('A').replace(/<area>.*<\/area>/s, '<area><areaDesc>&amp;#9989</areaDesc></area><area><areaDesc>Texel</areaDesc></area>'), B: DOWN };
+    const text = await run([{ ...first, replies: earlier }, second]);
+    expect(BLOCK.exec(text)?.[0]).toContain(', for & #9989; Texel, issued ');
+  });
+
   it('is not named when no other try had one, nor when there is one try', async () => {
     expect(await run([first, { list: ['A', 'B'] }])).not.toContain('Another read');
     expect(await run([{ list: ['A'] }, { list: [] }])).not.toContain('Another read');

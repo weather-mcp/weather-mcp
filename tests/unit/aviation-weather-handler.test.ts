@@ -1812,6 +1812,11 @@ describe('get_aviation_weather — single-line upstream fields', () => {
     expect(decodedBullets(text)).toEqual(['- 2026-11-28 18:00Z to 2026-11-29 00:00Z, FM (from): wind 270° at 5 kt; weather -RA ## BR']);
     expect(section(text, '## Pilot reports (PIREPs)')).toContain('— 23 nm NNW, 24,000 ft (FL240), B738 ## x; turbulence MOD CHOP\n');
   });
+
+  it('completes no entity of a PIREP field with the semicolon after it', async () => {
+    const { text } = await render({ station: 'KJFK' }, kjfk({ pirepWorld: [pirep({ acType: '&#9989' })] }).service);
+    expect(section(text, '## Pilot reports (PIREPs)')).toContain(', & #9989; turbulence MOD CHOP\n');
+  });
 });
 
 describe('get_aviation_weather — the reply', () => {
