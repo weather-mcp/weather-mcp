@@ -2619,7 +2619,7 @@ async function formatOpenMeteoForecast(
     // It ends at the last hour with a value: below that the model has run out.
     const end = rowsThroughLastValue(
       hourly.time.length,
-      row => hourlyRowHasValue(hourly, row, include_precipitation_probability)
+      row => hourlyRowHasValue(hourly, row)
     );
     const remaining = Math.max(0, end - start);
     // `full` has every row: the day on which the clock goes back has 25.
@@ -2738,7 +2738,7 @@ async function formatOpenMeteoForecast(
     // Below the last day with a value the model has run out.
     const numDays = rowsThroughLastValue(
       listedDays,
-      row => dailyRowHasValue(daily, row, include_precipitation_probability)
+      row => dailyRowHasValue(daily, row)
     );
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));

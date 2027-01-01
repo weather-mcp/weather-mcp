@@ -3,6 +3,9 @@
  *
  * Pure: no I/O, no logger, no clock. Heights are metres inside this module; the source unit is read
  * from the answer, and the reader's unit is applied only when a number is shown.
+ *
+ * It never says where precipitation falls as snow. Open-Meteo's `snowfall_height` stood at or below the ground in
+ * hours with rain at 3 °C and warmer (1 January 2027), and its meaning is not described.
  */
 
 import { DateTime } from 'luxon';
@@ -30,14 +33,12 @@ export interface SnowAndFreezingLevelHours {
   time?: string[];
   snow_depth?: (number | null)[];
   freezing_level_height?: (number | null)[];
-  snowfall_height?: (number | null)[];
 }
 
 /** The unit text of each of those fields. */
 export interface SnowAndFreezingLevelUnits {
   snow_depth?: string;
   freezing_level_height?: string;
-  snowfall_height?: string;
 }
 
 /** Metres in one unit of the series, or undefined for a unit text we do not know. */
@@ -162,18 +163,7 @@ function freezingLevelText(
   } else if (level.lowAtGround) {
     text = `freezing level from the ground to ${level.high} above sea level`;
   }
-
-  const levelHours = hours.filter((i) => finiteSampleAt(hourly.freezing_level_height, i) !== undefined);
-  const snowLine = samplesInMetres(hourly.snowfall_height, units?.snowfall_height, levelHours);
-  if (snowLine.length < levels.length) return text;
-  const snow = shownHeights(snowLine, groundM, prefs);
-  if (snow.range === level.range) return text;
-  return `${text}, any precipitation falls as snow ${snowLineText(snow)}`;
-}
-
-function snowLineText(snow: ShownHeights): string {
-  if (snow.highAtGround) return 'down to the ground';
-  return snow.lowAtGround ? `above ${snow.high}, at times down to the ground` : `above ${snow.range}`;
+  return text;
 }
 
 interface ShownHeights {

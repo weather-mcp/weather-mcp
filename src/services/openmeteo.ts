@@ -1611,8 +1611,7 @@ export class OpenMeteoService {
         'wind_gusts_10m',
         'uv_index',
         'is_day',
-        'freezing_level_height',
-        'snowfall_height'
+        'freezing_level_height'
       ].join(',');
     }
 

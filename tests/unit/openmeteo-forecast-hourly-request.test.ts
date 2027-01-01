@@ -1,4 +1,4 @@
-/** The forecast request and its cache key: the hourly list has two heights more, and only the daily request has the mean cloud cover. */
+/** The forecast request and its cache key: the hourly list has the freezing level, and only the daily request has the mean cloud cover. */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { CacheConfig } from '../../src/config/cache.js';
@@ -11,7 +11,7 @@ const DAILY =
 const HOURLY =
   'temperature_2m,relative_humidity_2m,dewpoint_2m,apparent_temperature,precipitation_probability,precipitation,rain,showers,' +
   'snowfall,snow_depth,weather_code,pressure_msl,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,' +
-  'uv_index,is_day,freezing_level_height,snowfall_height';
+  'uv_index,is_day,freezing_level_height';
 const BODY = {
   latitude: 50, longitude: -104, elevation: 577, timezone: 'America/Regina',
   daily: { time: ['2026-01-10'] },
@@ -55,7 +55,7 @@ describe('daily', () => {
 });
 
 describe('hourly', () => {
-  it('asks for the two heights after the older names', async () => {
+  it('asks for the freezing level after the older names, and not for a snowfall height', async () => {
     await service.getForecast(50, -104, 7, true, IMPERIAL_PREFERENCES);
     expect(paramsOf(0)['hourly']).toBe(HOURLY);
     expect(paramsOf(0)['daily']).toBe(DAILY);

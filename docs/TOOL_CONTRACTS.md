@@ -256,9 +256,14 @@ is refused by name.
   before is shown, and a line says when fewer days are left, also when none is. No second request. The heat and
   frostbite lines are for the same days.
 - Hourly list: 24 rows (`summary`) or 48 (`standard`); `full` has them all. In spring a list has one row less at the
-  clock change, and in autumn one more. With 16 days it ends at 10:00 PM in autumn, and a line says so. Visibility has a line under 5.0 km (3.1 mi) as shown. The height above which any precipitation
-  falls as snow shows only when the model has it for the whole day and it differs from the freezing level. The limits on
+  clock change, and in autumn one more. With 16 days it ends at 10:00 PM in autumn, and a line says so. Visibility has a line under 5.0 km (3.1 mi) as shown. The limits on
   hourly rows are of this project.
+- Snow and freezing level by day (Open-Meteo): it must never say where precipitation falls as snow. `snowfall_height` of
+  the source stood at or below the ground in hours with rain at 3 °C and warmer, and its meaning is not described, so it
+  is not requested.
+- End of both lists (Open-Meteo): the last rows without weather are cut, and a line counts them. A UV index or a chance of
+  precipitation alone does not keep a row: both can go on after the model has ended, and the row would read dry. A row
+  without values between two good ones stays.
 
 **Outlooks and national forecasts**
 

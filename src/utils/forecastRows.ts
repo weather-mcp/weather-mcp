@@ -5,20 +5,19 @@
  */
 
 import type { OpenMeteoForecastDailyData, OpenMeteoForecastHourlyData } from '../types/openmeteo.js';
-import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
 
 /** The line for a list in which no row has a value. */
 export const NO_FORECAST_VALUES_LINE = '*The forecast model has no values that this list shows for this place and range.*\n\n';
 
 /**
- * True when the hour holds a value that the list can print by itself; 0 mm and good visibility count.
+ * True when the hour holds weather that the list can print by itself; 0 mm and good visibility count.
  * "Feels like", wind direction and gusts print only beside another value, and pressure prints above the list.
+ * The chance of precipitation does not count: it can go on after the model has ended, and alone it reads dry.
  */
-export function hourlyRowHasValue(hourly: OpenMeteoForecastHourlyData, index: number, rainChance: boolean): boolean {
+export function hourlyRowHasValue(hourly: OpenMeteoForecastHourlyData, index: number): boolean {
   return [
     hourly.temperature_2m,
-    rainChance ? hourly.precipitation_probability : undefined,
     hourly.precipitation,
     hourly.wind_speed_10m,
     hourly.relative_humidity_2m,
@@ -28,17 +27,16 @@ export function hourlyRowHasValue(hourly: OpenMeteoForecastHourlyData, index: nu
 }
 
 /**
- * True when the day holds a value that the list can print by itself. Sun times and day length are no forecast,
- * so they do not count. The UV index counts when it prints above 0.0: a day after the end can hold a bare 0.
+ * True when the day holds weather that the list can print by itself. Sun times and day length are no forecast, so
+ * they do not count. Nor do the UV index and the chance of precipitation: they can go on for a day after the
+ * model has ended, and a day with nothing else reads dry.
  */
-export function dailyRowHasValue(daily: OpenMeteoForecastDailyData, index: number, rainChance: boolean): boolean {
-  const uvIndex = finiteSampleAt(daily.uv_index_max, index);
-  return (uvIndex !== undefined && displayValue(uvIndex, 1) > 0) || [
+export function dailyRowHasValue(daily: OpenMeteoForecastDailyData, index: number): boolean {
+  return [
     daily.temperature_2m_max,
     daily.temperature_2m_min,
     daily.apparent_temperature_max,
     daily.apparent_temperature_min,
-    rainChance ? daily.precipitation_probability_max : undefined,
     daily.precipitation_sum,
     daily.snowfall_sum,
     daily.wind_speed_10m_max,
@@ -55,7 +53,7 @@ export function rowsThroughLastValue(count: number, hasValue: (index: number) =>
 
 /**
  * The paragraph below the last row that says how many rows were left out, or `''` when none was. It says
- * "that this list shows" because a row can still hold a value that never prints by itself, such as a gust.
+ * "that this list shows" because a row can still hold a value that does not keep it, such as a gust or a UV index.
  */
 export function missingRowsLine(count: number, unit: 'hour' | 'day'): string {
   if (count <= 0) return '';
