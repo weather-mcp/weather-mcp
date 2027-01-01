@@ -611,6 +611,23 @@ describe('in get_current_conditions', () => {
     expect(from.getAirportReportsNear).not.toHaveBeenCalled();
   });
 
+  it('the model and the airport request both fail: the model error, and no unhandled rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const from = source(async () => { throw new Error('airport down'); });
+      const down = {
+        getCurrentConditions: async () => { await new Promise((resolve) => setImmediate(resolve)); throw new Error('model down'); }
+      };
+      await expect(run(SUVA, from, {}, down)).rejects.toThrow('model down');
+      expect(from.getAirportReportsNear).toHaveBeenCalledTimes(1);
+      for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('a failure leaves the model answer as it is', async () => {
     const broken = source(async () => { throw new Error('down'); });
     expect(await run(SUVA, broken)).toBe(await run(SUVA, undefined));

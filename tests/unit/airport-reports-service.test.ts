@@ -50,8 +50,11 @@ describe('getAirportReportsNear', () => {
 
   const newer = { ...ROW, obsTime: ROW.obsTime + 600 };
   it.each([[{ ...newer, rawOb: null }], [{ ...newer, lat: undefined }]])('a damaged row keeps its station and time (%#)', async (damaged) => {
-    const { service } = serviceWith(async () => [damaged, ROW]);
+    const { service, get } = serviceWith(async () => [damaged, ROW]);
     const rows = await service.getAirportReportsNear(...SUVA);
+    // Such a list is not kept, so the next call sees a repaired one.
+    await service.getAirportReportsNear(...SUVA);
+    expect(get).toHaveBeenCalledTimes(2);
     expect(rows.map(({ icaoId, obsTime, report }) => [icaoId, obsTime, report === null])).toEqual([['NFNA', newer.obsTime, true], ['NFNA', ROW.obsTime, false]]);
   });
 
@@ -102,6 +105,39 @@ describe('getAirportReportsNear', () => {
     answer = async () => [ROW];
     expect(await service.getMetarsInBoundingBox(box)).toHaveLength(1);
     expect(get.mock.calls[4][1]).not.toHaveProperty('timeout');
+  });
+
+  it('a good answer ends the count of failures, and after a rest the source is asked again', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    let answer: () => Promise<unknown> = async () => [ROW];
+    const { service, get } = serviceWith(() => answer());
+    let latitude = 0;
+    const ask = async (next: () => Promise<unknown>): Promise<string> => {
+      answer = next;
+      return service.getAirportReportsNear(latitude++, 10).then(() => 'rows', () => 'failed');
+    };
+    const good = async (): Promise<unknown> => [ROW];
+    for (const next of [status(500), status(500), good, status(500), status(500), good]) await ask(next);
+    expect(get).toHaveBeenCalledTimes(6);
+
+    for (let i = 0; i < 3; i++) await ask(status(500));
+    expect(await ask(good)).toBe('failed');
+    expect(get).toHaveBeenCalledTimes(9);
+    clock.mockReturnValue(1_000 + 60_000);
+    expect([await ask(good), await ask(good)]).toEqual(['rows', 'rows']);
+    expect(get).toHaveBeenCalledTimes(11);
+  });
+
+  it('source: "metar" with the same box never reads the rows of the section, nor the section those', async () => {
+    // Rounded outward it is the section's box.
+    const same = { minLat: -18.375, minLon: 178.195, maxLat: -17.905, maxLon: 178.685 };
+    for (const sectionFirst of [true, false]) {
+      const { service, get } = serviceWith(async () => [ROW]);
+      if (sectionFirst) await service.getAirportReportsNear(...SUVA);
+      expect(await service.getMetarsInBoundingBox(same)).toEqual([expect.objectContaining({ rawOb: ROW.rawOb })]);
+      expect(await service.getAirportReportsNear(...SUVA)).toEqual([expect.objectContaining({ report: expect.objectContaining({ rawOb: ROW.rawOb }) })]);
+      expect(get.mock.calls.map(([, config]) => config.params.bbox)).toEqual(['-18.38,178.19,-17.9,178.69', '-18.38,178.19,-17.9,178.69']);
+    }
   });
 
   it('calls for one box share its request, so an older answer never replaces a newer one', async () => {

@@ -1693,7 +1693,7 @@ Where no section above gives a station, the Open-Meteo answer can end with the r
 - At most 25 km away and 90 minutes old, within 200 m of the elevation in the main report and within 25 °C of its temperature.
 - Most airports report whole degrees Celsius; the note then says so.
 - **No `Weather` line does not mean that it is dry.** Cloud, visibility, pressure and the raw text come with `source: "metar"`.
-- Not for US places, except Guam, American Samoa, the Northern Marianas and the US Virgin Islands.
+- Not for US places, except Guam, American Samoa, the Northern Marianas and the US Virgin Islands. Near the US border, as in Toronto, Vancouver or Tijuana, plain coordinates get no such section, because their country is not known; a city name or a saved place whose country is known does.
 - **A missing section says nothing about the weather.** Not in `get_weather_summary`.
 
 ## Life-threatening alert banner
