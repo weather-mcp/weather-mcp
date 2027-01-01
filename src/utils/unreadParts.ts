@@ -11,6 +11,7 @@
  */
 
 import type { MeteoAlarmWarning } from '../types/meteoalarm.js';
+import { highestCapColour, type CapWarningColour } from './capActiveFilter.js';
 
 /**
  * What one warning says, for a source that can give one identifier to different warnings (G239). `text` is all of it
@@ -82,6 +83,10 @@ export interface ListedWarning extends Pick<WarningContent, 'text' | 'areas' | '
   isLine?: true;
   /** In a block of an earlier try. */
   isEarlier?: true;
+  /**
+   * The publisher's own colour. Not in `text`: a copy that only one try read can raise it, and the warning is the same one.
+   */
+  colour?: CapWarningColour;
   /** Where one entry can stand for several warnings (the naming block): the time of issue, sender and link that it prints. */
   byline?: string;
 }
@@ -110,7 +115,7 @@ export interface AlertNote {
   /**
    * For a national feed: the warnings for this place, printed or only counted. Over the point, at country level, beside it,
    * naming it, in Mexico's list, their translations, and what an earlier try gave. Never those elsewhere, so an answer with
-   * one of these has no ✅. Read by `hasMoreForPlace` alone.
+   * one of these has no ✅. Read by `hasMoreForPlace`, and for the colours by the answer that stands in place of this one.
    */
   forPlace?: readonly ListedWarning[];
   /**
@@ -376,10 +381,12 @@ export function withoutEarlier<T extends NotedAnswer>(answer: T): T {
 
 /**
  * Whether `entry` says what `other` says, for all of its areas: a kept copy can add an area to a warning. An entry that
- * can stand for several warnings must also print the same time of issue, sender and link (`byline`).
+ * can stand for several warnings must also print the same time of issue, sender and link (`byline`). A lower colour does
+ * not say the same.
  */
 const covers = (entry: ListedWarning, other: ListedWarning): boolean =>
-  entry.text === other.text && (other.byline === undefined || entry.byline === other.byline) && other.areas.every(area => entry.areas.includes(area));
+  entry.text === other.text && (other.byline === undefined || entry.byline === other.byline) &&
+  highestCapColour([entry.colour, other.colour]) === entry.colour && other.areas.every(area => entry.areas.includes(area));
 
 /**
  * Whether `answer` can stand for `other`, the choice that is made without the warnings of earlier tries: it shows all that
@@ -395,7 +402,8 @@ export function printsAllOf(answer: NotedAnswer, other: NotedAnswer, nowMs: numb
 }
 
 /**
- * Whether `answer` has a warning for this place that `other` lacks there and that has not ended at `nowMs`. So it is worth
+ * Whether `answer` has a warning for this place that `other` lacks there, or has with fewer areas or a lower colour, and
+ * that has not ended at `nowMs`. So it is worth
  * showing in place of `other`, and it has no ✅.
  */
 export function hasMoreForPlace(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {

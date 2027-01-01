@@ -71,3 +71,13 @@ export function singleLineText(value: unknown): string | undefined {
 export function decodeDoubledAmpersand(text: string): string {
   return text.replaceAll('&amp;', '&');
 }
+
+/**
+ * Names of a publisher joined with `; `. That semicolon would complete an entity which a name leaves open at its end
+ * (`&#9989` prints a check mark with it), so a space parts its `&` from the rest, as in `hazardName`. No entity has
+ * one letter, so `R&D` stays. A list with no such name is the plain join. An entity that is complete inside one
+ * name is not this function's concern.
+ */
+export function joinNames(names: readonly string[]): string {
+  return names.map((name, index) => (index < names.length - 1 ? name.replace(/&(?=(?:#\w|\w\w)\w*$)/, '& ') : name)).join('; ');
+}

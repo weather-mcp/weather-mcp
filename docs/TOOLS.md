@@ -409,7 +409,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 #### Europe (MeteoAlarm)
 
-- **Country level.** Outside the six countries below, a warning in the list may not affect your point.
+- **Country level.** Outside the six countries below, a warning in the list may not affect your point. When the list is longer than the answer, a line names the areas of the gravest warnings that are not shown, at most 40 names and 1,000 characters: **look for your area there too.** `summary` has only counts.
 - **Warnings for your point** (mainland Norway, Sweden, Switzerland, the United Kingdom, Estonia, Latvia). The first group has the warnings drawn over your point, those within 5 km of it, and those with no usable area; `**Area note:**` says which. Then come the others. **None for your point is not an all-clear.** Coastal warnings are drawn only along the shore, so one farther away than 5 km can matter too. The ✅ needs that the whole country has none.
 - Entries that the publisher marks green or as over are counted in one line and not listed.
 - **The short list.** The Netherlands always, and other countries when their full list is too slow or too large, are read from MeteoAlarm's short list. It covers today and normally tomorrow, without warnings that start later or have no end. At most 1,000 warnings are read, the most severe and those of unknown severity first; the rest is counted as not read. Such an answer says so and **never has a ✅**.
@@ -455,6 +455,7 @@ For Norway and Svalbard (NVE), Switzerland (SLF), Austria (the service of the st
 
 - Warnings over your point come first. Those **within 5 km have a block of their own**, because the areas are drawn roughly, and take the ✅ away. A warning with no usable area is listed for the whole country, never dropped. This also holds near longitude 180°.
 - **Mexico.** The areas cover only parts of the states that a warning names. While any warning is in force, a point outside all areas gets no ✅, and the others are listed in one line each. Read the states (`JAL` and so on).
+- **New Zealand.** The circle shows MetService's own colour when that is stronger than the severity: an orange warning is published as `Moderate`, a red one as `Severe`.
 - **India.** When an area could not be loaded or is too large, the warning is listed for the whole country.
 - **Argentina.** On a busy day not all warnings can be read at once. The answer says so, has no ✅, and asks you to call again in about 15 minutes. Its times are published three hours late; where a warning proves this, the server corrects them and says so.
 - **No ✅ in some remote places**, because it was not seen that the feed serves them: Fernando de Noronha and Rocas, Saint Peter and Saint Paul, Trindade and Martim Vaz (Brazil); the Kermadec and subantarctic islands (New Zealand); Guadalupe Island and the Revillagigedo Islands (Mexico); San Andrés and Providencia (Colombia); Tierra del Fuego (Argentina, where a warning that names it is shown wherever its area is drawn); Isla del Coco (Costa Rica, a country-level feed).

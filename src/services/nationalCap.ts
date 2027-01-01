@@ -418,7 +418,10 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     // The live channel <link> names the host www.metservice.com (2026-12-03), off allowedHosts. It is
     // listed here for the quiet-envelope check only, so it never authorises a document fetch.
-    quietIndexLinkHosts: ['www.metservice.com']
+    quietIndexLinkHosts: ['www.metservice.com'],
+    // Every orange warning is `Moderate` and every red one `Severe` (179 recorded blocks, 2023 to 2026), one step
+    // below the circles of this server.
+    colourParameter: 'ColourCode'
   },
   br: {
     name: 'Brazil',

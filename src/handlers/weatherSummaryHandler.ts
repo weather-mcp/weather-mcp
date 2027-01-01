@@ -302,8 +302,8 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * The one other exception is a national warning whose own document failed at a later try, while the list of that try still
  * names it with the same date and link. The newest answer then can give a completed one from its note. It is made after the
  * choice, which never sees it, by the clock of that moment and without a warning that any try showed to be over. It is
- * shown when it has a warning for this place that the chosen answer lacks and prints every live warning that the chosen
- * one prints. The kept warning has no mark: with the cache on, the same document would be shown without a request. An
+ * shown when it has a warning for this place that the chosen answer lacks, or has with fewer areas or a lower colour, and
+ * prints every live warning that the chosen one prints. The kept warning has no mark: with the cache on, the same document would be shown without a request. An
  * older completed answer is not looked at, because a later list can have dropped its warning. When a kept document takes a
  * warning of the chosen answer away (a `Cancel`, an `Update`, a warning that makes a translation line of it), a second form
  * is made without the documents that do so (`withSomeKept`), and has to pass the same two tests.

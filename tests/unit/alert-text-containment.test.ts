@@ -528,7 +528,9 @@ const METEOALARM_ALLOW: readonly Prefix[] = [
   '**By severity:** ',
   '**By colour:** ',
   '**By hazard:** ',
-  '*…and '
+  '*…and ',
+  // The areas of the gravest warnings that are not shown
+  /^\*\d+ (?:(?:red|orange|yellow) )?warnings?(?: of the highest level among these)?, in force or still to come, (?:is|are) not shown above\. Areas?: /
 ];
 
 function runMeteoAlarm(

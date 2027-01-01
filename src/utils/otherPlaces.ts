@@ -11,7 +11,7 @@
  */
 
 import { calculateDistance } from './distance.js';
-import { singleLineText } from './upstreamText.js';
+import { joinNames, singleLineText } from './upstreamText.js';
 
 /** One result of the Open-Meteo geocoder, as it came. */
 export interface PlaceCandidate {
@@ -161,7 +161,7 @@ export function selectOtherPlaces(
 
 /** `A; B; and others`: a semicolon, because the places hold commas. */
 function listText(others: OtherPlaces): string {
-  return `${others.places.join('; ')}${others.more ? '; and others' : ''}`;
+  return joinNames([...others.places, ...(others.more ? ['and others'] : [])]);
 }
 
 /** The paragraph under the `**Location:**` line of a weather answer, or '' with nothing to name. */

@@ -1,4 +1,4 @@
-import type { CapOtherBlock, CapReference } from '../utils/capActiveFilter.js';
+import type { CapOtherBlock, CapReference, CapWarningColour } from '../utils/capActiveFilter.js';
 import type { LargeOutline } from '../utils/largeOutline.js';
 
 /**
@@ -127,7 +127,7 @@ export interface CapAlertDocument {
 /**
  * A warning normalized to a single language variant and flat shape —
  * the internal currency of the CAP service and the alerts renderer.
- * Shares most fields with MeteoAlarmWarning but omits `colour` and
+ * Shares most fields with MeteoAlarmWarning (its `colour` is another one: the level of the list) and
  * adds CAP-specific fields (`responseType`, `web`, `polygons`).
  */
 export interface NationalCapWarning {
@@ -145,6 +145,8 @@ export interface NationalCapWarning {
   event?: string;
   /** Severity (Extreme/Severe/Moderate/Minor). */
   severity?: string;
+  /** The publisher's own colour of the warning (`NationalCapFeed.colourParameter`). Only the circle of its heading reads it. */
+  colour?: CapWarningColour;
   /** Urgency (Immediate/Expected/Future/Past). */
   urgency?: string;
   /** Certainty (Observed/Likely/Possible/Unknown). */
@@ -456,6 +458,13 @@ export interface NationalCapFeed {
    * mostly in the place. Default: off, so the rest is only counted.
    */
   nameAreasNotShown?: boolean;
+  /**
+   * The name of the CAP parameter that holds the publisher's own colour (`'ColourCode'`). Set it where the colour is
+   * higher than the one that stands for the severity here, so that the circle would contradict the headline. Exactly
+   * `Red`, `Orange` or `Yellow` counts. The circle takes it only when it is the stronger one; the severity, the order
+   * and the counts stay. Default: off, and the circle follows the severity.
+   */
+  colourParameter?: string;
   /**
    * The offset label that the publisher puts on UTC times (`'-03:00'`). Set it where the publisher's
    * clock times are UTC but carry a local label, so every time reads some hours off. The field alone

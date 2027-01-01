@@ -24,7 +24,7 @@ import { calculateDistance, kmToMiles } from './distance.js';
 import { formatMeasuredDischarge } from './riverDischarge.js';
 import { SMHI_LICENCE_URL, SMHI_OWNER } from './smhiObserved.js';
 import { formatObservationAge } from './timezone.js';
-import { singleLineText } from './upstreamText.js';
+import { joinNames, singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -324,7 +324,7 @@ function basinLine({ basin, basinKm2 }: SmhiFlowReading, prefs: UnitPreferences)
     const second = prefs.distance === 'mi' && miles !== '0.0' ? ` (${miles} mi²)` : '';
     parts.push(`${areaNumber(basinKm2)} km²${second} drain to this station`);
   }
-  return parts.length === 0 ? null : `- **Basin:** ${parts.join('; ')}`;
+  return parts.length === 0 ? null : `- **Basin:** ${joinNames(parts)}`;
 }
 
 function stationBlock(reading: SmhiFlowReading, prefs: UnitPreferences): string {

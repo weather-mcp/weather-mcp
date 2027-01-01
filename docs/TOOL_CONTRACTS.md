@@ -589,6 +589,11 @@ line. After a failed country lookup the answer says to ask again, because the po
 - `headline` and `areaDesc` can hold one `&amp;` too many. `decodeDoubledAmpersand` (`src/utils/upstreamText.ts`) undoes
   exactly one, in one pass, only in those two fields, before `singleLineText`. Never run a general entity decoder there:
   it could write `<`, a backtick or a line break.
+- *A list that is matched to the whole country* and is over the display limit: below the line on the rest, one line names
+  the areas of the gravest warnings not shown (`gravestNotShownLine`), those of the highest level among them by the
+  order of the list. 40 names and 1,000 characters at most, the rest counted. It says that they are in force or still to
+  come, and how to see them. It changes no order, count or limit. Not at `summary`, which lists none, and not in the
+  countries with `nearKm`.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own
   `awareness_type` word.
 - *The Netherlands* is read from the short Atom list and its CAP documents, because its JSON feed is 38 MB. That list
@@ -687,6 +692,9 @@ not-an-all-clear line, not an error result. A MeteoAlarm failure still fails the
 Arabia, New Zealand)
 
 - A warning drawn within 5 km is listed in a block of its own and takes the ✅ away.
+- When only country-level warnings are listed (their drawing is missing or not whole), a line above them counts the other
+  warnings in force, which are drawn elsewhere, and says that this is not an all-clear. At every `detail`. Each is counted
+  once; those that could not be read keep their own line. Not in Mexico, which lists them.
 - *India*: the drawing is in a separate file for each alert. When that file fails, the warning is listed at country
   level. A drawing over 2 MB, up to 12 MB, is read last, 12 s at most, never while a listed document is missing, and
   only places a warning over the point: when it does not cover it, the warning stays listed at country level and a line
@@ -694,6 +702,10 @@ Arabia, New Zealand)
   takes no place in the limit (`isReread`).
 - *Mexico*: Spanish. A point outside every drawing gets no ✅ while a warning is in force. The others are listed one line
   each (event, severity, states as published), because SMN draws only parts of the states it names.
+- *New Zealand*: MetService sends its orange warnings as `Moderate` and its red ones as `Severe`. The circle takes its
+  `ColourCode` (exactly `Yellow`, `Orange` or `Red`) when that is stronger than the circle of the severity, never a milder
+  one. Equal copies of one warning keep the highest colour among them, in a summary also when they were read at different tries. The severity line, the order, the counts and the
+  lines on the gravest warnings stay with the published severity.
 - *Brazil*: Portuguese. *Argentina*: Spanish. *Thailand*: TMD's English feed. *Colombia, Saudi Arabia, New Zealand*: the
   English or first info variant.
 

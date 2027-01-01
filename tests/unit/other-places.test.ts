@@ -380,6 +380,11 @@ describe('the sentences', () => {
     );
   });
 
+  it('completes no entity that a name leaves open', () => {
+    const places = ['X, &#9989', 'Y &check'];
+    expect(formatOtherPlacesLine({ places, more: true })).toContain(' is also: X, & #9989; Y & check; and others. ');
+  });
+
   it('in save_location', () => {
     expect(formatSavedOtherPlacesLine(others(1))).toBe(
       '*Only the place above was saved. The same name is also: Rio Grande, Rio Grande do Sul, Brazil. If you mean one of them, save it again with the country in the name.*\n\n'

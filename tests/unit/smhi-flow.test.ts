@@ -400,6 +400,7 @@ describe('formatSmhiFlowSection', () => {
 
   it.each<[string, Row, string | undefined]>([
     ['no basin name', { catchmentName: '', catchmentSize: 8.4 }, '8.4 km² drain to this station'],
+    ['a name that leaves an entity open', { catchmentName: '&#9989', catchmentSize: 8.4 }, '& #9989; 8.4 km² drain to this station'],
     ['no size', { catchmentName: 'HELGE Å', catchmentSize: null }, 'Helge Å'],
     ['neither', { catchmentName: '', catchmentSize: null }, undefined],
     ['a size that prints as 0.0', { catchmentName: 'HELGE Å', catchmentSize: 0.04 }, 'Helge Å'],

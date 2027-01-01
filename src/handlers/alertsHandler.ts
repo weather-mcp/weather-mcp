@@ -206,15 +206,15 @@ import type { LandslideList, LandslideWarning } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { capMessageSignature } from '../utils/capActiveFilter.js';
+import { capIdentityKey, capMessageSignature, highestCapColour, type CapWarningColour } from '../utils/capActiveFilter.js';
 import { alertNoteOf, warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
-import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
+import { fenceRawText, joinNames, singleLineText } from '../utils/upstreamText.js';
+import { awarenessRank, capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import { isReadableNwsAlert } from '../utils/nwsAlertList.js';
@@ -263,6 +263,8 @@ const NWS_MESSAGE_LIMIT = 500;
 const UNDRAWN_LIST_CAP = 10;
 /** Most area names in one line about warnings that are not shown (`nameAreasNotShown`); the rest are counted. */
 const AREA_NAMES_CAP = 40;
+/** Most characters of the names in the same line of a MeteoAlarm answer, whose lists are longer. */
+const AREA_NAMES_CHARS = 1000;
 
 /**
  * How many minutes to wait before asking again for the warnings that a publisher's request limit kept
@@ -1343,7 +1345,7 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
   output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${singleLineText(warning.urgency) ?? 'Unknown'} | **Certainty:** ${singleLineText(warning.certainty) ?? 'Unknown'}\n`;
   const areas = singleLineList(warning.areaDesc);
   if (areas.length > 0) {
-    output += `**Area:** ${areas.join('; ')}\n`;
+    output += `**Area:** ${joinNames(areas)}\n`;
   }
   if (areaNote !== undefined) {
     output += `**Area note:** ${areaNote}\n`;
@@ -1400,17 +1402,61 @@ function splitAtLimits<T>(
   return { shown, remainder };
 }
 
-/** The blocks of one list of MeteoAlarm warnings up to the limits (`splitAtLimits`), then one line on the rest. */
+/**
+ * Below the line on the rest of a list for a whole country: the areas of the gravest warnings that are not shown, or a
+ * reader takes the shown places for all of them. Only the highest level among them (`awarenessRank`), at most
+ * `AREA_NAMES_CAP` names and `AREA_NAMES_CHARS` characters; the other names are counted. It gives no order and moves nothing.
+ */
+function gravestNotShownLine(shownCount: number, remainder: readonly MeteoAlarmWarning[], detail: Detail): string {
+  const level = Math.min(...remainder.map(awarenessRank));
+  const gravest = remainder.filter(warning => awarenessRank(warning) === level);
+  const many = gravest.length > 1;
+  const [{ colour }] = gravest;
+  // A warning with no colour takes the rank of its severity, so a level can hold both kinds.
+  const kind = colour !== undefined && ['red', 'orange', 'yellow'].includes(colour) && gravest.every(warning => warning.colour === colour)
+    ? `${colour} `
+    : '';
+  const names = [...areasOf(gravest).values()].map(({ name }) => cutHazardName(hazardName(name) ?? 'not named'));
+  const printed: string[] = [];
+  let chars = 0;
+  for (const name of names.slice(0, AREA_NAMES_CAP)) {
+    chars += name.length;
+    if (chars > AREA_NAMES_CHARS) {
+      break;
+    }
+    printed.push(name);
+  }
+  const withoutArea = gravest.filter(({ areaDesc }) => singleLineList(areaDesc).length === 0).length;
+  const parts = [
+    ...printed,
+    ...(names.length > printed.length ? [`and ${names.length - printed.length} more`] : []),
+    ...(withoutArea > 0 ? [`${withoutArea} with no area`] : [])
+  ];
+  const where = detail !== 'full' && shownCount + gravest.length <= FULL_DISPLAY_CAP
+    ? `Use detail="full" to see ${many ? 'them' : 'it'}.`
+    : `${detail === 'full' ? 'This answer' : 'detail="full"'} shows ${FULL_DISPLAY_CAP} warnings at most; all are on https://www.meteoalarm.org.`;
+  return (
+    `*${gravest.length} ${kind}warning${many ? 's' : ''}${kind === '' ? ' of the highest level among these' : ''}, ` +
+    `in force or still to come, ${many ? 'are' : 'is'} not shown above. Area${many ? 's' : ''}: ${joinNames(parts)}. ${where}*\n\n`
+  );
+}
+
+/**
+ * The blocks of one list of MeteoAlarm warnings up to the limits (`splitAtLimits`), then one line on the rest. `wholeCountry`
+ * is for a list that is not grouped by the point: a line then names the areas of the gravest ones left out.
+ */
 function meteoAlarmBlocks(
   warnings: readonly MeteoAlarmWarning[],
   detail: Detail,
-  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>
+  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>,
+  wholeCountry = false
 ): string {
   const { shown, remainder } = splitAtLimits(warnings, detail, areaNotes);
   return (
     shown.map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
     (remainder.length > 0
-      ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
+      ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder)) +
+        (wholeCountry ? gravestNotShownLine(shown.length, remainder, detail) : '')
       : '')
   );
 }
@@ -2209,7 +2255,7 @@ async function handleMeteoAlarmAlerts(
       output += issuedRangeLine(listed);
       output += `\n${matched ?? ''}${COUNTS_ONLY_LINE}`;
     } else {
-      output += matched ?? meteoAlarmBlocks(sorted, detail);
+      output += matched ?? meteoAlarmBlocks(sorted, detail, undefined, true);
       if (detail !== 'full') {
         output += STANDARD_DETAIL_LINE;
       }
@@ -2733,6 +2779,8 @@ type WarningOrder = (warnings: readonly NationalCapWarning[]) => NationalCapWarn
 /**
  * What an answer from a national feed notes of `list`. An `issued` that is printed and decides nothing
  * (`sentUtcStampedAs`) is left out: its proof can end between two tries of a summary, and the warning is the same one.
+ * So is `colour`: a copy that only an earlier try read can raise it (`mergeCapCopies`), and the answer with that copy
+ * would count as one that lacks the warning. `ListedWarning` has it.
  */
 const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFeed | undefined): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
@@ -2743,6 +2791,28 @@ const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFee
     ]
   )
 });
+
+/**
+ * `list` with the higher colour that the answer to be replaced has for the same warning. Its copy can be gone from the list
+ * of the newest try, and without this the circle would sink, or that answer stay and a warning that was added be lost.
+ * A colour that the publisher lowered in the same message stays high for that one answer, because it looks like another copy.
+ * A warning without its whole identity is no copy of any other, so it keeps its own.
+ */
+function withColoursOf(
+  inPlaceOf: AlertNote | undefined,
+  list: readonly NationalCapWarning[],
+  feed: NationalCapFeed | undefined
+): readonly NationalCapWarning[] {
+  const held = (inPlaceOf?.forPlace ?? []).filter(({ colour }) => colour !== undefined);
+  return held.length === 0 ? list : list.map(warning => {
+    if (capIdentityKey(warning) === undefined) {
+      return warning;
+    }
+    const text = notedWarnings([warning], feed).contents?.[0]?.text;
+    const colour = highestCapColour([warning.colour, ...held.filter(entry => entry.text === text).map(entry => entry.colour)]);
+    return colour === warning.colour ? warning : { ...warning, colour };
+  });
+}
 
 /**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
@@ -2844,7 +2914,8 @@ async function handleNationalCapAlerts(
   const listUndrawn = feed?.listUndrawnWarnings === true;
 
   const national = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
-  const warnings = beside?.order?.(national.warnings) ?? national.warnings;
+  const standing = withColoursOf(beside?.inPlaceOf, national.warnings, feed);
+  const warnings = beside?.order?.(standing) ?? standing;
   const {
     unavailableCount,
     limitedCount = 0,
@@ -3247,6 +3318,16 @@ async function handleNationalCapAlerts(
       // The near block stands last, so the top names it where the headline does not. "summary" has its count.
       output += `⚠️ *${near.length} more warning${near.length > 1 ? 's are' : ' is'} drawn within ${NEAR_OUTLINE_KM} km of this point, listed below.*\n\n`;
     }
+    // Only country-level warnings below: nothing else says that the feed holds others. Those that name this place are
+    // listed or counted below, and Mexico lists all others. One that could not be read has its own line above.
+    const notListed = matched.length + near.length === 0 && !listUndrawn
+      ? undrawn.filter(warning => !namingCandidates.has(warning)).length
+      : 0;
+    if (notListed > 0) {
+      const many = notListed > 1;
+      output += `⚠️ *${notListed} more active warning${many ? 's' : ''} in ${countryPhrase} ${many ? 'are' : 'is'} drawn elsewhere, not over your location, `;
+      output += `and ${many ? 'are' : 'is'} not listed here. This is not an all-clear.*\n\n`;
+    }
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
@@ -3515,7 +3596,10 @@ async function handleNationalCapAlerts(
     return earlier && { ...notedWarnings([...earlier.warnings, ...(earlier.over ?? []).map(({ warning }) => warning)], feed), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
   const listedOf = (list: readonly NationalCapWarning[]): ListedWarning[] =>
-    (notedWarnings(list, feed).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
+    (notedWarnings(list, feed).contents ?? []).map(({ text, areas, endsMs }, index) => {
+      const { colour } = list[index];
+      return { text, areas, endsMs, ...(colour && { colour }) };
+    });
   // An entry of the naming block stands for each message with its text, and prints the areas of all. Which of them is
   // the first one can change when a message is added, so each is noted, with what the entry prints.
   const messagesOf = (printed: NationalCapWarning): NationalCapWarning[] =>
@@ -4040,7 +4124,7 @@ function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], count
     const head = [singleLineText(warning.event), singleLineText(warning.severity)]
       .filter((part): part is string => part !== undefined)
       .join(', ');
-    const areas = singleLineList(warning.areaDesc).join('; ');
+    const areas = joinNames(singleLineList(warning.areaDesc));
     const parts = head && areas ? `${head}: ${areas}` : head || areas;
     out += parts
       ? `- **Warning:** ${parts}\n`
@@ -4133,8 +4217,8 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
 }
 
 /** The areas of `warnings` by their spelling with case ignored: the first spelling, and the warnings that have the area. */
-function areasOf(warnings: readonly NationalCapWarning[]): Map<string, { name: string; warnings: NationalCapWarning[] }> {
-  const areas = new Map<string, { name: string; warnings: NationalCapWarning[] }>();
+function areasOf<T extends { areaDesc: string[] }>(warnings: readonly T[]): Map<string, { name: string; warnings: T[] }> {
+  const areas = new Map<string, { name: string; warnings: T[] }>();
   for (const warning of warnings) {
     for (const name of singleLineList(warning.areaDesc)) {
       const known = areas.get(name.toLowerCase());
@@ -4163,7 +4247,16 @@ function areaNames(warnings: readonly NationalCapWarning[], limit: number): stri
   if (withoutArea > 0) {
     parts.push(`${withoutArea} with no area`);
   }
-  return parts.join('; ');
+  return joinNames(parts);
+}
+
+/** The CAP severity whose circle has the colour. */
+const SEVERITY_OF_COLOUR: Readonly<Record<CapWarningColour, string>> = { Red: 'Extreme', Orange: 'Severe', Yellow: 'Moderate' };
+
+/** The circle of a national warning: that of its severity, or of the publisher's own colour when that is the stronger one. */
+function nationalCapEmoji({ severity, colour }: NationalCapWarning): string {
+  const ofColour = colour && SEVERITY_OF_COLOUR[colour];
+  return capSeverityEmoji(capSeverityRank(ofColour) < capSeverityRank(severity) ? ofColour : severity);
 }
 
 /** What a feed with `languageFeeds` adds to a warning block. */
@@ -4192,7 +4285,7 @@ function renderNationalCapWarning(
   const severity = singleLineText(warning.severity);
   const urgency = singleLineText(warning.urgency);
   const certainty = singleLineText(warning.certainty);
-  let output = `${capSeverityEmoji(warning.severity)} **${event ?? headline ?? 'Weather warning'}**\n`;
+  let output = `${nationalCapEmoji(warning)} **${event ?? headline ?? 'Weather warning'}**\n`;
   output += `\n---\n`;
 
   if (edition?.language) {
@@ -4208,7 +4301,7 @@ function renderNationalCapWarning(
   }
   const areas = singleLineList(warning.areaDesc);
   if (areas.length > 0) {
-    output += `**Area:** ${areas.join('; ')}\n`;
+    output += `**Area:** ${joinNames(areas)}\n`;
   }
   if (areaNote !== undefined) {
     output += `**Area note:** ${areaNote}\n`;

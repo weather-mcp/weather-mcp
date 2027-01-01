@@ -511,6 +511,12 @@ describe.each(CALLERS)('warnings that an answer cannot show, through %s', (_name
     expect(lines(await textOf(call, 'summary'))).toContain('**Areas named:** La Vega # *Duarte* - Azua');
   });
 
+  it('a name that leaves an entity open is not completed by the semicolon after it', async () => {
+    serve(APRIL_NOON, moderate(13, n => (n % 2 === 0 ? 'Z &amp;#9989' : undefined)));
+    expect(lines(await textOf(call, 'summary'))).toContain('**Areas named:** Z & #9989; 6 with no area');
+    expect(await textOf(call, 'standard')).toContain('*Areas of the 3 warnings not shown: Z & #9989; 1 with no area. ');
+  });
+
   it('with no area at all the count stands alone', async () => {
     serve(APRIL_NOON, moderate(13, () => undefined));
     expect(lines(await textOf(call, 'standard'))).toContain(
