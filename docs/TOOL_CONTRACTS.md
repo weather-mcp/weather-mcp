@@ -433,15 +433,22 @@ table is in `src/utils/wis2Observations.ts`.
 never an airport's unless the caller asks with `source: "metar"`.
 
 - The newest METAR of the nearest airport within 25 km, 200 m and 25 °C (the limits and the choice of `measuredNearby.ts`), at
-  most 90 min old. A station's older report never stands in for its newest one.
+  most 90 min old. A station's older report never stands in for its newest one, also when that one is damaged: its station and
+  time stay through the choice. A row with no well-formed code (four capitals or digits) or no time could be the newest of any
+  station, so then there is no section. Only such a code is printed.
+- The time of the report is in the zone of the main report's clock, not in one looked up again.
 - **Only when Singapore, Canada, the measured section and WIS2 all print nothing.** One of them with text ends this one at once,
-  and its answer stays byte-identical.
+  and its answer stays byte-identical. When that text passes its age limit while the answer waits for something else, an
+  airport report that came within its own wait takes its place. Nobody waits for it. Known limit: where the request starts only
+  after the others gave nothing, there is no report then, and no section.
 - Not asked: in the box of the US when the country is the US, Puerto Rico or not known, also with `source: "openmeteo"`, and at
   open sea with no known country. The other four US territories have model answers and get it.
-- One request to aviationweather.gov, two at the date line: a box of 26 km around the 2 dp point, 5 s cap, no retry, 10 min
+- One request to aviationweather.gov, two at the date line: a box of 26 km around the 2 dp point, 5 s cap (the client's own timeout when shorter), no retry, 10 min
   cache, no country lookup. It starts beside the main request. Where a country in `measuredNearby.ts` has a network of its own,
   where Canada or Singapore is asked, and where NOAA is tried first, it starts only after they gave nothing.
-- 2 s wait, from the main answer or the end of the other sections, and never beyond 6 s after the main answer.
+- 2 s wait, from the arrival of the main answer (not after the normals) or the end of the other sections, and never beyond 6 s
+  after the main answer. The clock decides as well as the timer: a report read after the wait is not shown.
+- One log line for an omission, without the place. After an expired wait it comes when the request ends.
 - A circuit breaker for this use alone. `source: "metar"` and `get_aviation_weather` never meet it.
 - Whole degrees print without a decimal, and the note says that they are rounded. Humidity is not computed. Present weather
   only when the report names some; nothing may say "dry" or "no rain". No country is claimed: the station's name has it.
