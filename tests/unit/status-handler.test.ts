@@ -781,6 +781,10 @@ describe('handleCheckServiceStatus', () => {
       'www.knmi.nl': 'the KNMI warning pages, printed in the Dutch MeteoAlarm answers and errors',
       'indomet.gob.do': "INDOMET's own site, printed in every answer for the Dominican Republic",
       'www.pagasa.dost.gov.ph': "PAGASA's own site, printed in every answer for the Philippines",
+      'www.imn.ac.cr': "the list of warnings of IMN, printed in every answer for Costa Rica",
+      'www.meteomadagascar.mg': "the warning page of Météo Madagascar, printed in every answer for Madagascar",
+      'www.meteo.gov.bw': "the service's own site, printed in every answer for Botswana",
+      'met.gov.sb': "the service's own site, printed in every answer for the Solomon Islands",
       'forms.smn.gob.ar': 'ar linkHostAliases key: rewritten to ssl.smn.gob.ar, never requested',
     };
 

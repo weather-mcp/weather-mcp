@@ -92,7 +92,8 @@ const COUNT = '⚠️ *1 alert in the PAGASA-DOST feed could not be loaded and i
 const NONE_IN_FORCE = 'ℹ️ **No alert in force among those that could be read.**';
 const CLEAR = {
   ph: '✅ **No active weather alerts for your location in the Philippines.**',
-  sb: '✅ **No active weather alerts for your location in the Solomon Islands.**'
+  // That feed never gives a ✅; this is its answer when everything was read and nothing is in force.
+  sb: "ℹ️ **No active warning found in Solomon Islands Meteorological Service's feed. This is not an all-clear.**"
 };
 
 const bodies = new Map<string, string>();
@@ -208,7 +209,7 @@ describe('a national message marked AllClear', () => {
     ['a Solomon Islands Update', 'sb', 'Update', `${ME},B,2026-12-24T05:00:00+00:00`],
     ['an earlier version of the same message', 'ph', 'Update', `${ME},A,2026-12-24T05:00:00+00:00`],
     ['itself and another one', 'ph', 'Update', `${OWN_TRIPLE} ${ME},B,2026-12-24T05:00:00+00:00`]
-  ])('%s, with a real reference: a true end, ✅ and no count', async (_label, code, msgType, references) => {
+  ])('%s, with a real reference: a true end, the quiet answer and no count', async (_label, code, msgType, references) => {
     serve(code, references, msgType);
     const text = await alerts(capService(), code);
     expect(text).toContain(CLEAR[code]);

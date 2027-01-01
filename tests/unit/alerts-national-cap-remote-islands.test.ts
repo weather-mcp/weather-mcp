@@ -74,6 +74,10 @@ const CA_FOOTER =
 
 const NORONHA_HEAD = '# Weather Alerts — Brazil\n\n**Location:** -3.8500, -32.4200\n\n';
 const USHUAIA_HEAD = '# Weather Alerts — Argentina\n\n**Location:** -54.8000, -68.3000\n\n';
+/** Why no answer for Costa Rica is an all-clear, and the note with it under the header. */
+const CR_REASON =
+  "IMN does not put every warning into this feed, or puts it there hours later, so a warning can be missing here (IMN's own list: https://www.imn.ac.cr/web/imn/avisos-meteorologicos).";
+const CR_NOTE = `⚠️ *${CR_REASON} This is not a complete list.*\n\n`;
 const COCO_HEAD = '# Weather Alerts — Costa Rica\n\n**Location:** 5.5300, -87.0600\n\n';
 const SOCORRO_HEAD = '# Weather Alerts — Mexico\n\n**Location:** 18.7900, -110.9700\n\n';
 
@@ -207,8 +211,9 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
       COCO,
       COCO_HEAD +
         'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
-        "*Checked against IMN's public CAP feed — no active warnings nationwide. " +
-        'In an earlier check of this feed, no warning named Isla del Coco, so a warning for this place may be missing here.*\n\n' +
+        "*Checked against IMN's public CAP feed. " +
+        'In an earlier check of this feed, no warning named Isla del Coco, so a warning for this place may be missing here. ' +
+        `${CR_REASON}*\n\n` +
         CR_FOOTER
     ],
     [
@@ -329,6 +334,7 @@ describe('national CAP: a warning that the feed holds is still listed', () => {
   it('Isla del Coco, any warning in the country: the country-level block', async () => {
     expect(textOf(await askCap(COCO, 'cr', nationalFake([warning('cr', [])])))).toBe(
       COCO_HEAD +
+        CR_NOTE +
         COUNTRY_LEVEL_HEAD +
         WARNING_BLOCK +
         '**Description:**\n```\nGusts of 90 km/h.\n```\n\n' +
@@ -459,8 +465,11 @@ describe('national CAP: a listed place on a partial read and on a cut index', ()
     ['San Andrés', 'co', SAN_ANDRES, 'IDEAM', SAN_ANDRES_REASON]
   ])('%s, nothing in force and one unread document: the reason ends the line', async (_place, code, point, publisher, reason) => {
     const text = textOf(await askCap(point, code, oneOfTwo()));
+    // IMN leaves warnings out of its feed, so there the sentence speaks for the feed alone, under the note.
+    const headline = code === 'cr' ? "ℹ️ **No alert in force among those of IMN's feed that could be read.**\n\n" : NONE_IN_FORCE;
+    expect(text.includes(CR_NOTE)).toBe(code === 'cr');
     expect(text).toContain(
-      `${NONE_IN_FORCE}*Checked against ${publisher}'s public CAP feed.${UNREAD_CLOSING} ${reason}---\n`
+      `${headline}*Checked against ${publisher}'s public CAP feed.${UNREAD_CLOSING} ${reason}---\n`
     );
     expect(text).not.toContain('✅');
   });
