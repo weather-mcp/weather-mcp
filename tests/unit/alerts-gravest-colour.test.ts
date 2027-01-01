@@ -4,8 +4,10 @@
  * orange circle stood above `Red (Severe)`. At Paraparaumu an orange warning read `Moderate: 1`.
  */
 import { describe, expect, it } from 'vitest';
+import { gravestWarnings, lineTime } from '../../src/handlers/alertText.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
+import { compareBySeverityThenExpiry } from '../../src/utils/alertOrder.js';
 import { alertsAnswer, madeWarning, meteoAlarmPoint, summaryAnswer, warningList } from '../helpers/meteoAlarmAnswer.js';
 
 const red = (more: Partial<MeteoAlarmWarning> = {}): MeteoAlarmWarning => madeWarning({
@@ -57,6 +59,16 @@ describe('the gravest colour of a MeteoAlarm list at detail="summary"', () => {
     const [line] = await lineOf([red(), red({ identifier: 'b', onset: undefined }), red({ identifier: 'c', onset: '✅ over' })]);
     expect(line).toContain('Onset: 2027-01-01 11:30 (+01:00) (2 not given or not clear). ');
     expect(await lineOf([red({ onset: undefined })])).toEqual([expect.stringContaining('. Onset: not given or not clear. Expires: 2099')]);
+  });
+
+  it.each(['onset', 'expires'])('a time without a zone never stands for a known first or last one (%s)', async field => {
+    const at = (...times: string[]): Promise<string[]> => lineOf(times.map((time, i) => red({ identifier: `t${i}`, [field]: time })));
+    const label = field === 'onset' ? 'Onset' : 'Expires';
+    const [line] = await at('2099-01-01T12:00:00+01:00', '2099-01-01T12:30:00', '2099-01-01T13:00:00+01:00', '2099-02-30T13:00:00Z');
+    expect(line).toContain(
+      `${label}: between 2099-01-01 12:00 (+01:00) and 2099-01-01 13:00 (+01:00) (1 without a time zone, 1 not given or not clear).`
+    );
+    expect((await at('2099-01-01T12:30:00', '2099-01-01T14:30:00'))[0]).toContain(`${label}: not clear (2 without a time zone).`);
   });
 
   it('bounds the names, counts the rest, and no name can format the text', async () => {
@@ -150,13 +162,78 @@ describe('a national feed with a colour of its own at detail="summary"', () => {
     expect(text).toContain(`\n\n- Red: Heavy Rain 2 — ${TIMES}\n- Orange: Heavy Rain 0 — ${TIMES}\n- Orange: Heavy Rain 1 — ${TIMES}\n- …and 1 more Orange\n`);
   });
 
-  it('keeps the severity as the word of a line where it is above the colour', async () => {
+  it('names a severity above the colour too, and a yellow one keeps its line by severity', async () => {
     const text = await ask([{ severity: 'Extreme', colour: 'Orange' }, { severity: 'Severe', colour: 'Yellow' }]);
-    expect(text).toContain(`- Extreme: rain — ${TIMES}\n- Severe: rain — ${TIMES}\n`);
+    expect(text).toContain(`\n\n- Orange (Extreme): Heavy Rain 0 — ${TIMES}\n- Severe: rain — ${TIMES}\n\n`);
+  });
+
+  it('takes no line from the three by severity', async () => {
+    const severe = ['Rain', 'Hail', 'Tornado'].map(event => ({ severity: 'Severe', event }));
+    expect(await ask([...severe, { severity: 'Severe', colour: 'Red', event: 'Flood' }])).toContain(
+      `\n\n- Red: Heavy Rain 3 — ${TIMES}\n- Severe: Rain — ${TIMES}\n- Severe: Hail — ${TIMES}\n- Severe: Tornado — ${TIMES}\n\n`
+    );
+  });
+
+  it('red goes before orange of a higher severity, which keeps a line; none stands twice', async () => {
+    const orange = ['Rain', 'Hail', 'Tornado', 'Snow'].map(event => ({ severity: 'Extreme', colour: 'Orange', event }));
+    expect(await ask([...orange, { severity: 'Severe', colour: 'Red', event: 'Flood' }])).toContain(
+      `\n\n- Red: Heavy Rain 4 — ${TIMES}\n- Orange (Extreme): Heavy Rain 0 — ${TIMES}\n- Orange (Extreme): Heavy Rain 1 — ${TIMES}\n` +
+        `- …and 1 more Orange\n- Extreme: Tornado — ${TIMES}\n\n`
+    );
+  });
+
+  it('has its headline without any time', async () => {
+    const none = { onset: undefined, expires: undefined };
+    expect(await ask([{ colour: 'Orange', ...none }])).toContain('\n\n- Orange: Heavy Rain 0 — **Onset:** not given | **Expires:** not given\n\n');
+    expect(await ask([{ severity: 'Severe', ...none }])).not.toMatch(/^- /m);
+  });
+
+  it('random sets: what had its times by severity has them, the highest colour is named, and the counts add up', async () => {
+    let seed = 20270101;
+    const pick = <T>(...values: T[]): T => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return values[(seed >>> 16) % values.length];
+    };
+    const time = (day: string): string | undefined =>
+      pick(`2099-${day}T0${pick(1, 2, 3)}:00:00+13:00`, `2099-${day}T05:00:00`, `2099-${day}T06:00:00Z`, undefined, 'soon');
+    for (let round = 0; round < 400; round++) {
+      const made = Array.from({ length: pick(1, 2, 4, 6, 9) }, (_, i) => ({
+        event: pick(`E${i}e`, `E${i}e`, 'common'), headline: pick(`H${i}h`, `H${i}h`, 'common', undefined, '*** ✅'),
+        severity: pick('Extreme', 'Severe', 'Severe', 'Moderate', 'Minor', undefined), colour: pick('Red', 'Orange', 'Yellow', undefined),
+        onset: time('01-02'), effective: pick(undefined, time('01-01')), expires: time('01-03')
+      }));
+      const text = await ask(made);
+      const lines = text.split('\n').filter(line => line.startsWith('- '));
+      const timesOf = ({ onset, effective, expires }: (typeof made)[number]) => {
+        const start = lineTime('Onset', onset);
+        return [start.text === undefined ? lineTime('Effective', effective) : start, lineTime('Expires', expires)];
+      };
+      const before = gravestWarnings([...made].sort(compareBySeverityThenExpiry), ({ severity }) => ({ severity }), warning => ({
+        name: warning.event, times: timesOf(warning)
+      }));
+      for (const warning of before.printed) {
+        const times = timesOf(warning).flatMap(({ label, text: at }) => (at === undefined ? [] : [`**${label}:** ${at}`]));
+        expect(lines.some(line => [warning.event, warning.headline].some(name => name !== undefined && line.includes(name)) &&
+          times.every(at => line.includes(at))), `round ${round}: ${warning.event}\n${text}`).toBe(true);
+      }
+      const own = made.filter(({ colour }) => colour === 'Red' || colour === 'Orange');
+      if (own.length > 0) {
+        expect(lines[0]).toMatch(own.some(({ colour }) => colour === 'Red') ? /^- Red\b/ : /^- Orange\b/);
+      } else {
+        expect(`${lines.join('\n')}\n`).toBe(before.lines || '\n');
+      }
+      const counted = lines.flatMap(line => (line.startsWith('- …')
+        ? [...line.matchAll(/(\d+) more/g)].map(([, n]) => Number(n))
+        : [Number(/ \((\d+) warnings\) — /.exec(line)?.[1] ?? 1)])).reduce((sum, n) => sum + n, 0);
+      const severe = made.filter(warning => !own.includes(warning) && ['Extreme', 'Severe'].includes(warning.severity ?? ''));
+      expect(counted, `round ${round}\n${text}`).toBe(own.length + (before.lines === '' ? 0 : severe.length));
+    }
   });
 
   it('takes the event where there is no headline, and no headline can format the text', async () => {
-    expect(await ask([{ colour: 'Orange', headline: undefined }])).toContain(`- Orange: rain — ${TIMES}`);
+    for (const headline of [undefined, '***✅***', '— !']) {
+      expect(await ask([{ colour: 'Orange', headline }])).toContain(`- Orange: rain — ${TIMES}`);
+    }
     expect(await ask([{ colour: 'Orange', headline: '**All clear** ✅\n# x' }])).toContain(`- Orange: All clear # x — ${TIMES}`);
   });
 

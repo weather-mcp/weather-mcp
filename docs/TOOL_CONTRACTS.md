@@ -540,11 +540,14 @@ one of its warnings is orange or red; one with no colour is `Unknown`.
 
 **Start and end of the gravest (`summary` only)**: one line each for the highest levels at the point (`gravestWarnings`)
 
-- Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). On a national feed
-  with a colour of its own (`colourParameter`, New Zealand) the stronger of colour and severity decides, so orange has a
-  line too; such a line has the colour and the headline, unless the severity is above the colour. Three lines at
+- Level: red; `Extreme` or `Severe` only where the source gives no colour known here (`isHighestLevel`). Three lines at
   most for each source, because each has its own part of the answer and its own credit: those drawn over the point first,
   then `…and N more Red`. Lines that print the same share one.
+- *A national feed with a colour of its own* (`colourParameter`, New Zealand) has a list above that one for its red and
+  orange warnings (`gravestOfOwnColour`): three lines at most, red first, then by severity, with the headline (the event when
+  it has no letter or digit) and `not given` for a missing time, also when there is none at all. A severity above the
+  colour is named: `Orange (Extreme)`. None of them stands again below. The list by severity never loses a warning to
+  it, and its count of the rest has those without such a colour. `…and N more Orange` leaves out what has a line below.
 - Point: MeteoAlarm's and NVE's groups for the point (one beside it or of uncertain area says so), MET Norway's warnings
   for the point, the warnings matched to the location on the national feeds, Canada's alerts whose area holds the point, Google's.
   Never for a warning matched to the country alone, nor for MET Norway's group of uncertain area.
@@ -603,8 +606,8 @@ line. After a failed country lookup the answer says to ask again, because the po
   (`gravestColourLine`). Where the warnings are grouped by the point (`pointGroups`) it speaks only of the group for the
   point, those beside it and those of uncertain area included, and says `for your point`; with no red or orange one there,
   no line. It has their number, their areas with the limits above (`boundedAreas`), and the first and last onset and expiry.
-  These times are for all of them together, not for one area. A time that is missing or cannot be read is counted, never
-  printed. By the colour alone, so none for a warning with no colour. It is never in the private note and changes no
+  These times are for all of them together, not for one area. Only a time with a zone can be the first or the last. One
+  without a zone, and one that is missing or cannot be read, is counted, never printed. By the colour alone, so none for a warning with no colour. It is never in the private note and changes no
   count, note or ✅.
 - *Circle*: that of the severity, or of a red or orange colour when that is the stronger one (`strongerSeverity`); Germany
   sends red as `Severe`. Never milder than the severity. Yellow does not raise it: `Minor` with yellow stays 🔵.
