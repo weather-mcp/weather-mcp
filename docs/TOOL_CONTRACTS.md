@@ -596,10 +596,11 @@ line. After a failed country lookup the answer says to ask again, because the po
   countries with `nearKm`.
 - *Equal warnings are listed and counted once*, the one issued last (`newestOfEqual`; an Austrian `Update` can name the
   old message with an identifier and a time one second off, and Bosnia sends one again with no reference, so each stays in
-  force). Equal is every field that an answer prints or that
-  decides place, order, colour or count, and the `sender`; only the time of issue may differ. Anything else keeps them
-  apart, and no identifier or reference is read for it. The lifecycle, the match with the lists of MET Norway and NVE, and
-  the choice between two tries still have each message. Entries marked green are counted as published.
+  force). Equal is every field that an answer prints or that decides place, order, colour or count, and the `sender`; only
+  the time of issue may differ. Anything else keeps them apart, and no identifier or reference is read for it. The
+  lifecycle, the match with the lists of MET Norway and NVE, the choice between two tries and the block on what only
+  another try had (`withOtherReads`) still have each message, so that block can name such a copy. Entries marked green are
+  counted as published.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own
   `awareness_type` word.
 - *The Netherlands* is read from the short Atom list and its CAP documents, because its JSON feed is 38 MB. That list
@@ -1038,8 +1039,7 @@ In TOOLS.md: `### 5. get_weather_summary`. The modules are `weatherSummaryHandle
   point (over it, within 5 km or of unknown place) that no later try showed to be over. Never to an older level, or to
   the days from before midnight (`withLostWarning`).
 - A MeteoAlarm warning that only another try of the call had is named in one block after the choice (`withOtherReads`:
-  five at most, never called active, directly above a ✅). Not one that the answer has with another time of issue alone,
-  and equal ones once. Nothing is merged into the answer.
+  five at most, never called active, directly above a ✅). Nothing is merged.
 
 - A forced `noaa` outside NOAA's coverage makes the current and forecast sections unavailable, and the rest still
   renders.
