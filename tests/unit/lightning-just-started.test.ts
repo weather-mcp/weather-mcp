@@ -62,7 +62,7 @@ async function arrange() {
     vi.setSystemTime(at);
     for (let i = 0; i <= 10_000; i++) send({ ...NEW_YORK, lon: NEW_YORK.lon + i * 1e-6 });
   };
-  return { service, answer, handleGetLightningActivity, report, summary, send, reconnect, overflow };
+  return { service, answer, handleGetLightningActivity, handleGetWeatherSummary, report, summary, send, reconnect, overflow };
 }
 
 const headingOf = (text: string): string | undefined => text.split('\n').find(line => line.includes('Safety Status:'));
@@ -506,5 +506,159 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     await report(T0 + 10_000);
     await service.disconnect();
     expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(JUST_STARTED);
+  });
+
+  it.each(['tool', 'summary'] as const)('the strikes are those of the printed window (%s)', async path => {
+    const { service, handleGetLightningActivity, handleGetWeatherSummary, report, send } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + MINUTE);
+    send(north(3));
+    vi.setSystemTime(T0 + 59 * MINUTE);
+    send(north(80));
+    const ask = async (at: number): Promise<string> => {
+      vi.setSystemTime(at - 10_000);
+      const pending = path === 'tool'
+        ? handleGetLightningActivity(SEATTLE, {} as never, {} as never)
+        : handleGetWeatherSummary({ ...SEATTLE, include: ['lightning'] },
+          {} as never, {} as never, {} as never, {} as never, {} as never);
+      await vi.advanceTimersByTimeAsync(10_000);
+      return (await pending).content[0].text;
+    };
+    // The clock is set back by a second when the strikes are selected and nothing is printed yet
+    const buffer = (service as unknown as { strikeBuffer: { query: (...args: unknown[]) => unknown } }).strikeBuffer;
+    const select = buffer.query.bind(buffer);
+    vi.spyOn(buffer, 'query').mockImplementationOnce((...args) => {
+      const strikes = select(...args);
+      clocks.setApart(Date.now() - 1000);
+      return strikes;
+    });
+    const first = await ask(T0 + 61 * MINUTE + 1000);
+    expect(headingOf(first)).toBe(SAFE);
+    expect(first).toContain('(2026-06-15T18:01:01.000Z to 2026-06-15T19:01:01.000Z)');
+    expect(first).toContain('*Generated: 2026-06-15T19:01:01.000Z*');
+    const second = await ask(T0 + 61 * MINUTE);
+    expect(headingOf(second)).toBe('## 🔴 Safety Status: EXTREME');
+    expect(second).toContain('(2026-06-15T18:01:00.000Z to 2026-06-15T19:01:00.000Z)');
+  });
+
+  it('the moment of the selection comes back also when the query fails or has no time left', async () => {
+    const { service, reconnect } = await arrange();
+    const { runWithToolBudget } = await import('../../src/utils/toolBudget.js');
+    const sample = { at: 0, mono: 0 };
+    await runWithToolBudget(0, () => service.getLightningStrikes(47.6, -122.3, 100, 60, sample));
+    expect(sample.at).toBe(T0);
+    const failed = service.getLightningStrikes(47.6, -122.3, 100, 60, sample);
+    vi.spyOn(service as unknown as { subscribeToLocation: () => Promise<void> }, 'subscribeToLocation')
+      .mockRejectedValueOnce(new Error('refused'));
+    reconnect(T0 + MINUTE);
+    const refused = await service.getLightningStrikes(47.6, -122.3, 100, 60, sample);
+    expect(service.getFeedFailure(refused)).not.toBeNull();
+    expect(sample.at).toBe(T0 + MINUTE);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+  });
+
+  it.each(['tool', 'summary'] as const)('a clock change that is taken back does not end a silence (%s)', async path => {
+    const { report, summary, send } = await arrange();
+    const ask = async (at: number) => path === 'tool' ? report(at) : (await summary(at)).content[0].text;
+    await ask(T0 + 10_000);
+    vi.setSystemTime(T0 + 20 * MINUTE);
+    clocks.setApart(T0 + 35 * MINUTE);
+    expect(headingOf(await ask(T0 + 35 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    clocks.setApart(T0 + 21 * MINUTE);
+    expect(headingOf(await ask(T0 + 21 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    expect(headingOf(await ask(T0 + 22 * MINUTE))).toBe(NO_RECENT_DATA);
+    send(NEW_YORK);
+    expect(headingOf(await ask(T0 + 23 * MINUTE))).toBe(LIMITED);
+  });
+
+  it.each(['tool', 'summary'] as const)('a strike that was too old once does not become a recent one (%s)', async path => {
+    const { report, summary, send } = await arrange();
+    const ask = async (at: number) => path === 'tool' ? report(at) : (await summary(at)).content[0].text;
+    await ask(T0 + 10_000);
+    vi.setSystemTime(T0 + 35 * MINUTE);
+    send(north(80));
+    vi.setSystemTime(T0 + 40 * MINUTE);
+    clocks.setApart(T0 + 70 * MINUTE);
+    expect(headingOf(await ask(T0 + 70 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    clocks.setApart(T0 + 41 * MINUTE);
+    expect(headingOf(await ask(T0 + 41 * MINUTE + 10_000))).toBe(NO_RECENT_DATA);
+    send(north(80));
+    expect(headingOf(await ask(T0 + 42 * MINUTE))).toBe(LIMITED);
+  });
+
+  it('a silence that was seen goes with a reconnect, as before', async () => {
+    const { report, reconnect } = await arrange();
+    await report(T0 + 10_000);
+    expect(headingOf(await report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
+    reconnect(T0 + 32 * MINUTE);
+    expect(headingOf(await report(T0 + 40 * MINUTE))).toBe(LIMITED);
+  });
+
+  it('the silence of one place says nothing about a place that is newer', async () => {
+    const { service, report } = await arrange();
+    await service.prewarmLocation(48.85, 2.35, 100);
+    const silence = (latitude: number, longitude: number): number => {
+      const bound: CoverageStartBound = {};
+      const start = service.getCoverageStart(latitude, longitude, 100, bound);
+      return Date.now() - (bound.silenceFrom ?? start)!.getTime();
+    };
+    await report(T0 + 20 * MINUTE);
+    clocks.setApart(T0 + 60 * MINUTE);
+    expect(silence(48.85, 2.35)).toBe(60 * MINUTE);
+    clocks.setApart(T0 + 25 * MINUTE);
+    expect(silence(48.85, 2.35)).toBe(60 * MINUTE);
+    expect(silence(SEATTLE.latitude, SEATTLE.longitude)).toBeLessThan(21 * MINUTE);
+  });
+
+  it.each(['reconnect', 'overflow'] as const)('a clock change is told however long before a %s it was', async cause => {
+    for (const delay of [0, 999, 1000, 1001, 3000, 5 * MINUTE]) {
+      vi.setSystemTime(T0);
+      const arranged = await arrange();
+      await arranged.report(T0 + 10_000);
+      vi.setSystemTime(T0 + 25 * MINUTE);
+      clocks.setApart(T0 + 45 * MINUTE);
+      (arranged.service as unknown as { cleanupBuffer: () => void }).cleanupBuffer();
+      arranged[cause](T0 + 45 * MINUTE + delay);
+      const text = await arranged.report(T0 + 55 * MINUTE);
+      expect(text).toContain(cause === 'reconnect' ? 'feed dropped and was re-established.' : 'at most 10,000 strikes');
+      expect(text, String(delay)).toContain(`Also, ${CLOCK_REASON}.`);
+    }
+  });
+
+  it('a clock change before the look-back took nothing from the answer', async () => {
+    const { service, report, reconnect } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 25 * MINUTE);
+    clocks.setApart(T0 + 45 * MINUTE);
+    (service as unknown as { cleanupBuffer: () => void }).cleanupBuffer();
+    reconnect(T0 + 50 * MINUTE);
+    expect(await report(T0 + 75 * MINUTE, 30)).toContain(`Also, ${CLOCK_REASON}.`);
+    expect(await report(T0 + 75 * MINUTE + 1, 30)).not.toContain(CLOCK_REASON);
+  });
+
+  it('a clock change after the selection starts the watch again in the next answer, also when it is taken back', async () => {
+    const { service, report, handleGetLightningActivity } = await arrange();
+    await report(T0 + 10_000);
+    const read = service.getCoverageStart.bind(service);
+    vi.spyOn(service, 'getCoverageStart').mockImplementationOnce((...args) => {
+      clocks.setApart(Date.now() + 20 * MINUTE);
+      const start = read(...args);
+      clocks.setApart(Date.now() - 20 * MINUTE);
+      return start;
+    });
+    vi.setSystemTime(T0 + 20 * MINUTE - 10_000);
+    const pending = handleGetLightningActivity(SEATTLE, {} as never, {} as never);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(covered((await pending).content[0].text).minutes).toBe(20);
+    expect(covered(await report(T0 + 21 * MINUTE)).minutes).toBeLessThan(1.1);
+  });
+
+  it('the clock of these tests never runs backward', () => {
+    const seen = [0, 45 * MINUTE - 10_000, 45 * MINUTE, 45 * MINUTE - 10_000, 45 * MINUTE, 0, MINUTE].map(at => {
+      vi.setSystemTime(T0 + at);
+      return performance.now();
+    });
+    expect(seen).toEqual([0, 2_690_000, 2_700_000, 2_700_000, 2_700_000, 2_700_000, 2_760_000]);
   });
 });

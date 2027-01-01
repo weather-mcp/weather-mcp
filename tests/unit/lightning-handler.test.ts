@@ -165,7 +165,7 @@ describe('Lightning Activity Handler', () => {
       });
 
       expect(result.searchRadius).toBe(100);
-      expect(mockGetLightningStrikes).toHaveBeenCalledWith(40.7128, -74.006, 100, 60);
+      expect(mockGetLightningStrikes).toHaveBeenCalledWith(40.7128, -74.006, 100, 60, expect.anything());
     });
 
     it('should use default time window when not provided', async () => {
@@ -177,7 +177,7 @@ describe('Lightning Activity Handler', () => {
       });
 
       expect(result.timeWindow).toBe(60);
-      expect(mockGetLightningStrikes).toHaveBeenCalledWith(40.7128, -74.006, 100, 60);
+      expect(mockGetLightningStrikes).toHaveBeenCalledWith(40.7128, -74.006, 100, 60, expect.anything());
     });
   });
 

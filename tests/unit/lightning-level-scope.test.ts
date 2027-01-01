@@ -476,13 +476,13 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
     { radius: 51, asked: 51 }
   ])('a $radius km request asks the service for $asked km, for the strikes and for the coverage', async ({ radius, asked }) => {
     await report({ radius, timeWindow: 45 });
-    expect(service.getLightningStrikes.mock.calls.at(-1)).toEqual([47.6062, -122.3321, asked, 45]);
+    expect(service.getLightningStrikes.mock.calls.at(-1)?.slice(0, 4)).toEqual([47.6062, -122.3321, asked, 45]);
     expect(service.getCoverageStart.mock.calls.at(-1)?.slice(0, 3)).toEqual([47.6062, -122.3321, asked]);
   });
 
   it('asks the service for 30 minutes when the request has fewer', async () => {
     await report({ timeWindow: 29 });
-    expect(service.getLightningStrikes.mock.calls.at(-1)).toEqual([47.6062, -122.3321, 100, 30]);
+    expect(service.getLightningStrikes.mock.calls.at(-1)?.slice(0, 4)).toEqual([47.6062, -122.3321, 100, 30]);
   });
 
   it('names both limits when the strike is outside both', async () => {

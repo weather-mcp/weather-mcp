@@ -79,11 +79,11 @@ export interface CoverageStartBound {
    * It tells an area that was watched for hours from one that is new.
    */
   firstWatchedAt?: Date;
-  /** Set when a sleep or a changed clock decided the start, alone or together with a reconnect or the full buffer. */
-  clockGap?: true;
+  /** When a sleep or a changed clock was last noticed since the area was first watched, whatever decided the start. */
+  clockGapAt?: Date;
   /**
    * From when the feed's silence counts, set only when that is before the start: a full buffer, a sleep or a changed
-   * clock does not end a silence. By the clock that gives the longer silence, so it is never a claim of watched time.
+   * clock does not end a silence. The longest silence seen on either clock, so it is never a claim of watched time.
    */
   silenceFrom?: Date;
 }
@@ -219,8 +219,8 @@ export interface ClockSample {
 
 const readClocks = (): ClockSample => ({ at: Date.now(), mono: performance.now() });
 
-/** A moment of the monotonic clock as wall time, counted back from `now`. */
-const shownAt = (mono: number, now: ClockSample): number => Math.ceil(now.at - (now.mono - mono));
+/** A moment of the monotonic clock as wall time, counted back from `now` and never after it. */
+const shownAt = (mono: number, now: ClockSample): number => Math.min(now.at, Math.ceil(now.at - (now.mono - mono)));
 
 /** Failed tiles remembered on one connection, so many refused places cannot grow the set without end. */
 const MAX_FAILED_GEOHASHES = 1_000;
@@ -319,8 +319,9 @@ export class BlitzortungService {
   private geohashAttempts: Map<string, number> = new Map();
   private lastAttempt = 0;
   // Acceptances on the current connection. Strikes arrive for a geohash only from here on, so this
-  // is what a query's monitoring coverage starts from.
-  private geohashAccepted: Map<string, ClockSample & { repeated: boolean }> = new Map();
+  // is what a query's monitoring coverage starts from. `silence`: the longest time since then that a query has
+  // seen on either clock, in milliseconds. A clock that is set back does not shorten it.
+  private geohashAccepted: Map<string, ClockSample & { repeated: boolean; silence: number }> = new Map();
   // Wall clock minus monotonic clock at the first look or the last gap, and the monotonic time of that gap. Not
   // at the last look: small steps would add up unseen.
   private clockLead: number | null = null;
@@ -688,7 +689,7 @@ export class BlitzortungService {
     }
     const now = this.noteClocks();
     const repeated = this.geohashFirstSubscribed.has(geohash);
-    this.geohashAccepted.set(geohash, { ...now, repeated });
+    this.geohashAccepted.set(geohash, { ...now, repeated, silence: 0 });
     if (!repeated) {
       this.geohashFirstSubscribed.set(geohash, now.mono);
     }
@@ -1157,13 +1158,15 @@ export class BlitzortungService {
   }
 
   /**
-   * Get recent lightning strikes from buffer
+   * Get recent lightning strikes from buffer. `sample`, when given, receives the moment that the strikes were
+   * selected at, on every path: the caller counts and prints from it, so its window is the window of the strikes.
    */
   async getLightningStrikes(
     latitude: number,
     longitude: number,
     radiusKm: number = 100,
-    timeWindowMinutes: number = 60
+    timeWindowMinutes: number = 60,
+    sample?: ClockSample
   ): Promise<LightningStrike[]> {
     // Local to this invocation - see subscribeToLocation's `phase` parameter.
     const phase: { current: 'connect' | 'subscribe' } = { current: 'connect' };
@@ -1179,7 +1182,7 @@ export class BlitzortungService {
       // Spent before this query started: start no broker work, and report the buffer as degraded,
       // the same shape as a connect that timed out.
       logger.warn('Lightning query skipped: tool budget spent', { reason: 'connect_timeout' });
-      const degraded = this.filterStrikes(latitude, longitude, radiusKm, timeWindowMinutes);
+      const degraded = this.filterStrikes(latitude, longitude, radiusKm, timeWindowMinutes, sample);
       this.feedFailures.set(degraded, { at: new Date(), reason: 'connect_timeout' });
       return degraded;
     }
@@ -1224,7 +1227,8 @@ export class BlitzortungService {
         latitude,
         longitude,
         radiusKm,
-        timeWindowMinutes
+        timeWindowMinutes,
+        sample
       );
 
       // A broker that drops after we subscribed rejects nothing, so the catch below never
@@ -1305,7 +1309,7 @@ export class BlitzortungService {
       // EXTREME verdict. `filterStrikes` touches no network and returns a fresh array per call, so
       // the distinct-array property below is preserved: two concurrent failures can never share one
       // WeakMap entry.
-      const degraded = this.filterStrikes(latitude, longitude, radiusKm, timeWindowMinutes);
+      const degraded = this.filterStrikes(latitude, longitude, radiusKm, timeWindowMinutes, sample);
       this.feedFailures.set(degraded, { at: new Date(), reason });
       return degraded;
     }
@@ -1425,6 +1429,9 @@ export class BlitzortungService {
     now: ClockSample = readClocks()
   ): Date | null {
     this.noteClocks(now);
+    const gapAt = this.clockGapAt;
+    // A change since the sample counts from the next answer on
+    this.noteClocks();
     if (!this.isConnected || this.client?.disconnecting) {
       return null;
     }
@@ -1432,7 +1439,7 @@ export class BlitzortungService {
     const geohashes = calculateGeohashSubscriptions(latitude, longitude, radiusKm);
     // The newest tile decides for the area, in all of these
     let firstWatched = -Infinity;
-    let wallAcceptedAt = 0;
+    let silence = Infinity;
     let acceptedAt = 0;
     let everyLatestRepeated = false;
 
@@ -1442,7 +1449,8 @@ export class BlitzortungService {
         return null;
       }
       firstWatched = Math.max(firstWatched, this.geohashFirstSubscribed.get(geohash) ?? acceptance.mono);
-      wallAcceptedAt = Math.max(wallAcceptedAt, acceptance.at);
+      acceptance.silence = Math.max(acceptance.silence, now.mono - acceptance.mono, now.at - acceptance.at);
+      silence = Math.min(silence, acceptance.silence);
       const tileStart = shownAt(acceptance.mono, now);
       if (tileStart > acceptedAt) {
         acceptedAt = tileStart;
@@ -1461,7 +1469,7 @@ export class BlitzortungService {
     // one millisecond after the dropped strike. A feed time ahead of the clock is limited to now.
     const bufferStart = droppedAt === null ? 0 : Math.min(droppedAt + 1, now.at);
     // A gap before the area was first watched took nothing from it
-    const gapStart = this.clockGapAt === null || this.clockGapAt <= firstWatched ? 0 : shownAt(this.clockGapAt, now);
+    const gapStart = gapAt === null || gapAt <= firstWatched ? 0 : shownAt(gapAt, now);
     const start = Math.max(acceptedAt, bufferStart, gapStart);
     if (bound) {
       if (gapStart > Math.max(acceptedAt, bufferStart) + SAME_MOMENT_MS) {
@@ -1473,13 +1481,13 @@ export class BlitzortungService {
         // A tie between a first and a repeated acceptance reads as a first one.
         bound.boundedBy = everyLatestRepeated ? 'connection' : 'subscription';
       }
-      if (gapStart > 0 && gapStart + SAME_MOMENT_MS >= start) {
-        bound.clockGap = true;
+      if (gapStart > 0) {
+        bound.clockGapAt = new Date(gapStart);
       }
       if (bound.boundedBy !== 'subscription') {
         bound.firstWatchedAt = new Date(shownAt(firstWatched, now));
       }
-      const silenceFrom = Math.min(acceptedAt, wallAcceptedAt);
+      const silenceFrom = Math.ceil(now.at - silence);
       if (silenceFrom < start) {
         bound.silenceFrom = new Date(silenceFrom);
       }
@@ -1487,21 +1495,25 @@ export class BlitzortungService {
       const seenRecently = now.mono - this.newestStrikeSeenAt <= FEED_SILENCE_MS;
       if (!isRecent(this.newestStrikeAt) || !seenRecently) {
         bound.noRecentStrike = isRecent(this.lastRejectAt) ? 'refused' : 'silent';
+        // Only a new strike ends a silence. This one would read as recent again after the clock is set back.
+        this.newestStrikeAt = null;
       }
     }
     return new Date(start);
   }
 
   /**
-   * Filter strikes from buffer based on location and time window
+   * Filter strikes from buffer based on location and time window, at one moment that `sample` receives
    */
   private filterStrikes(
     centerLat: number,
     centerLon: number,
     radiusKm: number,
-    timeWindowMinutes: number
+    timeWindowMinutes: number,
+    sample: Partial<ClockSample> = {}
   ): LightningStrike[] {
-    return this.strikeBuffer.query(centerLat, centerLon, radiusKm, timeWindowMinutes, Date.now());
+    const now = Object.assign(sample, this.noteClocks());
+    return this.strikeBuffer.query(centerLat, centerLon, radiusKm, timeWindowMinutes, now.at);
   }
 
   /**

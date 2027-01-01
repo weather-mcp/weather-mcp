@@ -385,17 +385,17 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   });
 
   // Fetch lightning strikes, for the level's circle and look-back. The service subscribes to this
-  // circle, and looks for a refused tile in it.
+  // circle, and looks for a refused tile in it. It sets `sample` to the moment it selected them at, the one sample
+  // of both clocks that every time and duration in this answer is counted from.
+  const sample: ClockSample = { at: Date.now(), mono: performance.now() };
   const safetyStrikes = await blitzortungService.getLightningStrikes(
     latitude,
     longitude,
     safetyRadius,
-    lookbackMinutes
+    lookbackMinutes,
+    sample
   );
-
-  // The one sample of both clocks that every time and duration in this answer is counted from
-  const now = new Date();
-  const sample: ClockSample = { at: now.getTime(), mono: performance.now() };
+  const now = new Date(sample.at);
   const searchStart = new Date(now.getTime() - timeWindow * 60 * 1000);
 
   // The caller's part of those strikes. Each limit is tested only where the level's is wider, so a
@@ -482,7 +482,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     ...(lookbackMinutes > timeWindow ? { lookbackMinutes } : {}),
     ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
     ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {}),
-    ...(coverageBound.clockGap === true ? { clockBounded: true } : {}),
+    ...(coverageBound.clockGapAt !== undefined &&
+      coverageBound.clockGapAt.getTime() >= now.getTime() - lookbackMinutes * 60 * 1000 ? { clockBounded: true } : {}),
     ...(noRecentStrike !== undefined ? { noRecentStrike } : {}),
     ...(justStarted ? { justStarted } : {})
   };
