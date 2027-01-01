@@ -478,6 +478,12 @@ never an airport's unless the caller asks with `source: "metar"`.
 - **The US station line** has the name, the code, the distance and the height, each only when the NWS station list gives it.
   A report that names another station than the one asked, in either of its two fields, has what it names itself, here
   and in the note beside a substitute. When its two fields differ, no station is named.
+- **A station much higher or lower than the point** (over 200 m, `MEASURED_ELEVATION_DIFFERENCE_M`, the limit at which the
+  measured sections refuse a station) has the point's height beside its own, `about`, because it is that of the forecast
+  cell. It is read only from NWS answers in the cache (`getKnownElevationM`), never by a request, so a first call without
+  a forecast or fire weather has no note. Every height that the cache holds for the cell is read, and there is no note
+  when two differ by more than 1 m, or when the cache is off.
+  The summary never has it. No note says nothing about the heights, and no value is corrected.
 - **Another US station**: when the nearest one has no usable report, the next is named with distance and elevation. Only
   a report of the last 6 hours with a temperature is used.
 - **METAR**: `stale` from 90 minutes, not used after 6 hours. The usual requests give reports of about the last hour
@@ -1030,6 +1036,8 @@ In TOOLS.md: `### 5. get_weather_summary`. The modules are `weatherSummaryHandle
 - The sections run at the same time, share NWS point and station lookups that overlap, and are joined in the order of
   `include`.
 - A NOAA forecast that times out hands over to MET Norway. `get_forecast` is unchanged.
+- The station line never has the note on a station much higher or lower than the point, whatever the cache holds
+  (`shareNoaaLookups`): the forecast section prints the height of the place itself, and it can come from another source.
 
 **Asking for the alerts again**
 
@@ -1434,7 +1442,9 @@ Easy to break:
   and does not depend on them. A failed threshold lookup leaves the rows out. Forecast points are marked by the number
   as shown, in tenths under 0.5 cfs; one that reads `under 0.1 cfs` is compared as sent. Flow and level are
   compared to 0.001 cfs, so a level up to that much above the flow counts as met.
-- The forecast series lists 80 future points at most. The rest is counted with its highest level.
+- The forecast series lists 80 future points at most. The rest is counted with its highest level. Below `full` one line
+  says that it is there, only when those 80 have a time that is printed
+  otherwise than the one shown (`hasMoreForecast`; both take their points from `splitAhead`).
 - A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never 0. A crest with no height shows
   its flow alone.
 - When every gauge in the list is unreadable, the answer is an error. An empty NOAA list after a failed country lookup

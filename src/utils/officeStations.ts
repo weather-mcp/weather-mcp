@@ -17,9 +17,13 @@ import { IANAZone } from 'luxon';
 import { CacheConfig } from '../config/cache.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
 import type { ListedStation } from '../types/noaa.js';
+import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance } from './distance.js';
+import { isWithinElevationLimit } from './elevationLimit.js';
+import { MEASURED_ELEVATION_DIFFERENCE_M } from './measuredNearby.js';
 import { MIN_RETRY_ATTEMPT_MS } from './toolBudget.js';
-import { celsiusToFahrenheit } from './units.js';
+import { formatElevationFromM } from './unitFormat.js';
+import { celsiusToFahrenheit, metersToFeet } from './units.js';
 import { singleLineText } from './upstreamText.js';
 
 /** Farthest office station that may stand for the point, inclusive. The limit of the other station sections. */
@@ -203,12 +207,28 @@ export function isUsableOfficeTemperature(temperature: unknown): boolean {
   return Number.isFinite(celsius) && Number.isFinite(celsiusToFahrenheit(celsius));
 }
 
-/** A station's height above sea level in metres, or `null` when the list gives none that can be read. */
-export function stationElevationM(station: ListedStation): number | null {
-  const { value, unitCode } = asObject(station.properties.elevation) ?? {};
+/** A height of NWS in metres, or `null` when none can be read. */
+export function nwsElevationM(elevation: unknown): number | null {
+  const { value, unitCode } = asObject(elevation) ?? {};
   return typeof value === 'number' && Number.isFinite(value) && (unitCode === 'wmoUnit:m' || unitCode === 'unit:m')
     ? value
     : null;
+}
+
+/** A station's height above sea level in metres, or `null` when the list gives none that can be read. */
+export function stationElevationM(station: ListedStation): number | null {
+  return nwsElevationM(station.properties.elevation);
+}
+
+/**
+ * What follows the height of a station that stands much higher or lower than the point, else ''. The limit is the one
+ * beyond which the measured station sections show no station. Both heights are given; nothing is corrected by them.
+ * A height that is not finite in feet gives none. "About", because the point's height is that of its forecast cell of 2.5 km.
+ */
+export function stationHeightNote(stationM: number, pointM: number | null, prefs: UnitPreferences): string {
+  if (pointM === null || ![stationM, pointM].every(height => Number.isFinite(metersToFeet(height)))) return '';
+  if (isWithinElevationLimit(stationM, pointM, MEASURED_ELEVATION_DIFFERENCE_M)) return '';
+  return `, much ${stationM < pointM ? 'lower' : 'higher'} than your point (about ${formatElevationFromM(pointM, prefs)})`;
 }
 
 /** The line that says whose reading an answer shows. The caller formats the place (distance, elevation) in its own unit. */

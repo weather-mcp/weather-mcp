@@ -42,13 +42,15 @@ import { isNwsAlertList, isReadableNwsAlert } from '../utils/nwsAlertList.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { isWithinElevationLimit } from '../utils/elevationLimit.js';
 import { isUsableObservationMember } from '../utils/observationCore.js';
 import {
   OFFICE_STATION_BUDGET_MS,
   OFFICE_STATION_RESERVE_MS,
   nearestOfficeStations,
   parseOfficeStationCodes,
-  parseOfficeStations
+  parseOfficeStations,
+  nwsElevationM
 } from '../utils/officeStations.js';
 import {
   backoffFitsToolBudget,
@@ -728,6 +730,26 @@ export class NOAAService {
     const pointData = await this.getPointData(latitude, longitude, maxRetries);
     const { gridId, gridX, gridY } = pointData.properties;
     return this.getGridpointData(gridId, gridX, gridY, maxRetries);
+  }
+
+  /**
+   * The height of the point's forecast cell in metres, from the forecast and gridpoint answers that are in the cache.
+   * `null` when there is none, and when two of them differ by more than 1 m.
+   * It makes no request and is not counted as a cache hit or miss.
+   */
+  getKnownElevationM(latitude: number, longitude: number): number | null {
+    if (!CacheConfig.enabled) return null;
+    const point = this.cache.peek(Cache.generateKey('points', latitude.toFixed(4), longitude.toFixed(4))) as
+      PointsResponse | undefined;
+    if (point === undefined) return null;
+    const { gridId, gridX, gridY } = point.properties;
+    const cell = [gridId, gridX, gridY] as const;
+    const held = [
+      Cache.generateKey('gridpoint', ...cell),
+      ...['forecast', 'hourly-forecast'].flatMap(kind => ['us', 'si'].map(units => Cache.generateKey(kind, ...cell, units)))
+    ].map(key => this.cache.peek(key) as { properties?: { elevation?: unknown } } | undefined);
+    const heights = held.map(answer => nwsElevationM(answer?.properties?.elevation)).filter(height => height !== null);
+    return heights.length > 0 && isWithinElevationLimit(Math.max(...heights), Math.min(...heights), 1) ? heights[0] : null;
   }
 
   /**

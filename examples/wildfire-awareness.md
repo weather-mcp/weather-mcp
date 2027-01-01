@@ -213,7 +213,6 @@ get_current_conditions({
 
 ℹ️ **Fire danger indices:** NWS gives none here for this hour (Haines Index, Grassland Fire Danger, Red Flag Threat). That says nothing about the fire risk.
 
-- **Atmospheric Monitoring:**
 - **Mixing Height:** 594 ft (very poor dispersion)
 - **Transport Wind:** 13 mph (moderate smoke transport)
 

@@ -2626,6 +2626,8 @@ function formatGaugeDetails(
   // visually unchanged even at full detail.
   if (showForecastSeries) {
     output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished, now);
+  } else if (hasMoreForecast(stageflow?.forecast, gauge.flood, forecastReading && gauge.status.forecast?.validTime, timezone, now)) {
+    output += `*NOAA's forecast for more times: use detail="full".*\n\n`;
   }
 
   // Historic crests (if available and significant). A crest with nothing to print, or
@@ -2892,6 +2894,12 @@ function formatUnlistedPointsNote(points: UnlistedPoint[], timezone: string, now
   }).join('');
 }
 
+/** The points that lie ahead: those that the series section lists, and those that its limit cuts. */
+function splitAhead(points: SeriesPoint[], now: number): { listed: DatedPoint[]; cut: DatedPoint[] } {
+  const ahead = points.filter((point): point is DatedPoint => point.time !== null && point.time >= now);
+  return { listed: ahead.slice(0, FORECAST_SERIES_CAP), cut: ahead.slice(FORECAST_SERIES_CAP) };
+}
+
 /** The `### Forecast Series` section, or nothing when NOAA sent no point with a value. */
 function formatForecastSeries(
   series: StageFlowSeries | undefined,
@@ -2924,16 +2932,30 @@ function formatForecastSeries(
   output += noMarksNote;
   const isMixed = noMarksNote !== '' && points.some(point => point.comparedAs !== null);
   const dated = points.filter((point): point is DatedPoint => point.time !== null);
-  const ahead = dated.filter(point => point.time >= now);
-  for (const point of ahead.slice(0, FORECAST_SERIES_CAP)) {
+  const { listed, cut } = splitAhead(points, now);
+  for (const point of listed) {
     output += `- **${formatStamp(point.validTime, timezone)}:** ${point.text}${isMixed && point.comparedAs === null ? NOT_COMPARED : ''}\n`;
   }
-  output += formatCutPointsNote(ahead.slice(FORECAST_SERIES_CAP), timezone);
+  output += formatCutPointsNote(cut, timezone);
   output += formatPassedPointsNote(dated.filter(point => point.time < now), timezone);
   output += formatUnlistedPointsNote(unlisted, timezone, now);
   output += formatUndatedPointsNote(undated);
   output += damaged;
   return `${output}\n`;
+}
+
+/** Whether `formatForecastSeries` lists a time ahead that is printed otherwise than the one that is shown already. */
+function hasMoreForecast(
+  series: StageFlowSeries | undefined,
+  flood: NWPSGauge['flood'],
+  shownTime: string | undefined,
+  timezone: string,
+  now: number
+): boolean {
+  if (!series) return false;
+  const shown = shownTime === undefined ? undefined : formatStamp(shownTime, timezone);
+  const points = seriesPoints(series).points.flatMap(point => readForecastPoint(point, series, flood) ?? []);
+  return splitAhead(points, now).listed.some(point => formatStamp(point.validTime, timezone) !== shown);
 }
 
 /**

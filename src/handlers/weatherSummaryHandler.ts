@@ -227,6 +227,9 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
   // On the client itself: this step has a budget of its own (6 s), and a lookup shared with another
   // section would run under the budget of whoever started it (G195)
   shared.getOfficeStations = (...args) => noaaService.getOfficeStations(...args);
+  // No note on the height of the point beside the station: the forecast section prints that height itself, and it can
+  // come from another source
+  shared.getKnownElevationM = () => null;
   return shared;
 }
 
