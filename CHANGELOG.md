@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_river_conditions` gives no percentage for a stage below zero.** St. Louis read `-24% of action stage` at -2.65 ft. The zero of a gauge is a chosen height, not the river bed, so such a share means nothing. The stage, the flood category and the flood levels stay.
 - **`get_weather_imagery` gives no satellite link where no satellite can see the place.** For Cape Town, Berlin or Nairobi it linked a picture of the Americas that can only be blank there. It now says that no satellite of this tool sees the place, and that this says nothing about the weather. Places at the edge, such as London, keep their link.
 - **`get_lightning_activity` no longer says that saved places are watched from the start when that is turned off** with `WEATHER_LIGHTNING_PREWARM=false`.
+- **`get_marine_conditions` has no empty `Wave Conditions` heading** where the wave model has no values, as on Lake Geneva, and says that smaller lakes are not in the model.
 - **A damaged rain amount no longer breaks `get_historical_weather`.** When the archive sends something that is not a number, that one value is left out and the other rows stay.
 
 - **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
