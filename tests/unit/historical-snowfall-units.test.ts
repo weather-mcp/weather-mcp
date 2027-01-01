@@ -154,7 +154,10 @@ describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
     const hours = textOf(await callHistorical({ ...args, end_date: '2020-01-02' }, buildOpenMeteoFake(hourly)));
     expect(hours.match(/Precipitation:.*/g)).toEqual(['Precipitation:** 0.70 mm']);
     expect(hours).toContain('no value for 1 of the 2 hours shown');
-    expect(hours).not.toContain('below freezing');
+    expect(hours).not.toContain('The model gives rain at');
+    hourly.hourly.precipitation = [0.5, 0.7];
+    const wet = textOf(await callHistorical({ ...args, end_date: '2020-01-02' }, buildOpenMeteoFake(hourly)));
+    expect(wet).toMatch(/The model gives rain at .* in one of these hours/);
     expect(hours.match(/Temperature:\*\* (-9|3)°C/g)).toHaveLength(2);
 
     const daily = buildDailyResponse(0);
