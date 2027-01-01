@@ -41,6 +41,7 @@ import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
 import { NhcService } from '../../src/services/nhc.js';
+import { ShomService } from '../../src/services/shom.js';
 import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { RegionalAvalancheService } from '../../src/services/regionalAvalanche.js';
 import { SmhiService } from '../../src/services/smhi.js';
@@ -192,6 +193,21 @@ const SITES: Site[] = [
     make: () => new NhcService(),
     call: s => (s as NhcService).getCone(CONE_URL),
     body: () => coneBytes()
+  },
+  {
+    name: 'shom getGauges',
+    message: 'Shom tide gauge request timed out',
+    make: () => new ShomService(),
+    call: s => (s as ShomService).getGauges(),
+    body: () => json('shom/tidegauges.json')
+  },
+  {
+    name: 'shom getReadings',
+    message: 'Shom tide gauge request timed out',
+    make: () => new ShomService(),
+    call: s => (s as ShomService).getReadings('3'),
+    body: () => text('shom/brest.txt'),
+    receivedAt: Date.UTC(2027, 0, 1, 7, 33)
   },
   {
     name: 'smhi-hydro getLatestFlow',
