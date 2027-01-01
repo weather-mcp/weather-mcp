@@ -17,8 +17,37 @@ const URGENT_WARNING = '危険警報';
 /** The mark that JMA puts before the sentence on an Urgent Warning in force, such as `〈危険警報（高潮）〉`. */
 const URGENT_WARNING_MARK = /[〈<＜]危険警報/;
 
-/** A sentence that lifts one. JMA can write it behind the mark too. */
-const URGENT_WARNING_LIFTED = /危険警報[^。\n]*解除/;
+/** `解除` that lifts nothing: "until it is lifted", "is not lifted". */
+const NOT_LIFTED = /解除[^。、\n]{0,8}(?:まで|ません|ない)/g;
+
+/** Words beside which a sentence on a lift can also speak of an Urgent Warning in force. */
+const ALSO_IN_FORCE = /発表|継続|警戒|危険警報に切り替/;
+
+/** The hazards that the marks can name, in English. */
+const HAZARDS: ReadonlyMap<string, string> = new Map([
+  ['高潮', 'storm surge'],
+  ['大雨', 'heavy rain'],
+  ['土砂災害', 'landslide'],
+  ['氾濫', 'flood']
+]);
+
+/** The marked sentences of the headline that do not clearly lift the Urgent Warning that they name; in doubt it is in force. */
+function sentencesInForce(headline: string): string[] {
+  return headline.replace(/〉\s+/g, '〉').split(/[。\n]|(?=[〈<＜]危険警報)/).filter(sentence => {
+    const isLifted = /危険警報.*解除/.test(sentence.replace(NOT_LIFTED, '')) && !ALSO_IN_FORCE.test(sentence);
+    return URGENT_WARNING_MARK.test(sentence) && !isLifted;
+  });
+}
+
+/** ` for storm surge and flood`, or `''` when a mark names no hazard or one that is not in the table. */
+function hazardsInEnglish(sentences: readonly string[], notice: string): string {
+  const named = [
+    ...sentences.map(sentence => /危険警報[（(]([^）)]*)[）)]/.exec(sentence)?.[1] ?? ''),
+    ...notice.split(URGENT_WARNING).slice(0, -1).map(before => /[〈<＜](?:レベル[4４])?([^〈<＜〉>＞]*)$/.exec(before)?.[1] ?? '')
+  ].flatMap(words => words.split(/[・、,，]/));
+  const english = named.map(word => HAZARDS.get(word.trim()));
+  return english.length === 0 || english.includes(undefined) ? '' : ` for ${[...new Set(english)].join(' and ')}`;
+}
 
 /** `Control/Status` of a real bulletin. */
 const REAL_STATUS = '通常';
@@ -54,11 +83,11 @@ export function jmaSetAsideLine(reasons: readonly string[], anotherUsed: boolean
 function highestLevels({ headlineText = '', noticeText = '' }: JmaWarningDocument): { inForce: string[]; named: boolean } {
   // The title of the notice has both names, also when the line below it is `なし` (none).
   const stated = noticeText.replace(/［[^］]*］/g, '');
-  const urgent = stated.includes(URGENT_WARNING) ||
-    (URGENT_WARNING_MARK.test(headlineText) && !URGENT_WARNING_LIFTED.test(headlineText));
+  const sentences = sentencesInForce(headlineText);
+  const urgent = stated.includes(URGENT_WARNING) || sentences.length > 0;
   const inForce = [
     ...(stated.includes('特別警報') ? ['an Emergency Warning (特別警報, Level 5)'] : []),
-    ...(urgent ? ['an Urgent Warning (危険警報, Level 4, one level above a warning)'] : [])
+    ...(urgent ? [`an Urgent Warning${hazardsInEnglish(sentences, stated)} (危険警報, Level 4, one level above a warning)`] : [])
   ];
   return { inForce, named: inForce.length > 0 || headlineText.includes(URGENT_WARNING) };
 }

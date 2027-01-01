@@ -162,10 +162,11 @@ export function selectGeoMetAlerts(
 
 /**
  * Whether the alert is in the list only because its event goes on after the end of its message. The lenient reading is
- * that of the filter before the event end counted, so the others are the alerts that it let through.
+ * that of the filter before the event end counted, a number and `true` too, so the others are the alerts that it let through.
  */
 export function isKeptForEvent({ properties: { expiration_datetime: end } }: GeoMetAlertFeature, nowMs: number): boolean {
-  return typeof end === 'string' && new Date(end).getTime() <= nowMs;
+  const value: unknown = end;
+  return Boolean(value) && typeof value !== 'object' && new Date(value as string).getTime() <= nowMs;
 }
 
 /**

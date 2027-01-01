@@ -37,7 +37,7 @@ const MARINE_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /** A status text that says that nobody forecasts the zone now. Any other text changes no sentence. */
 const FORECASTS_STOPPED =
-  /\bno (?:\w+ )?forecasts?\b|\bforecasts?\b.*\b(?:ended|unavailable|suspended|discontinued|(?:not|no longer)(?: \w+){0,3} (?:available|issued))\b/i;
+  /\bno (?:\w+ )?forecasts?\b|\bforecasts?\b.*\b(?:ended|unavailable|suspended|discontinued|terminated|ceased|stopped|(?:not|no longer|(?:are|is)n['’]t)(?: \w+){0,3} (?:available|issued))\b/i;
 
 const CANADIAN_WATERS_MIN_LAT = 41;
 const CANADIAN_WATERS_MAX_LAT = 84;
@@ -339,7 +339,9 @@ function noWarningLines(zone: MatchedMarineZone, updated: string | undefined, no
       ? `No marine warning is in effect for ${name} on Environment Canada's marine page (updated ${updated}).`
       : updated === undefined
         ? `${page} has no readable update time, ${unknown}`
-        : `${page} was last updated ${updated}, ${unknown}`,
+        : age < 0
+          ? `${page} has an update time that is still ahead (${updated}), ${unknown}`
+          : `${page} was last updated ${updated}, ${unknown}`,
     ...(zone.statements.length === 0 ? [] : [`Environment Canada says on that page: ${says}`])
   ];
 }

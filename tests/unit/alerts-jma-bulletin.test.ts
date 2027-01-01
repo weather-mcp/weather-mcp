@@ -27,7 +27,7 @@ const CHUETSU = { latitude: 37.45, longitude: 138.85 };
 const HEADLINE = '〈危険警報（高潮）〉根室地方では、高潮に厳重に警戒してください。';
 const NOTICE = '［危険警報・氾濫特別警報の発表状況］\n〈レベル４高潮危険警報〉根室市　別海町';
 const BLOCK =
-  '🔴 **JMA has an Urgent Warning (危険警報, Level 4, one level above a warning) in force in the area of this office.** ' +
+  '🔴 **JMA has an Urgent Warning for storm surge (危険警報, Level 4, one level above a warning) in force in the area of this office.** ' +
   `Its text names the hazard and the area:\n\n\`\`\`\n${HEADLINE}\n${NOTICE}\n\`\`\`\n\n`;
 
 const lifted = (xml: string): string => xml.replace(/<Status>(継続|発表)<\/Status>/g, '<Status>解除</Status>');
@@ -88,7 +88,7 @@ describe('an Urgent Warning in the texts of the bulletin', () => {
     const headlineOnly = await ask(NEMURO, '014100', [KUSHIRO.replace(/<Notice>[^]*<\/Notice>/, '')]);
     expect(headlineOnly).toContain(`in force in the area of this office.** Its text names the hazard and the area:\n\n\`\`\`\n${HEADLINE}\n\`\`\`\n`);
     const noticeOnly = await ask(NEMURO, '014100', [KUSHIRO.replace(HEADLINE, '根室地方では、高潮に警戒してください。')]);
-    expect(noticeOnly).toContain('JMA has an Urgent Warning (危険警報');
+    expect(noticeOnly).toContain('JMA has an Urgent Warning for storm surge (危険警報');
     const flood = await ask(NEMURO, '014100', [KUSHIRO.replace('〈レベル４高潮危険警報〉', '〈レベル５氾濫特別警報〉').replace(HEADLINE, 'x')]);
     expect(flood).toContain('🔴 **JMA has an Emergency Warning (特別警報, Level 5) in force');
   });
@@ -107,7 +107,20 @@ describe('an Urgent Warning in the texts of the bulletin', () => {
     expect(text).toContain(marked);
     expect(text).not.toContain('in force in the area of this office');
     expect(text).not.toContain('✅');
-    expect(await ask(NEMURO, '014100', [KUSHIRO.replace(HEADLINE, marked)])).toContain('🔴 **JMA has an Urgent Warning');
+    expect(await ask(NEMURO, '014100', [KUSHIRO.replace(HEADLINE, marked)])).toContain('🔴 **JMA has an Urgent Warning for storm surge (');
+  });
+
+  it.each([
+    ['〈危険警報（高潮）〉根室地方では、危険警報が解除されるまで厳重に警戒してください。', 'for storm surge '],
+    ['〈危険警報（大雨）〉釧路地方では、高潮危険警報は解除まで続きます。', 'for heavy rain '],
+    ['〈危険警報（高潮）〉根室地方では、厳重に警戒してください。〈危険警報（大雨）〉釧路地方の大雨危険警報を解除します。', 'for storm surge '],
+    ['〈危険警報（大雨）〉釧路地方の大雨危険警報を解除します。〈危険警報（土砂災害・氾濫）〉根室地方では、厳重に警戒してください。', 'for landslide and flood '],
+    ['〈危険警報（高潮）〉根室地方に高潮危険警報を発表し、釧路地方の高潮危険警報を解除します。', 'for storm surge '],
+    ['〈危険警報（高潮・竜巻）〉根室地方では、厳重に警戒してください。', ''],
+    ['〈危険警報〉根室地方では、厳重に警戒してください。', '']
+  ])('is in force in the headline %s', async (headline, hazards) => {
+    const text = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace('注意報を解除します。', headline)]);
+    expect(text).toContain(`🔴 **JMA has an Urgent Warning ${hazards}(危険警報, Level 4`);
   });
 
   it('adds nothing where the notice says none, which every bulletin has', async () => {
@@ -143,7 +156,7 @@ it('keeps the marks of one note away from the others', async () => {
 });
 
 describe('a bulletin with a repeated or damaged field', () => {
-  const CAVEAT = '⚠️ *The status, the type or the headline of this JMA bulletin is repeated or damaged';
+  const CAVEAT = '⚠️ *The status, the type, the headline or the notice of this JMA bulletin is repeated or damaged';
   const status = '<Status>通常</Status>';
   const type = '<InfoType>発表</InfoType>';
 
@@ -169,10 +182,23 @@ describe('a bulletin with a repeated or damaged field', () => {
     expect(cancels).not.toContain('active warning');
   });
 
+  it.each([
+    ['a headline with its text beside no Text', /<Headline>[^]*?<\/Headline>/, `<Headline>${HEADLINE}</Headline>`],
+    ['a headline with its text in an unknown element', /<Headline>[^]*?<\/Headline>/, `<Headline><P>${HEADLINE}</P></Headline>`],
+    ['a notice with elements', /<Notice>[^]*?<\/Notice>/, '<Notice><Text>〈レベル４高潮危険警報〉根室市</Text></Notice>']
+  ])('%s: reads the text, and gives no all-clear', async (_name, from, to) => {
+    const text = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace(from, to)]);
+    expect(text).toContain(CAVEAT);
+    expect(text).toContain('🔴 **JMA has an Urgent Warning for storm surge (');
+    const calm = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace(from, to.replace(/〈[^<]*/, 'x'))]);
+    expect(calm).toContain(CAVEAT);
+    expect(calm).not.toContain('✅');
+  });
+
   it('reads every headline', async () => {
     const second = `<Headline><Text>${HEADLINE}</Text></Headline>`;
     const text = await ask(NEMURO, '014100', [quiet(KUSHIRO).replace('</Headline>', `</Headline>${second}`)]);
-    expect(text).toContain('🔴 **JMA has an Urgent Warning');
+    expect(text).toContain('🔴 **JMA has an Urgent Warning for storm surge (');
     expect(text).toContain(`注意報を解除します。\n${HEADLINE}\n`);
     expect(text).not.toContain('✅');
   });

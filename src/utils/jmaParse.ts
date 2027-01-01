@@ -156,16 +156,28 @@ function textValue(value: unknown): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+/** Whether a node that should hold a text only holds other elements. */
+function hasElements(value: unknown): boolean {
+  return isPlainObject(value) && Object.keys(value).some(key => key !== '#text' && !key.startsWith('@_'));
+}
+
 /**
  * Every text of a field that a bulletin has once, and whether the field is clear: absent, empty, or one readable text.
  * A repeated field, or one with other elements inside, is not the same as one that JMA left out.
  */
 function readField(parents: readonly RawRecord[], name: string): { texts: string[]; isClear: boolean } {
   const values = parents.flatMap(parent => (name in parent ? [parent[name]].flat() : [])) as unknown[];
-  const hasElements = (value: unknown): boolean =>
-    isPlainObject(value) && Object.keys(value).some(key => key !== '#text' && !key.startsWith('@_'));
   const texts = values.map(textValue).filter(text => text !== undefined);
   return { texts: [...new Set(texts)], isClear: values.length <= 1 && !values.some(hasElements) };
+}
+
+/** Every text inside a node, also in elements that this server does not know. Without attributes. */
+function textsInside(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(textsInside);
+  if (isPlainObject(value)) {
+    return Object.entries(value).flatMap(([key, inner]) => (key.startsWith('@_') ? [] : textsInside(inner)));
+  }
+  return typeof value === 'string' && value.trim() !== '' ? [value.trim()] : [];
 }
 
 /** Coerce a possibly-single node to an array, dropping non-objects. */
@@ -409,11 +421,16 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
   const title = head ? textValue(head['Title']) : undefined;
   const types = readField(heads, 'InfoType');
   const statuses = readField(controls, 'Status');
-  const headlines = readField(heads.flatMap(({ Headline: headline }) => asRecordArray(headline)), 'Text');
+  // A level can stand in the headline and in the notice only, so each text there is read, wherever it stands.
+  const headlineNodes = heads.flatMap(({ Headline: headline }) => [headline].flat() as unknown[]);
+  const looseTexts = headlineNodes.flatMap(node =>
+    textsInside(isPlainObject(node) ? { ...node, Text: undefined, Information: undefined } : node));
+  const headline = readField(asRecordArray(headlineNodes), 'Text');
+  const headlineTexts = [...new Set([...textsInside(asRecordArray(headlineNodes).map(({ Text: text }) => text)), ...looseTexts])];
   // Two texts that differ say nothing certain, so neither hides the warnings; `hasUnclearField` keeps the ✅ away.
   const infoType = types.texts.length === 1 ? types.texts[0] : undefined;
   const controlStatus = statuses.texts.length === 1 ? statuses.texts[0] : undefined;
-  const headlineText = headlines.texts.length > 0 ? headlines.texts.join('\n') : undefined;
+  const headlineText = headlineTexts.length > 0 ? headlineTexts.join('\n') : undefined;
   const document: JmaWarningDocument = {
     ...(reportDateTime !== undefined && { reportDateTime }),
     ...(publishingOffice !== undefined && { publishingOffice }),
@@ -421,7 +438,7 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
     ...(infoType !== undefined && { infoType }),
     ...(controlStatus !== undefined && { controlStatus }),
     ...(headlineText !== undefined && { headlineText }),
-    ...(!(types.isClear && statuses.isClear && headlines.isClear) && { hasUnclearField: true }),
+    ...(!(types.isClear && statuses.isClear && headline.isClear && looseTexts.length === 0) && { hasUnclearField: true }),
     areas: []
   };
   // A cancellation can come without a warning block, and nobody may read the warnings of such a bulletin.
@@ -483,9 +500,8 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
     areas.push(area);
   }
 
-  const notices = (Array.isArray(body['Notice']) ? (body['Notice'] as unknown[]) : [body['Notice']])
-    .map(textValue)
-    .filter(text => text !== undefined);
+  const notices = textsInside(body['Notice']);
+  if (([body['Notice']].flat() as unknown[]).some(hasElements)) document.hasUnclearField = true;
   if (notices.length > 0) document.noticeText = notices.join('\n');
   document.areas = areas;
   return document;

@@ -77,6 +77,21 @@ describe('a list of Canadian alerts that is longer than the limit', () => {
     }
   });
 
+  it.each([1798848000000, true, '2027-01-02T01:00:00Z'])('gives a newer one with the message end %j no place of an open one', async end => {
+    vi.setSystemTime('2027-01-02T02:10:00Z');
+    const late = ['late A', 'late B', 'late C'].map(name => copy(NEARBY, name, { ...OVER, expiration_datetime: end }));
+    const open = numbers(10).map(name => copy(NEARBY, name, { ...OPEN, publication_datetime: '2027-01-01T10:00:00Z' }));
+    expect(printed(await ask(FORT_MCMURRAY, [...open, ...late], 'standard')).sort()).toEqual(['late A', 'late B', 'late C', ...numbers(10)].sort());
+  });
+
+  it('has a line between the gravest ones and those whose message has ended, at summary', async () => {
+    vi.setSystemTime('2027-01-02T02:10:00Z');
+    const red = { risk_colour_en: 'Red' };
+    const both = await ask(FORT_MCMURRAY, [copy(LOCAL, 'open', { ...OPEN, ...red }), copy(LOCAL, 'late', { ...OVER, ...red })], 'summary');
+    expect(both).toMatch(/\n- Red: open [^\n]*\n\nMessage ended, event goes on:\n\n- Red: late [^\n]*\n\n\*Counts only/);
+    expect(await ask(FORT_MCMURRAY, [copy(LOCAL, 'open', { ...OPEN, ...red })], 'summary')).not.toContain('Message ended');
+  });
+
   it.each([['standard', 10], ['full', 25]] as const)('has the one for the point first, and all that stood there before, at %s', async (detail, count) => {
     const red = numbers(count).map(name => copy(NEARBY, name, { risk_colour_en: 'Red', publication_datetime: '2027-01-01T10:05:00Z' }));
     for (const published of ['2027-01-01T10:08:00Z', '2027-01-01T10:00:00Z']) {
@@ -118,12 +133,12 @@ describe('a list of Canadian alerts that is longer than the limit', () => {
     const now = Date.parse('2027-01-02T02:10:00Z');
     for (let round = 0; round < 400; round++) {
       const list = Array.from({ length: 1 + next(40) }, (_, i) => copy(next(3) === 0 ? LOCAL : NEARBY, `r${i}`, {
-        ...(next(3) === 0 ? OVER : OPEN), alert_type: ['warning', 'watch', 'statement'][next(3)], risk_colour_en: ['Red', 'Orange', 'Yellow', null][next(4)],
+        ...(next(3) === 0 ? { ...OVER, expiration_datetime: [OVER.expiration_datetime, 1798848000000, true][next(3)] } : OPEN), alert_type: ['warning', 'watch', 'statement'][next(3)], risk_colour_en: ['Red', 'Orange', 'Yellow', null][next(4)],
         publication_datetime: new Date(now - next(900) * 60_000).toISOString()
       }));
       const { latitude, longitude } = FORT_MCMURRAY;
       const { first, more, leftOut } = arrangeGeoMetAlerts(list, latitude, longitude, 10, now);
-      const before = selectGeoMetAlerts(list.filter(({ properties }) => properties.expiration_datetime !== OVER.expiration_datetime), latitude, longitude, 10);
+      const before = selectGeoMetAlerts(list.filter(({ properties }) => properties.expiration_datetime === OPEN.expiration_datetime), latitude, longitude, 10);
       expect([...first, ...more, ...leftOut].map(({ id }) => id).sort()).toEqual(list.map(({ id }) => id).sort());
       for (const alert of [...before.shown, ...before.kept]) expect(leftOut).not.toContain(alert);
       const own = list.filter(alert => isForPointZone(alert, latitude, longitude));
@@ -184,7 +199,8 @@ describe('a marine page with no warning on it', () => {
 
   it('whose forecasts have stopped, in one part too, does not speak of now, however new it is', () => {
     const today = '2027-01-01T10:21:00Z';
-    for (const text of [SEASON[1], 'Forecasts are unavailable until further request.', 'Forecasts are not currently available.', 'Forecasts are no longer issued.', 'No forecast is available.']) {
+    for (const text of [SEASON[1], 'Forecasts are unavailable until further request.', 'Forecasts are not currently available.', 'Forecasts are no longer issued.', 'No forecast is available.',
+      'Forecasts were terminated.', 'The forecast has ceased.', 'Forecasts stopped.', 'Forecasts are discontinued.', "Forecasts aren't available.", 'The forecast isn’t issued.']) {
       for (const parts of [[[undefined, text]], [['North', text], ['South', 'Open.']]] as Array<Array<[string | undefined, string]>>) {
         const answer = zone(today, parts);
         expect(answer).toContain('(updated 2027-01-01 10:21 AM UTC) lists no marine warning, but that does not show whether one applies now. The page says: ');
@@ -205,6 +221,8 @@ describe('a marine page with no warning on it', () => {
   it('of the last 24 hours speaks of now, and no other', () => {
     expect(zone('2026-12-31T14:10:00Z')).toContain('No marine warning is in effect for Lake Simcoe');
     expect(zone('2027-01-01T14:15:00Z')).toContain('No marine warning is in effect for Lake Simcoe');
+    expect(zone('2027-01-02T02:10:00Z')).toContain(
+      `Environment Canada's marine page for Lake Simcoe has an update time that is still ahead (2027-01-02 2:10 AM UTC), ${UNKNOWN}`);
     for (const time of ['2026-12-31T14:09:59Z', '2027-01-01T14:15:01Z', '2027-01-02T02:10:00Z', '2027-01-03T00:00:00Z', 'yesterday', null]) expect(zone(time)).toContain(UNKNOWN);
   });
 

@@ -3973,7 +3973,7 @@ async function handleJmaAlerts(
   output += jmaSetAsideLine(setAside, result.document !== undefined, result.olderUnchecked);
   const isUnclear = result.document?.hasUnclearField === true;
   if (isUnclear) {
-    output += `⚠️ *The status, the type or the headline of this JMA bulletin is repeated or damaged, so it is not certain that the bulletin is in force as it stands. This is not an all-clear.*\n\n`;
+    output += `⚠️ *The status, the type, the headline or the notice of this JMA bulletin is repeated or damaged, so it is not certain that the bulletin is in force as it stands. This is not an all-clear.*\n\n`;
   }
 
   // Which of the caveats above, if any, contradict a ✅.
@@ -4584,7 +4584,7 @@ async function handleGeoMetAlerts(
       const own = byColour.filter(alert => countsForPoint(alert, resolved.latitude, resolved.longitude));
       const hazards = hazardCountLine(byColour.map(nameOf), [open, late, own].map(group => group.map(nameOf)));
       output += hazards === '' ? '' : `\n${hazards}`;
-      const lines = [open, late].map(group => gravestWarnings(
+      const [openLines, lateLines] = [open, late].map(group => gravestWarnings(
         group,
         // The list is for a box around the point.
         alert => isForPointZone(alert, resolved.latitude, resolved.longitude)
@@ -4594,8 +4594,9 @@ async function handleGeoMetAlerts(
           name: singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en),
           times: [lineTime('Issued', properties.publication_datetime), lineTime('Ends', properties.event_end_datetime)]
         })
-      ).lines).join('');
-      output += lines === '' ? '' : `\n${lines}`;
+      ).lines);
+      output += openLines === '' ? '' : `\n${openLines}`;
+      output += lateLines === '' ? '' : `\nMessage ended, event goes on:\n\n${lateLines}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;

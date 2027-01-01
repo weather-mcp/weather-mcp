@@ -413,7 +413,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 - **Urgent Warning (`危険警報`, Level 4)** stands between a warning and an emergency warning. JMA names it only in the texts of its bulletin, so they are printed above the list. They speak for the whole area of the office: read whether your town is named. The list below can show the same hazard as an ordinary warning.
 - `**Notes:**` are JMA's words on what can come with a warning, such as a tornado or hail.
 - A drill, a test or a cancelled bulletin is named and not used. The one before it answers, without a ✅. This server reads four at most, and says so when older ones were not checked.
-- A bulletin whose status, type or headline is repeated or damaged has a line that says so, and no ✅.
+- A bulletin whose status, type, headline or notice is damaged or repeated has a line that says so, and no ✅.
 
 #### Europe (MeteoAlarm)
 

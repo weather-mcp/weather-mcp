@@ -144,7 +144,7 @@ export interface JmaWarningDocument {
    * codes, so the same hazard reads `高潮警報` there.
    */
   headlineText?: string;
-  /** Set when the status, the type or the headline is repeated or holds other elements. No answer from it is an all-clear. */
+  /** Set when the status, the type or the headline is repeated, or one of them or the notice holds other elements. No answer from it is an all-clear. */
   hasUnclearField?: true;
   /** `Body/Notice`, verbatim: the municipalities with an Urgent Warning or a flood Emergency Warning, or `なし` (none). */
   noticeText?: string;

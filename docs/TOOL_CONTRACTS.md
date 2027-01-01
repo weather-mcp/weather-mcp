@@ -585,7 +585,8 @@ line. After a failed country lookup the answer says to ask again, because the po
 - **What is printed** (`arrangeGeoMetAlerts`): every alert whose outline holds the point, above the display limit too,
   first. The places of the limit are given out as they were before the event end counted. The alerts that are kept only
   for their event, and those that count by a doubtful outline, have as many places of their own. So none takes the place
-  of another (G477). At `summary` the line of hazards and the lines of the gravest follow the same rule.
+  of another (G477). At `summary` the line of hazards and the lines of the gravest follow the same rule, and
+  `Message ended, event goes on:` stands above the gravest of those kept for their event.
 - An alert goes by time only when its message (`expiration_datetime`) and its event (`event_end_datetime`) are both past.
   Both are read by `capInstantMs`: a time that is damaged or has no zone keeps the alert. Where no event end is given, the
   message decides. `ended` goes at once.
@@ -762,12 +763,14 @@ the same moment on Japan's clock stands beside it in the 12-hour or 24-hour form
   The entries keep the old names. Both texts stand verbatim in a fence above the list at every `detail`
   (`jmaBulletin.ts`). The line above them never says that it is for the point. A flood Emergency Warning in the notice
   is named in the same way. No ✅ beside either, nor beside a headline that lifts one. Where the headline
-  lifts one and the notice names none, the line does not say that one is in force.
+  only lifts one and the notice names none, the line does not say that one is in force. Each sentence is judged by itself,
+  `解除されるまで` (until it is lifted) lifts nothing, and in doubt the level is in force. The line names the hazards in
+  English only when every mark has a known one (`HAZARDS`).
 - **A drill, a test or a cancellation** (`Control/Status` not `通常`, `InfoType` `取消`) is named and not used. The next
   older bulletin of the office answers, from the index already read, four bulletins at most. With none left the state is
   unknown, and the answer says when older bulletins were not checked. **With one set aside there is never a ✅**, also not from the older one, because a cancellation can mean that
   very bulletin. A bulletin with no status counts as real. A status,
-  type or headline that is repeated or holds other elements is not absent: the warnings are shown, a line says it, and there
+  type or headline that is repeated, or one of them or the notice that holds other elements, is not absent: the warnings are shown, a line says it, and there
   is no ✅. The same word twice is that word, and every headline is printed. An old bulletin is normal (121 hours between two), so there
   is no age check.
 - **Notes** (`Addition`, `Attention`) are verbatim, with English only for words that were seen (`glossJmaNote`).
@@ -823,7 +826,7 @@ space), and `*` and check marks are left out.
   the date of the server's copy of the zones.
 - **Marine zones**: matched up to 10 km outside the outline (this server's limit, because the outlines are coarse), and
   the answer says so. The warnings have no times, so the zone page's last update is printed, in UTC.
-  "No marine warning is in effect" needs a page of the last 24 hours (a project limit), dated at most 5 minutes ahead. From an older one, or with no
+  "No marine warning is in effect" needs a page of the last 24 hours (a project limit), dated at most 5 minutes ahead. One dated later has a line that says so. From an older one, or with no
   readable time, the line says only that it does not show the state now. 16 of 204 zones were older on 2027-01-01, by
   up to 4 months. `statusStatement` of the forecast is printed whenever no warning is listed, every different text. One that says
   that forecasts have ended or are unavailable (`FORECASTS_STOPPED`), for the zone or a part of it, takes that sentence
