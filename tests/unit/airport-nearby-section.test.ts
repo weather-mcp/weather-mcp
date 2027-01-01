@@ -32,7 +32,7 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
-import { AIRPORT_MAX_AGE_MS, AIRPORT_WAIT_MS, isAirportReportAsked, readAirportRow, type AirportRow } from '../../src/utils/airportReport.js';
+import { isAirportReportAsked, readAirportRow, type AirportRow } from '../../src/utils/airportReport.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
@@ -145,7 +145,7 @@ describe('the text', () => {
 });
 
 describe('the choice', () => {
-  it.each([[AIRPORT_MAX_AGE_MS, true], [AIRPORT_MAX_AGE_MS + 1000, false], [14 * 3_600_000, false]])(
+  it.each([[5_400_000, true], [5_401_000, false], [14 * 3_600_000, false]])(
     'a report %i ms old: shown %s',
     async (age, shown) => {
       expect((await show([metar({ obsTime: (NOW - age) / 1000 })])) !== '').toBe(shown);
@@ -189,8 +189,8 @@ describe('the choice', () => {
 
   it('the age is tested again at the end', async () => {
     const hand: AirportInHand = { ...SUVA, reports: rowsOf([metar()]), elevationM: 10, mainTemperatureC: 25 };
-    expect(airportNearbyText(hand, METRIC_PREFERENCES, SEVEN + AIRPORT_MAX_AGE_MS)).not.toBe('');
-    expect(airportNearbyText(hand, METRIC_PREFERENCES, SEVEN + AIRPORT_MAX_AGE_MS + 1)).toBe('');
+    expect(airportNearbyText(hand, METRIC_PREFERENCES, SEVEN + 5_400_000)).not.toBe('');
+    expect(airportNearbyText(hand, METRIC_PREFERENCES, SEVEN + 5_400_001)).toBe('');
     expect(airportNearbyText(null, METRIC_PREFERENCES, NOW)).toBe('');
   });
 });
@@ -231,7 +231,7 @@ describe('the request and the wait', () => {
     let done = false;
     const pending = startAirportNearby(source(() => new Promise(() => undefined)), SUVA.latitude, SUVA.longitude, no)(10, 25, no);
     void pending.then(() => { done = true; });
-    await vi.advanceTimersByTimeAsync(2_000 - 1);
+    await vi.advanceTimersByTimeAsync(1_999);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(2);
     expect(await pending).toBeNull();
@@ -403,7 +403,12 @@ describe('in get_current_conditions', () => {
     const from = source(async () => [metar({ icaoId: 'CYTZ', name: 'Toronto City', lat: 43.63, lon: -79.4 })]);
     let asked = -1;
     const noaa = {
-      getStations: async () => { asked = from.getAirportReportsNear.mock.calls.length; throw new DataNotFoundError('NOAA', 'no'); }
+      // Whole turns of the event loop, so that an early start would show (M4).
+      getStations: async () => {
+        for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+        asked = from.getAirportReportsNear.mock.calls.length;
+        throw new DataNotFoundError('NOAA', 'no');
+      }
     };
     const all: unknown[] = [
       { location_name: 'toronto', units: 'metric' }, noaa,
@@ -414,6 +419,21 @@ describe('in get_current_conditions', () => {
     expect(text).toContain('NOAA does not cover this location');
     expect(text).toContain('**Station:** Toronto City (CYTZ)');
     expect(asked).toBe(0);
+    expect(from.getAirportReportsNear).toHaveBeenCalledTimes(1);
+
+    // A good NOAA answer at the same place: never.
+    from.getAirportReportsNear.mockClear();
+    all[1] = {
+      getStations: async () => ({ features: [{ properties: { stationIdentifier: 'TEST', name: 'Station', timeZone: 'America/Toronto' } }] }),
+      getLatestObservation: async () => ({ properties: {
+        station: 'https://api.weather.gov/stations/TEST', timestamp: '2027-01-01T07:00:00+00:00', textDescription: 'Clear',
+        temperature: { unitCode: 'wmoUnit:degC', value: 20 }
+      } }),
+      getGridpointDataByCoordinates: async () => ({ properties: {} })
+    };
+    expect((await handleGetCurrentConditions(...(all as unknown as Args))).content[0].text).toContain('(TEST)');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(from.getAirportReportsNear).not.toHaveBeenCalled();
   });
 
   // M5: both rows are at the point, and the station list of the snowpack section takes 70 ms.

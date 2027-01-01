@@ -33,8 +33,8 @@ import { singleLineText } from './upstreamText.js';
 /** The oldest report shown: the limit up to which `source: "metar"` calls a report fresh. */
 export const AIRPORT_MAX_AGE_MS = FRESH_MAX_AGE_MINUTES * 60_000;
 /**
- * The most that the section waits for the report, in milliseconds. On 2027-01-01, 17 of 19 answers took at most 0.6 s and
- * two took 3.5 s and more. Such a late one is left out and serves the next call from the cache.
+ * The most that the section waits for the report, in milliseconds. On 2027-01-01, 16 of 17 requests took 0.11 to 0.53 s and
+ * one 3.55 s. Such a late answer is left out and serves the next call from the cache.
  */
 export const AIRPORT_WAIT_MS = 2_000;
 const KMH_PER_KNOT = 1.852;
