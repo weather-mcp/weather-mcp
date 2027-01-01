@@ -75,6 +75,12 @@ export class Cache<T = unknown> {
     return entry.value;
   }
 
+  /** Read a live entry without counting it or renewing its place in the eviction order. */
+  peek(key: string): T | undefined {
+    const entry = this.cache.get(key);
+    return entry === undefined || entry.expiresAt < Date.now() ? undefined : entry.value;
+  }
+
   /**
    * Set a value in the cache with TTL
    * @param key Cache key

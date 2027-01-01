@@ -436,6 +436,10 @@ table is in `src/utils/wis2Observations.ts`.
 - **The US station line** has the name, the code, the distance and the height, each only when the NWS station list gives it.
   A report that names another station than the one asked, in either of its two fields, has what it names itself, here
   and in the note beside a substitute. When its two fields differ, no station is named.
+- **A station much higher or lower than the point** (over 200 m, `MEASURED_ELEVATION_DIFFERENCE_M`, the limit at which the
+  measured sections refuse a station) has the point's height beside its own, `about`, because it is that of the forecast
+  cell. It is read only from NWS answers in the cache (`getKnownElevationM`), never by a request, so a first call without
+  a forecast or fire weather has no note. No note says nothing about the heights, and no value is corrected.
 - **Another US station**: when the nearest one has no usable report, the next is named with distance and elevation. Only
   a report of the last 6 hours with a temperature is used.
 - **METAR**: `stale` from 90 minutes, not used after 6 hours. The usual requests give reports of about the last hour
@@ -967,6 +971,8 @@ In TOOLS.md: `### 5. get_weather_summary`. The modules are `weatherSummaryHandle
 - The sections run at the same time, share NWS point and station lookups that overlap, and are joined in the order of
   `include`.
 - A NOAA forecast that times out hands over to MET Norway. `get_forecast` is unchanged.
+- The note on a station much higher or lower than the point is added when all sections have ended, because the forecast
+  brings the height. The current section never waits for it: its time decides when the alerts are asked again.
 
 **Asking for the alerts again**
 

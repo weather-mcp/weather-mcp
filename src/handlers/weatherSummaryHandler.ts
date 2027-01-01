@@ -615,6 +615,10 @@ export async function handleGetWeatherSummary(
   // everything else from `sectionNoaa`, the client of the sections. With no banner or no
   // alerts section, it is `sectionNoaa` itself.
   const sectionNoaa = shareNoaaLookups(noaaService);
+  // Taken after all sections, never by a wait inside one: the time that the sections take decides when the alerts are
+  // asked again.
+  let addHeightNote = (text: string): string => text;
+  sectionNoaa.takeHeightNote = addNote => { addHeightNote = addNote; };
   let sectionAlerts: Awaited<ReturnType<NOAAService['getAlerts']>> | undefined;
   let alertsNoaa = sectionNoaa;
   if (criticalAlertBanner && include.includes('alerts')) {
@@ -776,6 +780,7 @@ export async function handleGetWeatherSummary(
     pieces.push(runSection(section, [...pieces]));
   }
   body += (await Promise.all(pieces)).join('');
+  body = addHeightNote(body);
 
   const tools = ['get_forecast', 'get_current_conditions', 'get_alerts'].filter(namesOnlyTools);
   body += `*Composite summary.${tools.length > 0 ? ` Use the individual tools (${tools.join(', ')}, ...) for deeper detail.` : ''}*\n`;

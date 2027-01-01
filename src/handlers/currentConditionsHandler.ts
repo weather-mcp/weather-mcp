@@ -103,7 +103,8 @@ import {
   officeReportAge,
   officeStationNote,
   stationDistanceKm,
-  stationElevationM
+  stationElevationM,
+  stationHeightNote
 } from '../utils/officeStations.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
@@ -260,6 +261,15 @@ function startDroughtLines(
   if (!droughtOutlook) return countyLine;
   const outlookLine = resolveDroughtOutlookLine(droughtOutlook, usdmService, latitude, longitude, countryCode);
   return Promise.all([countyLine, outlookLine]).then((lines) => lines.filter((line) => line !== '').join('\n\n'));
+}
+
+/** The point's height, when the server has it already. A garnish: whatever goes wrong here costs only the note. */
+function knownElevationM(noaaService: NOAAService, latitude: number, longitude: number): number | null {
+  try {
+    return noaaService.getKnownElevationM(latitude, longitude);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1309,7 +1319,8 @@ async function formatNOAACurrentConditions(
       (pickedKm === null || !Number.isFinite(pickedKm) ? '' : `, ${formatDistanceFromKm(pickedKm, prefs)} away`) +
       (heightM === null ? '' : `, elevation ${formatElevationFromM(heightM, prefs)}`)
     : otherStationOf(props);
-  output += `**Station:** ${stationShown}\n`;
+  const stationLine = `**Station:** ${stationShown}`;
+  output += `${stationLine}\n`;
   const aheadText = isUndated ? null : aheadOfClockText(props.timestamp, now);
   // D2a: always show the observation's age beside its timestamp, or say that
   // the report gave no readable time.
@@ -1744,9 +1755,20 @@ async function formatNOAACurrentConditions(
 
   // Every block after the header opens with its own newline, so a note with no
   // reading under it would end in two blank lines. Keep one.
-  return [noCoreReadingsNote(), SILENT_ON_PRECIPITATION_NOTE].reduce(
+  const answer = [noCoreReadingsNote(), SILENT_ON_PRECIPITATION_NOTE].reduce(
     (text, note) => text.replace(`${note}\n\n\n`, `${note}\n\n`), output
   );
+  if (!isOwnReport || heightM === null) return answer;
+  const addHeightNote = (text: string): string => text.replace(
+    stationLine,
+    () => stationLine + stationHeightNote(heightM, knownElevationM(noaaService, latitude, longitude), prefs)
+  );
+  if (noaaService.takeHeightNote) {
+    noaaService.takeHeightNote(addHeightNote);
+    return answer;
+  }
+  // Last, because the fire weather section can have read the answer that has the height.
+  return addHeightNote(answer);
 }
 
 /**
