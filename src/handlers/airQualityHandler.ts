@@ -40,6 +40,7 @@ import { wasLogged } from '../utils/loggedFailure.js';
 import {
   endsBeforeLocalMidnight,
   hoursAfterLastRow,
+  endsWithItsDate,
   hoursOnPlaceClock,
   hoursOfRequest,
   isWholeHourlyAxis,
@@ -117,12 +118,13 @@ function mainPollutantLine(
 
 /**
  * The US AQI's particle part is a 24-hour mean, and the PM2.5 printed below it is the hour's, so fresh smoke can
- * stand under a mild category. Under the US AQI as the main index only: the European one follows the hour.
+ * stand under a mild category. The European index follows the hour. `isSecond` is for the US AQI on the line for
+ * reference, which stands below the pollutants.
  */
-function particleMeanLine(current: OpenMeteoAirQualityCurrentData): string {
+function particleMeanLine(current: OpenMeteoAirQualityCurrentData, isSecond = false): string {
   if (!Number.isFinite(current.us_aqi_pm2_5 ?? NaN)) return '';
-  const hour = current.pm2_5 == null ? '' : ' The PM2.5 below is for this hour.';
-  return `*The particle part of this index is a 24-hour mean, so it lags when smoke arrives or clears.${hour}*\n\n`;
+  const hour = current.pm2_5 == null ? '' : ` The PM2.5 ${isSecond ? 'above' : 'below'} is for this hour.`;
+  return `*The particle part of ${isSecond ? 'the US' : 'this'} index is a 24-hour mean, so it lags when smoke arrives or clears.${hour}*\n\n`;
 }
 
 /** Same for UV: `decimals` is what the render site passes to toFixed (0 => Math.round). */
@@ -683,6 +685,7 @@ function formatAirQuality(
   } else if (!primaryIsUs && current.us_aqi != null) {
     const { shown, category } = bandAqi(current.us_aqi, true);
     output += `*US AQI: ${shown} (${category.level})*\n\n`;
+    output += particleMeanLine(current, true);
   }
 
   // Add forecast summary if requested
@@ -983,11 +986,14 @@ function formatHourlyForecast(
 
     // Hours that ended before the first one shown are not in `dayEntries`, so they are not missing.
     const isPeakKnown = isWhole && dayEntries.every((i) => aqiAt(i) !== undefined);
+    // The last date can also end early, with no row for its last hours.
+    const endsEarly = isPeakKnown && date === times[times.length - 1].slice(0, 10) && !endsWithItsDate(placeHours);
     // A heading that says "data incomplete" of its UV has the words on the AQI in a line of their own.
     const isSaidBelow = isWhole && !isPeakKnown && uvClause === UV_NOT_KNOWN;
     const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
     output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${isPeakKnown || isSaidBelow ? '' : ' or higher (data incomplete)'}${uvClause}\n\n`;
     if (isSaidBelow) output += `*The AQI peak is ${peakShown} or higher (data incomplete).*\n\n`;
+    if (endsEarly) output += `*The data end before this day does, so its AQI peak can be higher than ${peakShown}.*\n\n`;
 
     const uvLine = uvStrongHoursLine(times, dayEntries, uvAt, daylight, dayPeakUvShown, timeFormat);
     if (uvLine) {

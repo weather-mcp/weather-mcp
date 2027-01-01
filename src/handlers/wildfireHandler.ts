@@ -253,8 +253,8 @@ interface NIFCAnswer {
   outlinesTruncated: boolean;
   /** Either layer's page was cut. */
   truncated: boolean;
-  /** Foreign places that the circle reaches or nearly reaches, where NIFC lists no fires. */
-  foreignPlaces: string[];
+  /** The line on places in the circle that NIFC does not cover (`formatCoverageGap`). */
+  coverageGap: string | undefined;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -293,16 +293,24 @@ function formatListGapLines(answer: NIFCAnswer): string[] {
   ];
 }
 
-/** The lines that say what this answer may lack, the land across the border included. */
+/** The lines that say what this answer may lack, places that NIFC does not cover included. */
 function formatGapLines(answer: NIFCAnswer): string[] {
-  return [...formatListGapLines(answer), ...(answer.foreignPlaces.length > 0 ? [formatBorderLine(answer.foreignPlaces)] : [])];
+  return [...formatListGapLines(answer), ...(answer.coverageGap === undefined ? [] : [answer.coverageGap])];
 }
 
-/** "Or nearly": the border is a sketch that errs towards this line. */
-function formatBorderLine(places: string[]): string {
+/**
+ * The line on places in the circle that NIFC does not cover, or `undefined` for a circle that it covers whole. The place
+ * asked about counts before the land across a border. "Or nearly": the border is a sketch that errs towards this line.
+ */
+function formatCoverageGap(latitude: number, longitude: number, radius: number): string | undefined {
+  const advice = `Use \`source: "firms"\` for satellite fire detections in the whole circle.\n`;
+  if (isInTerritoryWithoutNifc(latitude, longitude)) {
+    return `⚠️ This location appears to be outside the area that NIFC covers, so fires near it can be missing from this report. ${advice}`;
+  }
+  const places = foreignPlacesInCircle(latitude, longitude, radius);
+  if (places.length === 0) return undefined;
   const names = [places.slice(0, -1).join(', '), ...places.slice(-1)].filter(text => text !== '').join(' and ');
-  return `⚠️ This search circle reaches or nearly reaches ${names}. NIFC lists no fires there, so any would be missing from this report. ` +
-    `Use \`source: "firms"\` for satellite fire detections in the whole circle.\n`;
+  return `⚠️ This search circle reaches or nearly reaches ${names}. NIFC lists no fires there, so any would be missing from this report. ${advice}`;
 }
 
 /**
@@ -409,7 +417,7 @@ function formatNoOutlineAnswer(
 ): string {
   const { radius, reports: { named, small } } = answer;
   const gaps = formatGapLines(answer).map(line => `${line}\n`).join('');
-  // The two answers on coverage say more than the border line does, and name the satellites themselves.
+  // The two answers on coverage say that in their own words, and name the satellites themselves.
   const listGaps = formatListGapLines(answer).map(line => `${line}\n`).join('');
 
   if (named.length > 0) {
@@ -471,7 +479,7 @@ function formatNoOutlineAnswer(
 
   const note = `**Note:** This data includes active wildfires and prescribed burns tracked by the National Interagency Fire Center. Small fires or very recent ignitions may not yet be included.\n`;
 
-  if (answer.foreignPlaces.length > 0) {
+  if (answer.coverageGap !== undefined) {
     return `**No wildfire is in NIFC's list for the part of this circle that NIFC covers (radius ${radius} km).**\n\n` +
       `${gaps}${NOT_ALL_CLEAR_LINE}\n${note}`;
   }
@@ -655,9 +663,9 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
   const { radius, reports: { small } } = answer;
   const partial = answer.incidentsFailed || answer.truncated;
   // A planned burn or a small report is in range, at any distance, and this section does not
-  // assess it, or the circle leaves the area of the list. "All fires" and "nearest fire" would then claim too much, so the sentences are
-  // limited to the fires assessed.
-  const scoped = small.length > 0 || answer.foreignPlaces.length > 0 || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
+  // assess it, or the circle leaves the area of the list. "All fires" and "nearest fire" would
+  // then claim too much, so the sentences are limited to the fires assessed.
+  const scoped = small.length > 0 || answer.coverageGap !== undefined || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
 
   // Only a located fire can select a tier: a tier is a claim about a
   // distance, and an unlocated fire has none (GOTCHAS G68). A long-unreported fire
@@ -804,6 +812,11 @@ export async function handleGetWildfireInfo(
     // Explicit override — works anywhere, including the US (satellite
     // detections often appear before an incident is catalogued in WFIGS).
     useFirms = true;
+  } else if (isInTerritoryWithoutNifc(latitude, longitude)) {
+    // The place decides, so the country is not looked up: OSM answers `us` here, and NIFC publishes no fires.
+    useFirms = source !== 'nifc';
+    // Also read when there is no FIRMS service and `auto` falls through to NIFC.
+    outsideNifcCoverage = true;
   } else if (source === 'nifc') {
     // Explicit override — honoured as asked (no cross-fallback), but the
     // point may be somewhere WFIGS simply does not track incidents. Resolve
@@ -822,9 +835,9 @@ export async function handleGetWildfireInfo(
     // the same value, because a point that is neither outside nor unconfirmed
     // prints the all-clear.
     const inNifcBoxes = isInUS(latitude, longitude) || isInWesternAleutians(latitude, longitude);
-    outsideNifcCoverage = isInTerritoryWithoutNifc(latitude, longitude) || (countryCode
+    outsideNifcCoverage = countryCode
       ? !NIFC_COVERED_COUNTRIES.has(countryCode)
-      : !inNifcBoxes);
+      : !inNifcBoxes;
     // A failed lookup leaves countryCode null, so `outside` is exactly
     // !inNifcBoxes here and the two flags never hold together.
     unconfirmedNifcCoverage = lookupFailed && inNifcBoxes;
@@ -840,12 +853,7 @@ export async function handleGetWildfireInfo(
     // Route. The reverse answer wins over isInUS; "no country" (open
     // water, absent service, or a failed lookup) falls back to the
     // bounding boxes.
-    if (isInTerritoryWithoutNifc(latitude, longitude)) {
-      // Whatever the code: OSM answers `us` here, and NIFC publishes no fires.
-      useFirms = true;
-      // Only read when there is no FIRMS service and the answer falls through to NIFC.
-      outsideNifcCoverage = true;
-    } else if (countryCode) {
+    if (countryCode) {
       // NIFC covers the US *and* the territories WFIGS publishes for
       // (Puerto Rico, the US Virgin Islands, Guam) — testing `!== 'us'`
       // regressed those to anonymous satellite hotspots even though WFIGS
@@ -928,9 +936,8 @@ async function formatNIFCWildfire(
   radius: number,
   detail: 'summary' | 'standard' | 'full',
   /**
-   * What the empty-result branch may claim about NIFC coverage at this point.
-   * Changes that branch alone; an answer with an outline or a report in range
-   * renders the same in every state, because found fires are true data.
+   * What the answer may claim about NIFC coverage at this point. Found fires are true data and
+   * render in every state.
    * - `'covered'`: the normal all-clear.
    * - `'outside'`: `source: "nifc"` was forced at a point NIFC does not
    *   cover (F3/D3): an all-clear must never stand in for "this authority
@@ -1043,7 +1050,10 @@ async function formatNIFCWildfire(
           irwinIds.flatMap(id => incidentCategories.get(id) ?? [])
         );
 
-        const differingAcres = differingSizes(parseAcres([attrs.poly_GISAcres]), parseAcres([attrs.attr_IncidentSize]));
+        // The incident list can have a newer size than the outline row, so the largest report counts.
+        const differingAcres = differingSizes(parseAcres([attrs.poly_GISAcres]), largestAcres([
+          attrs.attr_IncidentSize, ...irwinIds.flatMap(id => incidentFacts.get(id) ?? []).map(facts => facts.acres)
+        ]));
 
         const fireInfo: WildfireInfo = {
           // One line, so a break in it cannot start a heading in any sentence that prints it.
@@ -1102,7 +1112,7 @@ async function formatNIFCWildfire(
       outlinesTruncated: Boolean(response.exceededTransferLimit),
       truncated: Boolean(response.exceededTransferLimit)
         || (incidents.ok && Boolean(incidents.response.exceededTransferLimit)),
-      foreignPlaces: foreignPlacesInCircle(latitude, longitude, radius)
+      coverageGap: formatCoverageGap(latitude, longitude, radius)
     };
 
     output += firesWithDistance.length === 0
@@ -1227,8 +1237,9 @@ async function formatFIRMSWildfire(
       output += `*Results may be incomplete — detections were capped at ${MAX_RADIUS_DETECTIONS} rows within the search radius.*\n\n`;
     }
 
-    if (collected.keyedSince !== undefined) {
-      output += `*Note: these data begin on ${formatNamedDate(collected.keyedSince, 'UTC')} at 00:00 UTC, so the first of the ${servedDays} days is not whole.*\n\n`;
+    // No date: the rows can come from the cache, and the day can change while they are asked for.
+    if (collected.keyed && servedDays >= FIRMS_MAX_DAYS) {
+      output += `*Note: these data come in whole UTC days, so they can cover up to a day less than the ${servedDays} days asked for.*\n\n`;
     }
 
     const windowText = servedDays > 1 ? `last ${servedDays} days` : `last 24 h`;
@@ -1325,11 +1336,17 @@ function formatOlderLine(older: OlderDetections, servedDays: number, radius: num
   const one = older.count === 1;
   const ageMinutes = Math.round((Date.now() - new Date(older.newestAcquiredAt).getTime()) / 60000);
   const limit = servedDays > 1 ? `${servedDays} days` : '24 hours';
+  const age = formatObservationAge(ageMinutes);
+  // Rounded, the age can read as the limit itself.
+  const shownAge = age === formatObservationAge(servedDays * 24 * 60) ? `just over ${limit} ago` : age;
   return `⚠️ **Not counted here:** ${older.count} older detection${one ? '' : 's'} within ${radius} km, ` +
-    `${one ? 'seen' : 'the newest'} ${formatObservationAge(ageMinutes)}. ` +
+    `${one ? 'seen' : 'the newest'} ${shownAge}. ` +
     `${one ? 'It is' : 'They are'} past the limit of ${limit}, but the next satellite pass may not be in the data yet. ` +
     `A fire there can still be burning.\n\n`;
 }
+
+/** The most UTC days that the FIRMS Area API gives in one answer. */
+const FIRMS_MAX_DAYS = 5;
 
 /** One FIRMS call's per-product outcome, before radius filtering. */
 interface FirmsCollection {
@@ -1354,8 +1371,6 @@ interface FirmsCollection {
   keyRejected: boolean;
   /** True when the rows came from the keyed Area API (multi-day, rolling-window filter applies). */
   keyed: boolean;
-  /** Keyed, and the window is longer than the API can fill: the start of the first UTC day in the rows. */
-  keyedSince?: Date;
 }
 
 /**
@@ -1397,8 +1412,8 @@ async function collectFirmsDetections(
     // 5) and the caller filters to the true rolling window, keeping the
     // "last N days" label honest and the two paths comparable. At day_range
     // 5 the request can't widen further, so the tail of the window falls up
-    // to a day short, and a note says when the data begin (`keyedSince`).
-    const fetchDays = Math.min(dayRange + 1, 5);
+    // to a day short, and a note says so.
+    const fetchDays = Math.min(dayRange + 1, FIRMS_MAX_DAYS);
 
     const availability = await firmsService.getProductAvailability();
     const stale: FirmsCollection['stale'] = [];
@@ -1433,8 +1448,7 @@ async function collectFirmsDetections(
     );
     if (!keyRejected) {
       const collection: FirmsCollection = {
-        raw: [], contributing: [], stale, noData: [], unchecked: [], failed: [], keyRejected: false, keyed: true,
-        ...(fetchDays > dayRange ? {} : { keyedSince: new Date(Math.floor(nowMs / DAY_MS - (fetchDays - 1)) * DAY_MS) })
+        raw: [], contributing: [], stale, noData: [], unchecked: [], failed: [], keyRejected: false, keyed: true
       };
       settled.forEach((result, i) => {
         const product = toFetch[i];
@@ -1599,21 +1613,29 @@ function formatTypeNote(fire: WildfireInfo): string {
 }
 
 /** `2346 acres (949 hectares)`. A size above zero never prints as 0. */
-function formatSize(acres: number): string {
-  const whole = (value: number, unit: string): string => {
-    const shown = value.toFixed(0);
-    return shown === '0' ? `under 1 ${unit}` : `${shown} ${unit}s`;
+function formatSize(acres: number, decimals: 0 | 1 = 0): string {
+  const rounded = (value: number, unit: string): string => {
+    const shown = value.toFixed(decimals);
+    return Number(shown) === 0 ? `under ${decimals === 0 ? '1' : '0.1'} ${unit}` : `${shown} ${unit}s`;
   };
-  return `${whole(acres, 'acre')} (${whole(acres * 0.404686, 'hectare')})`;
+  return `${rounded(acres, 'acre')} (${rounded(acres * 0.404686, 'hectare')})`;
 }
 
 /**
  * The mapped and the reported size of an outline, when one is more than a tenth above the other and they do not
- * print the same. The outline can be only a part of the fire.
+ * print the same, at one decimal if need be. The outline can be only a part of the fire.
  */
 function differingSizes(mapped: number | null, reported: number | null): WildfireInfo['differingAcres'] {
-  if (mapped === null || reported === null || mapped.toFixed(0) === reported.toFixed(0)) return undefined;
-  return Math.max(mapped, reported) > 1.1 * Math.min(mapped, reported) ? { mapped, reported } : undefined;
+  if (mapped === null || reported === null || mapped.toFixed(1) === reported.toFixed(1)) return undefined;
+  const larger = Math.max(mapped, reported);
+  // The tolerance keeps exactly a tenth out: 1.1 * 9.04 is a little under 9.944.
+  return larger - 1.1 * Math.min(mapped, reported) > larger * 1e-9 ? { mapped, reported } : undefined;
+}
+
+/** Both sizes, with a decimal when whole acres would hide that they differ. */
+function formatSizes({ mapped, reported }: NonNullable<WildfireInfo['differingAcres']>): string {
+  const decimals = mapped.toFixed(0) === reported.toFixed(0) ? 1 : 0;
+  return `${formatSize(mapped, decimals)} mapped, ${formatSize(reported, decimals)} reported`;
 }
 
 /**
@@ -1653,7 +1675,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string, nowMs: number):
   output += fire.acres === null
     ? `**Size:** not reported\n`
     : fire.differingAcres
-      ? `**Size:** ${formatSize(fire.differingAcres.mapped)} mapped, ${formatSize(fire.differingAcres.reported)} reported\n`
+      ? `**Size:** ${formatSizes(fire.differingAcres)}\n`
       : `**Size:** ${formatSize(fire.acres)}\n`;
 
   // The bar is the completed tenths of the printed figure: a full bar means

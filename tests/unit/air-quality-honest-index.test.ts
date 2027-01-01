@@ -59,9 +59,27 @@ describe('the averaging time of the US AQI (D3)', () => {
 
   it.each<[string, Values, [number, number]?]>([
     ['no particle part', { us_aqi: 82, us_aqi_pm2_5: null, pm2_5: 48.7 }],
-    ['a European index', { us_aqi: 82, us_aqi_pm2_5: 82, european_aqi: 59, pm2_5: 48.7 }, PARIS]
+    ['a European index alone', { european_aqi: 59, pm2_5: 48.7 }, PARIS],
+    ['no particle part beside a European index', { us_aqi: 82, us_aqi_pm2_5: null, european_aqi: 59, pm2_5: 48.7 }, PARIS]
   ])('is absent with %s', async (_name, current, place) => {
     expect(await answer(current, undefined, place)).not.toContain('24-hour mean');
+  });
+});
+
+describe('the averaging time of a US AQI on the second line (D3)', () => {
+  const SECOND = '*US AQI: 82 (Moderate)*\n\n*The particle part of the US index is a 24-hour mean, so it lags when smoke arrives or clears.';
+
+  it('stands under that line, once', async () => {
+    const text = await answer({ us_aqi: 82, us_aqi_pm2_5: 70, european_aqi: 40, pm2_5: 48.7 }, undefined, PARIS);
+    expect(text).toContain(`${SECOND} The PM2.5 above is for this hour.*\n\n`);
+    expect(text.split('24-hour mean')).toHaveLength(2);
+    expect(await answer({ us_aqi: 82, us_aqi_pm2_5: 70, european_aqi: 40, pm2_5: null }, undefined, PARIS)).toContain(`${SECOND}*\n\n`);
+  });
+
+  it('a US AQI that stands in for the European one has the note of the main index', async () => {
+    const text = await answer({ us_aqi: 82, us_aqi_pm2_5: 82, european_aqi: null, pm2_5: 48.7 }, undefined, PARIS);
+    expect(text).toContain(MEAN);
+    expect(text.split('24-hour mean')).toHaveLength(2);
   });
 });
 
@@ -110,6 +128,49 @@ describe('the peak of a day with hours missing (D4)', () => {
   });
 });
 
+describe('the peak of a last day that ends early (D4)', () => {
+  /** `rows` hours of index 40 from 00:00 of `from` on the labels of the source, asked in the first hour. */
+  const headings = async (rows: number, from: string, timezone: string, offsetHours: number): Promise<string[]> => {
+    const start = Date.parse(`${from}T00:00Z`);
+    const label = (i: number): string => new Date(start + i * 3_600_000).toISOString().slice(0, 16);
+    vi.setSystemTime(start - offsetHours * 3_600_000 + 600_000);
+    const service = {
+      getAirQuality: vi.fn().mockResolvedValue({
+        latitude: 64.84, longitude: -147.72, generationtime_ms: 0.5, elevation: 130,
+        utc_offset_seconds: offsetHours * 3600, timezone, timezone_abbreviation: timezone,
+        current: { time: label(0), interval: 3600, us_aqi: 40 },
+        current_units: {},
+        hourly: { time: Array.from({ length: rows }, (_, i) => label(i)), us_aqi: Array.from({ length: rows }, () => 40) }
+      })
+    };
+    const result = await handleGetAirQuality(
+      { latitude: 64.84, longitude: -147.72, forecast: true, forecast_days: 7 }, service as never, {} as never, {} as never
+    );
+    return result.content[0].text.split('\n').filter((line) => line.startsWith('### ') || line.startsWith('*The data end'));
+  };
+  const PEAK = 'peak US AQI 40 (Good)';
+  const SHORT = '*The data end before this day does, so its AQI peak can be higher than 40.*';
+
+  it.each<[string, number, string, string, number, string[]]>([
+    ['26 hours', 26, '2027-01-10', 'UTC', 0, [`Sunday, Jan 10 — ${PEAK}`, `Monday, Jan 11 — ${PEAK}`, SHORT]],
+    ['23 hours', 23, '2027-01-10', 'UTC', 0, [`Sunday, Jan 10 — ${PEAK}`, SHORT]],
+    ['48 hours', 48, '2027-01-10', 'UTC', 0, [`Sunday, Jan 10 — ${PEAK}`, `Monday, Jan 11 — ${PEAK}`]],
+    ['whole days of India', 48, '2027-01-10', 'Asia/Kolkata', 5.5, [`Sunday, Jan 10 — ${PEAK}`, `Monday, Jan 11 — ${PEAK}`]],
+    ['a last day of 23 hours', 48, '2027-03-13', 'America/Detroit', -5, [`Saturday, Mar 13 — ${PEAK}`, `Sunday, Mar 14 — ${PEAK}`]],
+    ['a last day of 25 hours, whose last has no row', 48, '2026-10-31', 'America/Detroit', -4, [`Saturday, Oct 31 — ${PEAK}`, `Sunday, Nov 1 — ${PEAK}`, SHORT]],
+    ['a day of 25 hours before the last', 72, '2026-10-31', 'America/Detroit', -4,
+      [`Saturday, Oct 31 — ${PEAK}`, `Sunday, Nov 1 — ${PEAK}`, `Monday, Nov 2 — ${PEAK}`, SHORT]]
+  ])('%s', async (_name, rows, from, zone, offset, expected) => {
+    expect(await headings(rows, from, zone, offset)).toEqual(expected.map((text) => (text === SHORT ? text : `### ${text}`)));
+  });
+
+  it('the part hour of Newfoundland', async () => {
+    expect((await headings(168, '2027-01-10', 'America/St_Johns', -3.5)).slice(-3)).toEqual([
+      `### Friday, Jan 15 — ${PEAK}`, `### Saturday, Jan 16 — ${PEAK}`, SHORT
+    ]);
+  });
+});
+
 describe('an AQHI below its scale is no value (D11)', () => {
   const STAMP = '2026-12-22T00:00:00Z';
   const NOW = Date.parse('2026-12-22T00:10:00Z');
@@ -122,13 +183,13 @@ describe('an AQHI below its scale is no value (D11)', () => {
     publication_datetime: STAMP, forecast_type: 'normal', forecast_period: { period_1: { forecast_period_en: 'Today', aqhi } }
   });
 
-  it.each([-1, 0, 0.4])('%s is refused', (aqhi) => {
+  it.each([-1, 0, 0.4, 0.6, 0.999])('%s is refused', (aqhi) => {
     expect(parseAqhiObservation(observed(aqhi), 'ABCDE', NOW)).toEqual({ state: 'failed' });
     expect(parseAqhiPeriodForecast(forecast(aqhi), 'ABCDE', NOW)).toEqual({ state: 'failed' });
     expect(() => assertAqhiObservationBody(observed(aqhi), 'ABCDE')).toThrow();
   });
 
-  it.each([0.6, 1, 1.1, 11])('%s is read', (aqhi) => {
+  it.each([1, 1.1, 11])('%s is read', (aqhi) => {
     expect(parseAqhiObservation(observed(aqhi), 'ABCDE', NOW).state).toBe('value');
     expect(parseAqhiPeriodForecast(forecast(aqhi), 'ABCDE', NOW).state).toBe('value');
   });

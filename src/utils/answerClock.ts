@@ -314,6 +314,15 @@ export function hoursAfterLastRow({ block: { time }, corrected }: PlaceHours<{ t
   return 23 - Number(label.slice(11, 13));
 }
 
+/** Whether the last row is the last hour of its date on the clock of the place, also on a day of 23 or 25 hours. */
+export function endsWithItsDate({ block: { time }, corrected }: PlaceHours<{ time: string[] }>): boolean {
+  const label = time[time.length - 1];
+  const next = corrected
+    ? (ms => wallClock(ms, corrected.zoneAt(ms)))(corrected.instants[corrected.instants.length - 1] + HOUR_MS)
+    : new Date(readAsUtc(label) + HOUR_MS).toISOString();
+  return next.slice(0, 10) !== label.slice(0, 10);
+}
+
 /** A sunrise or sunset on the clock of the place. `dates` are the days of the answer. What cannot be read comes back as it is. */
 export function sunOnPlaceClock(
   time: string,

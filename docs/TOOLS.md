@@ -1089,7 +1089,7 @@ Detections from the VIIRS instrument on NOAA-20 and NOAA-21, about 3 hours after
 - **These are heat detections, not confirmed fires.** They can be industry, gas flares or farm burning. There is no name, size or containment.
 - **No detection is not an all-clear.** Clouds can hide a fire, and small or new fires can be missed.
 - **`Not counted here`** names detections just over the time limit. They set no level, but the next pass may not be in the data yet, and a fire there can still be burning.
-- With `day_range: 5` the first day is not whole, and a note gives the day on which the data begin.
+- With `day_range: 5` the data come in whole UTC days and can cover up to a day less, and a note says so.
 - A satellite with old, empty or missing data is named in a note. When the server cannot check how old the data are, it uses them, and a note says so. When none can be used, you get an error, never an empty answer.
 
 #### Fire danger forecast (EFFIS)
