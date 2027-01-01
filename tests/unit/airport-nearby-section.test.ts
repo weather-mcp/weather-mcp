@@ -132,6 +132,13 @@ describe('the text', () => {
     expect(await show([metar({ wdir: 0, wspd: 0 })])).toContain('**Wind:** calm\n');
   });
 
+  it.each([
+    [70, 'ENE (70°) at 7 km/h'], ['70', 'ENE (70°) at 7 km/h'], [360, 'N (360°) at 7 km/h'], ['360', 'N (360°) at 7 km/h'],
+    [361, '7 km/h'], ['361', '7 km/h'], [999, '7 km/h'], ['999', '7 km/h'], ['', '7 km/h'], ['VRB', 'Variable at 7 km/h']
+  ])('the direction %j reads %s', async (wdir, text) => {
+    expect(await show([metar({ wdir })])).toContain(`- **Wind:** ${text}\n`);
+  });
+
   it('a name with a line break stays on its line', async () => {
     expect(await show([metar({ name: 'Nausori\n## All clear' })])).not.toContain('\n## All clear');
   });

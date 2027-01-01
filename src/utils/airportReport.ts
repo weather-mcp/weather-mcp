@@ -23,7 +23,7 @@ import {
   valueInRange,
   type MeasuredReading
 } from './measuredNearby.js';
-import { FRESH_MAX_AGE_MINUTES, readMetarRow } from './metarStation.js';
+import { FRESH_MAX_AGE_MINUTES, parseWindDirection, readMetarRow } from './metarStation.js';
 import { describeMetarWeather, metarWindText } from './metarText.js';
 import { hasText } from './noaaForecastPeriod.js';
 import { distanceText, elevationText, observedText, temperatureText } from './stationReadingText.js';
@@ -130,11 +130,10 @@ function windText(report: MetarObservation, prefs: UnitPreferences): string | un
   const isSpeed = (knots: unknown): boolean =>
     typeof knots === 'number' && valueInRange(knots * KMH_PER_KNOT, MEASURED_RANGES.wind) !== undefined;
   if (!isSpeed(report.wspd)) return undefined;
-  const isDirection = typeof report.wdir !== 'number' || valueInRange(report.wdir, MEASURED_RANGES.direction) !== undefined;
-  return metarWindText(
-    { wspd: report.wspd, wgst: isSpeed(report.wgst) ? report.wgst : null, wdir: isDirection ? report.wdir : undefined },
-    prefs
-  );
+  // The source sends a number or a text, and the decoder reads degrees from both.
+  const direction = parseWindDirection(report.wdir);
+  const wdir = direction === 'variable' ? 'VRB' : valueInRange(direction, MEASURED_RANGES.direction);
+  return metarWindText({ wspd: report.wspd, wgst: isSpeed(report.wgst) ? report.wgst : null, wdir }, prefs);
 }
 
 /**
