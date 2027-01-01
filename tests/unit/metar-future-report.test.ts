@@ -145,7 +145,7 @@ describe('an airport report dated later than the clock', () => {
       '**Station:** Seville Arpt (LEZL) — 156 km N of the requested point, elev 34m',
       observedLine(20 * MINUTE, "20 minutes ahead of this computer's clock"),
       '',
-      '⚠️ **Nearest station is 156 km away** — conditions at your exact location may differ substantially.',
+      '⚠️ **Nearest station with a recent report is 156 km away** — conditions at your exact location may differ substantially.',
       '',
       WARNING,
       '',

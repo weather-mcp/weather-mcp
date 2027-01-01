@@ -2178,7 +2178,8 @@ day, and never lets a day it could not read look like a quiet day:
   its own 12 seconds, so the other days are still shown. It is not retried. A file that comes
   later is kept for the next call. A request that fails is logged once, by the SPC client. A wait
   that ends first is logged by the section, and the client can log its own failure later.
-- `SPC published no storm report file for <date>.` — the SPC answered that no file exists.
+- `SPC published no storm report file for <date>.` — the SPC answered that no file exists. For a day that still
+  runs: `… for <date> so far; this report day ends at 12:00 UTC on <next date>.`
 - `The SPC report day for <date> has not started yet; …` — no request is made.
 
 - `*1 row of the SPC file for <date> could not be read, so a report near this point may be missing.*`:
@@ -2187,8 +2188,12 @@ day, and never lets a day it could not read look like a quiet day:
 - `*The SPC file for <date> held more than 5,000 reports, so none of them is listed. This does not mean
   that there were no reports.*`: the file is over this server's limit.
 
+For a day that still runs, a failed or cut file adds `The day is still in progress: this report day ends at 12:00 UTC
+on <next date>.`
+
 `No storm reports within 25 miles.` is shown only for a day whose file was read in full. When rows could
-not be read, the sentence is `No storm reports within 25 miles among the rows that could be read.`
+not be read, the sentence is `No storm reports within 25 miles among the rows that could be read.` For a day that still
+runs it is `No storm reports within 25 miles so far; this report day ends at 12:00 UTC on <next date>.`
 
 ### Historical Observed-Station Section Failures
 

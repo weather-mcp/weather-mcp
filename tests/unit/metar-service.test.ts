@@ -259,6 +259,19 @@ describe('AviationWeatherService', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
+    it('sends `hours` only when it is given, once, and keeps that answer apart', async () => {
+      mockGet.mockImplementation(() => jsonResponse(CAPTURED_STATIONS));
+      const service = new AviationWeatherService();
+      for (let i = 0; i < 2; i++) {
+        await service.getMetarsInBoundingBox(US_BBOX);
+        await service.getMetarsInBoundingBox(US_BBOX, false, 6);
+      }
+      const sent = mockGet.mock.calls.map(call => call[1].params as Record<string, string>);
+      expect(sent).toHaveLength(2);
+      expect(Object.keys(sent[0])).toEqual(['bbox', 'format']);
+      expect(sent[1]).toEqual({ ...sent[0], hours: '6' });
+    });
+
     it('should not share cache entries across distinct bboxes', async () => {
       mockGet.mockImplementation(() => jsonResponse(CAPTURED_STATIONS));
       const service = new AviationWeatherService();

@@ -649,6 +649,8 @@ export function formatGeomagneticSection(
     return formatSectionFailure(GEOMAGNETIC_HEADING, reason);
   }
   const lines: string[] = [];
+  // The storm level that the Kp line names, `0` below G1; undefined when there is none to compare.
+  let kpLevel: string | undefined;
   if (!kp.ok) {
     lines.push(`**Planetary Kp:** ${failureLine(kp.reason)}`);
   } else if (kp.value === undefined) {
@@ -656,6 +658,7 @@ export function formatGeomagneticSection(
   } else {
     const row = kp.value;
     const words = gWordsForRow(row);
+    kpLevel = words === undefined ? '0' : /^G([1-5])/.exec(words)?.[1];
     const suffix = words === undefined ? '' : ` — ${words}`;
     const start = formatZulu(row.startMs) ?? 'an unknown time';
     lines.push(`**Planetary Kp:** ${row.kp.toFixed(2)} (${row.kind}, 3-hour period from ${start})${suffix}`);
@@ -666,7 +669,11 @@ export function formatGeomagneticSection(
     const g = currentObservedScale(scales.value.observed, nowMs);
     const asOf = g === undefined ? '' : ` (as of ${g.dateStamp} ${g.timeStamp.slice(0, 5)}Z)`;
     const text = formatPublishedG(g);
-    lines.push(`**NOAA geomagnetic storm scale:** ${text}${text === 'not published' ? '' : asOf}`);
+    // Two NOAA files, so two levels can stand one above the other. No reason is given, because the files name none.
+    const differs = text !== 'not published' && kpLevel !== undefined && kpLevel !== g?.scale
+      ? '. The Kp above is for its 3-hour period and this scale is for the time beside it, so the two can differ'
+      : '';
+    lines.push(`**NOAA geomagnetic storm scale:** ${text}${text === 'not published' ? '' : asOf}${differs}`);
     const radioText = formatPublishedRadio(g);
     lines.push(`**NOAA radio blackout scale:** ${radioText}${radioText === 'not published' ? '' : asOf}`);
     const solarText = formatPublishedSolar(g);

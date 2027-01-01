@@ -280,7 +280,7 @@ describe('Weather Imagery Handler', () => {
       const formatted = formatWeatherImageryResponse(response);
 
       expect(formatted).toContain('## 📸 Current Imagery');
-      expect(formatted).toContain('**Timestamp:** 2024-01-01T12:00:00.000Z');
+      expect(formatted).toContain('**Timestamp:** Jan 1, 2024, 7:00 AM EST');
       // Default (standard) surfaces the direct URL as text, not an embedded image
       expect(formatted).toContain('**Image URL:** https://example.com/frame.png');
       expect(formatted).not.toContain('![Precipitation radar]');

@@ -77,7 +77,7 @@ describe('a budget of 55 s at an API timeout of 50 s', () => {
 
   it('source "noaa" answers from the office station', async () => {
     const text = await current('noaa', {});
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/PAMR\n');
+    expect(text).toContain('**Station:** Anchorage, Merrill Field Airport (PAMR), 1.7 mi away, elevation 138ft\n');
     expect(officeRequests()).toBe(2);
   });
 
@@ -85,7 +85,7 @@ describe('a budget of 55 s at an API timeout of 50 s', () => {
     const text = await runWithToolBudget(BUDGET_MS, async () => textOf(await handleGetWeatherSummary(
       { ...ANCHORAGE, source: 'noaa', include: ['current'] }, noaa, NONE, { isAvailable: () => false } as never, NONE, NONE
     )));
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/PAMR\n');
+    expect(text).toContain('**Station:** Anchorage, Merrill Field Airport (PAMR), 1.7 mi away, elevation 138ft\n');
     expect(text).not.toContain('(unavailable)');
     expect(officeRequests()).toBe(2);
   });

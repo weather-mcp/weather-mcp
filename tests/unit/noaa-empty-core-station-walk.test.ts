@@ -190,9 +190,10 @@ const requestedIds = (noaa: NoaaFake): string[] => noaa.budgets.map(({ id }) => 
 const substitutionLines = (text: string): string[] =>
   text.split('\n').filter(line => line.startsWith('*') && line.includes('; showing '));
 
+/** The code of the station whose reading is shown; its whole line is held in `noaa-staleness.test.ts`. */
 const stationLine = (text: string): string | undefined =>
-  text.split('\n').find(line => line.startsWith('**Station:**'));
-const shows = (id: string): string => `**Station:** https://api.weather.gov/stations/${id}`;
+  /^\*\*Station:\*\* .+ \(([A-Z0-9]+)\)(?:, .+)?$/m.exec(text)?.[1];
+const shows = (id: string): string => id;
 
 const NO_CORE_NOTE =
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".';
@@ -225,7 +226,7 @@ describe('NOAA station walk past a report with no core reading', () => {
     expect(text.split('\n').slice(0, 9)).toEqual([
       '# Current Weather Conditions',
       '',
-      shows('KBBB'),
+      '**Station:** Bravo Field (KBBB), 7.5 mi away',
       `**Time:** ${time} (20 minutes ago)`,
       '',
       BRAVO_FOR_ALPHA,

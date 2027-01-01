@@ -271,7 +271,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 
 **From NOAA:**
 
-- **Which station.** The report names it. When the nearest station has no usable values, one within 25 km (15.5 mi) answers. When its report is over 6 hours old or cannot be read, the next station answers, **at any distance**. A note names the station and gives its distance: read it. Some places, as in Alaska, have no NWS station list; then the nearest station within 25 km (15.5 mi) is named with its distance and height.
+- **Which station.** The report names it, with its code, distance and height when NWS gives them. When the nearest station has no usable values, one within 25 km (15.5 mi) answers. When its report is over 6 hours old or cannot be read, the next station answers, **at any distance**. A note names the station and gives its distance: read it. Some places, as in Alaska, have no NWS station list; then the nearest station within 25 km (15.5 mi) is named with its distance and height.
 - **Age.** Read it. `⚠️ This observation is dated later than this computer's clock` means that the age is unknown and the report may be old. So does a time that is not readable.
 - **Values from the raw text.** NWS sometimes sends no decoded values, often in Hawaii and Puerto Rico. The server then reads the raw text of the report, and the line says so. NWS may not have checked those values.
 - **Precipitation.** The last 1, 3 and 6 hours, when the report has them. `Since the last hourly report (an hour at most)` and `Hour to …` name the period of an amount. Rain or snow after the time in `Hour to …` is not in that amount. `trace` is less than the station can measure. **No line does not prove that it was dry.**
@@ -284,7 +284,7 @@ Current weather for any place: NOAA station reports in the US, Open-Meteo model 
 
 - `10+` is a floor: "at least 10".
 - A line says when the station is far (100–250 km), when the report is old (over 90 minutes; 6 hours at most), when it is a `SPECI` (sent off the hourly cycle), and when the search was not complete.
-- With no station within 250 km the answer says so. Model data never takes its place.
+- When no station has a report of about the last hour, those of the last 6 hours are looked at. When there is none within 250 km, the answer says so. Model data never takes its place.
 - `get_weather_summary` does not accept `metar`. For TAF, SIGMETs and pilot reports use [get_aviation_weather](#18-get_aviation_weather).
 
 **Fire weather** (`include_fire_weather`):
@@ -390,7 +390,7 @@ A list that cannot be read at all is an error, never an empty answer. A missing 
 
 #### United States
 
-- Each alert has severity, urgency, certainty, times, affected zones and instructions. An alert whose name does not say the hazard, such as a Special Weather Statement, has a `**Hazard:**` or `**From the description:**` line.
+- Each alert has severity, urgency, certainty, times, affected zones and instructions. `Expires` is the end of the message, `Ends` the end of the hazard: NWS often renews a message in between. An alert whose name does not say the hazard, such as a Special Weather Statement, has a `**Hazard:**` or `**From the description:**` line.
 - **Cancelled** alerts are marked ✖️ and listed last; updates are marked `(update)`.
 - **Tests.** `ℹ️ **TEST, not a real alert: …**` (or `EXERCISE`, `SYSTEM MESSAGE`, `DRAFT`) marks a message that NWS sent as not real. It is counted apart, and a list with only such messages has no ✅. A message whose status is unclear is shown as real.
 - With `active_only: false`, NWS sends at most 500 messages. A line then says that older ones can be missing and can still be in force.
@@ -549,7 +549,7 @@ The start date decides for the whole range: a US range that starts earlier comes
 **Storm reports (US, automatic).** For ranges of up to seven days from 2011-10-01 on, the answer has NOAA's preliminary reports of tornadoes, damaging wind and hail within 25 miles, the nearest first, 10 per day at most with a count of the rest.
 
 - **They are preliminary and not complete: no report does not mean that there was no severe weather.** A day that could not be read, has no file yet or has not started says so; it never reads as "no reports".
-- A report day runs from 12:00 UTC to 12:00 UTC, so an evening event can stand under the date before. Each row has the local time too.
+- A report day runs from 12:00 UTC to 12:00 UTC, so an evening event can stand under the date before. Each row has the local time too. A day that still runs says `so far` and when it ends.
 
 **Official station record (US states and Puerto Rico, automatic).** `## Observed at … (official daily record)` has the daily high, low, precipitation, snowfall and snow depth of the nearest station within 25 km (15.5 mi) that covers at least 80 % of the days, through yesterday. Where no such station has temperatures, one that reports precipitation only can take its place, and the section says so.
 
@@ -1234,7 +1234,7 @@ A full answer is in [`examples/space-weather.md`](../examples/space-weather.md).
 
 **The answer, in this order:**
 
-1. **`## Geomagnetic Activity Now`**: the planetary Kp of the present 3 hours, and NOAA's scales for geomagnetic storms (G), radio blackouts (R) and solar radiation storms (S), each 1 to 5. Kp 5 is G1, 6 is G2, 7 is G3, 8 is G4 and 9 is G5.
+1. **`## Geomagnetic Activity Now`**: the planetary Kp of the present 3 hours, and NOAA's scales for geomagnetic storms (G), radio blackouts (R) and solar radiation storms (S), each 1 to 5. Kp 5 is G1, 6 is G2, 7 is G3, 8 is G4 and 9 is G5. The Kp level and the G scale can differ, because the scale is for the time beside it; a sentence then says so.
 2. **`## SWPC Watches and Warnings`**: what is in effect now, and warnings that are issued but have not started. `### Alerts and summaries, last 24 hours` follows. Each list has up to 10 lines; the last line names the strongest one left out. These are global, not for your latitude.
 3. **`## 3-Day Kp Outlook (UTC days)`**: the highest Kp for the rest of today and for each day after it, with NOAA's storm scale and chances. `at least` marks a day for which NOAA's file is not complete.
 4. **`## Aurora at <place>`**: such as `**21%** probability of aurora overhead per NOAA's OVATION model`, and whether it is dark there now (the Sun more than 12° below the horizon).

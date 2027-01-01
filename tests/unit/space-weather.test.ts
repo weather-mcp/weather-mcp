@@ -570,6 +570,15 @@ describe('section copy', () => {
     );
   });
 
+  it('geomagnetic section, says why two storm levels stand together, and only then', () => {
+    const WHY = '. The Kp above is for its 3-hour period and this scale is for the time beside it, so the two can differ';
+    const scaleLine = (kp: ReturnType<typeof row>): string | undefined =>
+      formatGeomagneticSection(ok(kp), ok(scales), NOW).split('\n').find((l) => l.startsWith('**NOAA geomagnetic'));
+    const QUIET = '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)';
+    expect(scaleLine(row('2026-11-30T18:00:00', 4.67, 'estimated', 'G1'))).toBe(QUIET + WHY);
+    expect(scaleLine(row('2026-11-30T18:00:00', 4.33, 'estimated'))).toBe(QUIET);
+  });
+
   it('geomagnetic section, no current period and an unpublished scale', () => {
     expect(formatGeomagneticSection(ok(undefined), ok({ observed: undefined, forecastByDate: new Map() }), NOW)).toBe(
       [

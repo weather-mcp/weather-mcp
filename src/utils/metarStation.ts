@@ -47,6 +47,9 @@ export const FRESH_MAX_AGE_MINUTES = 90;
  */
 export const STALE_MAX_AGE_MINUTES = 6 * 60;
 
+/** The most rows that the source gives for one request (aviationweather.gov/data/api, read 2026-12-31). A full answer may be cut. */
+export const METAR_MAX_ROWS = 400;
+
 /** At or below this distance the station renders without comment. */
 export const NEAR_MAX_KM = 100;
 

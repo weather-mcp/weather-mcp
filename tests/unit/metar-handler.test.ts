@@ -355,8 +355,9 @@ describe('handleGetCurrentConditions — METAR search-tier widening', () => {
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(aviation.getMetarsInBoundingBox).toHaveBeenCalledTimes(SEARCH_TIERS.length);
-    expect(text).toContain('No Station Nearby');
+    expect(aviation.getMetarsInBoundingBox).toHaveBeenCalledTimes(SEARCH_TIERS.length + 1); // and the last 6 hours
+    expect(text).toContain('No Recent Station Report Nearby');
+    expect(text).toContain('There may be no station there, or one that has stopped reporting');
   });
 });
 
@@ -378,7 +379,7 @@ describe('handleGetCurrentConditions — METAR caveat lines', () => {
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(text).toContain('**Nearest station is');
+    expect(text).toContain('**Nearest station with a recent report is');
     expect(text).not.toContain('**Observation is');
   });
 
@@ -393,7 +394,7 @@ describe('handleGetCurrentConditions — METAR caveat lines', () => {
     const text = textOf(result);
 
     expect(text).toContain('**Observation is');
-    expect(text).not.toContain('**Nearest station is');
+    expect(text).not.toContain('**Nearest station');
   });
 
   it('shows the SPECI caveat when metarType is SPECI', async () => {
@@ -415,7 +416,7 @@ describe('handleGetCurrentConditions — METAR caveat lines', () => {
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(text).not.toContain('**Nearest station is');
+    expect(text).not.toContain('**Nearest station');
     expect(text).not.toContain('**Observation is');
     expect(text).not.toContain('**Special report (SPECI):**');
   });
@@ -529,7 +530,7 @@ describe('handleGetCurrentConditions — no METAR station within any tier', () =
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(text).toContain('No reporting station near this location');
+    expect(text).toContain('has reported in the last 6 hours**');
     expect(fakes.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
   });
 
@@ -542,7 +543,7 @@ describe('handleGetCurrentConditions — no METAR station within any tier', () =
     const result = await callCurrentConditions({ ...SEATTLE, source: 'metar' }, fakes, undefined, aviation);
     const text = textOf(result);
 
-    expect(text).toContain('No reporting station near this location');
+    expect(text).toContain('has reported in the last 6 hours**');
     expect(fakes.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
   });
 });

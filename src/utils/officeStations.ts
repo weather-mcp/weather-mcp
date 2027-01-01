@@ -171,6 +171,17 @@ export function isReportOfStation(properties: unknown, code: string): boolean {
   return [lastSegment(station), lastSegment(stationId)].every(given => given === undefined || given === code);
 }
 
+/**
+ * Whose report it is when it is not that of the station asked: what it names itself, in `station` or `stationId`.
+ * Two fields that name different stations leave it open.
+ */
+export function otherStationOf(properties: unknown): string {
+  const { station, stationId } = asObject(properties) ?? {};
+  const [url, code] = [lastSegment(station), lastSegment(stationId)];
+  if (url !== undefined && code !== undefined && url !== code) return 'not certain, because the report names two different stations';
+  return singleLineText(url === undefined ? stationId : station) ?? 'not known';
+}
+
 /** How a report's exact age reads: `future` is past the allowed clock skew, `old` past 6 hours. Milliseconds, never rounded. */
 export function officeReportAge(timestamp: string, nowMs: number): 'fresh' | 'old' | 'future' {
   const ageMs = nowMs - Date.parse(timestamp);

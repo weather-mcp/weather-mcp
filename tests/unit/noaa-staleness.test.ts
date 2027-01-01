@@ -135,10 +135,69 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
     const text = textOf(await callHandler(noaa));
 
     expect(text).toContain('(30 minutes ago)');
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KAAA');
+    expect(text).toContain('**Station:** Alpha Field (KAAA), elevation 33ft');
     expect(text).not.toContain(STALE_WARNING);
     expect(text).not.toContain(SUBSTITUTION);
     expect(noaa.getLatestObservation).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, object, string | undefined, string]>([
+    ['all of it', { geometry: { type: 'Point', coordinates: [US_COORDS.longitude, US_COORDS.latitude + 0.1] } }, undefined, 'Alpha Field (KAAA), 6.9 mi away, elevation 33ft'],
+    ['no position', {}, undefined, 'Alpha Field (KAAA), elevation 33ft'],
+    ['no name', { name: null }, undefined, 'KAAA, elevation 33ft'],
+    ['no height', { elevation: null }, undefined, 'Alpha Field (KAAA)'],
+    ['a height that is no number', { elevation: { unitCode: 'wmoUnit:m', value: 'x' } }, undefined, 'Alpha Field (KAAA)'],
+    ['a report that names another station', {}, 'https://api.weather.gov/stations/KZZZ', 'https://api.weather.gov/stations/KZZZ'],
+  ])('names the station from what the list gives: %s', async (_name, change, reported, line) => {
+    const stations = buildStations([['KAAA', 'Alpha Field']]);
+    const { geometry, ...properties } = change as { geometry?: unknown };
+    Object.assign(stations.features[0].properties, properties);
+    Object.assign(stations.features[0], geometry === undefined ? {} : { geometry });
+    const report = buildObservation('KAAA', minutesAgo(30));
+    if (reported !== undefined) Object.assign(report.properties, { station: reported });
+    const text = textOf(await callHandler(buildNoaaFake(stations, { KAAA: report })));
+    expect(text.split('\n')).toContain(`**Station:** ${line}`);
+  });
+
+  const url = (id: string): string => `https://api.weather.gov/stations/${id}`;
+  const OPEN = 'not certain, because the report names two different stations';
+  it.each<[string, object, string]>([
+    ['the code alone', { station: undefined, stationId: 'KZZZ' }, 'KZZZ'],
+    ['both', { station: url('KZZZ'), stationId: 'KZZZ' }, url('KZZZ')],
+    ['two others', { station: url('KYYY'), stationId: 'KZZZ' }, OPEN],
+    ['the code is another', { station: url('KAAA'), stationId: 'KZZZ' }, OPEN],
+    ['the address is another', { station: url('KZZZ'), stationId: 'KAAA' }, OPEN],
+  ])('a report of another station never gets the name of the one asked: %s', async (_name, names, line) => {
+    const report = (id: string) => {
+      const observation = buildObservation(id, minutesAgo(30));
+      Object.assign(observation.properties, names);
+      return observation;
+    };
+    const alone = textOf(await callHandler(buildNoaaFake(buildStations([['KAAA', 'Alpha Field']]), { KAAA: report('KAAA') })));
+    expect(alone.split('\n')).toContain(`**Station:** ${line}`);
+    expect(alone).not.toContain('Alpha Field');
+
+    // The note beside a substitute says the same.
+    const stations = buildStations([['KAAA', 'Alpha Field'], ['KBBB', 'Bravo Field']]);
+    const second = textOf(await callHandler(buildNoaaFake(stations, { KAAA: 'error', KBBB: report('KBBB') })));
+    const given = names as { station?: string; stationId: string };
+    if (given.stationId !== 'KAAA' && given.station !== url('KAAA')) {
+      expect(second).toContain(`*No report could be read from the nearest station (KAAA); showing a report of another station instead (${line}).*`);
+    }
+    expect(second).not.toContain('Bravo Field');
+
+    // An old report of another station says nothing of when the nearest one reported.
+    const old = report('KAAA');
+    old.properties.timestamp = minutesAgo(3 * 24 * 60);
+    const substituted = textOf(await callHandler(buildNoaaFake(stations, { KAAA: old, KBBB: buildObservation('KBBB', minutesAgo(20)) })));
+    expect(substituted).toContain('*Nearest station (KAAA) has not reported recently; showing Bravo Field (KBBB) instead.*');
+  });
+
+  it('a code alone that is the one asked gets the whole line', async () => {
+    const report = buildObservation('KAAA', minutesAgo(30));
+    Object.assign(report.properties, { station: undefined, stationId: 'KAAA' });
+    const text = textOf(await callHandler(buildNoaaFake(buildStations([['KAAA', 'Alpha Field']]), { KAAA: report })));
+    expect(text).toContain('**Station:** Alpha Field (KAAA), elevation 33ft');
   });
 
   it('substitutes a fresh second station for a stale nearest one, with the D2c note', async () => {
@@ -151,7 +210,7 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
     const text = textOf(await callHandler(noaa));
 
     // Second station's data, with its (fresh) age.
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KBBB');
+    expect(text).toContain('**Station:** Bravo Field (KBBB), elevation 33ft');
     expect(text).toContain('(20 minutes ago)');
     // Substitution note names the stale nearest station, its last report time,
     // and the substituted station.
@@ -178,7 +237,7 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
     const text = textOf(await callHandler(noaa));
 
     // Nearest station's (stale) data with age and warning — no substitution.
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KAAA');
+    expect(text).toContain('**Station:** Alpha Field (KAAA), elevation 33ft');
     expect(text).toContain('(2 days ago)');
     expect(text).toContain(
       '⚠️ **This observation is 2 days old** — the station may have stopped reporting. Conditions may have changed substantially.'
@@ -215,7 +274,7 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
 
     const text = textOf(await callHandler(noaa));
 
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KBBB');
+    expect(text).toContain('**Station:** Bravo Field (KBBB), elevation 33ft');
     expect(text).toContain('(20 minutes ago)');
     expect(text.split('\n')).toContain(
       '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB) instead.*'
@@ -240,7 +299,7 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
 
     const text = textOf(await callHandler(noaa));
 
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KCCC');
+    expect(text).toContain('**Station:** Charlie Field (KCCC), elevation 33ft');
     expect(text).toContain(
       '*Nearest station (KAAA) has not reported recently; showing Charlie Field (KCCC) instead.*'
     );

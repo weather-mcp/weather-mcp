@@ -496,7 +496,7 @@ function formatOpenMeteoMarineConditions(
       output += `*No marine forecast data available for this location.*\n\n`;
     } else {
       output += pastMidnightLine(data.pastDaysDropped, requestedDays, requestedDays + (data.pastDaysDropped ?? 0));
-      output += `**Next ${lastIdx + 1} days:**\n\n`;
+      output += `**Next ${lastIdx + 1} ${lastIdx === 0 ? 'day' : 'days'}:**\n\n`;
 
       // The waves through the day, for the first days only. Built before the loop so that the
       // lists and their one caveat come from the same decision. A no-data day gets no list and

@@ -366,7 +366,7 @@ describe.each(ARMS)('the city centre on the $name arm', (arm) => {
 
 it('the no-station arm really is the no-station answer', async () => {
   const text = textOf(await run({ ...CITY, source: 'metar' }, buildFakes([])));
-  expect(text).toContain('ℹ️ **No reporting station near this location**');
+  expect(text).toMatch(/ℹ️ \*\*No METAR station within .+ has reported in the last 6 hours\*\*/);
 });
 
 describe('the METAR night case at Changi', () => {

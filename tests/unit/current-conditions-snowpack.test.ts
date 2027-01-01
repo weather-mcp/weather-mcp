@@ -413,7 +413,7 @@ describe('fallback and no-station arms render what they say they render', () => 
 
   it('the no-station arm carries the no-station message', async () => {
     const text = await render({ ...BRECK, source: 'metar' }, buildFakes(buildAviationFake([])), buildSnotelFake());
-    expect(text).toContain('ℹ️ **No reporting station near this location**');
+    expect(text).toMatch(/ℹ️ \*\*No METAR station within .+ has reported in the last 6 hours\*\*/);
   });
 });
 

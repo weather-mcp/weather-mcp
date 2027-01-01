@@ -56,10 +56,13 @@ import {
 } from '../utils/unitFormat.js';
 import { isInUS } from '../utils/geography.js';
 import {
+  FAR_MAX_KM,
   FRESH_MAX_AGE_MINUTES,
   SEARCH_TIERS,
   isSearchDone,
   pickNearestStation,
+  METAR_MAX_ROWS,
+  STALE_MAX_AGE_MINUTES,
   parseVisibilityMiles,
   parseWindDirection,
   type StationPick
@@ -93,6 +96,7 @@ import {
   OFFICE_STATION_BUDGET_MS,
   OFFICE_STATION_RESERVE_MS,
   isReportOfStation,
+  otherStationOf,
   isUsableOfficeTemperature,
   officeReportAge,
   officeStationNote,
@@ -1252,11 +1256,15 @@ async function formatNOAACurrentConditions(
   const distancePhrase = pickedKm === null || !Number.isFinite(pickedKm)
     ? ''
     : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point${elevationText},`;
-  const showing = `showing ${chosenName}${distancePhrase} instead.*`;
+  // The name, distance and height of the list are those of the station asked, so only its own report gets them.
+  const isOwnReport = isReportOfStation(props, picked.station.properties.stationIdentifier);
+  const showing = isOwnReport
+    ? `showing ${chosenName}${distancePhrase} instead.*`
+    : `showing a report of another station instead (${otherStationOf(props)}).*`;
   if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
     substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; ${showing}`;
   } else if (fresh && fallback && fresh !== fallback) {
-    if (fallback.station === nearest) {
+    if (fallback.station === nearest && isReportOfStation(fallback.observation.properties, nearest.properties.stationIdentifier)) {
       const lastReport = formatInTimezoneWithZone(
         fallback.observation.properties.timestamp, timezone, 'medium', prefs.timeFormat
       );
@@ -1286,11 +1294,14 @@ async function formatNOAACurrentConditions(
 
   // Format current conditions
   let output = `# Current Weather Conditions\n\n`;
-  // A station field that could not be read is named from the station list.
-  // So is an office station, or one read from its raw text, whose report names none.
-  const stationShown = picked.unreadable.includes('station') || ((fromOffice || picked.fromRaw) && !singleLineText(props.station))
-    ? picked.station.properties.stationIdentifier
-    : props.station;
+  // Whose reading it is, from the station list: its name, code, distance and height, each only where the list gives it.
+  // A report that names another station than the one asked never gets them, and shows what it names itself.
+  const heightM = stationElevationM(picked.station);
+  const stationShown = isOwnReport
+    ? chosenName +
+      (pickedKm === null || !Number.isFinite(pickedKm) ? '' : `, ${formatDistanceFromKm(pickedKm, prefs)} away`) +
+      (heightM === null ? '' : `, elevation ${formatElevationFromM(heightM, prefs)}`)
+    : otherStationOf(props);
   output += `**Station:** ${stationShown}\n`;
   const aheadText = isUndated ? null : aheadOfClockText(props.timestamp, now);
   // D2a: always show the observation's age beside its timestamp, or say that
@@ -2254,14 +2265,26 @@ function isCalmReport(direction: unknown, speed: number, gust: number | null | u
   return direction === 0 && speed === 0 && !(gust != null && gust > 0);
 }
 
-/** Message shown when no station within any search tier can answer for this point. */
-function noStationMessage(prefs: UnitPreferences, droughtSuffix = ''): string {
+/**
+ * Message shown when no station within any search tier can answer for this point. `complete` is whether the reports of
+ * the last 6 hours were all read: only then does the text speak for that time. With `cut`, a list of the source had its
+ * most rows, so a station can be missing from it, and the text speaks only for what was received.
+ */
+function noStationMessage(prefs: UnitPreferences, { complete, cut }: { complete: boolean; cut: boolean }, droughtSuffix = ''): string {
   const far = withLabel(convertDistanceFromKm(250, prefs), distanceLabel(prefs), 0);
 
-  let output = `# Current Conditions — No Station Nearby\n\n`;
-  output += `ℹ️ **No reporting station near this location**\n\n`;
-  output += `The nearest METAR station is more than ${far} away, or has not `;
-  output += `reported in the last 6 hours. METAR coverage follows airports, so `;
+  let output = `# Current Conditions — ${cut ? 'No Usable Station Report Found' : 'No Recent Station Report Nearby'}\n\n`;
+  if (cut) {
+    output += `ℹ️ **No usable METAR report within ${far} was in the reports received**\n\n`;
+    output += `The source sends ${METAR_MAX_ROWS} reports at most and sent that many, so a station nearby can be missing. `;
+  } else if (complete) {
+    output += `ℹ️ **No METAR station within ${far} has reported in the last 6 hours**\n\n`;
+    output += `There may be no station there, or one that has stopped reporting: the source lists no report. `;
+  } else {
+    output += `ℹ️ **No METAR station within ${far} has a recent report**\n\n`;
+    output += `The reports of the last 6 hours could not all be read, so there may be an older one. `;
+  }
+  output += `METAR coverage follows airports, so `;
   output += `remote land and open ocean have real gaps.\n\n`;
   output += `**Tip:** use \`source: "openmeteo"\` for model-interpolated conditions `;
   output += `at these exact coordinates. Those are an estimate rather than a `;
@@ -2288,51 +2311,71 @@ function joinFieldNames(names: string[]): string {
  * choice from every usable report seen so far, and `isSearchDone` says when a wider circle cannot change it; this
  * supplies the I/O (assumption A9). Each tier's boxes hold its whole circle (`sphericalCapBoxes`).
  *
- * A request that fails, and a row that cannot be read, leave the search incomplete. The report at hand is then still
- * the answer, and the text claims nothing about other stations. With no report at hand it is an error, never "no
- * station". Once there is a report at hand, a wider request has no retry. The clock is read after each wait.
+ * A request that fails, a row that cannot be read, and a list as long as the source sends at most, leave the search
+ * incomplete. The report at hand is then still the answer, and the text claims nothing about other stations. With no
+ * report at hand a failure or a damaged row is an error, never "no station". A search over the date line is two
+ * requests, and one that fails does not cost the report of the other. Once there is a report at hand, or one of the
+ * two has failed, a request has no retry. The clock is read after each wait.
+ *
+ * These requests give reports of about the last hour only. When they give no station, one more search asks for the last
+ * 6 hours within `FAR_MAX_KM`, because no station farther away counts, so that an airport that reports every 3 hours is
+ * found. It is not tried again.
  */
 async function findMetarStation(
   aviationWeatherService: AviationWeatherService,
   latitude: number,
   longitude: number
-): Promise<{ pick: StationPick | null; complete: boolean; now: Date }> {
+): Promise<{ pick: StationPick | null; complete: boolean; cut: boolean; now: Date }> {
   const seen = new Map<string, MetarObservation>();
   let pick: StationPick | null = null;
-  let complete = true;
-  let now = new Date();
-  for (const tier of SEARCH_TIERS) {
+  let unread = false;
+  let cut = false;
+  /** One circle, as one box or two; keeps the newest report of each station. Returns the first failure. */
+  const search = async (degrees: number, retry: boolean, hours?: number): Promise<unknown> => {
     let failure: unknown;
-    try {
-      for (const box of sphericalCapBoxes(latitude, longitude, tier)) {
-        const rows = await (pick
-          ? aviationWeatherService.getMetarsInBoundingBox(box, false)
-          : aviationWeatherService.getMetarsInBoundingBox(box));
+    for (const box of sphericalCapBoxes(latitude, longitude, degrees)) {
+      try {
+        const rows = await aviationWeatherService.getMetarsInBoundingBox(box, retry && failure === undefined, hours);
+        cut ||= rows.length >= METAR_MAX_ROWS;
         for (const row of rows) {
           if (row === null) {
-            complete = false;
+            unread = true;
           } else if (!(row.obsTime <= (seen.get(row.icaoId)?.obsTime ?? -Infinity))) {
             seen.set(row.icaoId, row);
           }
         }
+      } catch (error) {
+        failure ??= error ?? new Error('METAR search failed');
       }
-    } catch (error) {
-      failure = error ?? new Error('METAR search failed');
-      complete = false;
     }
+    return failure;
+  };
+  let now = new Date();
+  for (const tier of SEARCH_TIERS) {
+    const failure = await search(tier, pick === null);
     now = new Date();
     pick = pickNearestStation([...seen.values()], latitude, longitude, now, tier);
     if (failure !== undefined) {
       if (!pick) throw failure;
       logger.info('METAR search not complete; the station at hand answers', { ...describeErrorForLogging(failure) });
-      break;
+      return { pick, complete: false, cut, now };
     }
     if (pick && isSearchDone(pick, tier * KM_PER_ARC_DEGREE)) break;
   }
-  if (!pick && !complete) {
+  if (!pick && unread) {
     throw new ServiceUnavailableError('AviationWeather', 'AviationWeather API returned station reports that could not be read');
   }
-  return { pick, complete, now };
+  if (!pick) {
+    const reach = FAR_MAX_KM / KM_PER_ARC_DEGREE;
+    const failure = await search(reach, false, STALE_MAX_AGE_MINUTES / 60);
+    if (failure !== undefined) {
+      unread = true;
+      logger.info('METAR reports of the last 6 hours not available', { ...describeErrorForLogging(failure) });
+    }
+    now = new Date();
+    pick = pickNearestStation([...seen.values()], latitude, longitude, now, reach);
+  }
+  return { pick, complete: !unread && !cut, cut, now };
 }
 
 /**
@@ -2358,7 +2401,7 @@ async function formatMetarCurrentConditions(
   droughtLine?: Promise<string>,
   countryCode?: string
 ): Promise<string> {
-  const { pick, complete, now } = await findMetarStation(aviationWeatherService, latitude, longitude);
+  const { pick, complete, cut, now } = await findMetarStation(aviationWeatherService, latitude, longitude);
 
   if (!pick) {
     logger.info('No usable METAR station within any search tier', {
@@ -2367,7 +2410,7 @@ async function formatMetarCurrentConditions(
     // No station, but the drought line is a fact about the place, not about a
     // station: `source: "metar"` must not drop it. An empty suffix leaves the
     // no-station bytes unchanged.
-    return noStationMessage(prefs, await droughtLineSuffix(droughtLine));
+    return noStationMessage(prefs, { complete, cut }, await droughtLineSuffix(droughtLine));
   }
 
   const obs = pick.observation;
@@ -2405,7 +2448,7 @@ async function formatMetarCurrentConditions(
     if (complete) {
       const nearest = pick.nearerOlder
         ? `Nearest station with a report of the last ${pick.stale ? '6 hours' : `${FRESH_MAX_AGE_MINUTES} minutes`}`
-        : 'Nearest station';
+        : 'Nearest station with a recent report';
       output += `\n⚠️ **${nearest} is ${distance} away** — ${differ}.\n`;
     } else {
       output += `\n⚠️ **This station is ${distance} away** — the search for a nearer one was not complete, and ${differ}.\n`;

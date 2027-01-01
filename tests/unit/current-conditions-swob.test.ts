@@ -388,7 +388,7 @@ const BANFF_SECTIONS = { metric: BANFF_METRIC, imperial: BANFF_IMPERIAL };
 const ARMS = [
   { name: 'Banff, openmeteo', args: { ...BANFF, source: 'openmeteo' }, footer: OPEN_METEO_FOOTER, overrides: () => ({}), rows: BANFF_ROWS, sections: BANFF_SECTIONS, marker: 'TESTWX-3' },
   { name: 'Banff, metar', args: { ...BANFF, source: 'metar' }, footer: METAR_FOOTER, overrides: () => ({}), rows: BANFF_ROWS, sections: BANFF_SECTIONS, marker: 'CYBA' },
-  { name: 'Banff, metar with no station', args: { ...BANFF, source: 'metar' }, footer: METAR_FOOTER, overrides: () => ({ getMetarsInBoundingBox: vi.fn(async () => []) }), rows: BANFF_ROWS, sections: BANFF_SECTIONS, marker: 'ℹ️ **No reporting station near this location**' },
+  { name: 'Banff, metar with no station', args: { ...BANFF, source: 'metar' }, footer: METAR_FOOTER, overrides: () => ({ getMetarsInBoundingBox: vi.fn(async () => []) }), rows: BANFF_ROWS, sections: BANFF_SECTIONS, marker: 'has reported in the last 6 hours**' },
   { name: 'Toronto, auto through the NOAA fallback', args: { ...TORONTO }, footer: OPEN_METEO_FOOTER, overrides: noaaRefusal, rows: TORONTO_ROWS, sections: { metric: TORONTO_METRIC, imperial: TORONTO_IMPERIAL }, marker: '*NOAA does not cover this location; showing Open-Meteo model data instead.*' },
 ];
 

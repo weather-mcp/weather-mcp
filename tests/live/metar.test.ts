@@ -339,7 +339,7 @@ describe('METAR current conditions (mocked, deterministic)', () => {
     expect(text).toContain('ago)');
 
     // No far/stale caveats: distance is 0 km and the fixture was restamped to 5 minutes old.
-    expect(text).not.toContain('Nearest station is');
+    expect(text).not.toContain('Nearest station');
     expect(text).not.toContain('Observation is');
 
     // Measurements decoded from the fixture.
@@ -412,11 +412,15 @@ describe('METAR current conditions (mocked, deterministic)', () => {
     );
 
     const text = result.content[0].text;
-    expect(text).toContain('# Current Conditions — No Station Nearby');
-    expect(text).toContain('No reporting station near this location');
+    expect(text).toContain('# Current Conditions — No Recent Station Report Nearby');
+    expect(text).toContain('has reported in the last 6 hours**');
 
-    // One HTTP call per search tier (0.5°, 2.0°, 5.0°), all 204.
-    expect(getSpy).toHaveBeenCalledTimes(3);
+    // One HTTP call per search tier (0.5°, 2.0°, 5.0°), and one for the last 6 hours within 250 km, all 204.
+    const params = getSpy.mock.calls.map(call => (call[1] as { params: { bbox: string; hours?: string } }).params);
+    expect(params.map(({ hours }) => hours)).toEqual([undefined, undefined, undefined, '6']);
+    const heights = params.map(({ bbox }) => { const [south, , north] = bbox.split(',').map(Number); return north - south; });
+    expect(heights[3]).toBeCloseTo(4.5, 1);
+    expect(heights[2]).toBeGreaterThan(heights[3]);
   });
 
   it('surfaces the HTML 502 as a sanitized ServiceUnavailableError with no raw HTML in the message', async () => {

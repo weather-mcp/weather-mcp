@@ -152,7 +152,7 @@ describe('a NOAA station report dated later than the clock', () => {
   it('puts the time, the warning and the values in that order', async () => {
     const text = await render({ KAAA: [decoded('KAAA', ahead(20 * MINUTE))] }, handleGetCurrentConditions, { time_format: '12h' });
     expect(text.split('\n').slice(2, 8)).toEqual([
-      '**Station:** https://api.weather.gov/stations/KAAA',
+      '**Station:** KAAA Field (KAAA), 3.5 mi away',
       timeLine(ahead(20 * MINUTE), "20 minutes ahead of this computer's clock", '12h'),
       '',
       WARNING,
@@ -190,7 +190,7 @@ describe('a NOAA station report dated later than the clock', () => {
   it('sends the answer to no other station: the values are those of the same report dated now', async () => {
     const answer = (ms: number) => render({ KAAA: [decoded('KAAA', ahead(ms))], KBBB: [decoded('KBBB', ahead(-10 * MINUTE), 18)] });
     const text = await answer(20 * MINUTE);
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/KAAA');
+    expect(text).toContain('**Station:** KAAA Field (KAAA), 3.5 mi away');
     expect(text).toContain('**Temperature:** 95°F');
     expect(withoutTime(text)).toEqual(withoutTime(await answer(0)));
   });
@@ -214,7 +214,7 @@ describe('a report behind the clock, or with no time, reads as before', () => {
   ])('%s', async (_name, timestamp, time, warning) => {
     const text = await render({ KAAA: [decoded('KAAA', timestamp, 18)] });
     expect(text.split('\n---')[0]!.trimEnd().split('\n')).toEqual([
-      '# Current Weather Conditions', '', '**Station:** https://api.weather.gov/stations/KAAA', time, '', warning, ...VALUES,
+      '# Current Weather Conditions', '', '**Station:** KAAA Field (KAAA), 3.5 mi away', time, '', warning, ...VALUES,
     ]);
   });
 });

@@ -413,7 +413,7 @@ describe('current conditions from the nearest office station', () => {
     expect(lines(text).slice(0, 7)).toEqual([
       '# Current Weather Conditions',
       '',
-      '**Station:** https://api.weather.gov/stations/PAMR',
+      `**Station:** Anchorage, Merrill Field Airport (PAMR), ${units === 'metric' ? '2.7 km away, elevation 42m' : '1.7 mi away, elevation 138ft'}`,
       expect.stringMatching(/^\*\*Time:\*\* Dec 24, 2026,? (8:40 AM|08:40) AKST \(20 minutes ago\)$/),
       '',
       note,
@@ -440,7 +440,7 @@ describe('current conditions from the nearest office station', () => {
 
     const text = await callCurrent({ ...ANCHORAGE, units: 'imperial' }, fakes());
 
-    expect(text).toContain('**Station:** https://api.weather.gov/stations/PALH');
+    expect(text).toContain('**Station:** Anchorage, Lake Hood Seaplane Base (PALH), 3.3 mi away, elevation 72ft');
     expect(text).toContain('**Temperature:** 16°F');
     expect(stationNotes(text)).toHaveLength(1);
     expect(stationNotes(text)[0]).toMatch(note);
@@ -470,7 +470,7 @@ describe('current conditions from the nearest office station', () => {
     const zero = report('PAMR', 5, { station: undefined, temperature: { value: 0, unitCode: 'wmoUnit:degC' } });
     route([...EMPTY_GRID, ...OFFICE_OK, ...reports({ PAMR: zero })]);
     const text = await callCurrent({ ...ANCHORAGE, units: 'metric' }, fakes());
-    expect(lines(text)[2]).toBe('**Station:** PAMR');
+    expect(lines(text)[2]).toBe('**Station:** Anchorage, Merrill Field Airport (PAMR), 2.7 km away, elevation 42m');
     expect(text).toContain('**Temperature:** 0°C');
   });
 
@@ -485,7 +485,7 @@ describe('current conditions from the nearest office station', () => {
     const text = await callCurrent({ ...ANCHORAGE, units: 'metric' }, fakes());
     expect(text).toContain('**Temperature:** -20°C');
     expect(text).toContain('(50 minutes ago)');
-    expect(text).toContain('stations/PAMR');
+    expect(text).toContain('**Station:** Anchorage, Merrill Field Airport (PAMR), ');
   });
 
   it.each([
@@ -541,13 +541,13 @@ describe('what never asks the office', () => {
   it('a full station list, which keeps its last resorts and its old error', async () => {
     route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 500, NO_TEMPERATURE) })]);
     const old = await callCurrent({ ...ANCHORAGE }, fakes());
-    expect(old).toContain('stations/PAMR');
+    expect(old).toContain('**Station:** Anchorage, Merrill Field Airport (PAMR), ');
     expect(old).toContain('⚠️ **This observation is');
     expect(stationNotes(old)).toEqual([]);
 
     route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 5, NO_TEMPERATURE) })]);
     const cold = await callCurrent({ ...ANCHORAGE }, fakes());
-    expect(cold).toContain('stations/PAMR');
+    expect(cold).toContain('**Station:** Anchorage, Merrill Field Airport (PAMR), ');
     expect(cold).not.toContain('**Temperature:**');
 
     // A next station with a temperature does not replace it
@@ -556,7 +556,7 @@ describe('what never asks the office', () => {
       ...reports({ PALH: report('PALH', 5, NO_TEMPERATURE), PAMR: report('PAMR', 5) }),
     ]);
     const nearest = await callCurrent({ ...ANCHORAGE }, fakes());
-    expect(nearest).toContain('stations/PALH');
+    expect(nearest).toContain('(PALH), ');
     expect(nearest).not.toContain('PAMR');
     expect(stationNotes(nearest)).toEqual([]);
 

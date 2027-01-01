@@ -20,6 +20,8 @@
  * a reason why one may be missing. The empty line of the first date then speaks only for its own file. So does
  * that of a later date, when the block above has a report of that date or its file was not read whole.
  *
+ * A day that still runs at the time of the request says so: "so far", and when it ends, with or without a report.
+ *
  * Local dates and times are on the clock of the main answer, which can be another than ours near a border (G400).
  * The files do not wait for it: they are asked for at once, and only the text is made after it.
  */
@@ -118,39 +120,58 @@ interface SectionContext {
   zone: string;
   radius: string;
   prefs: UnitPreferences;
+  /** The time at which the files were asked for. */
+  askedAtMs: number;
+}
+
+/** When a report day ends, for a day that was still open when its file was asked for; `undefined` for a finished one. */
+function openDayEnd(day: string, askedAtMs: number): string | undefined {
+  const end = DateTime.fromISO(`${day}T12:00:00Z`, { zone: 'utc' }).plus({ days: 1 });
+  return askedAtMs < end.toMillis() ? `this report day ends at 12:00 UTC on ${end.toISODate()}` : undefined;
+}
+
+/** The same for a day of which no report can be told: nothing about how many there are. */
+function openDaySentence(day: string, askedAtMs: number): string {
+  const openEnd = openDayEnd(day, askedAtMs);
+  return openEnd === undefined ? '' : ` The day is still in progress: ${openEnd}.`;
 }
 
 /** The line of a day whose file was not read. One warn for a failure, unless the SPC client logged it. */
-function failedDayText(reason: unknown, day: string): string {
+function failedDayText(reason: unknown, day: string, askedAtMs: number): string {
   if (!wasLogged(reason)) {
     logger.warn('SPC storm reports unavailable; day omitted', {
       service: 'SPC',
       errorClass: reason instanceof Error ? reason.name : typeof reason,
     });
   }
-  return `Storm reports could not be retrieved for ${day}.\n`;
+  return `Storm reports could not be retrieved for ${day}.${openDaySentence(day, askedAtMs)}\n`;
 }
 
 /** The lines under a day's heading. `emptyScope` limits the sentence that nothing was reported nearby. */
 function dayText(result: StormReportDayResult, day: string, emptyScope: string, context: SectionContext): string {
-  const { latitude, longitude, zone, radius, prefs } = context;
-  if (result.status === 'not-published') return `SPC published no storm report file for ${day}.\n`;
+  const { latitude, longitude, zone, radius, prefs, askedAtMs } = context;
+  const openEnd = openDayEnd(day, askedAtMs);
+  const [soFar, ending] = openEnd === undefined ? ['', ''] : [' so far', `; ${openEnd}`];
+  if (result.status === 'not-published') return `SPC published no storm report file for ${day}${soFar}${ending}.\n`;
   const { file } = result;
   if (file.trimmed) {
     // No report of such a file is kept, so nothing below may speak for it (G8).
-    return `*The SPC file for ${day} held more than ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} reports, so none of them is listed. This does not mean that there were no reports.*\n`;
+    return `*The SPC file for ${day} held more than ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} reports, so none of them is listed. This does not mean that there were no reports.${openDaySentence(day, askedAtMs)}*\n`;
   }
   let out = '';
   const { listed, remainder } = selectNearbyReports(file, latitude, longitude, prefs);
   const unread = file.skippedRows;
   if (listed.length === 0) {
-    out += `No storm reports within ${radius}${unread > 0 ? ' among the rows that could be read' : ''}${emptyScope}.\n`;
+    out += `No storm reports within ${radius}${unread > 0 ? ' among the rows that could be read' : ''}${soFar}${emptyScope}${ending}.\n`;
   }
   for (const report of listed) out += `${reportLine(report, day, zone, prefs)}\n`;
   if (remainder > 0) out += `- …and ${remainder} more within ${radius}.\n`;
   if (unread > 0) {
     // The blank line keeps this out of the last list item.
     out += `\n*${unread.toLocaleString('en-US')} ${unread === 1 ? 'row' : 'rows'} of the SPC file for ${day} could not be read, so a report near this point may be missing.*\n`;
+  }
+  if (listed.length > 0 && openEnd !== undefined) {
+    out += `\n*These are the reports so far; ${openEnd}.*\n`;
   }
   return out;
 }
@@ -173,7 +194,7 @@ function nightBlock(
   context: SectionContext
 ): string {
   const heading = `\n### ${night} (only reports from after midnight local time on ${first})\n`;
-  if (outcome.status === 'rejected') return heading + failedDayText(outcome.reason, night);
+  if (outcome.status === 'rejected') return heading + failedDayText(outcome.reason, night, context.askedAtMs);
   let result = outcome.value;
   if (result.status === 'published') {
     const file = onLocalDates(result.file, night, first, last, context.zone);
@@ -240,7 +261,7 @@ export async function resolveStormReportsSection(
     ]);
     const zone = answerZone ?? guessTimezoneFromCoords(latitude, longitude);
     const radius = radiusPhrase(prefs);
-    const context: SectionContext = { latitude, longitude, zone, radius, prefs };
+    const context: SectionContext = { latitude, longitude, zone, radius, prefs, askedAtMs: nowMs };
     // Nothing is said of a night that has not begun.
     const hasNight = !notStarted(night) && DateTime.fromISO(first, { zone }).startOf('day').toMillis() <= nowMs;
 
@@ -258,7 +279,7 @@ export async function resolveStormReportsSection(
       const day = days[index];
       out += `\n### ${day}\n`;
       if (outcome.status === 'rejected') {
-        out += failedDayText(outcome.reason, day);
+        out += failedDayText(outcome.reason, day, nowMs);
       } else if (outcome.value === null) {
         out += `The SPC report day for ${day} has not started yet; it begins at 12:00 UTC on ${day}.\n`;
       } else {

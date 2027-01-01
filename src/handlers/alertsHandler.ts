@@ -338,6 +338,16 @@ function nwsTime(value: unknown, timezone: string, timeFormat: TimeFormat): stri
   return formatInTimezoneWithZone(value, timezone, 'medium', timeFormat);
 }
 
+/**
+ * Whether the hazard goes on after `expires`. NWS defines `expires` as the end of the information in the message and
+ * `ends` as the expected end of the event (api.weather.gov/openapi.json, read 2026-12-31), and sends a new message in
+ * between. False when either time is missing or names no certain moment: then nothing is said.
+ */
+function endsAfterMessage({ expires, ends }: { expires?: unknown; ends?: unknown }): boolean {
+  const [expiresMs, endsMs] = [capInstantMs(expires), capInstantMs(ends)];
+  return expiresMs !== undefined && endsMs !== undefined && endsMs > expiresMs;
+}
+
 export async function handleGetAlerts(
   args: unknown,
   noaaService: NOAAService,
@@ -875,7 +885,11 @@ async function handleNoaaAlerts(
       output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;
       output += `**Area:** ${singleLineText(props.areaDesc) ?? ''}\n`;
       output += `**Effective:** ${nwsTime(props.effective, timezone, timeFormat)}\n`;
-      output += `**Expires:** ${nwsTime(props.expires, timezone, timeFormat)}\n`;
+      // A cancellation and a test message keep the plain line: neither has a hazard that goes on.
+      const messageOnly = label !== 'cancel' && testStatus === undefined && endsAfterMessage(props)
+        ? ' (the end of this message, not of the hazard: see Ends)'
+        : '';
+      output += `**Expires:** ${nwsTime(props.expires, timezone, timeFormat)}${messageOnly}\n`;
 
       if (isGiven(props.onset) && props.onset !== props.effective) {
         output += `**Onset:** ${nwsTime(props.onset, timezone, timeFormat)}\n`;
