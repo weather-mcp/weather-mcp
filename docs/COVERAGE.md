@@ -215,13 +215,13 @@ These countries never get a ✅ either:
 - **Belize:** the service often renews a warning in its feed only after the earlier one has ended. Its own site: https://nms.gov.bz/
 - **Bahrain:** the service has sent messages with the text of a usual warning through its feeds marked as tests. Its own site: https://www.bahrainweather.gov.bh/
 - **Thailand** (matched by area): only heavy rain warnings have been seen in TMD's list, so a warning of strong wind, high waves or storms can be missing. Its own site: https://www.tmd.go.th
+- **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in its feeds. The department's own site: https://www.qweather.gov.qa
+- **Tanzania:** press reports name advisories of heavy rain for late December 2026 that were not in its feeds. Its own page: https://www.meteo.go.tz/pages/severe-weather-alerts
+- **Libya:** a message about strong wind and high waves (29 November 2026) stood in its feed only marked as a test. No site of the service was found.
 
 ### Messages marked as a test
 
 National weather services mark some messages in their CAP feeds as a test. They are not listed as warnings. Some of them were real warnings (Panama, September 2026), so in every country with a national CAP feed, one that would be in force now is named in a line, and the answer is then no all-clear. India and Argentina were not looked at for such messages; the same rule holds there.
-- **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in its feeds. The department's own site: https://www.qweather.gov.qa
-- **Tanzania:** press reports name advisories of heavy rain for late December 2026 that were not in its feeds. Its own page: https://www.meteo.go.tz/pages/severe-weather-alerts
-- **Libya:** a message about strong wind and high waves (29 November 2026) stood in its feed only marked as a test. No site of the service was found.
 
 ### Warnings whose area cannot be loaded
 
