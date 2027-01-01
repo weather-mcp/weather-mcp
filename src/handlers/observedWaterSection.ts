@@ -63,6 +63,7 @@ import {
   type TidePrediction,
   type WaterLevelReading,
 } from '../utils/tides.js';
+import type { TemperatureUnit } from '../config/units.js';
 import { formatBuoyLines, selectNearestBuoy, type NearestBuoy } from '../utils/buoyObs.js';
 import {
   formatWaterTempFailureBlock,
@@ -426,6 +427,7 @@ export async function fetchObservedWaterData(
 export function renderObservedSection(
   data: ObservedWaterData,
   timezone: string,
+  temperatureUnit?: TemperatureUnit,
   french: { atMs: number; timezone: string } = { atMs: data.nowMs, timezone }
 ): string {
   const { nowMs, tide, waterLevel, buoy, waterTemp, waveBuoyAu } = data;
@@ -483,7 +485,7 @@ export function renderObservedSection(
 
   switch (waterTemp?.kind) {
     case 'shown':
-      blocks.push(formatWaterTempLines(waterTemp.near, waterTemp.reading, nowMs, timezone));
+      blocks.push(formatWaterTempLines(waterTemp.near, waterTemp.reading, nowMs, timezone, temperatureUnit));
       break;
     case 'no-data':
       blocks.push(formatWaterTempNoRecentBlock(waterTemp.station));
@@ -498,7 +500,7 @@ export function renderObservedSection(
 
   switch (buoy.kind) {
     case 'shown':
-      blocks.push(formatBuoyLines(buoy.near, nowMs, timezone));
+      blocks.push(formatBuoyLines(buoy.near, nowMs, timezone, temperatureUnit));
       break;
     case 'failed':
       blocks.push(formatPartFailureBlock('buoy'));
@@ -538,6 +540,7 @@ export async function appendObservedSection(
   report: string,
   pending: Promise<ObservedWaterData> | undefined,
   timezone: string,
+  temperatureUnit?: TemperatureUnit,
   reportTimezone: string = timezone
 ): Promise<string> {
   if (pending === undefined) return report;
@@ -545,7 +548,7 @@ export async function appendObservedSection(
   // unusable zone, a formatter fault) leaves the report as it was, with one warn (codex-B2).
   let section: string;
   try {
-    section = renderObservedSection(await pending, timezone, { atMs: Date.now(), timezone: reportTimezone });
+    section = renderObservedSection(await pending, timezone, temperatureUnit, { atMs: Date.now(), timezone: reportTimezone });
   } catch (error) {
     logger.warn('Observed water section render failed; omitting it', {
       errorType: error instanceof Error ? error.constructor.name : typeof error,

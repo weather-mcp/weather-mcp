@@ -122,8 +122,9 @@ async function renderCurrent(
   return { text: result.content.map(b => b.text).join('\n'), isError: result.isError };
 }
 
+/** A line with a value: one that says that NWS gives none is not counted. */
 function hasLineStarting(text: string, prefix: string): boolean {
-  return text.split('\n').some(line => line.startsWith(prefix));
+  return text.split('\n').some(line => line.startsWith(prefix) && !line.includes('NWS gives no readable'));
 }
 
 describe('get_current_conditions with an absent observation field', () => {

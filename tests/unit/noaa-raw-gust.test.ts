@@ -178,11 +178,12 @@ describe('NOAA gust from the raw text beside a decoded wind', () => {
   });
 
   describe('the whole answer equals the one without the text', () => {
-    const same = async (row: Recorded, more: object, line: string | null): Promise<void> => {
+    const NO_WIND = '**Wind:** NWS gives no readable wind speed for this report';
+    const same = async (row: Recorded, more: object, line: string): Promise<void> => {
       clock(row.at);
       const body = report(row, more);
       const text = await render(fake({ id: row.id, latest: body }));
-      expect(windLines(text)).toEqual(line === null ? [] : [line]);
+      expect(windLines(text)).toEqual([line]);
       expect(text).toBe(await render(fake({ id: row.id, latest: withoutText(body) })));
     };
 
@@ -190,11 +191,11 @@ describe('NOAA gust from the raw text beside a decoded wind', () => {
       same(KALO, { windGust: quantity('km_h-1', 46.44, 'C') }, '**Wind:** 21 mph from 320°, gusting to 29 mph'));
     it('when the gust is not above 1.2 times the wind (KDVL 230656Z)', () =>
       same(KDVL, {}, '**Wind:** 24 mph from 290°'));
-    it('when NWS gives no wind (KFFX 240335Z)', () => same(KFFX, {}, null));
+    it('when NWS gives no wind (KFFX 240335Z)', () => same(KFFX, {}, NO_WIND));
     it('when the gust has a wrong type (made up)', () => same(KALO, { windGust: '45' }, '**Wind:** 21 mph from 320°'));
     it('when the value of the gust has a wrong type (made up)', () =>
       same(KALO, { windGust: quantity('km_h-1', '45', 'Z') }, '**Wind:** 21 mph from 320°'));
-    it('when the wind has a wrong type (made up)', () => same(KALO, { windSpeed: '45' }, null));
+    it('when the wind has a wrong type (made up)', () => same(KALO, { windSpeed: '45' }, NO_WIND));
     it('when the report names another station than the one asked (made up)', () =>
       same(KALO, { station: 'https://api.weather.gov/stations/KBBB' }, '**Wind:** 21 mph from 320°'));
   });

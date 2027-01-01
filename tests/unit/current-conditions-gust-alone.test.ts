@@ -29,6 +29,7 @@ async function answer(wind: Record<string, unknown>, temperatureC = 5, args: Rec
   ));
 }
 const windLine = (text: string): string | undefined => /\*\*Wind:\*\* (.*)/.exec(text)?.[1];
+const NO_WIND = 'NWS gives no readable wind speed for this report';
 const from = (value: number | null) => ({ unitCode: 'wmoUnit:degree_(angle)', value });
 
 describe('a gust with no wind speed (NWS station)', () => {
@@ -40,16 +41,16 @@ describe('a gust with no wind speed (NWS station)', () => {
     expect(windLine(await answer({ windGust: kmh(90) }))).toBe('gusting to 56 mph (wind speed not reported)');
   });
 
-  it('has no line without a gust above 0', async () => {
+  it('has no gust without one above 0', async () => {
     for (const gust of [null, 0]) {
-      expect(windLine(await answer({ windSpeed: kmh(null), windGust: kmh(gust), windDirection: from(230) }))).toBeUndefined();
+      expect(windLine(await answer({ windSpeed: kmh(null), windGust: kmh(gust), windDirection: from(230) }))).toBe(NO_WIND);
     }
   });
 
   it('changes no other line, the frostbite line included', async () => {
     const withGust = await answer({ windSpeed: kmh(null), windGust: kmh(90) }, -35);
     expect(withGust).toContain('wind not reported — ');
-    expect(withGust.replace(/\*\*Wind:\*\* .*\n/, '')).toBe(await answer({ windSpeed: kmh(null), windGust: kmh(null) }, -35));
+    expect(withGust.replace(/\*\*Wind:\*\* .*/, `**Wind:** ${NO_WIND}`)).toBe(await answer({ windSpeed: kmh(null), windGust: kmh(null) }, -35));
   });
 
   it.each([
@@ -57,14 +58,14 @@ describe('a gust with no wind speed (NWS station)', () => {
     ['an unknown unit', { unitCode: 'wmoUnit:kt', value: 25 }],
     ['a value that overflows', { unitCode: 'wmoUnit:m_s-1', value: 1e308 }],
     ['a gust that prints as 0', kmh(0.2)]
-  ])('has no line for %s', async (_name, windGust) => {
+  ])('has no gust for %s', async (_name, windGust) => {
     for (const units of ['imperial', 'metric']) {
-      expect(windLine(await answer({ windSpeed: kmh(null), windGust, windDirection: from(0) }, 5, { units }))).toBeUndefined();
+      expect(windLine(await answer({ windSpeed: kmh(null), windGust, windDirection: from(0) }, 5, { units }))).toBe(NO_WIND);
     }
   });
 
   it('starts at the first figure above 0, and reads m/s', async () => {
-    expect(windLine(await answer({ windGust: kmh(0.49) }, 5, { units: 'metric' }))).toBeUndefined();
+    expect(windLine(await answer({ windGust: kmh(0.49) }, 5, { units: 'metric' }))).toBe(NO_WIND);
     expect(windLine(await answer({ windGust: kmh(0.51) }, 5, { units: 'metric' }))).toBe('gusting to 1 km/h (wind speed not reported)');
     expect(windLine(await answer({ windGust: { unitCode: 'wmoUnit:m_s-1', value: 25 } }))).toBe('gusting to 56 mph (wind speed not reported)');
   });
@@ -76,7 +77,7 @@ describe('a gust with no wind speed (NWS station)', () => {
         const withGust = await answer({ windSpeed: kmh(null), windGust: kmh(90) }, temperatureC, args, grid);
         expect(withGust).toContain('## Fire Weather');
         expect(withGust.includes('**Transport Wind:** 10 mph')).toBe(hasWind);
-        expect(withGust.replace(/\*\*Wind:\*\* .*\n/, '')).toBe(
+        expect(withGust.replace(/\*\*Wind:\*\* .*/, `**Wind:** ${NO_WIND}`)).toBe(
           await answer({ windSpeed: kmh(null), windGust: kmh(null) }, temperatureC, args, grid)
         );
       }

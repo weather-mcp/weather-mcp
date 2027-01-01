@@ -548,7 +548,7 @@ describe('what never asks the office', () => {
     route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 5, NO_TEMPERATURE) })]);
     const cold = await callCurrent({ ...ANCHORAGE }, fakes());
     expect(cold).toContain('**Station:** Anchorage, Merrill Field Airport (PAMR), ');
-    expect(cold).not.toContain('**Temperature:**');
+    expect(cold).toContain('**Temperature:** NWS gives no readable value for this report.');
 
     // A next station with a temperature does not replace it
     route([

@@ -320,6 +320,10 @@ has `Sea-Level Pressure`.
   without a gust says nothing about gusts. A gust that NWS gives with no wind speed has the line alone, with
   `(wind speed not reported)`; the cold and fire weather lines do not use it.
   That line stands only for a unit of km/h or m/s and a figure that prints above 0.
+- *No temperature, or no wind.* A report with some reading but no readable temperature says so in the temperature line
+  and names `source: "openmeteo"`, without a tool name, so that it also holds in the summary. One with neither a wind speed nor such a gust says so in the wind line. Both speak of
+  what NWS gives, because its raw text can have the value. Nothing is filled in. A report with no reading at all has its
+  one note and neither line.
 - *Visibility word.* `fog`, `dense fog` and `haze/mist` come from the number, but never beside a report that names
   another cause (`presentWeather`, not the weather in the vicinity) and none that fits. No weather named: the number alone.
 - *Clouds.* When NWS sends an empty list of layers, `Cloud Cover` is read from the raw text of that same report and says
@@ -1288,9 +1292,16 @@ forecast.
     (Galveston listed 3 of 7). Mean sea level differed from the model's zero by −0.5 to +0.7 m.
   - Equal hourly values make a longer window. Across a clock change each end has its own zone.
   - A range under 0.20 m, with every hour known, is one line. It is usual in the Baltic and the Black Sea.
+  - More than 17 highs and lows in the window (`MAX_TIDE_TURNS`) are not listed; one line says that the model shows no
+    clear tide. This is a heuristic of this project. Semidiurnal and mixed tides give 9 at most, and shallow water that
+    splits each high water in two 17 at most (computed with hourly samples). Every other saved series had 8 or fewer;
+    the noise off Stavanger had 21 and 22 on 2027-01-01. Noise with fewer turns is still listed.
   - No cell: the Great Lakes, the Caspian, inland, London, Hamburg, Shanghai, Philadelphia, Washington, Seattle, Tacoma,
     Juneau.
 - **Modelled sea temperature**: 0.38 °C low on average against 54 buoys, up to 4.3 °C off in shallow bays.
+- **Unit of a temperature** (model, buoy, CO-OPS): both units always, the server's setting first. The tool has no unit
+  parameter, but `units` or `temperature_unit` decide the order when a caller sends them. No other unit
+  argument is read. One that cannot be read is ignored: it costs neither the answer nor the other one.
 
 ## get_weather_imagery
 
@@ -1762,7 +1773,8 @@ The summary does not reach it.
   weather, the forecast is not certain. AWC sends `NSW` for CAVOK, and it is
   shown. Into FM, TEMPO and PROB nothing is carried; INTER did not occur and is treated as TEMPO.
 - **Weather left out (TAF)**: when a word of AWC is dropped in a forecast that is not certain, or a weather word of the body
-  stands in fewer lines than groups, one line says that the decoded lines may leave out some weather. It stands too when the
+  stands in fewer lines than groups, one line says that the decoded lines may leave out a part
+  of the forecast (weather, wind or cloud; a slip in the text can cost any of them). It stands too when the
   text has weather and AWC did not carry it into a BECMG, or sent more or fewer rows than the text has groups. No other
   forecast has it. The `GR` that AWC makes of `GRID` and the `NSW` that it sends for CAVOK do not count.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
