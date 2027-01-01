@@ -209,6 +209,11 @@ describe('one document', () => {
     expect(placeOf(warning('584776'), BODO.latitude, BODO.longitude)).toBe('over');
   });
 
+  it('completes no entity with the semicolon between two areas', () => {
+    const both = landslideXmlAll('584701', '<area>', '<area><areaDesc>&amp;#9989</areaDesc></area><area>');
+    expect(warning('584701', both).area).toMatch(/^& #9989; Sør-Aurdal/);
+  });
+
   it('has the Norwegian area only when it is another one', () => {
     expect(warning('584776')).toMatchObject({ area: 'Norhtern parts of Nordland og Troms', areaNorwegian: 'deler av Nordland' });
     expect(warning('584701').areaNorwegian).toBeUndefined();

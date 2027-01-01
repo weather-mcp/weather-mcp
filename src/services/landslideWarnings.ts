@@ -40,7 +40,7 @@ import { MAX_RINGS_PER_WARNING, parseCapDocument, parseReferences, parseXml } fr
 import { readCapStatus } from '../utils/capStatus.js';
 import { capInstantMs } from '../utils/capTime.js';
 import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
-import { singleLineText } from '../utils/upstreamText.js';
+import { joinNames, singleLineText } from '../utils/upstreamText.js';
 import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, nveReferences, readLandslideFeed, type NveHazard } from '../utils/landslideWarnings.js';
 import { drawsMore, parseAwarenessColour, readOutline, selectEnglishInfo } from './meteoalarm.js';
 
@@ -337,7 +337,7 @@ function otherEnd(shown: string | undefined, ends: ReadonlyArray<string | undefi
 const isEnglish = ({ language }: CapAlertInfo): boolean => (language ?? '').toLowerCase().startsWith('en');
 
 const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
-  singleLineText(area.map(({ areaDesc }) => singleLineText(areaDesc)).filter(Boolean).join('; '));
+  singleLineText(joinNames(area.flatMap(({ areaDesc }) => singleLineText(areaDesc) ?? [])));
 
 /**
  * One CAP document. `'unread'` when it is not the message that was asked for, or holds nothing to show: the caller
