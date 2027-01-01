@@ -1442,17 +1442,18 @@ function timeSpan(label: string, values: ReadonlyArray<string | undefined>): str
 }
 
 /**
- * At detail="summary", which shows no warning: the areas and the times of those of the highest colour in the whole list,
- * as a paragraph. Only red or orange, '' otherwise. Like the line of hazards it is never in the private note.
+ * At detail="summary", which shows no warning: the areas and the times of those of the highest colour among `warnings`,
+ * as a paragraph. Only red or orange, '' otherwise. `forPoint`: they are the group for the point (`pointGroups`), and the
+ * line says so; else they are the list of a whole country, and it makes no such claim. Like the line of hazards it is never in the private note.
  */
-function gravestColourLine(warnings: readonly MeteoAlarmWarning[]): string {
+function gravestColourLine(warnings: readonly MeteoAlarmWarning[], forPoint: boolean): string {
   const top = ['red', 'orange'].find(level => warnings.some(({ colour }) => colour === level));
   if (top === undefined) {
     return '';
   }
   const gravest = warnings.filter(({ colour }) => colour === top);
   return (
-    `*${gravest.length} ${top} warning${gravest.length > 1 ? 's' : ''}, in force or still to come. ${boundedAreas(gravest)}. ` +
+    `*${gravest.length} ${top} warning${gravest.length > 1 ? 's' : ''}${forPoint ? ' for your point' : ''}, in force or still to come. ${boundedAreas(gravest)}. ` +
     `${timeSpan('Onset', gravest.map(({ onset }) => onset))}. ${timeSpan('Expires', gravest.map(({ expires }) => expires))}.*\n\n`
   );
 }
@@ -1613,7 +1614,7 @@ function pointGroups(
       name: warning.event,
       note: areaNotes.get(warning),
       times: [lineTime('Onset', warning.onset), lineTime('Expires', warning.expires)]
-    })).lines)
+    })).lines) + gravestColourLine(forPoint, true)
     : '';
   return {
     forPoint: first + blocks(forPoint),
@@ -2292,7 +2293,7 @@ async function handleMeteoAlarmAlerts(
       }
       output += hazardCountLine(sorted.map(warning => singleLineText(warning.event)));
       output += issuedRangeLine(listed);
-      output += `\n${gravestColourLine(sorted)}${matched ?? ''}${COUNTS_ONLY_LINE}`;
+      output += `\n${matched ?? gravestColourLine(sorted, false)}${COUNTS_ONLY_LINE}`;
     } else {
       output += matched ?? meteoAlarmBlocks(sorted, detail, undefined, true);
       if (detail !== 'full') {

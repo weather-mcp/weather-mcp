@@ -34,7 +34,8 @@ describe('a MeteoAlarm country with drawn areas', () => {
   it('the red one has its times as published, in the summary and in get_alerts at summary only', async () => {
     const list = warningList([over('red'), over('mild', { event: 'Frost', colour: 'yellow', severity: 'Moderate' })]);
     for (const text of [await summaryAnswer('ch', list), await alertsAnswer('ch', list, { detail: 'summary' })]) {
-      expect(text).toContain(`**For your point: 2** (Red: 1 | Yellow: 1)\n\n**By hazard:** Very strong gale: 1 | Frost: 1\n\n${GALE}\n\n*Counts only`);
+      expect(text).toContain(`**For your point: 2** (Red: 1 | Yellow: 1)\n\n**By hazard:** Very strong gale: 1 | Frost: 1\n\n${GALE}\n\n` +
+        '*1 red warning for your point, in force or still to come. Area: Valley. Onset: 2026-12-31 18:00 (+01:00). Expires: 2099-01-01 06:00 (+01:00).*\n\n*Counts only');
     }
     for (const detail of ['standard', 'full']) {
       expect(gravest(await alertsAnswer('ch', list, { detail }))).toEqual([]);

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
-import { alertsAnswer, madeWarning, summaryAnswer, warningList } from '../helpers/meteoAlarmAnswer.js';
+import { alertsAnswer, madeWarning, meteoAlarmPoint, summaryAnswer, warningList } from '../helpers/meteoAlarmAnswer.js';
 
 const red = (more: Partial<MeteoAlarmWarning> = {}): MeteoAlarmWarning => madeWarning({
   identifier: 'red.1', event: 'Rain', colour: 'red', severity: 'Extreme', areaDesc: ['Landes', 'Gironde'],
@@ -64,6 +64,46 @@ describe('the gravest colour of a MeteoAlarm list at detail="summary"', () => {
     expect(line).toContain('; and 48 more; 1 with no area. Onset: ');
     expect(line.length).toBeLessThan(1400);
     expect(line.slice(1, -1)).not.toMatch(/[*✅]/);
+  });
+});
+
+describe.each(['no', 'se', 'ch', 'gb', 'ee', 'lv'])('a country matched by drawn area (%s)', country => {
+  const { latitude, longitude } = meteoAlarmPoint(country);
+  const drawn = (identifier: string, colour: string, north = 0, more: Partial<MeteoAlarmWarning> = {}): MeteoAlarmWarning => red({
+    identifier, colour, areaDesc: [identifier], outlineComplete: true,
+    rings: [[[-0.1, -0.1], [-0.1, 0.1], [0.1, 0.1], [0.1, -0.1], [-0.1, -0.1]].map(([y, x]) => [latitude + north + y, longitude + x] as [number, number])],
+    ...more
+  });
+  // Norway has its groups only beside MET Norway's own list, here an empty one
+  const ask = async (warnings: MeteoAlarmWarning[]): Promise<string> => (await handleGetAlerts(
+    { latitude, longitude, detail: 'summary' }, {} as never, { get: () => undefined } as never, {} as never,
+    { getWarnings: async () => warningList(warnings) } as never, undefined, undefined, undefined, undefined, undefined, country, undefined,
+    { getWarnings: async () => ({ entries: [], trimmed: false, updated: new Date().toISOString() }) } as never
+  )).content[0].text;
+  const named = async (warnings: MeteoAlarmWarning[]): Promise<string[]> =>
+    (await ask(warnings)).split('\n').filter(line => line.includes('still to come'));
+  const TIMES = 'Onset: 2027-01-01 11:30 (+01:00). Expires: 2099-01-02 00:00 (+01:00).*';
+
+  it('names the highest colour for the point, not the higher one elsewhere, and says so', async () => {
+    const text = await ask([drawn('Far', 'red', -1), drawn('Here', 'orange'), drawn('Mild', 'yellow')]);
+    expect(text).toContain('**By colour:** Red: 1 | Orange: 1 | Yellow: 1\n');
+    expect(text.split('**Elsewhere in')[0]).toContain(`\n\n*1 orange warning for your point, in force or still to come. Area: Here. ${TIMES}\n\n`);
+    expect(await named([drawn('Far', 'red', -1), drawn('Here', 'orange')])).toHaveLength(1);
+    expect(await named([drawn('Here', 'red'), drawn('Other', 'orange')])).toEqual([`*1 red warning for your point, in force or still to come. Area: Here. ${TIMES}`]);
+  });
+
+  it('has no line when the red and orange ones are elsewhere, and keeps their counts', async () => {
+    const text = await ask([drawn('Far', 'red', -1), drawn('Mild', 'yellow')]);
+    expect(text).toContain('(Red: 1)');
+    expect(text).not.toContain('still to come');
+  });
+
+  it.each([
+    ['no outline', { rings: undefined, outlineComplete: undefined }], ['an outline that is not whole', { outlineComplete: false }], ['a place just beside it', {}]
+  ])('counts one with %s for the point, as its group does', async (_name, more) => {
+    expect(await named([drawn('Unplaced', 'red', Object.keys(more).length === 0 ? 0.13 : -1, more)])).toEqual([
+      `*1 red warning for your point, in force or still to come. Area: Unplaced. ${TIMES}`
+    ]);
   });
 });
 

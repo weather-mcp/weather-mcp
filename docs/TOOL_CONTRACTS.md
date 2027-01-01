@@ -599,11 +599,13 @@ line. After a failed country lookup the answer says to ask again, because the po
   order of the list. 40 names and 1,000 characters at most, the rest counted. It says that they are in force or still to
   come, and how to see them. It changes no order, count or limit. Not at `summary`, which has the next line, and not in the
   countries with `nearKm`.
-- *At `summary`, in every country of this list*: one line on the red warnings of the whole list, or on the orange ones when
-  none is red (`gravestColourLine`): their number, their areas with the limits above (`boundedAreas`), and the first and last
-  onset and expiry. These times are for all of them together, not for one area. A time that is missing or cannot be read
-  is counted, never printed. By the colour alone, so none for a warning with no colour. It is never in the private note and
-  changes no count, note or ✅.
+- *At `summary`*: one line on the red warnings of the list for the whole country, or on the orange ones when none is red
+  (`gravestColourLine`). Where the warnings are grouped by the point (`pointGroups`) it speaks only of the group for the
+  point, those beside it and those of uncertain area included, and says `for your point`; with no red or orange one there,
+  no line. It has their number, their areas with the limits above (`boundedAreas`), and the first and last onset and expiry.
+  These times are for all of them together, not for one area. A time that is missing or cannot be read is counted, never
+  printed. By the colour alone, so none for a warning with no colour. It is never in the private note and changes no
+  count, note or ✅.
 - *Circle*: that of the severity, or of a red or orange colour when that is the stronger one (`strongerSeverity`); Germany
   sends red as `Severe`. Never milder than the severity. Yellow does not raise it: `Minor` with yellow stays 🔵.
 - An event with no hazard in it (a code, `no text`, only the colour) is replaced in the heading by the warning's own
