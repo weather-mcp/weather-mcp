@@ -25,7 +25,8 @@
  * incidents, most of which have no outline. Both are contract sources. A failed outline read is the
  * error block; a failed incident read is always stated, and is not an error result, because the
  * outlines still answer. A ✅ needs both reads successful and complete, with no outline and no
- * report in range, at a point where NIFC coverage is not in doubt.
+ * report in range, at a point where NIFC coverage is not in doubt, with a circle that does not leave
+ * that coverage (`nifcBorder.ts`).
  *
  * The Safety Assessment covers every outline but a prescribed burn, and every report of 10 acres or
  * more. The incident list can also give a mapped fire its type (`outlineFireType`). A fire whose
@@ -75,6 +76,7 @@ import {
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import type { BoundingBox } from '../utils/geohash.js';
 import { isInUS } from '../utils/geography.js';
+import { foreignPlacesInCircle } from '../utils/nifcBorder.js';
 import { isInTerritoryWithoutNifc, isInWesternAleutians } from '../utils/nwsJurisdiction.js';
 import { logger } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
@@ -251,6 +253,8 @@ interface NIFCAnswer {
   outlinesTruncated: boolean;
   /** Either layer's page was cut. */
   truncated: boolean;
+  /** Foreign places that the circle reaches or nearly reaches, where NIFC lists no fires. */
+  foreignPlaces: string[];
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -281,12 +285,24 @@ async function readIncidentLocations(nifcService: NIFCService, boxes: readonly B
   }
 }
 
-/** The lines that say what this answer may lack, each as its own paragraph. */
-function formatGapLines(answer: NIFCAnswer): string[] {
+/** What the two lists may lack, each as its own paragraph. */
+function formatListGapLines(answer: NIFCAnswer): string[] {
   return [
     ...(answer.truncated ? [INCOMPLETE_LINE] : []),
     ...(answer.incidentsFailed ? [INCIDENTS_FAILED_LINE] : [])
   ];
+}
+
+/** The lines that say what this answer may lack, the land across the border included. */
+function formatGapLines(answer: NIFCAnswer): string[] {
+  return [...formatListGapLines(answer), ...(answer.foreignPlaces.length > 0 ? [formatBorderLine(answer.foreignPlaces)] : [])];
+}
+
+/** "Or nearly": the border is a sketch that errs towards this line. */
+function formatBorderLine(places: string[]): string {
+  const names = [places.slice(0, -1).join(', '), ...places.slice(-1)].filter(text => text !== '').join(' and ');
+  return `⚠️ This search circle reaches or nearly reaches ${names}. NIFC lists no fires there, so any would be missing from this report. ` +
+    `Use \`source: "firms"\` for satellite fire detections in the whole circle.\n`;
 }
 
 /**
@@ -383,7 +399,7 @@ function maxFiresToShow(detail: NIFCAnswer['detail']): number {
 
 /**
  * The answer when no outline is in range. The first match wins, and the all-clear is last:
- * it needs no report, coverage not in doubt, and two successful, complete reads. A truncated
+ * it needs no report, coverage not in doubt for the whole circle, and two successful, complete reads. A truncated
  * outline page is not covered by the incident list, because a fire whose origin lies outside
  * the box is in the outline layer's answer only.
  */
@@ -393,6 +409,8 @@ function formatNoOutlineAnswer(
 ): string {
   const { radius, reports: { named, small } } = answer;
   const gaps = formatGapLines(answer).map(line => `${line}\n`).join('');
+  // The two answers on coverage say more than the border line does, and name the satellites themselves.
+  const listGaps = formatListGapLines(answer).map(line => `${line}\n`).join('');
 
   if (named.length > 0) {
     return `🔥 **Found ${named.length} wildfire${named.length === 1 ? '' : 's'} of 10 acres or more reported without a mapped outline**\n\n` +
@@ -414,7 +432,7 @@ function formatNoOutlineAnswer(
     // than error or silently swap sources.
     return `**NIFC/WFIGS tracks wildfire incidents in the United States and its ` +
       `territories only, and this location appears to be outside that coverage.**\n\n` +
-      gaps +
+      listGaps +
       `No incidents were returned — but that is an absence of coverage, not an ` +
       `all-clear. There may be active fires here that NIFC does not report.\n\n` +
       `Use \`source: "firms"\` (or omit \`source\`) for NASA FIRMS satellite fire ` +
@@ -431,7 +449,7 @@ function formatNoOutlineAnswer(
     // "omit source", which would re-run the same failed routing.
     return `**No incidents were returned within ${radius} km, but this location could not be ` +
       `confirmed as inside NIFC coverage.**\n\n` +
-      gaps +
+      listGaps +
       `The country lookup failed, so the server could not confirm that this point is in ` +
       `the United States or a territory NIFC/WFIGS tracks. An empty answer here is not an ` +
       `all-clear.\n\n` +
@@ -451,9 +469,16 @@ function formatNoOutlineAnswer(
       `${gaps}${NOT_ALL_CLEAR_LINE}`;
   }
 
+  const note = `**Note:** This data includes active wildfires and prescribed burns tracked by the National Interagency Fire Center. Small fires or very recent ignitions may not yet be included.\n`;
+
+  if (answer.foreignPlaces.length > 0) {
+    return `**No wildfire is in NIFC's list for the part of this circle that NIFC covers (radius ${radius} km).**\n\n` +
+      `${gaps}${NOT_ALL_CLEAR_LINE}\n${note}`;
+  }
+
   return `✅ **No active wildfires found within ${radius} km**\n\n` +
     `The area is currently clear of reported wildfire activity.\n\n` +
-    `**Note:** This data includes active wildfires and prescribed burns tracked by the National Interagency Fire Center. Small fires or very recent ignitions may not yet be included.\n`;
+    note;
 }
 
 /** The answer when at least one outline is in range: the outlines, then the reports without one. */
@@ -630,9 +655,9 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
   const { radius, reports: { small } } = answer;
   const partial = answer.incidentsFailed || answer.truncated;
   // A planned burn or a small report is in range, at any distance, and this section does not
-  // assess it. "All fires" and "nearest fire" would then claim too much, so the sentences are
+  // assess it, or the circle leaves the area of the list. "All fires" and "nearest fire" would then claim too much, so the sentences are
   // limited to the fires assessed.
-  const scoped = small.length > 0 || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
+  const scoped = small.length > 0 || answer.foreignPlaces.length > 0 || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
 
   // Only a located fire can select a tier: a tier is a claim about a
   // distance, and an unlocated fire has none (GOTCHAS G68). A long-unreported fire
@@ -1076,7 +1101,8 @@ async function formatNIFCWildfire(
       incidentsTruncated: incidents.ok && Boolean(incidents.response.exceededTransferLimit),
       outlinesTruncated: Boolean(response.exceededTransferLimit),
       truncated: Boolean(response.exceededTransferLimit)
-        || (incidents.ok && Boolean(incidents.response.exceededTransferLimit))
+        || (incidents.ok && Boolean(incidents.response.exceededTransferLimit)),
+      foreignPlaces: foreignPlacesInCircle(latitude, longitude, radius)
     };
 
     output += firesWithDistance.length === 0

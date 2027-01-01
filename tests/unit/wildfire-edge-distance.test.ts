@@ -57,16 +57,18 @@ async function search(longitude: number, rings: Ring[], latitude = 65, radius = 
   return { text: m[1], sent };
 }
 
-const ALL_CLEAR =
-  '✅ **No active wildfires found within 500 km**\n\n' +
-  'The area is currently clear of reported wildfire activity.\n\n' +
+/** An empty list. 500 km reach over the border from both places, so it is no all-clear. */
+const noFire = (place: string): string =>
+  '**No wildfire is in NIFC\'s list for the part of this circle that NIFC covers (radius 500 km).**\n\n' +
+  `⚠️ This search circle reaches or nearly reaches ${place}. NIFC lists no fires there, so any would be missing from this report. ` +
+  'Use `source: "firms"` for satellite fire detections in the whole circle.\n\nThis is not an all-clear.\n\n' +
   '**Note:** This data includes active wildfires and prescribed burns tracked by the National Interagency Fire Center. ' +
   'Small fires or very recent ignitions may not yet be included.\n';
 
-describe.each<[string, number, number, number]>([
-  ['on the near side of 180 degrees', -150, -160.708, -160.688],
-  ['across 180 degrees', -169.33, 179.962, 179.982]
-])('an outline with a long edge, %s', (_label, longitude, west, east) => {
+describe.each<[string, number, number, number, string]>([
+  ['on the near side of 180 degrees', -150, -160.708, -160.688, 'Canada'],
+  ['across 180 degrees', -169.33, 179.962, 179.982, 'Russia']
+])('an outline with a long edge, %s', (_label, longitude, west, east, place) => {
   it('is listed when its true nearest point is inside the radius', async () => {
     const { text, sent } = await search(longitude, [rect(west, east, 65.25, 65.55)]);
     expect(sent).toBe(1);
@@ -81,7 +83,7 @@ describe.each<[string, number, number, number]>([
     const { text, sent } = await search(longitude, [rect(west, east, 65.55, 65.85)]);
     // The fire was sent, so the distance is what left it out.
     expect(sent).toBe(1);
-    expect(text).toBe(ALL_CLEAR);
+    expect(text).toBe(noFire(place));
   });
 });
 

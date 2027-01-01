@@ -247,13 +247,14 @@ describe('get_wildfire_info, forced nifc, Amchitka — a known country decides a
 });
 
 describe('get_wildfire_info, forced nifc — a known covered country outside both boxes decides alone', () => {
-  it.each<[string, Point, Lookup]>([
-    ["Guam, 'gu'", { latitude: 13.44, longitude: 144.79 }, 'gu'],
-    ["53.6 N, 173.0 E, 'us'", { latitude: 53.6, longitude: 173.0 }, 'us'],
-  ])('%s: the all-clear, never the outside answer', async (_label, point, lookup) => {
+  it.each<[string, Point, Lookup, string]>([
+    // 100 km from Guam reach Rota, which NIFC does not cover.
+    ["Guam, 'gu'", { latitude: 13.44, longitude: 144.79 }, 'gu', "**No wildfire is in NIFC's list for the part of this circle that NIFC covers (radius 100 km).**"],
+    ["53.6 N, 173.0 E, 'us'", { latitude: 53.6, longitude: 173.0 }, 'us', ALL_CLEAR_LINE],
+  ])('%s: the answer of a covered place, never the outside answer', async (_label, point, lookup, first) => {
     const r = await run(point, lookup, 'nifc');
 
-    expect(lines(r.body)[0]).toBe(ALL_CLEAR_LINE);
+    expect(lines(r.body)[0]).toBe(first);
     expect(r.text).not.toContain(OUTSIDE_SENTENCE);
   });
 });

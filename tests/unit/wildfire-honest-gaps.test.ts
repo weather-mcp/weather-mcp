@@ -73,13 +73,14 @@ const WITHOUT: Array<[string, number, number, string]> = [
   ['Rose Atoll', -14.55, -168.15, 'as'],
   ['Swains Island', -11.06, -171.08, 'as']
 ];
-const WITH: Array<[string, number, number, string]> = [
-  ['Guam, Hagåtña', 13.47, 144.75, 'gu'],
-  ['Guam, north tip', 13.65, 144.86, 'gu'],
-  ['San Juan', 18.4655, -66.1057, 'pr'],
-  ['St. Thomas', 18.34, -64.93, 'vi'],
-  ['Honolulu', 21.31, -157.86, 'us'],
-  ['Sacramento', 38.5816, -121.4944, 'us']
+/** With the first words of an empty answer: 100 km from Guam reach Rota, and from St. Thomas the British Virgin Islands. */
+const WITH: Array<[string, number, number, string, string]> = [
+  ['Guam, Hagåtña', 13.47, 144.75, 'gu', '**No wildfire is in NIFC\'s list'],
+  ['Guam, north tip', 13.65, 144.86, 'gu', '**No wildfire is in NIFC\'s list'],
+  ['San Juan', 18.4655, -66.1057, 'pr', '✅ **No active wildfires found within 100 km**'],
+  ['St. Thomas', 18.34, -64.93, 'vi', '**No wildfire is in NIFC\'s list'],
+  ['Honolulu', 21.31, -157.86, 'us', '✅ **No active wildfires found within 100 km**'],
+  ['Sacramento', 38.5816, -121.4944, 'us', '✅ **No active wildfires found within 100 km**']
 ];
 
 describe('US territories that NIFC does not cover (D1)', () => {
@@ -104,11 +105,11 @@ describe('US territories that NIFC does not cover (D1)', () => {
     expect(text).not.toContain('✅');
   });
 
-  it.each(WITH)('%s stays with NIFC', async (_name, latitude, longitude, own) => {
+  it.each(WITH)('%s stays with NIFC', async (_name, latitude, longitude, own, first) => {
     for (const code of ['us', own]) {
       const { text, nifcAsked } = await ask({ latitude, longitude }, { code });
       expect(nifcAsked).toBe(true);
-      expect(text).toContain('✅ **No active wildfires found within 100 km**');
+      expect(text).toContain(first);
     }
     expect(isInTerritoryWithoutNifc(latitude, longitude)).toBe(false);
   });

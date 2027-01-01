@@ -280,11 +280,13 @@ describe('Wildfire Information (v1.6.0)', () => {
       expect(result).toBeDefined();
       const text = result.content[0].text;
 
-      // Four answers carry no Safety Assessment, by design: the all-clear, small or unsized
+      // Five answers carry no Safety Assessment, by design: the all-clear, an empty list beside the border, small or unsized
       // reports only, a failed list of fires without an outline, and a cut-short empty answer.
       // Each is recognised by its whole headline, so an unknown shape is not let through.
       const noAssessmentHeadlines = [
         '✅ **No active wildfires found within 200 km**',
+        // 200 km from Los Angeles nearly reach Mexico.
+        '**No wildfire is in NIFC\'s list for the part of this circle that NIFC covers (radius 200 km).**',
         '**No wildfire of 10 acres or more is reported within 200 km.**',
         '**No wildfire of 10 acres or more was returned within 200 km, but the answer is incomplete.**',
         '**No mapped fire was found within 200 km.**',

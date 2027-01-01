@@ -292,7 +292,7 @@ describe('get_wildfire_info — controls around the disclosure', () => {
   });
 
   for (const source of [undefined, 'nifc'] as const) {
-    it(`a lookup that answered no country (open water, Lake Ontario), ${source ?? 'auto'}: today's all-clear, no disclosure`, async () => {
+    it(`a lookup that answered no country (open water, Lake Ontario), ${source ?? 'auto'}: no all-clear beside Canada, no disclosure of a failed lookup`, async () => {
       const nifc = makeNifcFake();
       const firms = makeFirmsFake();
       const nominatim = makeNominatimFake(async () => null);
@@ -310,7 +310,8 @@ describe('get_wildfire_info — controls around the disclosure', () => {
       expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
       expect(nifc.queryFirePerimeters).toHaveBeenCalledTimes(1);
       expect(firms.getDetectionsByRegion).not.toHaveBeenCalled();
-      expect(text).toContain('✅ **No active wildfires found within 100 km**');
+      expect(text).toContain('This search circle reaches or nearly reaches Canada.');
+      expect(text).not.toContain('✅');
       expect(text).not.toContain('could not be confirmed');
       expect(text).not.toContain('The country lookup failed');
       expect(text).not.toContain('country lookup service was unavailable');
