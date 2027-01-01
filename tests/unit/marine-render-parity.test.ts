@@ -24,7 +24,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
-import { NO_DATA_MARKER, getSafetyAssessment } from '../../src/utils/marine.js';
+import { NO_DATA_MARKER, formatSeaStateLegend, getSafetyAssessment } from '../../src/utils/marine.js';
 import type { OpenMeteoMarineResponse } from '../../src/types/openmeteo.js';
 import type { GridpointResponse } from '../../src/types/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -262,6 +262,41 @@ describe('The legend appears exactly once in every report, on both paths (contra
     const text = result.content[0].text;
 
     expect(countOccurrences(text, LEGEND_UNIQUE_TEXT)).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Each report names the source of its wave values, once.
+// ---------------------------------------------------------------------------
+
+describe('Every report names the source of its wave values', () => {
+  const OPEN_METEO_LINE = '*Data source: Open-Meteo Marine — model values, not observations*';
+  const NOAA_LINE = '*Data source: NOAA National Weather Service*';
+
+  it('the Open-Meteo report names Open-Meteo Marine once, in a paragraph of its own, and says that it is a model', async () => {
+    getMarineMock.mockResolvedValue(buildOpenMeteoCurrent(1.5, 8.0));
+    const text = (await callHandler(OCEAN_COORDS)).content[0].text;
+
+    expect(text).toContain(`\n\n${OPEN_METEO_LINE}\n\n${formatSeaStateLegend()}`);
+    expect(countOccurrences(text, OPEN_METEO_LINE)).toBe(1);
+    expect(text).not.toContain(NOAA_LINE);
+  });
+
+  it('a US point that NOAA has no wave height for names Open-Meteo, and not NOAA', async () => {
+    getGridpointDataMock.mockResolvedValue(buildNOAAGridpointResponse({ wavePeriod: 8.0 }));
+    getMarineMock.mockResolvedValue(buildOpenMeteoCurrent(1.5, 8.0));
+    const text = (await callHandler(LAKE_MICHIGAN_COORDS)).content[0].text;
+
+    expect(countOccurrences(text, OPEN_METEO_LINE)).toBe(1);
+    expect(text).not.toContain(NOAA_LINE);
+  });
+
+  it('the NOAA report names NOAA alone', async () => {
+    getGridpointDataMock.mockResolvedValue(buildNOAAGridpointResponse({ waveHeight: 1.5, wavePeriod: 8.0 }));
+    const text = (await callHandler(LAKE_MICHIGAN_COORDS)).content[0].text;
+
+    expect(countOccurrences(text, NOAA_LINE)).toBe(1);
+    expect(text).not.toContain(OPEN_METEO_LINE);
   });
 });
 
