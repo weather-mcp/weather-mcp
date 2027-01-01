@@ -187,9 +187,10 @@ describe('detections that the 24-hour limit leaves out (D2)', () => {
   });
 
   it.each([
-    [1, 24.04, 'just over 24 hours ago. It is past the limit of 24 hours'],
+    [1, 24.04, 'more than 24 hours ago. It is past the limit of 24 hours'],
     [1, 24.1, 'seen 24.1 hours ago. It is past the limit of 24 hours'],
-    [2, 48.2, 'just over 2 days ago. It is past the limit of 2 days']
+    [2, 48.2, 'more than 2 days ago. It is past the limit of 2 days'],
+    [2, 59, 'more than 2 days ago. It is past the limit of 2 days']
   ])('day_range %s: an age of %s hours never reads as the limit itself', async (day_range, age, words) => {
     const { text } = await ask({ ...POINT, day_range }, { code: 'td', rows: [seen(9.5, 20, age)], keyed: true });
     expect(text).toContain(words);
@@ -248,12 +249,15 @@ describe('the size and the age of a mapped fire (D5, D10)', () => {
   )).text;
   const IRWIN = '{ABC}';
   /** The size line with the incident list beside the outline; `field` is the id field of the outline. */
-  const listed = async (mapped: number, own: number | null, incident: number | null, field = 'attr_IrwinID', detail = 'standard'): Promise<string | undefined> => {
+  const listed = async (
+    mapped: number | null, own: number | null, incident: number | null, field = 'attr_IrwinID', detail = 'standard',
+    sizes: Record<string, number> = {}
+  ): Promise<string | undefined> => {
     const { text } = await ask({ latitude: 38.5816, longitude: -121.4944, source: 'nifc', detail }, {
       code: 'us',
       outlines: [{
         poly_IncidentName: 'Probe', [field]: IRWIN, attr_IncidentTypeCategory: 'WF', attr_InitialLatitude: 38.6,
-        attr_InitialLongitude: -121.5, attr_PercentContained: 10, poly_GISAcres: mapped, attr_IncidentSize: own
+        attr_InitialLongitude: -121.5, attr_PercentContained: 10, poly_GISAcres: mapped, attr_IncidentSize: own, ...sizes
       }],
       reports: [{
         IncidentName: 'Probe', IrwinID: 'abc', IncidentTypeCategory: 'WF', InitialLatitude: 38.6, InitialLongitude: -121.5,
@@ -270,6 +274,13 @@ describe('the size and the age of a mapped fire (D5, D10)', () => {
     expect(await listed(2346, 13648, 2346, field)).toBe(BOTH);
     expect(await listed(2346, null, null, field)).toBe('**Size:** 2346 acres (949 hectares)');
     expect(await listed(2346, null, 2400, field)).toBe('**Size:** 2346 acres (949 hectares)');
+  });
+  it.each(['attr_CalculatedAcres', 'attr_FinalAcres'])('without a mapped size in the outline, %s is compared', async (size) => {
+    const other = (acres: number | null, own: number | null, incident: number | null): Promise<string | undefined> =>
+      listed(null, own, incident, 'attr_IrwinID', 'standard', acres === null ? {} : { [size]: acres });
+    expect(await other(2346, 13648, null)).toBe(BOTH);
+    expect(await other(2346, null, 13648)).toBe(BOTH);
+    expect(await other(2346, 2400, null)).toBe('**Size:** 2346 acres (949 hectares)');
   });
   it('a tenth exactly is not more than a tenth', async () => {
     expect(await size(9.04, 9.944)).toBe('**Size:** 9 acres (4 hectares)');

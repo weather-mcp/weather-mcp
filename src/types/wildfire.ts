@@ -104,11 +104,11 @@ export interface WildfireInfo {
   /**
    * The largest usable size NIFC published for this fire, mapped or reported, or `null` when there
    * is none. The long-unreported rule tests it, so a small figure cannot hide a large fire. It is
-   * not printed as such: the size shown is `acres`, or `differingAcres`.
+   * not printed as such: the size shown is `acres`, or `reportedAcres`.
    */
   largestAcres: number | null;
-  /** The mapped and the reported size, set only when one is more than a tenth above the other: both are then shown. */
-  differingAcres?: { mapped: number; reported: number };
+  /** The largest size in the outline's own report and its incident entries. Printed when it differs. */
+  reportedAcres: number | null;
   /**
    * Containment percentage 0-100, or `null` when NIFC published no usable
    * containment for this incident. `null` means "not reported", not

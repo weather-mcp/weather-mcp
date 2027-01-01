@@ -1031,9 +1031,9 @@ async function formatNIFCWildfire(
         );
 
         // The incident list can have a newer size than the outline row, so the largest report counts.
-        const differingAcres = differingSizes(parseAcres([attrs.poly_GISAcres]), largestAcres([
+        const reportedAcres = largestAcres([
           attrs.attr_IncidentSize, ...irwinIds.flatMap(id => incidentFacts.get(id) ?? []).map(facts => facts.acres)
-        ]));
+        ]);
 
         const fireInfo: WildfireInfo = {
           // One line, so a break in it cannot start a heading in any sentence that prints it.
@@ -1044,7 +1044,7 @@ async function formatNIFCWildfire(
           largestAcres: largestAcres([
             attrs.poly_GISAcres, attrs.attr_FinalAcres, attrs.attr_CalculatedAcres, attrs.attr_IncidentSize
           ]),
-          ...(differingAcres ? { differingAcres } : {}),
+          reportedAcres,
           containment,
           discoveryDate: parseDiscoveryDate(attrs.attr_FireDiscoveryDateTime),
           latitude: origin?.latitude,
@@ -1318,7 +1318,7 @@ function formatOlderLine(older: OlderDetections, servedDays: number, radius: num
   const limit = servedDays > 1 ? `${servedDays} days` : '24 hours';
   const age = formatObservationAge(ageMinutes);
   // Rounded, the age can read as the limit itself.
-  const shownAge = age === formatObservationAge(servedDays * 24 * 60) ? `just over ${limit} ago` : age;
+  const shownAge = age === formatObservationAge(servedDays * 24 * 60) ? `more than ${limit} ago` : age;
   return `⚠️ **Not counted here:** ${older.count} older detection${one ? '' : 's'} within ${radius} km, ` +
     `${one ? 'seen' : 'the newest'} ${shownAge}. ` +
     `${one ? 'It is' : 'They are'} past the limit of ${limit}, but the next satellite pass may not be in the data yet. ` +
@@ -1602,18 +1602,15 @@ function formatSize(acres: number, decimals: 0 | 1 = 0): string {
 }
 
 /**
- * The mapped and the reported size of an outline, when one is more than a tenth above the other and they do not
- * print the same, at one decimal if need be. The outline can be only a part of the fire.
+ * The size of an outline: the mapped one, and the reported one beside it when one is more than a tenth above the other
+ * and they do not print the same, at one decimal if need be. The outline can be only a part of the fire.
  */
-function differingSizes(mapped: number | null, reported: number | null): WildfireInfo['differingAcres'] {
-  if (mapped === null || reported === null || mapped.toFixed(1) === reported.toFixed(1)) return undefined;
+function formatSizes(mapped: number | null, reported: number | null): string {
+  if (mapped === null) return 'not reported';
+  if (reported === null || mapped.toFixed(1) === reported.toFixed(1)) return formatSize(mapped);
   const larger = Math.max(mapped, reported);
   // The tolerance keeps exactly a tenth out: 1.1 * 9.04 is a little under 9.944.
-  return larger - 1.1 * Math.min(mapped, reported) > larger * 1e-9 ? { mapped, reported } : undefined;
-}
-
-/** Both sizes, with a decimal when whole acres would hide that they differ. */
-function formatSizes({ mapped, reported }: NonNullable<WildfireInfo['differingAcres']>): string {
+  if (larger - 1.1 * Math.min(mapped, reported) <= larger * 1e-9) return formatSize(mapped);
   const decimals = mapped.toFixed(0) === reported.toFixed(0) ? 1 : 0;
   return `${formatSize(mapped, decimals)} mapped, ${formatSize(reported, decimals)} reported`;
 }
@@ -1652,11 +1649,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string, nowMs: number):
 
   // Fire statistics
   output += `### Status\n`;
-  output += fire.acres === null
-    ? `**Size:** not reported\n`
-    : fire.differingAcres
-      ? `**Size:** ${formatSizes(fire.differingAcres)}\n`
-      : `**Size:** ${formatSize(fire.acres)}\n`;
+  output += `**Size:** ${formatSizes(fire.acres, fire.reportedAcres)}\n`;
 
   // The bar is the completed tenths of the printed figure: a full bar means
   // the printed figure is `100%`, an empty bar means it is below `10%`, and
