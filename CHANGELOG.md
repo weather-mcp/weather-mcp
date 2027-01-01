@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A damaged rain amount no longer breaks `get_historical_weather`.** When the archive sends something that is not a number, that one value is left out and the other rows stay.
 - **`get_current_conditions` and `get_weather_summary` say when the US station stands much higher or lower than your point.** At Donner Pass the station is 17.7 miles away and some 1,800 ft lower. Its line now ends with `much lower than your point (about 7064ft)`, from a difference of more than 200 m. The height comes with the forecast, so it is there in a summary and after a forecast for the place, and no new request is made. No value is corrected.
 - **The fire weather section has no empty `Atmospheric Monitoring:` bullet.** Mixing height and transport wind stand there as before.
+- **`get_river_conditions` says when NOAA's river forecast has more times** than the one shown: `NOAA's forecast for more times: use detail="full".`
 
 - **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
 

@@ -1321,7 +1321,8 @@ Easy to break:
   and does not depend on them. A failed threshold lookup leaves the rows out. Forecast points are marked by the number
   as shown, in tenths under 0.5 cfs; one that reads `under 0.1 cfs` is compared as sent. Flow and level are
   compared to 0.001 cfs, so a level up to that much above the flow counts as met.
-- The forecast series lists 80 future points at most. The rest is counted with its highest level.
+- The forecast series lists 80 future points at most. The rest is counted with its highest level. Below `full` one line
+  says that it is there, only when it has a point ahead other than the one shown (`hasMoreForecast`).
 - A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never 0. A crest with no height shows
   its flow alone.
 - When every gauge in the list is unreadable, the answer is an error. An empty NOAA list after a failed country lookup

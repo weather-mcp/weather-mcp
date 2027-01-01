@@ -2624,6 +2624,8 @@ function formatGaugeDetails(
   // visually unchanged even at full detail.
   if (showForecastSeries) {
     output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished, now);
+  } else if (hasMoreForecast(stageflow?.forecast, gauge.flood, forecastReading && gauge.status.forecast?.validTime, now)) {
+    output += `*NOAA's forecast for more times: use detail="full".*\n\n`;
   }
 
   // Historic crests (if available and significant). A crest with nothing to print, or
@@ -2932,6 +2934,21 @@ function formatForecastSeries(
   output += formatUndatedPointsNote(undated);
   output += damaged;
   return `${output}\n`;
+}
+
+/** Whether `formatForecastSeries` would list a point that lies ahead, other than the one whose time is shown already. */
+function hasMoreForecast(
+  series: StageFlowSeries | undefined,
+  flood: NWPSGauge['flood'],
+  shownTime: string | undefined,
+  now: number
+): boolean {
+  if (!series) return false;
+  const shown = shownTime === undefined ? undefined : Date.parse(shownTime);
+  return seriesPoints(series).points.some(point => {
+    const time = readForecastPoint(point, series, flood)?.time ?? null;
+    return time !== null && time >= now && time !== shown;
+  });
 }
 
 /**
