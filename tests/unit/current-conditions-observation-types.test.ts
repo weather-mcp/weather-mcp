@@ -822,7 +822,7 @@ describe('17. a time with no zone is not read, though it parses (P2)', () => {
     const { text, fakes } = await renderAt(ZONE_FREE, GRIDPOINT);
     expect(lineStarting(text, '🥵')).toBe(FULL_SUN_HEAT_LINE);
     // The line on the missing indices names no season, so an unread time does not remove it.
-    expect(text).toContain(`\n## Fire Weather\n\n${NO_NWS_FIRE_INDEX_LINE}\n\n**Atmospheric Monitoring:**\n**Mixing Height:** `);
+    expect(text).toContain(`\n## Fire Weather\n\n${NO_NWS_FIRE_INDEX_LINE}\n\n**Mixing Height:** `);
     expect(text).not.toContain('Seasonal Fire Risk');
     expect(text).not.toContain('fire weather threats');
     expect(text).not.toContain('regional fire risk');

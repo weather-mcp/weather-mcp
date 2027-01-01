@@ -91,7 +91,7 @@ describe('get_current_conditions fire weather with no NWS index', () => {
   for (const [name, place] of Object.entries(PLACES)) {
     it(`${name}: the same line, no rating of our own`, async () => {
       const text = section(await render(place, { mixingHeight: series(place, 700, 'wmoUnit:m') }));
-      expect(text).toContain(`## Fire Weather\n\n${NO_NWS_FIRE_INDEX_LINE}\n\n**Atmospheric Monitoring:**\n**Mixing Height:** `);
+      expect(text).toContain(`## Fire Weather\n\n${NO_NWS_FIRE_INDEX_LINE}\n\n**Mixing Height:** `);
       expect(text).not.toMatch(OWN_RATING);
     });
   }

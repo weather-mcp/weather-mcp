@@ -1681,10 +1681,6 @@ async function formatNOAACurrentConditions(
 
       // Atmospheric monitoring (always show if available)
       if (mixingHeightFt !== null || transportWindMph !== null) {
-        if (!hasIndices) {
-          output += `**Atmospheric Monitoring:**\n`;
-        }
-
         // Mixing Height (important for smoke dispersion)
         if (mixingHeightFt !== null) {
           output += `**Mixing Height:** ${formatMixingHeight(mixingHeightFt)}\n`;
