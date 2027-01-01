@@ -197,7 +197,7 @@ describe.each(PATHS)('Lightning sentences under limited coverage, through the %s
       heading: '⚪ Safety Status: UNKNOWN (JUST STARTED WATCHING)',
       message:
         'The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The connection to the ' +
-        'lightning feed was lost and is new, so the watch of this area covers only 5.2 minutes, which is too short to ' +
+        'lightning feed was lost and the watch began again, so the watch of this area covers only 5.2 minutes, which is too short to ' +
         'judge nearer lightning. This is not an all-clear.',
       caveat:
         '⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 5.2 of the requested ' +

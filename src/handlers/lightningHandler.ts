@@ -571,7 +571,7 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       // The watch without a break and what began it. What a full buffer took from it stands in the coverage block.
       const begunBy = coverageBound.watchBegunBy ?? coverageBound.boundedBy;
       const why = begunBy === 'connection'
-        ? 'The connection to the lightning feed was lost and is new, so the'
+        ? 'The connection to the lightning feed was lost and the watch began again, so the'
         : begunBy === 'clock' || coverage.clockBounded === true
         ? 'The computer that runs this server slept, or its clock was changed, so the'
         : 'The';

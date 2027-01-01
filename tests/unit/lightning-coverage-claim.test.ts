@@ -389,7 +389,7 @@ describe('Lightning coverage claim: the report names the full buffer', () => {
     expect(text).not.toContain('That limit was reached');
     expect(verdictOf(text)).toBe(
       'The nearest strike in this report is 80.0 km away. A closer strike may have been missed. The connection to the ' +
-      'lightning feed was lost and is new, so the watch of this area covers only 1.2 minutes, which is too short to ' +
+      'lightning feed was lost and the watch began again, so the watch of this area covers only 1.2 minutes, which is too short to ' +
       'judge nearer lightning. This is not an all-clear.'
     );
   });

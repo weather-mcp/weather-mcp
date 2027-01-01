@@ -277,7 +277,7 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     expect(headingOf(text)).toBe(JUST_STARTED);
     expect(text).toContain(
       '\nThe nearest strike in this report is 80.0 km away. A closer strike may have been missed. The connection to the ' +
-      'lightning feed was lost and is new, so the watch of this area covers only 0.2 minutes, which is too short to ' +
+      'lightning feed was lost and the watch began again, so the watch of this area covers only 0.2 minutes, which is too short to ' +
       'judge nearer lightning. This is not an all-clear.\n'
     );
     expect(text).toContain('feed dropped and was re-established.');
@@ -330,7 +330,7 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     const text = await arranged.report(T0 + 55 * MINUTE);
     expect(headingOf(text)).toBe(JUST_STARTED);
     expect(text).toContain(
-      ' The connection to the lightning feed was lost and is new, so the watch of this area covers only 14.0 minutes, ' +
+      ' The connection to the lightning feed was lost and the watch began again, so the watch of this area covers only 14.0 minutes, ' +
       'which is too short to judge by.'
     );
     // The coverage block keeps its own minutes and reason
@@ -376,7 +376,7 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
     }
     const text = await report(T0 + 33 * MINUTE + 10_000);
     expect(headingOf(text)).toBe(JUST_STARTED);
-    expect(text).toContain('The connection to the lightning feed was lost and is new');
+    expect(text).toContain('The connection to the lightning feed was lost and the watch began again');
     expect(text).not.toContain('first lookup');
     expect(headingOf(await report(T0 + 49 * MINUTE))).toBe(NO_RECENT_DATA);
     expect(headingOf((await summary(T0 + 50 * MINUTE)).content[0].text)).toBe(NO_RECENT_DATA);
