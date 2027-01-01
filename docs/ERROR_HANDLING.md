@@ -2187,6 +2187,9 @@ day, and never lets a day it could not read look like a quiet day:
 - `*The SPC file for <date> held more than 5,000 reports, so none of them is listed. This does not mean
   that there were no reports.*`: the file is over this server's limit.
 
+For a day that still runs, a failed or cut file adds `The day is still in progress: this report day ends at 12:00 UTC
+on <next date>.`
+
 `No storm reports within 25 miles.` is shown only for a day whose file was read in full. When rows could
 not be read, the sentence is `No storm reports within 25 miles among the rows that could be read.` For a day that still
 runs it is `No storm reports within 25 miles so far; this report day ends at 12:00 UTC on <next date>.`

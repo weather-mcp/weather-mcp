@@ -242,6 +242,8 @@ describe('no station in the usual search: the reports of the last 6 hours', () =
   const hoursAsked = (fake: ReturnType<typeof source>): unknown[] => fake.getMetarsInBoundingBox.mock.calls.map(call => call[2]);
   const SIX = '**No METAR station within 155 mi has reported in the last 6 hours**';
   const RECENT = '**No METAR station within 155 mi has a recent report**';
+  const CUT = '**No usable METAR report within 155 mi was in the reports received**';
+  const away = (count: number): MetarObservation[] => Array.from({ length: count }, () => station('AWAY', 4, 0, 60));
   const old = (minutes: number): MetarObservation => station('SLOW', 0.3, 0, minutes);
 
   it('takes the newest report of a station that reports every 3 hours, with its age', async () => {
@@ -279,13 +281,61 @@ describe('no station in the usual search: the reports of the last 6 hours', () =
     ['a report that is older', [old(361)], SIX, RECENT],
     ['a failed request', new Error('down'), RECENT, '6 hours**'],
     ['a row that cannot be read', [null], RECENT, '6 hours**'],
-    ['a list that may be cut', Array.from({ length: 400 }, () => station('AWAY', 4, 0, 60)), RECENT, '6 hours**'],
-    ['one row under the limit', Array.from({ length: 399 }, () => station('AWAY', 4, 0, 60)), SIX, RECENT]
+    ['one row under the limit', away(399), SIX, RECENT]
   ])('%s: the text speaks for 6 hours only when all of them were read', async (_name, rows, said, notSaid) => {
     const text = await ask(0, 0, source([], rows));
     expect(shown(text)).toBe('No Recent Station Report Nearby');
     expect(text).toContain(said);
     expect(text).not.toContain(notSaid);
+  });
+
+  it.each<[string, MetarObservation[], MetarObservation[]]>([
+    ['the 6-hour list', [], away(400)], ['a usual list', away(400), []], ['both', away(400), away(400)]
+  ])('%s has 400 rows: nothing is said of the stations around', async (_name, recent, sixHours) => {
+    const text = await ask(0, 0, source(recent, sixHours));
+    expect(shown(text)).toBe('No Usable Station Report Found');
+    expect(text).toContain(CUT);
+    expect(text).toContain('so a station nearby can be missing');
+    expect(text).not.toMatch(/No METAR station|stopped reporting/);
+  });
+
+  it.each([[399, 'Nearest station with a recent report is 145 mi away'], [400, 'This station is 145 mi away** — the search for a nearer one was not complete']])(
+    'a far station from a usual list of %s rows', async (rows, line) => {
+      const fake = source([], new Error('not expected'));
+      fake.getMetarsInBoundingBox.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+        .mockResolvedValueOnce([station('FARR', 2.1, 0, 10), ...away(rows - 1)]);
+      const text = await ask(0, 0, fake);
+      expect(shown(text)).toBe('FARR (FARR)');
+      expect(text).toContain(line);
+      expect(hoursAsked(fake)).not.toContain(6);
+    });
+
+  describe('over the date line', () => {
+    const sides = { east: station('EAST', 0, 179.2, 130), west: station('WEST', 0, -179.9, 130) };
+    /** `down` fails in the searches of `hours`; the stations are in the 6-hour list, or with `recent` in the usual one. */
+    const halves = (down: string[], hours: number | undefined, recent = false) => ({
+      getMetarsInBoundingBox: vi.fn<(box: BoundingBox, retry?: boolean, hours?: number) => Promise<Rows>>(async (box, _retry, asked) => {
+        const side = box.minLon > 0 ? 'east' : 'west';
+        if (asked === hours && down.includes(side)) throw new Error('down');
+        return asked === 6 || recent ? [sides[side]] : [];
+      })
+    });
+
+    it.each([[['east'], 6, 'WEST (WEST)'], [['west'], 6, 'EAST (EAST)'], [['east'], undefined, 'WEST (WEST)'], [['west'], undefined, 'EAST (EAST)']])(
+      '%s fails in the search with hours %s: the other half answers, and the search was partial', async (down, hours, expected) => {
+        const fake = halves(down, hours, hours === undefined);
+        const text = await ask(0, 179.9, fake);
+        expect(shown(text)).toBe(expected);
+        expect(text).toContain('— the search for a more recent report nearby was not complete.');
+        expect(hoursAsked(fake)).toEqual(hours === 6 ? [...Array(6).fill(undefined), 6, 6] : [undefined, undefined]);
+      });
+
+    it('both halves fail: an error in the usual search, and no claim for 6 hours after the other', async () => {
+      await expect(ask(0, 179.9, halves(['east', 'west'], undefined))).rejects.toThrow('down');
+      const text = await ask(0, 179.9, halves(['east', 'west'], 6));
+      expect(text).toContain(RECENT);
+      expect(text).toContain('could not all be read');
+    });
   });
 
   it('a station from a list that may be cut makes no claim about others', async () => {

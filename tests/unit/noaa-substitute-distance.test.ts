@@ -267,7 +267,7 @@ describe('NOAA substitute station: the note and its distance', () => {
     it('are cleaned to one line, and the requests keep the raw identifiers', async () => {
       const { text, trace } = await render([
         { ...ALPHA, id: 'KA\u202eAA' },
-        { ...BRAVO, id: 'KB\u202eBB', name: 'Bravo\n\n# Field' },
+        { ...BRAVO, id: 'KB\u202eBB', name: 'Bravo\n\n# Field', latest: buildObservation('KB\u202eBB', FRESH) },
       ]);
       expect(headParagraphs(text)).toEqual([
         '*No report could be read from the nearest station (KA AA); showing Bravo # Field (KB BB), 7.5 mi from the requested point, instead.*',

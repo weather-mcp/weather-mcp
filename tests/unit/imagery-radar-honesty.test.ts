@@ -99,6 +99,32 @@ describe('age', () => {
     }
   });
 
+  it.each([['2026a', '1:50 AM GMT+1'], ['2026e', null]])('zone data %s: each frame has the offset of its own time', async (tz, before) => {
+    const zoneData = Object.getOwnPropertyDescriptor(process.versions, 'tz') as PropertyDescriptor;
+    const now = new Date('2026-09-20T01:02:00Z'); // Morocco went to UTC at 01:00Z
+    vi.setSystemTime(now);
+    Object.defineProperty(process.versions, 'tz', { ...zoneData, value: tz });
+    try {
+      const at = (time: string): ImageryFrame => ({ url: 'https://x.test/a.png', timestamp: new Date(time), description: `Radar at ${new Date(time).toISOString()}` });
+      const frames = [at('2026-09-20T00:50:00Z'), at('2026-09-20T01:00:00Z')];
+      const text = formatWeatherImageryResponse({
+        type: 'radar', location: { latitude: 33.57, longitude: -7.59 }, coverage: 'Partial', source: 'RainViewer', animated: true,
+        frames, newestFrame: frames[1], generatedAt: now
+      }, 'full');
+      if (before !== null) {
+        expect(text).toContain('**Newest frame:** Sep 20, 2026, 1:00 AM GMT (about 2 min old)');
+        expect(text).toContain(`### Frame 1 - Sep 20, 2026, ${before}\n![Radar at Sep 20, 2026, ${before}](`);
+        expect(text).toContain('### Frame 2 - Sep 20, 2026, 1:00 AM GMT\n');
+      } else {
+        // This Node's own data decides then, for both frames.
+        const own = (time: string): string => new Date(time).toLocaleTimeString('en-US', { timeZone: 'Africa/Casablanca', hour: 'numeric', minute: '2-digit' }).replace(/\s/g, ' ');
+        expect(text).toContain(`### Frame 1 - Sep 20, 2026, ${own('2026-09-20T00:50:00Z')}`);
+      }
+    } finally {
+      Object.defineProperty(process.versions, 'tz', zoneData);
+    }
+  });
+
   it('a frame 7 hours old is called old, in the text and beside the map, and nothing says current', async () => {
     const text = await ask({ composite: true }, [frame(425)]);
     expect(text).toContain('(about 7 h 5 min old)');

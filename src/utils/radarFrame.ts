@@ -5,7 +5,7 @@
  * look the same. So no text of `get_weather_imagery` may call a blank place dry, or the radar global.
  */
 
-import { formatInTimezoneWithZone } from './timezone.js';
+import { formatInTimezoneWithZone, zoneAtInstant } from './timezone.js';
 
 /** The `**Coverage:**` value of a radar answer. */
 export const RADAR_COVERAGE = 'Partial: only where RainViewer receives a weather radar';
@@ -45,7 +45,7 @@ function ageText(minutes: number): string {
   return `${Math.floor(minutes / 1440)} days`;
 }
 
-/** The clock for the time of a frame: the zone of the place that was asked for, and the 12-hour or 24-hour form. */
+/** The clock for the time of a frame: the zone name of the place that was asked for, never an offset of now, and the 12-hour or 24-hour form. */
 export interface RadarClock {
   timezone: string;
   timeFormat: '12h' | '24h';
@@ -53,7 +53,7 @@ export interface RadarClock {
 
 /** A readable frame time on that clock: `Dec 30, 2026, 7:20 AM GMT+1`. RainViewer gives a number, so the form is this server's. */
 export function radarFrameClockTime(at: Date, { timezone, timeFormat }: RadarClock): string {
-  return formatInTimezoneWithZone(at.toISOString(), timezone, 'medium', timeFormat);
+  return formatInTimezoneWithZone(at.toISOString(), zoneAtInstant(timezone, at.getTime()), 'medium', timeFormat);
 }
 
 /** The frame time with its age: `Dec 30, 2026, 7:20 AM GMT+1 (about 5 min old)`. */

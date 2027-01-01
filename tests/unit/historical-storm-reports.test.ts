@@ -269,6 +269,27 @@ describe('get_historical_weather SPC storm-report section', () => {
     }
   });
 
+  it.each([
+    ['2025-04-03T11:59:59.999Z', ' The day is still in progress: this report day ends at 12:00 UTC on 2025-04-03.'],
+    ['2025-04-03T12:00:00Z', '']
+  ])('at %s a day whose file failed or was cut says whether it still runs, and never that it is empty', async (now, open) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    const trimmed: StormReportFile = { reports: [], trimmed: true, skippedRows: 0 };
+    const day = { start_date: '2025-04-02', end_date: '2025-04-02' };
+    const failed = await call({ ...NEVADA_MO, ...day }, spcWith(() => Promise.reject(new Error('down'))));
+    expect(failed).toContain(`\n### 2025-04-02\nStorm reports could not be retrieved for 2025-04-02.${open}\n`);
+    expect(failed).toContain('Storm reports could not be retrieved for 2025-04-01.\n');
+    const cut = await call({ ...NEVADA_MO, ...day }, spcWith(published(trimmed)));
+    expect(cut).toContain(`\n### 2025-04-02\n*The SPC file for 2025-04-02 held more than 5,000 reports, so none of them is listed. This does not mean that there were no reports.${open}*\n`);
+    for (const text of [failed, cut]) expect(text).not.toContain('No storm reports within');
+    // The night before a date is a day of its own, and can be the open one.
+    if (open !== '') {
+      const next = { start_date: '2025-04-03', end_date: '2025-04-03' };
+      const nights = await call({ ...NEVADA_MO, ...next }, spcWith(() => Promise.reject(new Error('down'))));
+      expect(nights).toContain(`on 2025-04-03)\nStorm reports could not be retrieved for 2025-04-02.${open}\n`);
+    }
+  });
+
   it('a trimmed file with nothing nearby renders the trim note, never the empty line (G8)', async () => {
     const trimmed: StormReportFile = { reports: [], trimmed: true, skippedRows: 0 };
     const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(trimmed)));

@@ -159,6 +159,47 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
     expect(text.split('\n')).toContain(`**Station:** ${line}`);
   });
 
+  const url = (id: string): string => `https://api.weather.gov/stations/${id}`;
+  const OPEN = 'not certain, because the report names two different stations';
+  it.each<[string, object, string]>([
+    ['the code alone', { station: undefined, stationId: 'KZZZ' }, 'KZZZ'],
+    ['both', { station: url('KZZZ'), stationId: 'KZZZ' }, url('KZZZ')],
+    ['two others', { station: url('KYYY'), stationId: 'KZZZ' }, OPEN],
+    ['the code is another', { station: url('KAAA'), stationId: 'KZZZ' }, OPEN],
+    ['the address is another', { station: url('KZZZ'), stationId: 'KAAA' }, OPEN],
+  ])('a report of another station never gets the name of the one asked: %s', async (_name, names, line) => {
+    const report = (id: string) => {
+      const observation = buildObservation(id, minutesAgo(30));
+      Object.assign(observation.properties, names);
+      return observation;
+    };
+    const alone = textOf(await callHandler(buildNoaaFake(buildStations([['KAAA', 'Alpha Field']]), { KAAA: report('KAAA') })));
+    expect(alone.split('\n')).toContain(`**Station:** ${line}`);
+    expect(alone).not.toContain('Alpha Field');
+
+    // The note beside a substitute says the same.
+    const stations = buildStations([['KAAA', 'Alpha Field'], ['KBBB', 'Bravo Field']]);
+    const second = textOf(await callHandler(buildNoaaFake(stations, { KAAA: 'error', KBBB: report('KBBB') })));
+    const given = names as { station?: string; stationId: string };
+    if (given.stationId !== 'KAAA' && given.station !== url('KAAA')) {
+      expect(second).toContain(`*No report could be read from the nearest station (KAAA); showing a report of another station instead (${line}).*`);
+    }
+    expect(second).not.toContain('Bravo Field');
+
+    // An old report of another station says nothing of when the nearest one reported.
+    const old = report('KAAA');
+    old.properties.timestamp = minutesAgo(3 * 24 * 60);
+    const substituted = textOf(await callHandler(buildNoaaFake(stations, { KAAA: old, KBBB: buildObservation('KBBB', minutesAgo(20)) })));
+    expect(substituted).toContain('*Nearest station (KAAA) has not reported recently; showing Bravo Field (KBBB) instead.*');
+  });
+
+  it('a code alone that is the one asked gets the whole line', async () => {
+    const report = buildObservation('KAAA', minutesAgo(30));
+    Object.assign(report.properties, { station: undefined, stationId: 'KAAA' });
+    const text = textOf(await callHandler(buildNoaaFake(buildStations([['KAAA', 'Alpha Field']]), { KAAA: report })));
+    expect(text).toContain('**Station:** Alpha Field (KAAA), elevation 33ft');
+  });
+
   it('substitutes a fresh second station for a stale nearest one, with the D2c note', async () => {
     const stations = buildStations([['KAAA', 'Alpha Field'], ['KBBB', 'Bravo Field']]);
     const noaa = buildNoaaFake(stations, {

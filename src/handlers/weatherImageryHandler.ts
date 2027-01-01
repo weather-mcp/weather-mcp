@@ -56,7 +56,7 @@ import {
   type RadarClock
 } from '../utils/radarFrame.js';
 import { WEB_MERCATOR_MAX_LATITUDE } from '../utils/webMercator.js';
-import { guessTimezoneFromCoords } from '../utils/timezone.js';
+import { zoneNameFromCoords } from '../utils/timezone.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
 /**
@@ -346,7 +346,7 @@ async function renderComposite(
 
 /** The clock of the radar times. The tool has no unit parameter, so the 12-hour or 24-hour form is the server's setting. */
 function radarClock(latitude: number, longitude: number): RadarClock {
-  return { timezone: guessTimezoneFromCoords(latitude, longitude), timeFormat: resolveUnitPreferences(undefined).timeFormat };
+  return { timezone: zoneNameFromCoords(latitude, longitude), timeFormat: resolveUnitPreferences(undefined).timeFormat };
 }
 
 /** Lines describing an attached composite, including the required attributions. */

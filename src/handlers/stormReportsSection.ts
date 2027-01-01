@@ -130,15 +130,21 @@ function openDayEnd(day: string, askedAtMs: number): string | undefined {
   return askedAtMs < end.toMillis() ? `this report day ends at 12:00 UTC on ${end.toISODate()}` : undefined;
 }
 
+/** The same for a day of which no report can be told: nothing about how many there are. */
+function openDaySentence(day: string, askedAtMs: number): string {
+  const openEnd = openDayEnd(day, askedAtMs);
+  return openEnd === undefined ? '' : ` The day is still in progress: ${openEnd}.`;
+}
+
 /** The line of a day whose file was not read. One warn for a failure, unless the SPC client logged it. */
-function failedDayText(reason: unknown, day: string): string {
+function failedDayText(reason: unknown, day: string, askedAtMs: number): string {
   if (!wasLogged(reason)) {
     logger.warn('SPC storm reports unavailable; day omitted', {
       service: 'SPC',
       errorClass: reason instanceof Error ? reason.name : typeof reason,
     });
   }
-  return `Storm reports could not be retrieved for ${day}.\n`;
+  return `Storm reports could not be retrieved for ${day}.${openDaySentence(day, askedAtMs)}\n`;
 }
 
 /** The lines under a day's heading. `emptyScope` limits the sentence that nothing was reported nearby. */
@@ -150,7 +156,7 @@ function dayText(result: StormReportDayResult, day: string, emptyScope: string, 
   const { file } = result;
   if (file.trimmed) {
     // No report of such a file is kept, so nothing below may speak for it (G8).
-    return `*The SPC file for ${day} held more than ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} reports, so none of them is listed. This does not mean that there were no reports.*\n`;
+    return `*The SPC file for ${day} held more than ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} reports, so none of them is listed. This does not mean that there were no reports.${openDaySentence(day, askedAtMs)}*\n`;
   }
   let out = '';
   const { listed, remainder } = selectNearbyReports(file, latitude, longitude, prefs);
@@ -188,7 +194,7 @@ function nightBlock(
   context: SectionContext
 ): string {
   const heading = `\n### ${night} (only reports from after midnight local time on ${first})\n`;
-  if (outcome.status === 'rejected') return heading + failedDayText(outcome.reason, night);
+  if (outcome.status === 'rejected') return heading + failedDayText(outcome.reason, night, context.askedAtMs);
   let result = outcome.value;
   if (result.status === 'published') {
     const file = onLocalDates(result.file, night, first, last, context.zone);
@@ -273,7 +279,7 @@ export async function resolveStormReportsSection(
       const day = days[index];
       out += `\n### ${day}\n`;
       if (outcome.status === 'rejected') {
-        out += failedDayText(outcome.reason, day);
+        out += failedDayText(outcome.reason, day, nowMs);
       } else if (outcome.value === null) {
         out += `The SPC report day for ${day} has not started yet; it begins at 12:00 UTC on ${day}.\n`;
       } else {

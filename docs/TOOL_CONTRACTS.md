@@ -387,17 +387,21 @@ table is in `src/utils/wis2Observations.ts`.
 - **NOAA to Open-Meteo**: a note says whether NOAA does not cover the point, or could not give its observations after
   the point resolved. A rate limit, a 5xx or a network failure of NOAA is an error, not a fallback.
 - **The US station line** has the name, the code, the distance and the height, each only when the NWS station list gives it.
-  A report that names another station than the one asked has what it names itself.
+  A report that names another station than the one asked, in either of its two fields, has what it names itself, here
+  and in the note beside a substitute. When its two fields differ, no station is named.
 - **Another US station**: when the nearest one has no usable report, the next is named with distance and elevation. Only
   a report of the last 6 hours with a temperature is used.
-- **METAR**: `stale` from 90 minutes, not used after 6 hours. The usual
-  requests give reports of about the last hour only (measured 2026-12-31). When they give no station, one more request
-  (two at the date line), with `hours=6`, the box of 250 km and no retry, looks for a station that reports less
-  often; the newest report of each counts. The answer says that no station within 250 km has reported in the last 6 hours
-  only when that list was read whole. When it failed, had an unreadable row or had 400 rows, the most the source sends,
-  it says `has a recent report`. A fresh report within 100 km goes before an older one from
-  a nearer station. Absent groups are left out (gusts are in about 14 % of reports, present weather in about 8 %). `10+`
-  keeps its plus sign. A layer with a height and no cover reads `cover not given`.
+- **METAR**: `stale` from 90 minutes, not used after 6 hours. The usual requests give reports of about the last hour
+  only (measured 2026-12-31). When they give no station, one more search, with `hours=6`, the box of 250 km and no
+  retry, looks for a station that reports less often; the newest report of each counts. It is one request, or two
+  halves at the date line. A station that it finds then gets its normal and its records as any station does, with the
+  requests that these need. The answer says that no station within 250 km has reported in the last 6 hours only when
+  that list was read whole. When it failed or had an unreadable row, it says `has a recent report`. When any list had
+  400 rows, the most that the source sends, a station can be missing: no station is called the nearest, and the answer
+  never says that there is none. Of two halves at the date line, one that fails does not cost the report of the other,
+  and the search then counts as not complete. A fresh report within 100 km goes before an older one from a nearer
+  station. Absent groups are left out (gusts are in about 14 % of reports, present weather in about 8 %). `10+` keeps
+  its plus sign. A layer with a height and no cover reads `cover not given`.
 - **NOAA precipitation**: an amount that NWS marks as rejected or questionable is not shown. `trace` is under 0.127 mm.
 - **Fire weather index**: computed from the humidity as printed and the station's unrounded temperature and wind, so it
   is the same in every unit. A missing input is named in one line.
@@ -761,7 +765,8 @@ Historical weather`.
   amounts and no gusts, and one line above them says so and that it does not mean there were none.
 - **SPC preliminary storm reports**: automatic for US points and ranges up to 7 report days, from 2011-10-01, within 25
   mi.
-  - A day that still runs says `so far` and when it ends, also when it has reports or no file yet.
+  - A day that still runs says `so far` and when it ends, also when it has reports or no file yet. When its file failed
+    or was cut, it says only that the day is still in progress and when it ends.
   - A failed or not-published day has its own line. Never an implied all-clear.
   - A report day ends at 12:00 UTC on the next date, so the file of the day before the first date is read too, for the
     reports whose local date is in the range only: 8 files at most. That day has a block of its own only when it has a
@@ -1076,7 +1081,7 @@ In TOOLS.md: `### 10. get_weather_imagery`.
 - **No outlines in view** is stated without a claim about the geography. On a satellite map it goes by what can be seen
   in the finished picture.
 - **Radar times** are in the zone of the place and follow the server's 12-hour or 24-hour setting, because RainViewer
-  gives a number and the server writes the time. The scan time of a satellite and `Generated` stay in UTC.
+  gives a number and the server writes the time. Each frame has the offset of its own time. The scan time of a satellite and `Generated` stay in UTC.
 - **Scan time** is the one that GIBS reports (`layer-time-actual`). Several servers can disagree, so the same link can
   later show another scan. A map of tiles from several scans names the earliest and the latest.
 - **Size**: radar maps 30 to 97 KB, GOES about 530 KB, Himawari 260 to 460 KB, as PNG. Finished satellite maps are kept
