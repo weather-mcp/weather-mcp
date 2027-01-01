@@ -398,9 +398,29 @@ function ceilingText(group: TafGroup): string | undefined {
   return group.cloudsStated ? 'no ceiling' : undefined;
 }
 
+/** `towering cumulus (SCT, 2,000 ft)`: storm clouds count at any cover, so they stand beside `no ceiling` too. */
+function stormCloudText(group: TafGroup): string | undefined {
+  const layers = (group.stormClouds ?? []).map(({ type, cover, baseFt }) => {
+    const notes = [singleLineText(cover), baseFt === undefined ? 'height not stated' : formatFeet(baseFt)];
+    return `${type === 'CB' ? 'cumulonimbus' : 'towering cumulus'} (${notes.filter(note => note !== undefined).join(', ')})`;
+  });
+  return layers.length > 0 ? layers.join(', ') : undefined;
+}
+
+function windShearText(group: TafGroup): string | undefined {
+  const shear = group.windShear;
+  if (shear === undefined) {
+    return undefined;
+  }
+  const wind = shear.speedKt === undefined
+    ? undefined
+    : windText({ ...group, windSpeedKt: shear.speedKt, windDirection: shear.direction, gustKt: undefined });
+  return `low-level wind shear at ${formatHeightFt(shear.heightFt)}${wind === undefined ? '' : ` (${wind})`}`;
+}
+
 function groupBullet(group: TafGroup): string {
   const window = formatZuluRange(group.fromMs, group.toMs) ?? 'time window not stated';
-  const parts = [windText(group), visibilityText(group), ceilingText(group)];
+  const parts = [windText(group), windShearText(group), visibilityText(group), ceilingText(group), stormCloudText(group)];
   const weather = singleLineText(group.weather);
   if (weather !== undefined) {
     parts.push(`weather ${weather}`);
@@ -465,6 +485,9 @@ function renderTafBody(taf: TafForecast): string[] {
     for (const group of decoded.groups) {
       lines.push(groupBullet(group));
     }
+  }
+  if (decoded.groups.length > 0 && decoded.isWeatherLeftOut) {
+    lines.push('', '*The decoded lines may leave out some weather of this forecast, because part of it could not be read with certainty. The raw TAF above is complete.*');
   }
   if (decoded.truncated) {
     lines.push('', `*Only the first ${MAX_TAF_GROUPS} forecast groups are decoded. The raw TAF above is complete.*`);

@@ -1194,6 +1194,9 @@ In TOOLS.md: `### 10. get_weather_imagery`.
 - **Satellite by longitude**: GOES-East (75.2°W), GOES-West (137.2°W) or Himawari-9 (140.7°E), whichever is nearest. The
   limits are 106.2°W, 178.25°W and 32.75°E. A point on a limit goes to the first of the pair; 180 and -180 go to
   Himawari-9.
+- **Out of view**: a place more than 82° of arc from the point below its satellite gets one sentence, no link and no tile
+  request (`isInSatelliteView`). The geometric edge is acos(6378.137 / 42164) = 81.3°; the margin keeps every picture
+  that shows the place. The sentence says nothing about the weather. The Worldview link stays: it has polar satellites too.
 - **Radar map**: base map, outlines (GIBS `Reference_Features`), radar, marker. Beyond 85.05° latitude the marker is at
   the edge and the text says that the place is not on the map.
 - **Satellite map**: zoom 5, outlines and marker, no base map, so what the satellite does not see is black. Himawari's
@@ -1216,6 +1219,7 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
   minutes from any watched tile (by the strike's own time and by its arrival on the monotonic clock), a safe level reads
   ⚪ UNKNOWN (NO RECENT DATA), never SAFE.
 - ELEVATED and above, the first 30 minutes, and outages do not change by that rule.
+- The sentence that saved locations are pre-warmed goes when `WEATHER_LIGHTNING_PREWARM` turns that off.
 - When only a part of the window was watched, the strike rate is that of the watched minutes. It feeds `Active
   Thunderstorm` only, never the level.
 - **The strike buffer** holds only strikes with finite, in-range coordinates and a time no later than ingest plus 5
@@ -1541,6 +1545,9 @@ elsewhere. The `source` override never falls back.
   `WEATHER_DEFAULT_LOCATION` is never geocoded instead. `get_saved_location` names it. The alternate-name scan and the
   lightning pre-warm skip it.
 - On a write, `save_location` with location details replaces it, and a metadata-only save over it is refused.
+- A key with a capital letter or an outer space is matched by no call (`isAddressableAlias`), though an alternate name can lead a
+  weather tool to the place. The list says so, and the
+  "not found" errors name it apart from the available ones (`storedAliasesText`). It is never changed or dropped.
 - A malformed field of an entry is named by the renderers and the entry is never dropped. The resolver refuses only a
   bad coordinate.
 - A malformed stored field is not carried forward. A save reads stored optional fields through `readStoredMetadata`; a
@@ -1597,8 +1604,24 @@ The summary does not reach it.
 - **The area test** for G-AIRMET coverage is wide on purpose: Juneau, San Juan, Toronto and Mexico City are inside it,
   so their "none" is conditional.
 - **TAF**: the nearest airport is searched in boxes of 0.5°, 2° and 5°. 40 decoded groups at most, read from the fields
-  by name. A weather token that is not a word of the raw text is dropped. A group with no cloud list says nothing about
-  a ceiling.
+  by name. AWC sends a mixed weather group in parts (`-SNRA` as `-SN -RA`) and can invent one (`GR` from the `GRID` of a
+  remark). So the raw text is read into its groups first, up to its first `=`, remark or note on
+  amendments (`AMD …`, `LAST …`), and the weather of a line comes from
+  the one raw group with the same change, chance and times. That needs a certain forecast (`certainWeather`): station, issue
+  time and period in the header, a text that is read in full, one row for each raw group and no other row, no row skipped or
+  behind the limit of 40, and change, chance and times of their own type. Else, and where two groups are alike, a line has
+  the words of AWC that stand whole in the body. Station, issue time and what follows such an ending are never weather, nor is
+  a field that is no text. A change that is no text reads `change type not stated`.
+  Wind shear (`wshearHgt`, `wshearDir`, `wshearSpd`) and layers of type `TCU` or `CB` are named in the line of
+  their group, also beside `no ceiling`; only a known cover code is printed. A group with no cloud list, with a cover that is not
+  known, or with a vertical visibility that cannot be read, never says `no ceiling`.
+- **Weather in force (TAF)**: a BECMG that states no weather does not end it. AWC carries the words of the last initial, FM
+  or BECMG group into its row (80 of 80 such rows with weather, in 907 bulletins of 2027-01-01), and the line has them in the
+  raw form of that group. When AWC carries anything else, the forecast is not certain. AWC sends `NSW` for CAVOK, and it is
+  shown. Into FM, TEMPO and PROB nothing is carried; INTER did not occur and is treated as TEMPO.
+- **Weather left out (TAF)**: when a word of AWC is dropped in a forecast that is not certain, or a weather word of the body
+  stands in fewer lines than groups, one line says that the decoded lines may leave out some weather. No other forecast has it.
+  The `GR` that AWC makes of `GRID` does not count.
 - **PIREPs**: one with no usable time or place, or over 5 minutes ahead, is left out and counted. At 400 reports, the
   feed's maximum, a line says that older ones can be missing.
 - **Cache**: TAF and METAR 10 minutes, station details 24 hours, hazard feeds and PIREPs 5 minutes, the feeds whole for
@@ -1665,7 +1688,8 @@ In TOOLS.md: `### 20. get_agricultural_weather`. `full` and `all` presets (alias
 - `crop`: corn and soybean base 10 °C capped at 30 °C (modified method); wheat 0 °C; cotton 15.6 °C; none 10 °C.
   Disclosed as project heuristics. `base_temperature` replaces the crop, with no cap, −20 to 40 °C.
 - `start_date` (UTC today − 366 to + 1, checked before any request) adds a season-to-date GDD total from the Open-Meteo
-  archive through the day before the forecast's first date, or the forecast days only when it is not before that date. A
+  archive through the day before the forecast's first date, or the forecast days only when it is not before that date. The
+  projection names the last day used and counts the days before it with no value. A
   failed season part is one fixed line, never `isError`.
 - A grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables.
 - It takes `units`, `temperature_unit` and `precipitation_unit` only. Another unit option is ignored.

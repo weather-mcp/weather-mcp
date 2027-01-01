@@ -392,63 +392,66 @@ function formatOpenMeteoMarineConditions(
   }
 
   // Wave Height Summary
-  output += `## 🌊 Wave Conditions\n\n`;
+  let waves = '';
 
   if (current.wave_height != null) {
     const waveCategory = getWaveHeightCategory(current.wave_height);
-    output += `**Significant Wave Height:** ${formatWaveHeight(current.wave_height)}`;
-    output += ` (${waveCategory.description})\n`;
+    waves += `**Significant Wave Height:** ${formatWaveHeight(current.wave_height)}`;
+    waves += ` (${waveCategory.description})\n`;
   }
 
   if (current.wave_direction != null) {
-    output += `**Wave Direction:** ${formatDirection(current.wave_direction)}\n`;
+    waves += `**Wave Direction:** ${formatDirection(current.wave_direction)}\n`;
   }
 
   if (current.wave_period != null) {
-    output += `**Wave Period:** ${formatWavePeriod(current.wave_period)}\n`;
+    waves += `**Wave Period:** ${formatWavePeriod(current.wave_period)}\n`;
   }
 
-  output += `\n`;
+  if (waves !== '') waves += `\n`;
 
   // Wind Waves (locally generated)
   if (current.wind_wave_height != null && current.wind_wave_height > 0) {
-    output += `### Wind Waves\n\n`;
-    output += `**Height:** ${formatWaveHeight(current.wind_wave_height)}\n`;
+    waves += `### Wind Waves\n\n`;
+    waves += `**Height:** ${formatWaveHeight(current.wind_wave_height)}\n`;
 
     if (current.wind_wave_direction != null) {
-      output += `**Direction:** ${formatDirection(current.wind_wave_direction)}\n`;
+      waves += `**Direction:** ${formatDirection(current.wind_wave_direction)}\n`;
     }
 
     if (current.wind_wave_period != null) {
-      output += `**Period:** ${formatWavePeriod(current.wind_wave_period)}\n`;
+      waves += `**Period:** ${formatWavePeriod(current.wind_wave_period)}\n`;
     }
 
     if (current.wind_wave_peak_period != null) {
-      output += `**Peak Period:** ${formatWavePeriod(current.wind_wave_peak_period)}\n`;
+      waves += `**Peak Period:** ${formatWavePeriod(current.wind_wave_peak_period)}\n`;
     }
 
-    output += `\n`;
+    waves += `\n`;
   }
 
   // Swell Waves (propagated from distant storms)
   if (current.swell_wave_height != null && current.swell_wave_height > 0) {
-    output += `### Swell\n\n`;
-    output += `**Height:** ${formatWaveHeight(current.swell_wave_height)}\n`;
+    waves += `### Swell\n\n`;
+    waves += `**Height:** ${formatWaveHeight(current.swell_wave_height)}\n`;
 
     if (current.swell_wave_direction != null) {
-      output += `**Direction:** ${formatDirection(current.swell_wave_direction)}\n`;
+      waves += `**Direction:** ${formatDirection(current.swell_wave_direction)}\n`;
     }
 
     if (current.swell_wave_period != null) {
-      output += `**Period:** ${formatWavePeriod(current.swell_wave_period)}\n`;
+      waves += `**Period:** ${formatWavePeriod(current.swell_wave_period)}\n`;
     }
 
     if (current.swell_wave_peak_period != null) {
-      output += `**Peak Period:** ${formatWavePeriod(current.swell_wave_peak_period)}\n`;
+      waves += `**Peak Period:** ${formatWavePeriod(current.swell_wave_peak_period)}\n`;
     }
 
-    output += `\n`;
+    waves += `\n`;
   }
+
+  // No heading with nothing below it, where the model has no cell.
+  output += waves === '' ? '' : `## 🌊 Wave Conditions\n\n${waves}`;
 
   // Ocean Currents. The request sets no unit, so the speed is read by the unit in the answer.
   const currentVelocity = formatCurrentVelocity(

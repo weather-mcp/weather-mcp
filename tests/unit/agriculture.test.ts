@@ -619,6 +619,21 @@ describe('formatAgriculturalReport copy', () => {
     expect(ok).toContain('**Projected through Dec 13, 2026:**');
   });
 
+  it.each([
+    [[6], 'Dec 12:** 109 °F-days.'],
+    [[2, 6], 'Dec 12:** 100 °F-days, without 1 forecast day that has no value.'],
+    [[1, 2], 'Dec 13:** 100 °F-days, without 2 forecast days that have no value.']
+  ])('the projection ends on the last day used, with the days %j null', (empty, expected) => {
+    const nulled = forecast(b => {
+      const d = section(b, 'daily');
+      for (const i of empty) (d.temperature_2m_max as (number | null)[])[i] = null;
+    });
+    const text = report({ forecast: nulled, crop: 'corn', season: {
+      kind: 'ok', startDate: '2026-11-01', endDate: '2026-12-06', result: { cooling: 100 / 1.8 - 25, usedDays: 36, totalDays: 36 }
+    } as AgriculturalReportInput['season'] });
+    expect(text).toContain(`**Projected through ${expected}`);
+  });
+
   it('a forecast-only season names its null days and says not available when none is usable (diff-review DR-2)', () => {
     const nulled = forecast(b => {
       const d = section(b, 'daily');

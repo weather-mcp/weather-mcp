@@ -2530,7 +2530,8 @@ function formatGaugeDetails(
 
       // The reading relative to the action level, of the kind that NOAA sends first: a stage over the action stage,
       // a flow over the action flow, never one over the other. A sentinel action level yields no line rather than
-      // `NaN%`, and neither does one at or below 0, which no percentage can be taken of.
+      // `NaN%`, and neither does one at or below 0, which no percentage can be taken of. Nor does a stage below 0: the
+      // zero of a gauge is a chosen height, not the river bed.
       if (observed?.first === 'flow') {
         const actionFlow = flowThresholdCfs(gauge.flood, 'action');
         if (observed.flowKcfs !== undefined && actionFlow !== undefined) {
@@ -2540,7 +2541,7 @@ function formatGaugeDetails(
       } else if (observed?.first === 'stage') {
         const actionStage = publishedThreshold(cat, 'action', 'stage');
         const unitKnown = !isFlowFirst || stageThresholdsInFeet(gauge.flood);
-        if (observed.stageFt !== undefined && actionStage !== undefined && actionStage > 0 && unitKnown) {
+        if (observed.stageFt !== undefined && observed.stageFt >= 0 && actionStage !== undefined && actionStage > 0 && unitKnown) {
           const pctToAction = stagePercentText(observed.stageFt, actionStage);
           output += `**${readingName('stage')} ${pctToAction} of action stage**\n\n`;
         }

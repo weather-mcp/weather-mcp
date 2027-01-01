@@ -505,7 +505,7 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
     console.log(`\n=== Live satellite composite: Tokyo (Himawari-9) === encoded PNG bytes: ${bytes}`);
   });
 
-  it('satellite composite at Cape Town (off every disk): the no-coverage note and no image', async (ctx) => {
+  it('satellite composite at Cape Town (off every disk): says so and gives no image', async () => {
     const result = await handleGetWeatherImagery(
       { latitude: -33.9249, longitude: 18.4241, type: 'satellite', composite: true },
       UNUSED as LocationStore,
@@ -515,14 +515,11 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
 
     expect(result.content.find((block) => block.type === 'image')).toBeUndefined();
 
-    if (!text.endsWith(
-      '\n*No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*\n'
-    )) {
-      skipOnClassifiedCompositeFailure(ctx, 'satellite composite (Cape Town)', warnSpy, text);
-    }
-
+    expect(text.split('No satellite that this tool uses can see this place')).toHaveLength(2);
+    expect(text).toContain('worldview.earthdata.nasa.gov');
+    expect(text).not.toContain('No geostationary satellite coverage at this location');
     expect(result.content).toHaveLength(1);
     expect(warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN)).toHaveLength(0);
-    console.log('\n=== Live satellite composite: Cape Town === no-coverage note');
+    console.log('\n=== Live satellite composite: Cape Town === out of view');
   });
 });

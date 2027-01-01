@@ -12,7 +12,7 @@ import {
   ImageryContentBlock
 } from '../types/imagery.js';
 import { rainViewerService } from '../services/rainviewer.js';
-import { gibsService, satelliteFor, SATELLITE_LAYERS, SATELLITE_TILE_ZOOM, type GibsSatellite } from '../services/gibs.js';
+import { gibsService, satelliteFor, isInSatelliteView, SATELLITE_LAYERS, SATELLITE_TILE_ZOOM, type GibsSatellite } from '../services/gibs.js';
 import { basemapService, type OutlineDropCause } from '../services/basemap.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -136,6 +136,10 @@ const COMPOSITE_UNAVAILABLE_NOTE =
  */
 const SATELLITE_NO_COVERAGE_NOTE =
   '\n*No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*\n';
+
+/** In place of the link to a tile that can only be blank. */
+const SATELLITE_OUT_OF_VIEW =
+  'No satellite that this tool uses can see this place: it is beyond the edge of the Earth in their pictures. They cover the Americas, the eastern Pacific, East Asia, Australia and the western Pacific. This says nothing about the weather here.';
 
 /** Where the marker stands: beyond the map projection it is at the map's edge, not at the place. */
 function markerPlaceText(latitude: number): string {
@@ -441,6 +445,9 @@ async function renderSatelliteComposite(
   latitude: number,
   longitude: number
 ): Promise<SatelliteCompositeResult> {
+  if (!isInSatelliteView(latitude, longitude)) {
+    return { kind: 'no-coverage' };
+  }
   const z = SATELLITE_TILE_ZOOM - 1;
   const satellite = satelliteFor(longitude);
   const layer = SATELLITE_LAYERS[satellite];
@@ -620,7 +627,8 @@ export async function handleGetWeatherImagery(
       if (outcome.ok) {
         const rendered = outcome.rendered;
         if (rendered.kind === 'no-coverage') {
-          formatted += SATELLITE_NO_COVERAGE_NOTE;
+          // Out of view, the text says so already.
+          formatted += answer.noFrameReason === undefined ? SATELLITE_NO_COVERAGE_NOTE : '';
         } else {
           formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime, resolved.latitude);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
@@ -720,6 +728,19 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
       // AHI clean infrared (East Asia, Australia, western Pacific) via NASA GIBS.
       // Satellite returns the latest snapshot only (no animation — GIBS sub-daily
       // timestamps are irregular; use type="radar" for animated loops).
+      if (!isInSatelliteView(latitude, longitude)) {
+        return {
+          type,
+          location: { latitude, longitude },
+          coverage: 'None for this place',
+          source: 'NASA GIBS (GOES-East, GOES-West, Himawari-9)',
+          animated: false,
+          frames: [],
+          noFrameReason: SATELLITE_OUT_OF_VIEW,
+          generatedAt: new Date()
+        };
+      }
+
       const frames = gibsService.getSatelliteImagery(latitude, longitude);
 
       if (satelliteFor(longitude) === 'Himawari-9') {
@@ -865,7 +886,7 @@ export function formatWeatherImageryResponse(
   } else {
     lines.push('## ⚠️ No Imagery Available');
     lines.push('');
-    lines.push('No imagery data is currently available for this location and time.');
+    lines.push(response.noFrameReason ?? 'No imagery data is currently available for this location and time.');
     lines.push('');
   }
 

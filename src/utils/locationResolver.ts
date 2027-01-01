@@ -5,7 +5,7 @@
 import { LocationStore, LocationStoreUnreadableError } from '../services/locationStore.js';
 import { GeocodingService, GeocodingServiceUnavailableError } from '../services/geocoding.js';
 import { validateLatitude, validateLongitude, quoteCallerValue } from './validation.js';
-import { isSavedLocationEntry, readStoredMetadata } from './savedLocationShape.js';
+import { isSavedLocationEntry, readStoredMetadata, storedAliasesText } from './savedLocationShape.js';
 import { Cache } from './cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { getDefaultLocation } from '../config/defaultLocation.js';
@@ -435,7 +435,7 @@ export function resolveLocation(
       throw new CallerInputError(
         `Saved location "${quoteCallerValue(locationName)}" not found.\n\n` +
         (available.length > 0
-          ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+          ? storedAliasesText(available, quoteCallerValue)
           : `No saved locations yet.${toolText(' Use save_location to create one.')}`) +
         toolText('\n\nUse list_saved_locations to see all saved locations.')
       );

@@ -430,9 +430,19 @@ describe('a reading just under the action level', () => {
     // Prints as 9.00 ft and counts as ACTION, so it stays 100%.
     [8.996, '**Current stage is 100% of action stage**'],
     [9.03, '**Current stage is 100% of action stage**'],
-    [-0.02, '**Current stage is 0% of action stage**']
+    [0, '**Current stage is 0% of action stage**']
   ])('stage %s ft', async (stage, expected) => {
     expect(await line(status(stage, 'ft', -999, 'kcfs'))).toBe(expected);
+  });
+
+  // The zero of a gauge is a chosen height: St. Louis read `-24% of action stage` at -2.65 ft.
+  it.each([[-0.02], [-2.65]])('stage %s ft has no percentage and keeps its flood status', async stage => {
+    const observed = status(stage, 'ft', -999, 'kcfs');
+    expect(await line(observed)).toBeUndefined();
+    const block = await gaugeBlock(made(observed, undefined, { categories: { action: { stage: 9 } } }));
+    expect(block).toContain(`**River Stage:** ${stage.toFixed(2)} ft`);
+    expect(block).toContain('**Flood Category:**');
+    expect(section(block, 'Flood Stages')).toContain('**Action Stage:** 9.0 ft');
   });
 
   it('a flow', async () => {

@@ -16,7 +16,9 @@ import {
   formatLimitViolation,
   isSavedLocationEntry,
   readStoredMetadata,
-  type LimitViolation
+  type LimitViolation,
+  isAddressableAlias,
+  storedAliasesText
 } from '../utils/savedLocationShape.js';
 import { isRemoteCaller } from '../utils/callerAudience.js';
 import { formatNamedDate, formatNamedDateTime } from '../utils/timezone.js';
@@ -57,6 +59,10 @@ interface RemoveLocationArgs {
  */
 const REMOTE_REPAIR_REMEDY = "ask the server's operator to repair the saved-locations file";
 const REMOTE_REPAIR_SENTENCE = "Ask the server's operator to repair the saved-locations file.";
+
+/** What a stored name that no call matches means, for a whole entry and a damaged one alike. */
+const UNMATCHED_NAME = 'No call matches this name itself, because it has a capital letter or a space at an end. ' +
+  'Weather tools look through the alternate names too.';
 
 /**
  * The `*Storage location: <path>*` footer. The machine's owner reads where the
@@ -102,16 +108,6 @@ const UNSAFE_TEXT_CHAR = new RegExp(`[${UNSAFE_TEXT_CHAR_CLASS}]`);
  */
 function isPlainAlias(alias: string): boolean {
   return !/[`"\\]/.test(alias) && !UNSAFE_TEXT_CHAR.test(alias);
-}
-
-/**
- * A stored key is addressable when a tool call can name it: every tool lowercases and trims its
- * alias argument before the lookup, so only a key that survives that unchanged is the one the call
- * reaches. A hand-edited `Home` or `A`B` is not: a call naming it reaches `home` or `a`b`, a
- * different record or none. A runnable call is rendered for an addressable key only.
- */
-function isAddressableAlias(alias: string): boolean {
-  return alias === alias.toLowerCase().trim();
 }
 
 /**
@@ -696,8 +692,12 @@ export async function handleListSavedLocations(
       if (!isAddressableAlias(alias)) {
         // A call naming this key would reach a different record (or none), so none is offered.
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
-          `Its name cannot be given in a tool call, so ` +
-          (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`);
+          (['entry', 'latitude', 'longitude'].includes(defect.field)
+            ? `No tool call can use this entry, so ` +
+              (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`)
+            // The position can be good, and then a weather tool finds the place by an alternate name.
+            : `${UNMATCHED_NAME} ` +
+              (isRemoteCaller() ? `${REMOTE_REPAIR_SENTENCE}\n\n` : `Repair or remove it in the file below.\n\n`));
       } else if (!namesOnlyTools('remove_saved_location')) {
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
           (isRemoteCaller() ? `${REMOTE_REPAIR_SENTENCE}\n\n` : `Repair it in the file below.\n\n`);
@@ -712,6 +712,13 @@ export async function handleListSavedLocations(
           `${fenceRawText(`remove_saved_location(alias=${aliasLiteral(alias)})`)}\n\n`;
       }
       continue;
+    }
+
+    if (!isAddressableAlias(alias)) {
+      output += `⚠️ ${UNMATCHED_NAME} ` +
+        (isRemoteCaller()
+          ? `Save the place again under a new name in small letters, or ${REMOTE_REPAIR_REMEDY}.\n\n`
+          : `Save the place again under a new name in small letters, or change the name in the file below.\n\n`);
     }
 
     output += `**Name:** ${escapeMarkdown(location.name)}\n`;
@@ -798,7 +805,7 @@ export async function handleGetSavedLocation(
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+        ? storedAliasesText(available, quoteCallerValue)
         : `No saved locations yet.${toolText(' Use save_location to create one.')}`) +
       toolText('\n\nUse list_saved_locations to see all saved locations.')
     );
@@ -903,7 +910,7 @@ export async function handleRemoveSavedLocation(
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+        ? storedAliasesText(available, quoteCallerValue)
         : 'No saved locations.')
     );
   }
