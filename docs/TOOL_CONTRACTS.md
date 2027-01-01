@@ -1197,10 +1197,13 @@ In TOOLS.md: `### 11. get_lightning_activity`. Live strikes from Blitzortung.org
     that no strike was seen.
   - The advice to look at the sky is the first recommendation.
   - From 15 minutes on, SAFE (LIMITED DATA) stands until the window is covered, or until the rule above applies.
-- **No clock makes the watch longer.** Watched time is the shorter of wall and monotonic time since the acceptance of
-  each tile. When the wall clock gains more than a minute on the monotonic one (on Linux a sleep of the computer, on
-  every system a clock set forward), coverage starts again when the server notices it, and the text says so. Time lost
-  in this way never turns NO RECENT DATA into SAFE. A clock that stays set back gives 0 minutes until it has caught up.
+- **Watched time is monotonic time**, from one sample of both clocks at the end of the collection. The wall clock gives
+  the printed times and the age of strikes. No clock makes the watch longer.
+  - When the wall clock has moved by over 60 seconds against the monotonic one since the first look or the last restart,
+    either way, the computer slept (Linux) or its clock was changed. Coverage starts again when the server notices it:
+    strikes of that time may not have come, or were refused or deleted by their time. Small steps add up.
+  - The text says so, also beside a reconnect or a full buffer.
+  - The 30 silent minutes go on over a sleep, a changed clock and a full buffer, by the clock that gives the longer silence.
 - The sentence that saved locations are pre-warmed goes when `WEATHER_LIGHTNING_PREWARM` turns that off.
 - When only a part of the window was watched, the strike rate is that of the watched minutes. It feeds `Active
   Thunderstorm` only, never the level.

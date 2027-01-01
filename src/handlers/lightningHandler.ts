@@ -13,7 +13,7 @@ import {
   LightningSafetyLevel
 } from '../types/lightning.js';
 import { blitzortungService } from '../services/blitzortung.js';
-import type { CoverageStartBound } from '../services/blitzortung.js';
+import type { ClockSample, CoverageStartBound } from '../services/blitzortung.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -226,6 +226,10 @@ const JUST_STARTED_MINUTES = 15;
 /** The heading, after `Safety Status: `, in those first minutes. */
 const JUST_STARTED_HEADING = { icon: '⚪', status: 'UNKNOWN (JUST STARTED WATCHING)' };
 
+/** Why coverage restarted: the server saw the two clocks move apart. */
+const CLOCK_GAP_REASON =
+  'the computer that runs this server slept, or its clock was changed. Strikes of that time may be missing';
+
 /**
  * An active storm: a strike in the last 10 minutes, or a high strike rate. It runs on the level's
  * strikes and again on the caller's, so both runs take one moment, `nowMs`, and never the clock.
@@ -389,7 +393,9 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     lookbackMinutes
   );
 
+  // The one sample of both clocks that every time and duration in this answer is counted from
   const now = new Date();
+  const sample: ClockSample = { at: now.getTime(), mono: performance.now() };
   const searchStart = new Date(now.getTime() - timeWindow * 60 * 1000);
 
   // The caller's part of those strikes. Each limit is tested only where the level's is wider, so a
@@ -410,7 +416,7 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // Which bound decided the start: a reconnect inside the window, or a full strike buffer, shortens
   // coverage for a reason that is neither a cold start nor an outage, and the render names it.
   const coverageBound: CoverageStartBound = {};
-  const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, safetyRadius, coverageBound);
+  const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, safetyRadius, coverageBound, sample);
 
   // Assess safety. The higher of the two rates, so the look-back can never thin out a storm that
   // the request alone would call active. The rate decides only whether the storm is active, never the level. Over the
@@ -455,9 +461,9 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       displayValue((now.getTime() - watchedFrom.getTime()) / (1000 * 60), 1) < JUST_STARTED_MINUTES);
   // A connection that brings no usable strike from anywhere cannot tell a quiet sky from a silent feed.
   // Judged only after the look-back of the level was watched, and it takes nothing from a level above
-  // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off. Time that the clocks took
-  // from the coverage counts here, or a sleep or a changed clock would turn this answer into `safe`.
-  const silenceFrom = coverageBound.wallStart ?? coverageStart;
+  // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off. Silence goes on over a
+  // sleep or a changed clock, which start the coverage again, or they would turn this answer into `safe`.
+  const silenceFrom = coverageBound.silenceFrom ?? coverageStart;
   const noRecentStrike = !feedUnavailable && !justStarted && safety.level === 'safe' && silenceFrom !== null &&
     (now.getTime() - silenceFrom.getTime()) / (1000 * 60) >= SAFETY_LOOKBACK_MINUTES
     ? coverageBound.noRecentStrike
@@ -476,7 +482,7 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     ...(lookbackMinutes > timeWindow ? { lookbackMinutes } : {}),
     ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
     ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {}),
-    ...(coverageBound.boundedBy === 'clock' ? { clockBounded: true } : {}),
+    ...(coverageBound.clockGap === true ? { clockBounded: true } : {}),
     ...(noRecentStrike !== undefined ? { noRecentStrike } : {}),
     ...(justStarted ? { justStarted } : {})
   };
@@ -623,6 +629,7 @@ export function formatLightningActivityResponse(
   const coverageRestartedAt = response.coverage.monitoringSince;
   const reconnected = response.coverage.reconnectBounded === true && coverageRestartedAt !== null;
   const bufferLimited = response.coverage.bufferBounded === true;
+  const clockRestarted = response.coverage.clockBounded === true && coverageRestartedAt !== null;
   // The level is tested here too: only `safe` gives way, whatever the field says.
   const noRecentStrike = response.safety.level === 'safe' ? response.coverage.noRecentStrike : undefined;
   const statusSuffix = limitedData && response.safety.level === 'safe' ? ' (LIMITED DATA)' : '';
@@ -672,7 +679,7 @@ export function formatLightningActivityResponse(
     // A window shortened by the full strike buffer names the limit for the same reason.
     // The same reading as `startLightningPrewarm`: only a clear "off" turns it off.
     const prewarmIsOff = parseEnvBoolean(process.env.WEATHER_LIGHTNING_PREWARM) === false;
-    const coverageReason =
+    const ownReason =
       reconnected
         ? 'the connection to the live Blitzortung.org lightning feed dropped and was ' +
           're-established. Strikes during the gap were not received and cannot be backfilled, ' +
@@ -682,14 +689,17 @@ export function formatLightningActivityResponse(
         ? `the server keeps at most ${new Intl.NumberFormat('en-US').format(STRIKE_BUFFER_MAX_STRIKES)} strikes ` +
           'for all the areas it watches. That limit was reached, and the oldest strikes were removed, ' +
           'so coverage of this area starts after the newest strike that was removed.'
-        : response.coverage.clockBounded === true && coverageRestartedAt !== null
-        ? 'the computer that runs this server slept, or its clock was set forward. Strikes of that time may be ' +
-          `missing, so coverage of this area restarts at ${coverageRestartedAt.toISOString()}, when the server ` +
-          'noticed it, and builds over the following minutes.'
+        : clockRestarted
+        ? `${CLOCK_GAP_REASON}, so coverage of this area restarts at ${coverageRestartedAt?.toISOString()}, when the ` +
+          'server noticed it, and builds over the following minutes.'
         : 'lightning is monitored via a live feed that only begins buffering strikes once ' +
           'an area is first queried, so a location’s first lookup starts near zero coverage and ' +
           `builds over the following minutes. ${prewarmIsOff ? '' : 'Saved locations are pre-warmed at startup. '}Historical ` +
           'strikes cannot be backfilled.';
+    // Beside a reconnect or a full buffer the clock is a second cause
+    const coverageReason = clockRestarted && (reconnected || bufferLimited)
+      ? `${ownReason} Also, ${CLOCK_GAP_REASON}.`
+      : ownReason;
     // An outage selector above both existing variants, not a replacement for either: the two
     // states have different causes and different remedies, and telling someone to re-check in a
     // few minutes is advice that cannot work while the feed is down.

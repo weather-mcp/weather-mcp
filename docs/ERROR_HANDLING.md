@@ -2048,9 +2048,9 @@ set). It is normal for the first question about a place, and for a saved place j
 the sky, ask again in some minutes, and consult official weather services before a safety decision. A reconnect or a
 full buffer in these minutes does not end it. A strike within 50 km gives ELEVATED, HIGH or EXTREME at once.
 
-In an area watched for longer, a report can say that **the computer that runs this server slept, or its clock was set
-forward**. Strikes of that time may be missing, so coverage starts again when the server notices it. If you see this
-often and the computer does not sleep, check its clock (NTP).
+A report can also say that **the computer that runs this server slept, or its clock was changed**. Strikes of that time
+may be missing, so coverage starts again when the server notices it. It takes a change of over a minute, in one step or
+several. If you see this often and the computer does not sleep, check its clock (NTP).
 
 #### No recent lightning data
 

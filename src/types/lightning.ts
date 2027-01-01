@@ -88,7 +88,7 @@ export interface LightningMonitoringCoverage {
   lookbackMinutes?: number;     // The look-back, set only when it is more than the requested window
   reconnectBounded?: boolean;   // True when coverage restarts at a feed reconnect inside the look-back
   bufferBounded?: boolean;      // True when coverage starts after a strike the full buffer removed
-  clockBounded?: boolean;       // True when coverage restarts after a sleep of the computer or a clock set forward
+  clockBounded?: boolean;       // True when a sleep of the computer or a changed clock restarted coverage, also together with one of the two above
   // Set only at the level `safe`, after 30 watched minutes with no usable strike of the last 30 minutes
   // from any watched area. `refused`: messages came, and none could be used.
   noRecentStrike?: 'silent' | 'refused';

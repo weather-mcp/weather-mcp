@@ -48,8 +48,9 @@ async function arrange() {
   const summary = (at: number) => answerAt(at, () => handleGetWeatherSummary(
     { ...SEATTLE, include: ['lightning'] }, {} as never, {} as never, {} as never, {} as never, {} as never
   ));
-  const send = (place: { lat: number; lon: number }): void => {
-    client.emit('message', 'topic', Buffer.from(JSON.stringify({ ...place, time: Date.now() })));
+  /** `ahead`: how far the network's time is ahead of this computer's. */
+  const send = (place: { lat: number; lon: number }, ahead = 0): void => {
+    client.emit('message', 'topic', Buffer.from(JSON.stringify({ ...place, time: Date.now() + ahead })));
   };
   const reconnect = (at: number): void => {
     vi.setSystemTime(at);
@@ -61,7 +62,7 @@ async function arrange() {
     vi.setSystemTime(at);
     for (let i = 0; i <= 10_000; i++) send({ ...NEW_YORK, lon: NEW_YORK.lon + i * 1e-6 });
   };
-  return { service, answer, report, summary, send, reconnect, overflow };
+  return { service, answer, handleGetLightningActivity, report, summary, send, reconnect, overflow };
 }
 
 const headingOf = (text: string): string | undefined => text.split('\n').find(line => line.includes('Safety Status:'));
@@ -264,6 +265,8 @@ describe('the first minutes of watching an area', { timeout: 30_000 }, () => {
   });
 });
 
+const CLOCK_REASON = 'the computer that runs this server slept, or its clock was changed';
+
 /** The `since` and the minutes of the limited-coverage line. */
 function covered(text: string): { minutes: number; since: number } {
   const match = /(?:spans|for) ([\d.]+) of the [a-z]+ \d+ minutes \(since ([^)]+)\)/.exec(text);
@@ -298,18 +301,31 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     expect(covered(text)).toEqual({ minutes: 1, since: T0 + 70 * MINUTE });
   });
 
-  it.each([30_000, 65 * MINUTE])('a clock set forward by %i ms adds no watched time', async ahead => {
+  it.each([
+    { step: 59_999, minutes: 6 }, { step: 60_000, minutes: 6 }, { step: 60_001, minutes: 1 }, { step: 65 * MINUTE, minutes: 1 },
+    { step: -59_999, minutes: 6 }, { step: -60_000, minutes: 6 }, { step: -60_001, minutes: 1 }, { step: -65 * MINUTE, minutes: 1 }
+  ])('a clock changed by $step ms after 5 minutes, and a minute more: $minutes watched', async ({ step, minutes }) => {
     const { report, send } = await arrange();
     await report(T0 + 10_000);
     vi.setSystemTime(T0 + 5 * MINUTE);
-    clocks.setApart(T0 + 5 * MINUTE + ahead);
+    clocks.setApart(T0 + 5 * MINUTE + step);
     send(NEW_YORK);
-    const text = await report(T0 + 6 * MINUTE + ahead);
+    const at = T0 + 6 * MINUTE + step;
+    const text = await report(at);
     expect(headingOf(text)).toBe(JUST_STARTED);
-    // 30 s are no gap: 6 minutes were watched. After 65 minutes the watch starts when that was noticed
-    expect(covered(text)).toEqual(ahead === 30_000
-      ? { minutes: 6, since: T0 + ahead }
-      : { minutes: 1, since: T0 + 5 * MINUTE + ahead });
+    expect(covered(text)).toEqual({ minutes, since: at - minutes * MINUTE });
+    expect(text.includes(CLOCK_REASON)).toBe(minutes === 1);
+  });
+
+  it('steps of 25 seconds add up', async () => {
+    const { report, send } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 90 * MINUTE);
+    for (const expected of [SAFE, SAFE, LIMITED]) {
+      clocks.setApart(Date.now() + 25_000);
+      send(NEW_YORK);
+      expect(headingOf(await report(Date.now() + 10_000))).toBe(expected);
+    }
   });
 
   it('a sleep of 25 minutes is not watched time, and the answer says so', async () => {
@@ -323,7 +339,7 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     expect(headingOf(text)).toBe(LIMITED);
     expect(covered(text)).toEqual({ minutes: 0.2, since: T0 + 116 * MINUTE });
     expect(text).toContain(
-      '*Why: the computer that runs this server slept, or its clock was set forward. Strikes of that time may be ' +
+      '*Why: the computer that runs this server slept, or its clock was changed. Strikes of that time may be ' +
       'missing, so coverage of this area restarts at 2026-06-15T19:56:00.000Z, when the server noticed it, and ' +
       'builds over the following minutes.*'
     );
@@ -358,13 +374,137 @@ describe('a clock that was set, and a computer that slept', { timeout: 30_000 },
     expect(headingOf(await report(T0 + 136 * MINUTE))).toBe(LIMITED);
   });
 
-  it('a clock set back for good says nothing of a time to come', async () => {
-    const { report } = await arrange();
+  it('a clock set back for good: the watch starts again, and goes on', async () => {
+    const { report, send } = await arrange();
     await report(T0 + 10_000);
     vi.setSystemTime(T0 + 70 * MINUTE);
     clocks.setApart(T0 - 65 * MINUTE);
+    send(NEW_YORK);
     const text = await report(T0 - 60 * MINUTE);
+    expect(headingOf(text)).toBe(LIMITED);
+    expect(covered(text)).toEqual({ minutes: 5, since: T0 - 65 * MINUTE });
+    vi.setSystemTime(T0 - 6 * MINUTE);
+    send(NEW_YORK);
+    expect(headingOf(await report(T0 - 5 * MINUTE))).toBe(SAFE);
+  });
+
+  it('a near strike that a slow clock refused is not claimed as watched', async () => {
+    const { report, send } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 55 * MINUTE);
+    send(NEW_YORK);
+    vi.setSystemTime(T0 + 63 * MINUTE);
+    clocks.setApart(T0 + 53 * MINUTE);
+    vi.setSystemTime(T0 + 54 * MINUTE);
+    // The network's time is 10 minutes ahead of this computer now
+    send(north(3), 10 * MINUTE);
+    const text = await report(T0 + 55 * MINUTE);
+    expect(headingOf(text)).toBe(LIMITED);
+    expect(covered(text).minutes).toBe(1);
+  });
+
+  it('a near strike that a fast clock deleted is not claimed as watched', async () => {
+    const { service, report, send } = await arrange();
+    // This clock is 100 minutes ahead of the network's time
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 35 * MINUTE);
+    send(north(3), -100 * MINUTE);
+    vi.setSystemTime(T0 + 62 * MINUTE);
+    (service as unknown as { cleanupBuffer: () => void }).cleanupBuffer();
+    clocks.setApart(T0 - 38 * MINUTE);
+    send(NEW_YORK);
+    const text = await report(T0 - 37 * MINUTE);
+    expect(headingOf(text)).toBe(LIMITED);
+    expect(covered(text).minutes).toBe(1);
+  });
+
+  it.each([-16, 65])('a clock that jumps %i minutes between the collection and the count changes nothing', async step => {
+    const { service, handleGetLightningActivity } = await arrange();
+    const read = service.getCoverageStart.bind(service);
+    vi.spyOn(service, 'getCoverageStart').mockImplementationOnce((...args) => {
+      clocks.setApart(Date.now() + step * MINUTE);
+      return read(...args);
+    });
+    const pending = handleGetLightningActivity(SEATTLE, {} as never, {} as never);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await pending).content[0].text).toBe(COLD_START);
+  });
+
+  it.each([-16, 65])('a clock that jumps %i minutes inside the collection starts the watch again', async step => {
+    const { report, handleGetLightningActivity } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 80 * MINUTE);
+    const pending = handleGetLightningActivity(SEATTLE, {} as never, {} as never);
+    await vi.advanceTimersByTimeAsync(4_000);
+    clocks.setApart(Date.now() + step * MINUTE);
+    await vi.advanceTimersByTimeAsync(6_000);
+    const text = (await pending).content[0].text;
+    expect(headingOf(text)).toBe(NO_RECENT_DATA);
+    expect(covered(text)).toEqual({ minutes: 0, since: Date.now() });
+    expect(text).toContain(`*Generated: ${new Date().toISOString()}*`);
+  });
+
+  it('a clock set back does not end NO RECENT DATA, through both tools', async () => {
+    const { report, summary } = await arrange();
+    await report(T0 + 10_000);
+    expect(headingOf(await report(T0 + 31 * MINUTE))).toBe(NO_RECENT_DATA);
+    clocks.setApart(T0 + 21 * MINUTE);
+    expect(headingOf(await report(Date.now() + 10_000))).toBe(NO_RECENT_DATA);
+    expect(headingOf((await summary(Date.now() + 10_000)).content[0].text)).toBe(NO_RECENT_DATA);
+  });
+
+  it('a clock that stays behind through a reconnect: the first watch goes on, and both reasons stand', async () => {
+    const { report, reconnect } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 2 * MINUTE);
+    clocks.setApart(T0 - 63 * MINUTE);
+    reconnect(Date.now());
+    expect(headingOf(await report(T0 - 51 * MINUTE))).toBe(JUST_STARTED);
+    const text = await report(T0 - 43 * MINUTE);
+    expect(headingOf(text)).toBe(LIMITED);
+    expect(covered(text)).toEqual({ minutes: 20, since: T0 - 63 * MINUTE });
+    expect(text).toContain('feed dropped and was re-established.');
+    expect(text).toContain(`builds over the following minutes. Also, ${CLOCK_REASON}. Strikes of that time may be missing.*`);
+  });
+
+  it.each(['reconnect', 'overflow'] as const)('a sleep that is noticed at a %s: both reasons stand', async cause => {
+    const arranged = await arrange();
+    await arranged.report(T0 + 10_000);
+    vi.setSystemTime(T0 + 10 * MINUTE);
+    clocks.setApart(T0 + 75 * MINUTE);
+    arranged[cause](Date.now());
+    const text = await arranged.report(T0 + 76 * MINUTE);
     expect(headingOf(text)).toBe(JUST_STARTED);
-    expect(covered(text)).toEqual({ minutes: 0, since: T0 - 60 * MINUTE });
+    expect(text).toContain(cause === 'reconnect' ? 'feed dropped and was re-established.' : 'at most 10,000 strikes');
+    expect(text).toContain(`Also, ${CLOCK_REASON}.`);
+  });
+
+  it('a clock set back and partly forward again names the clock, not a first lookup', async () => {
+    const { report } = await arrange();
+    await report(T0 + 10_000);
+    vi.setSystemTime(T0 + 10 * MINUTE);
+    clocks.setApart(T0 - 60 * MINUTE);
+    await report(T0 - 59 * MINUTE);
+    clocks.setApart(T0 - 30 * MINUTE);
+    const text = await report(T0 - 29 * MINUTE);
+    expect(text).toContain(`*Why: ${CLOCK_REASON}.`);
+    expect(text).not.toContain('first lookup');
+  });
+
+  it('a place first watched after the sleep has nothing to do with it', async () => {
+    const { service, report } = await arrange();
+    await service.prewarmLocation(48.85, 2.35, 100);
+    vi.setSystemTime(T0 + 10 * MINUTE);
+    clocks.setApart(T0 + 75 * MINUTE);
+    const text = await report(T0 + 75 * MINUTE + 10_000);
+    expect(text).toContain('first lookup');
+    expect(text).not.toContain(CLOCK_REASON);
+  });
+
+  it('a new connection after a disconnect is a new watch', async () => {
+    const { service, report } = await arrange();
+    await report(T0 + 10_000);
+    await service.disconnect();
+    expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(JUST_STARTED);
   });
 });
