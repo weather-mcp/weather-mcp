@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A measured reading for places in Trentino (Italy), with no key.** The default answer of `get_current_conditions` now ends with the latest temperature and humidity of one nearby station of Meteotrentino, the weather service of the Autonomous Province of Trento, with its distance, elevation and age. A place just outside the province, south of 46° N, can get it too. The values are raw and CC BY 4.0; wind and precipitation are left out, because the service does not say how it sums or averages them.
+- **`get_current_conditions` ends with a measured report in Niue and Tokelau.** Below the model values stands the latest report of Niue's airport, or of Nukunonu in Tokelau: temperature, dew point and wind, with its time. New Zealand's MetService publishes both every hour through the WMO Information System, as for 48 countries before. Tokelau has this one station, so Atafu and Fakaofo get no report.
 
 ### Fixed
 

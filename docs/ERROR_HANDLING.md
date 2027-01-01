@@ -685,7 +685,7 @@ shows, and the server logs one warning with the field names and no place. This
 holds for `get_current_conditions`, `get_weather_summary` and the NOAA
 observations in `get_historical_weather`.
 
-The `## Measured nearby (…)` section for 48 more countries comes from one request to the
+The `## Measured nearby (…)` section for 50 more countries comes from one request to the
 WIS2 Global Replay of Environment and Climate Change Canada. It is left out with no message
 when the request fails, takes more than 5 seconds, or returns an answer that is too large
 or not usable, when the country lookup fails, or when the section is not ready 6 seconds
@@ -695,7 +695,7 @@ cached for 10 minutes, a failed one is not. A failure is logged once as `WIS2 st
 reports request failed`, any other failure in the section as `WIS2 station section
 omitted`. These lines carry no coordinate, station name or URL. After three failed requests
 in a row the source rests for a while, as above. A missing section says nothing about the
-weather. See [Station reports in 48 more countries](TOOLS.md#station-reports-in-48-more-countries).
+weather. See [Station reports in 50 more countries](TOOLS.md#station-reports-in-50-more-countries).
 
 When the newest report of a US station names rain or snow and gives no amounts, the
 server asks once for that station's recent reports, to show the amounts of its last

@@ -488,7 +488,7 @@ const measuredSources = {
   southtyrol: new SouthTyrolObservationsService(),
   trentino: new TrentinoObservationsService()
 };
-// Station reports of 48 national services through WIS2, from ECCC's Global Replay (wis2-grep.weather.gc.ca, keyless;
+// Station reports for 50 countries through WIS2, from ECCC's Global Replay (wis2-grep.weather.gc.ca, keyless;
 // WMO core data, free with no conditions): passed to get_current_conditions only, on the Open-Meteo path, never to the
 // summary. The request carries a box of 26 km around the 2 dp point.
 const wis2Service = new Wis2ObservationsService();

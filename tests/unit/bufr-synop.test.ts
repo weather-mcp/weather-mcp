@@ -1,6 +1,6 @@
 /**
  * The reader of BUFR station reports, against the values that ECMWF's ecCodes 2.50.2 read from the same bytes:
- * 189 recorded reports of 2026-12-30, about four from each country served, with every layout seen there, plain and compressed.
+ * 193 recorded reports of 2026-12-30, about four from each country served, with every layout seen there, plain and compressed.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -18,6 +18,7 @@ const of = (centre: string): Buffer => {
   if (row === undefined) throw new Error(`no report of ${centre}`);
   return bytes(row);
 };
+const isCompressed = (b: Buffer): boolean => (b[8 + b.readUIntBE(8, 3) + 6] & 64) !== 0;
 /** A small generator with a fixed seed: the damage is the same in every run. */
 function random(seed: number): (below: number) => number {
   let state = seed;
@@ -28,10 +29,11 @@ function random(seed: number): (below: number) => number {
 }
 
 describe('recorded reports', () => {
-  it('holds reports of 48 services, with and without a temperature, in both forms', () => {
-    expect(ROWS).toHaveLength(189);
-    expect(new Set(ROWS.map(([centre]) => centre)).size).toBe(48);
+  it('holds reports of 50 services, with and without a temperature, in both forms', () => {
+    expect(ROWS).toHaveLength(193);
+    expect(new Set(ROWS.map(([centre]) => centre)).size).toBe(50);
     expect(ROWS.some((row) => row[6] === null)).toBe(true);
+    expect(new Set(ROWS.map((row) => isCompressed(bytes(row))))).toEqual(new Set([false, true]));
   });
 
   it.each(ROWS.map((row, i) => [i, row[0], row] as const))('%i %s: the values are those of ecCodes', (_i, _centre, row) => {
@@ -118,7 +120,6 @@ describe('what is refused', () => {
   });
 
   it('a compressed report whose stations differ', () => {
-    const isCompressed = (b: Buffer): boolean => (b[8 + b.readUIntBE(8, 3) + 6] & 64) !== 0;
     const report = ROWS.map(bytes).find(isCompressed);
     if (report === undefined) throw new Error('no compressed report');
     const at = 8 + report.readUIntBE(8, 3);

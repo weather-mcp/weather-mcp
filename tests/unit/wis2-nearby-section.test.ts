@@ -138,6 +138,33 @@ describe('the publisher is that of the country', () => {
   });
 });
 
+describe('Niue, Tokelau and New Zealand have one publisher and three centres', () => {
+  const ALOFI = { latitude: -19.055, longitude: -169.918 };
+  const NUKUNONU = { latitude: -9.2, longitude: -171.848 };
+  const at = (centre: string, place: { latitude: number; longitude: number }): Wis2Reading =>
+    reading(centre, `FROM ${centre}`, place.latitude, place.longitude);
+
+  it.each([['nu', 'Niue', ALOFI], ['tk', 'Tokelau', NUKUNONU]] as const)('%s: its own centre only', async (code, name, place) => {
+    const own = at(`${code}-metservice`, place);
+    for (const supplied of [code, undefined]) {
+      const seen = await show(place, [at('nz-metservice', place), own], code, supplied);
+      expect(seen).toMatchObject({ requests: 1, lookups: supplied === undefined ? 1 : 0 });
+      expect(seen.text).toContain(`## Measured nearby (MetService (NZ), ${name})`);
+      expect(seen.text).toContain(`FROM ${code}-metservice`);
+      expect((await show(place, [at('nz-metservice', place)], code, supplied)).text).toBe('');
+    }
+    // A lookup that gave New Zealand's code would show nothing.
+    expect((await show(place, [own], 'nz')).text).toBe('');
+  });
+
+  it("New Zealand shows no report of the islands' centres", async () => {
+    const wellington = { latitude: -41.29, longitude: 174.78 };
+    const islands = [at('nu-metservice', wellington), at('tk-metservice', wellington)];
+    expect((await show(wellington, islands, 'nz', 'nz')).text).toBe('');
+    expect((await show(wellington, [...islands, at('nz-metservice', wellington)], 'nz', 'nz')).text).toContain('FROM nz-metservice');
+  });
+});
+
 describe('a border of time zones inside one country', () => {
   const south = { latitude: -13.15, longitude: -49.3 };
   const north = reading(BRAZIL, 'NORTH', -13.0, -49.3);

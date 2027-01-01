@@ -87,10 +87,14 @@ interface CountryFacts {
 const FRANCE: CountryFacts = { centre: 'fr-meteofrance', service: 'Meteo France', country: 'France' };
 
 /**
- * The countries of the first version, by lower-case country code. Each had, in a census of 2026-12-30, at least 3
+ * The countries, by lower-case country code. Each of the first 48 had, in a census of 2026-12-30, at least 3
  * stations with no airport report within 25 km, a report that was read, and a record in WMO's catalogue. Romania and
  * Mauritania have no such record, and no report was read from Burkina Faso, Rwanda and Libya. A
  * country that a section of its own serves is never here.
+ *
+ * Niue and Tokelau joined on 2027-01-01 with the one station that each sends: 24 reports in 24 hours.
+ * New Zealand's MetService publishes them, under a centre of their own. Papua New Guinea is left out: its best
+ * station sent three usable reports in that day, so the section would have been there for about 5 hours of 24.
  */
 const COUNTRIES: ReadonlyMap<string, CountryFacts> = new Map([
   ['ar', { centre: 'ar-smn', service: 'Servicio Meteorologico Nacional', country: 'Argentina' }],
@@ -144,6 +148,7 @@ const COUNTRIES: ReadonlyMap<string, CountryFacts> = new Map([
   ['mx', { centre: 'mx-smn', service: 'Servicio Meteorológico Nacional', country: 'Mexico' }],
   ['na', { centre: 'na-meteona', service: 'Namibia Meteorological Service', country: 'Namibia' }],
   ['ng', { centre: 'ng-nimet', service: 'Nigeria Meteorological Agency', country: 'Nigeria' }],
+  ['nu', { centre: 'nu-metservice', service: 'MetService (NZ)', country: 'Niue' }],
   ['nz', { centre: 'nz-metservice', service: 'MetService (NZ)', country: 'New Zealand' }],
   ['pe', { centre: 'pe-senamhi', service: 'SENAMHI', country: 'Peru' }],
   ['ph', { centre: 'ph-pagasa', service: 'PAGASA', country: 'Philippines' }],
@@ -155,6 +160,7 @@ const COUNTRIES: ReadonlyMap<string, CountryFacts> = new Map([
   ['sz', { centre: 'sz-swazimet', service: 'Eswatini Meteorological Service', country: 'Eswatini' }],
   ['td', { centre: 'td-anam', service: 'Agence Nationale de la Météorologie', country: 'Chad' }],
   ['th', { centre: 'th-tmd', service: 'Thai Meteorological Department', country: 'Thailand' }],
+  ['tk', { centre: 'tk-metservice', service: 'MetService (NZ)', country: 'Tokelau' }],
   ['tz', { centre: 'tz-tma', service: 'Tanzania Meteorological Authority', country: 'Tanzania' }],
   ['ua', { centre: 'ua-hmc', service: 'UHMC', country: 'Ukraine' }],
   ['uy', { centre: 'uy-inumet', service: 'Instituto Uruguayo de Meteorologia', country: 'Uruguay' }],
