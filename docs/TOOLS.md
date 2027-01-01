@@ -857,7 +857,7 @@ Radar, precipitation and satellite pictures of a place.
 | GOES-East, GOES-West | GeoColor: clouds by day, a night view with city lights | The Americas, the eastern Pacific |
 | Himawari-9 | Infrared, day and night. Colours are the temperature of the cloud tops, not true colours | East Asia, Australia, the western Pacific |
 
-Much of Europe, Africa, the Middle East and western India is outside both or at the edge, so a picture there can be blank.
+Most of Europe and Africa and the Middle East are beyond the edge of the Earth in these pictures. There the answer says so and has no link. That says nothing about the weather. Near the edge, as in London, a picture can be blank.
 
 **`composite: true`** returns a map of 512×512 pixels centred on your place, with a marker, beside the text. Radar lies over a base map with coastlines and borders.
 

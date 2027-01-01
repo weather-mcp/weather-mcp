@@ -107,6 +107,22 @@ export function satelliteFor(longitude: number): GibsSatellite {
   return 'Himawari-9';
 }
 
+/**
+ * How far from the sub-satellite point a place can be and still be on the picture, in degrees of arc. From 42,164 km
+ * (geostationary radius) the edge of an Earth of 6,378.137 km is acos(6378.137 / 42164) = 81.3° away. The limit is 82°
+ * because the grid of GOES-East is drawn for 75.0°W, 0.2° from the longitude above: a place that is on the picture must
+ * never lose it. Near the edge a tile can still be blank.
+ */
+export const SATELLITE_VIEW_LIMIT_DEGREES = 82;
+
+/** False when the place is beyond the edge of the Earth as the nearest satellite sees it. */
+export function isInSatelliteView(latitude: number, longitude: number): boolean {
+  const radians = Math.PI / 180;
+  const fromSubPoint = (longitude - SATELLITE_SUB_LONGITUDES[satelliteFor(longitude)]) * radians;
+  const arcCosine = Math.cos(latitude * radians) * Math.cos(fromSubPoint);
+  return arcCosine >= Math.cos(SATELLITE_VIEW_LIMIT_DEGREES * radians);
+}
+
 export class GibsService {
   /** Choose the satellite whose sub-point is nearest the longitude (`satelliteFor`). */
   private selectSatellite(longitude: number): GibsSatellite {

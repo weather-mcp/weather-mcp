@@ -1162,6 +1162,9 @@ In TOOLS.md: `### 10. get_weather_imagery`.
 - **Satellite by longitude**: GOES-East (75.2°W), GOES-West (137.2°W) or Himawari-9 (140.7°E), whichever is nearest. The
   limits are 106.2°W, 178.25°W and 32.75°E. A point on a limit goes to the first of the pair; 180 and -180 go to
   Himawari-9.
+- **Out of view**: a place more than 82° of arc from the point below its satellite gets one sentence, no link and no tile
+  request (`isInSatelliteView`). The geometric edge is acos(6378.137 / 42164) = 81.3°; the margin keeps every picture
+  that shows the place. The sentence says nothing about the weather.
 - **Radar map**: base map, outlines (GIBS `Reference_Features`), radar, marker. Beyond 85.05° latitude the marker is at
   the edge and the text says that the place is not on the map.
 - **Satellite map**: zoom 5, outlines and marker, no base map, so what the satellite does not see is black. Himawari's

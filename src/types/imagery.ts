@@ -89,6 +89,8 @@ export interface WeatherImageryResponse {
   newestFrame?: ImageryFrame;
   generatedAt: Date;
   disclaimer?: string;
+  /** Why there is no frame, where that is known: the place is out of the satellites' view. */
+  noFrameReason?: string;
 }
 
 /**
