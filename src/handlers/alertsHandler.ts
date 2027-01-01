@@ -206,7 +206,7 @@ import type { LandslideList, LandslideWarning } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { capMessageSignature, type CapWarningColour } from '../utils/capActiveFilter.js';
+import { capMessageSignature, highestCapColour, type CapWarningColour } from '../utils/capActiveFilter.js';
 import { alertNoteOf, warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
@@ -2780,7 +2780,7 @@ type WarningOrder = (warnings: readonly NationalCapWarning[]) => NationalCapWarn
  * What an answer from a national feed notes of `list`. An `issued` that is printed and decides nothing
  * (`sentUtcStampedAs`) is left out: its proof can end between two tries of a summary, and the warning is the same one.
  * So is `colour`: a copy that only an earlier try read can raise it (`mergeCapCopies`), and the answer with that copy
- * would count as one that lacks the warning.
+ * would count as one that lacks the warning. `ListedWarning` has it.
  */
 const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFeed | undefined): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
@@ -2791,6 +2791,23 @@ const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFee
     ]
   )
 });
+
+/**
+ * `list` with the higher colour that the answer to be replaced has for the same warning. Its copy can be gone from the list
+ * of the newest try, and without this the circle would sink, or that answer stay and a warning that was added be lost.
+ */
+function withColoursOf(
+  inPlaceOf: AlertNote | undefined,
+  list: readonly NationalCapWarning[],
+  feed: NationalCapFeed | undefined
+): readonly NationalCapWarning[] {
+  const held = (inPlaceOf?.forPlace ?? []).filter(({ colour }) => colour !== undefined);
+  return held.length === 0 ? list : list.map(warning => {
+    const text = notedWarnings([warning], feed).contents?.[0]?.text;
+    const colour = highestCapColour([warning.colour, ...held.filter(entry => entry.text === text).map(entry => entry.colour)]);
+    return colour === warning.colour ? warning : { ...warning, colour };
+  });
+}
 
 /**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
@@ -2892,7 +2909,8 @@ async function handleNationalCapAlerts(
   const listUndrawn = feed?.listUndrawnWarnings === true;
 
   const national = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
-  const warnings = beside?.order?.(national.warnings) ?? national.warnings;
+  const standing = withColoursOf(beside?.inPlaceOf, national.warnings, feed);
+  const warnings = beside?.order?.(standing) ?? standing;
   const {
     unavailableCount,
     limitedCount = 0,
@@ -3571,7 +3589,10 @@ async function handleNationalCapAlerts(
     return earlier && { ...notedWarnings([...earlier.warnings, ...(earlier.over ?? []).map(({ warning }) => warning)], feed), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
   const listedOf = (list: readonly NationalCapWarning[]): ListedWarning[] =>
-    (notedWarnings(list, feed).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
+    (notedWarnings(list, feed).contents ?? []).map(({ text, areas, endsMs }, index) => {
+      const { colour } = list[index];
+      return { text, areas, endsMs, ...(colour && { colour }) };
+    });
   // An entry of the naming block stands for each message with its text, and prints the areas of all. Which of them is
   // the first one can change when a message is added, so each is noted, with what the entry prints.
   const messagesOf = (printed: NationalCapWarning): NationalCapWarning[] =>

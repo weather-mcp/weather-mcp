@@ -317,6 +317,14 @@ describe('what the note says of the printed warnings', () => {
     expect([hasMoreForPlace(both, one, NOW), hasMoreForPlace(one, both, NOW)]).toEqual([true, false]);
   });
 
+  it('a lower colour does not stand for a higher one, and a higher one is more', async () => {
+    const [none, yellow, red] = await Promise.all(([undefined, 'Yellow', 'Red'] as const).map(colour => answerOf('nz', read([warning('M', { ...(colour && { colour }) })]))));
+    for (const [lower, higher] of [[none, yellow], [yellow, red], [none, red]]) {
+      expect([printsAllOf(higher, lower, NOW, true), printsAllOf(lower, higher, NOW, true)]).toEqual([true, false]);
+      expect([hasMoreForPlace(higher, lower, NOW), hasMoreForPlace(lower, higher, NOW)]).toEqual([true, false]);
+    }
+  });
+
   it('counts only at summary: nothing is printed, and the place still counts', async () => {
     const { note } = await answerOf('bw', read([A]), 'summary');
     expect([note?.listed, note?.forPlace?.length]).toEqual([[], 1]);

@@ -472,6 +472,59 @@ describe('the document of a warning fails at the second try', () => {
     expect((await run('nz', phases, { isToday: true })).text).toContain(`${colours[1] === 'Orange' ? '🟠' : '🟡'} **event A**`);
   });
 
+  /** A document of the one New Zealand warning that says `A`, with a colour of its own and these areas. */
+  const nzCopy = (id: string, colour: string | undefined, areas = ['Wellington']): Doc => ({
+    id, says: 'A', ring: 'over',
+    edit: body => body.replace(`<identifier>${id}`, '<identifier>A').replace(`<areaDesc>Land ${id}</areaDesc>`, areas.map(area => `<areaDesc>${area}</areaDesc>`)[0])
+      .replace('<area>', colour === undefined ? '<area>' : `<parameter><valueName>ColourCode</valueName><value>${colour}</value></parameter><area>`),
+    ...(areas[1] !== undefined && { second: areas[1] })
+  });
+  const headings = (text: string): string[] => text.match(/^\S+ \*\*event \w+\*\*$/gm) ?? [];
+
+  describe.each([['standard', TWO], ['full', TWO], ['standard', THREE]])('New Zealand: a copy that brings no area, at %s, %j', (detail, times) => {
+    it.each([
+      ['Orange', 'Yellow', '🟠'],
+      ['Yellow', 'Orange', '🟠'],
+      ['Red', undefined, '🔴'],
+      [undefined, 'Red', '🔴'],
+      ['Red', 'Orange', '🔴'],
+      ['Orange', 'Red', '🔴']
+    ])('%s and then %s', async (first, second, circle) => {
+      const [one, two] = [nzCopy('A0', first), nzCopy('A1', second)];
+      const phases: Phase[] = [[0, [one, down(two, 503)]], [5_000, [down(one, 503), two]]];
+      const { text } = await run('nz', phases, { detail, times });
+      expect(headings(text)).toEqual([`${circle} **event A**`]);
+      expect(text).toContain('**Area:** Wellington\n');
+      // As when both are read at once
+      expect(headings((await run('nz', [[0, [one, two]]], { detail, times })).text)).toEqual(headings(text));
+    });
+
+    it.each([
+      [['Yellow', ['Wellington', 'Hutt']], ['Orange', ['Wellington']]],
+      [['Orange', ['Wellington']], ['Yellow', ['Wellington', 'Hutt']]],
+      [['Orange', ['Wellington', 'Hutt']], ['Yellow', ['Wellington']]],
+      [['Yellow', ['Wellington']], ['Orange', ['Wellington', 'Hutt']]]
+    ] as Array<[[string, string[]], [string, string[]]]>)('%j and then %j: the higher colour and both areas', async (first, second) => {
+      const [one, two] = [nzCopy('A0', ...first), nzCopy('A1', ...second)];
+      const { text } = await run('nz', [[0, [one, down(two, 503)]], [5_000, [down(one, 503), two]]], { detail, times });
+      expect(headings(text)).toEqual(['🟠 **event A**']);
+      expect(text).toContain('**Area:** Wellington; Hutt\n');
+    });
+  });
+
+  it('New Zealand: an answer with one warning more keeps the higher colour of the answer that it replaces', async () => {
+    const [orange, yellow] = [nzCopy('A0', 'Orange'), nzCopy('A1', 'Yellow')];
+    const [second, third]: Doc[] = [{ ...B, ring: 'over' }, { id: 'C', ring: 'over' }];
+    // The second try is the choice: it alone has B. C is from the first, and the last list has only the yellow copy
+    const phases: Phase[] = [
+      [0, [down(orange, 503), down(second, 503), third]],
+      [20_000, [orange, second, down(third, 503)]],
+      [40_000, [yellow, down(second, 503), down(third, 503)]]
+    ];
+    const { text } = await run('nz', phases, { times: THREE });
+    expect(headings(text).sort()).toEqual(['🟠 **event A**', '🟡 **event B**', '🟡 **event C**']);
+  });
+
   it('Argentina: the entry of two equal texts keeps the time, the sender and the link that it has today', async () => {
     const says = 'Tierra del Fuego';
     const first: Doc = { ...A, sentMs: ISSUED - 3_600_000 };
