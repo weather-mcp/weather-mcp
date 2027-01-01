@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { renderTafSection } from '../../src/handlers/aviationWeatherHandler.js';
-import { decodeTafGroups, MAX_WEATHER_PARTS } from '../../src/utils/tafForecast.js';
+import { decodeTafGroups } from '../../src/utils/tafForecast.js';
 import type { TafForecast, TafForecastGroup } from '../../src/types/aviationWeather.js';
 
 const at = (iso: string): number => Date.parse(iso) / 1000;
@@ -48,10 +48,21 @@ describe('weather of a TAF group', () => {
 
   it.each([
     ['QNH2882INS ALL WINDS GRID', 'GR', undefined],
-    ['29006KT 3SM -RA OVC020 GRID', 'SN', '-RA'],
+    ['29006KT 3SM -RA OVC020 GRID', 'SN', undefined],
+    ['29006KT 3SM -RA OVC020 GRID', '-RA GR', '-RA'],
     ['29006KT 3SM -RA BR', '+RA', '-RA BR'],
     ['29006KT CAVOK RMK RASN', 'RASN', undefined],
-    ['29006KT CAVOK RMK TEMPO SN', 'SN', undefined]
+    ['29006KT CAVOK RMK TEMPO SN', 'SN', undefined],
+    ['CAVOK RMK: SN', 'SN', undefined],
+    ['CAVOK (RMK SN)', 'SN', undefined],
+    ['CAVOK RMK:SN FM010600 SN', 'SN', undefined],
+    ['CAVOK RMK: SN', '', undefined],
+    ['CAVOK= SN', '', undefined],
+    ['CAVOK= SN', 'SN', undefined],
+    ['CAVOK=SN FM010600 SN', 'SN', undefined],
+    ['-RA= SN', '-RA SN', '-RA'],
+    ['-RA FREE TEXT= SN', '-RA SN', '-RA'],
+    [`CAVOK ${'='.repeat(16_000)}X SN`, 'SN', undefined]
   ])('invents nothing: %s with %s reads %s', (body, wxString, expected) => {
     expect(weather(body, wxString)).toBe(expected);
   });
@@ -94,10 +105,55 @@ describe('weather of a TAF group', () => {
         expect(read(raw, row(1, 2, null, wxString))).toEqual([undefined]);
       });
 
-    it('reads no more than the limit of the parts', () => {
-      const long = `${'SN '.repeat(MAX_WEATHER_PARTS)}RA`;
-      expect(read('TAF KTST 010520Z RA', row(1, 2, null, long))).toEqual([undefined]);
-      expect(read('TAF KTST 010520Z RA', row(1, 2, null, long.slice(3)))).toEqual(['RA']);
+    it('a word late in a long field is kept, also where nothing is certain', () => {
+      for (const count of [39, 40, 41, 10_000]) {
+        expect(read('TAF KTST 010520Z 1SM +SN', row(1, 2, null, `${'BR '.repeat(count)}+SN`))).toEqual(['+SN']);
+      }
+    });
+
+    it.each([
+      ['FM010760', hour(1, 8)], ['FM012500', hour(2, 1)], ['FM012430', hour(2, 0) + 1800], ['FM320800', hour(1, 8)], ['FM000800', hour(1, 8)],
+      ['FM0108', hour(1, 8)], ['FM01080', hour(1, 8)], ['FMO10800', hour(1, 8)], ['FM 010800', hour(1, 8)]
+    ])('a time that does not exist is no time, and then nothing is certain: %s', (from, start) => {
+      const raw = `TAF KTST 010520Z 0106/0212 -RASN ${from} +SN`;
+      expect(read(raw, first(null), row(start, hour(2, 12), 'FM', null))).toEqual([undefined, undefined]);
+      expect(read(raw, first('-RA -SN'), row(start, hour(2, 12), 'FM', '+SN'))).toEqual([undefined, '+SN']);
+    });
+
+    it.each([['FM012400', hour(2, 0)], ['FM020000', hour(2, 0)], ['FM011859', hour(1, 19) - 60]])('a time that exists: %s', (from, start) => {
+      expect(read(`TAF KTST 010520Z 0106/0212 -RASN ${from} +SN`, first(null), row(start, hour(2, 12), 'FM', null))).toEqual(['-RASN', '+SN']);
+    });
+
+    it('reads a forecast over the end of a month', () => {
+      const at = (month: number, day: number, h: number): number => Date.UTC(2027, month, day, h) / 1000;
+      expect(read('TAF KTST 281720Z 2818/0124 -RASN TEMPO 2822/2824 -SNRA FM010000 +SN',
+        row(at(1, 28, 18), at(2, 1, 0), null, null), row(at(1, 28, 22), at(2, 1, 0), 'TEMPO', null), row(at(2, 1, 0), at(2, 2, 0), 'FM', null)
+      )).toEqual(['-RASN', '-SNRA', '+SN']);
+    });
+
+    it.each(['TEMP0 0107/0109', 'TEMPO 0109/0107', 'TEMPO 01O7/0109', 'TEMPO', 'TEMPO0107/0109', 'PROB30TEMPO 0107/0109', 'PROB 30', '0107/0109', 'sn'])(
+      'one thing that is not understood makes every group uncertain: %s', damaged => {
+        expect(read(`TAF KTST 010520Z 0106/0212 -RASN ${damaged} +SHRA`, first('-RA -SN'))).toEqual([undefined]);
+        expect(read(`TAF KTST 010520Z 0106/0212 -RASN ${damaged} +SHRA`, first('+SHRA'))).toEqual(['+SHRA']);
+      });
+
+    it.each(['0106/0106', '0112/0106', '0160/0212', '010600/0212', '0106', '0106/0212/0213'])('nor is a validity that cannot be: %s', period => {
+      expect(read(`TAF KTST 010520Z ${period} -RASN`, row(hour(1, Number(period.slice(2, 4))), hour(2, 12), null, '-RA -SN'))).toEqual([undefined]);
+    });
+
+    it('one row does not stand for two raw groups', () => {
+      const raw = 'TAF KTST 010520Z 0106/0212 CAVOK TEMPO 0107/0109 +SHRA TEMPO 0107/0109 +SN';
+      const tempo = (wxString: string) => row(hour(1, 7), hour(1, 9), 'TEMPO', wxString);
+      expect(read(raw, first('+SHRA'), tempo('+SN'))).toEqual(['+SHRA', '+SN']);
+      // A row of another time is no stand-in for the one that is missing.
+      expect(read(raw, first('+SHRA'), tempo('+SN'), row(hour(1, 10), hour(1, 11), 'TEMPO', null))).toEqual(['+SHRA', '+SN', undefined]);
+      expect(read('TAF KTST 010520Z 0106/0212 TEMPO 0107/0109 -RASN TEMPO 0107/0109 +TSRA', first(null), tempo('+TSRA'))).toEqual([undefined, '+TSRA']);
+    });
+
+    it('tells two groups of one time apart by their chance', () => {
+      const tempo = (wxString: string, probability: number) => row(hour(1, 7), hour(1, 9), 'TEMPO', wxString, { probability });
+      expect(read('TAF KTST 010520Z 0106/0212 CAVOK PROB30 TEMPO 0107/0109 +TSRA PROB40 TEMPO 0107/0109 -SNRA',
+        first(null), tempo('+TSRA', 30), tempo('-SN -RA', 40))).toEqual([undefined, '+TSRA', '-SNRA']);
     });
   });
 

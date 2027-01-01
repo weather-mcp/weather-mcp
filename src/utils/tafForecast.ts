@@ -6,7 +6,7 @@
  * it is. Fetching, including the tier widening over `SEARCH_TIERS`, is the
  * handler's job; this module only scores what it is given.
  *
- * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`. The one exception is the weather (`weatherOfGroups`).
+ * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`. The one exception is the weather (`weatherOfRows`).
  * The three-layer split holds: the service fetches, this module computes, the
  * handler renders. Constants come from `metarStation.ts` and are not copied.
  */
@@ -257,122 +257,118 @@ function ceilingOf(group: TafForecastGroup): { ft: number; cover: CeilingCover }
   return lowest;
 }
 
-/** One weather group: intensity or `VC`, one descriptor, then the phenomena (`-FZRASN`, `VCSH`, `+TSRAGR`). */
+/** One weather group: intensity or `VC`, one descriptor, then the phenomena (`-FZRASN`, `VCSH`, `+TSRAGR`); or `NSW`. */
 const WEATHER_WORD =
-  /^(?:[+-]|VC)?(?=[A-Z])(?:MI|PR|BC|DR|BL|SH|TS|FZ)?(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)*$/;
+  /^(?:NSW|(?:[+-]|VC)?(?=[A-Z])(?:MI|PR|BC|DR|BL|SH|TS|FZ)?(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)*)$/;
 
-/** Words of letters only that belong to a forecast. Any other such word starts free text, which is no forecast. */
-const FORECAST_WORDS = new Set(['CAVOK', 'NSW', 'NSC', 'NCD', 'SKC', 'CLR', 'WSCONDS', 'KT', 'MPS', 'SM']);
+/** Every other word that a forecast group can have: wind, visibility, cloud, shear, temperature, pressure, icing. */
+const OTHER_WORD = new RegExp(`^(?:${[
+  'CAVOK|NSC|NCD|SKC|CLR|WSCONDS',
+  '(?:\\d{3}|VRB)P?\\d{2,3}(?:GP?\\d{2,3})?(?:KT|MPS|KMH)|\\d{3}V\\d{3}',
+  '\\d|[PM]?\\d{1,2}(?:/\\d{1,2})?SM|\\d{4}(?:NDV|[NSEW]{1,2})?',
+  '(?:FEW|SCT|BKN|OVC|VV)(?:\\d{3}|///)(?:CB|TCU|///)?',
+  'WS\\d{3}/\\d{5,6}(?:KT|MPS)|T[XN]?M?\\d{2}/\\d{4}Z|QNH\\d{4}INS|[56]\\d{5}'
+].join('|')})$`);
 
-/** Most parts of one `wxString` that are read (a real one has up to three or four). */
-export const MAX_WEATHER_PARTS = 40;
-
-/** One forecast group as it stands in the raw text. */
+/** One forecast group of the raw text: what it is and when, and its weather words. */
 interface RawGroup {
-  /** In the words of `fcstChange`; `initial` for the first. */
-  change: string;
-  probability?: number;
-  /** `DDHH` or `DDHHMM`. Absent when the text has no time that can be read: such a group matches nothing. */
-  start?: string;
-  /** `DDHH`: the end of the group, for BECMG the end of the change. */
-  end?: string;
-  /** Its words, without the change words and without free text. */
-  words: string[];
+  key: string;
+  weather: string[];
 }
 
-/**
- * Cut the raw text into its forecast groups. Station, issue time and remarks are in none of them, so a station called
- * RASN and the GRID of a remark are never weather.
- */
-function rawGroupsOf(rawTaf: string): RawGroup[] {
-  const words = rawTaf.trim().replace(/=+$/, '').split(/\s+/);
-  let i = 0;
-  while (/^(?:TAF|AMD|COR)$/.test(words[i] ?? '')) i += 1;
-  i += 1; // the station
-  while (/^(?:AMD|COR|\d{4,6}Z)$/.test(words[i] ?? '')) i += 1;
+/** What a raw group and a decoded row have in common. Times in epoch seconds; the end of `initial` and FM is not stated. */
+const groupKey = (change: string, chance: unknown, start: unknown, end?: unknown): string =>
+  [change, chance ?? '', start, end ?? ''].join(' ');
 
-  const readPeriod = (group: RawGroup): void => {
-    const period = /^(\d{4})\/(\d{4})$/.exec(words[i] ?? '');
-    if (period === null) return;
-    [, group.start, group.end] = period;
-    i += 1;
+function rowKey(row: TafForecastGroup): string {
+  const change = row.fcstChange || 'initial';
+  const end = change === 'initial' || change === 'FM' ? undefined : change === 'BECMG' ? row.timeBec : row.timeTo;
+  return groupKey(change, row.probability, row.timeFrom, end);
+}
+
+/** `DDHH` or `DDHHMM` as the instant nearest to `near`, in epoch seconds. Hour 24 is the end of its day. */
+function instantOf(text: string | undefined, near: number): number | undefined {
+  const [, day, hour, minute] = (/^(\d{2})(\d{2})(\d{2})?$/.exec(text ?? '') ?? []).map(part => Number(part ?? 0));
+  if (day === undefined || minute > 59 || hour * 60 + minute > 24 * 60) return undefined;
+  const date = new Date(near * 1000);
+  return [-1, 0, 1]
+    .map(months => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, day)))
+    .filter(midnight => midnight.getUTCDate() === day)
+    .map(midnight => midnight.getTime() / 1000 + hour * 3600 + minute * 60)
+    .find(instant => Math.abs(instant - near) < 14 * 86_400);
+}
+
+/** `TAF`, the station and the issue time. */
+const HEADER = /^(?:(?:TAF|AMD|COR) )*\S+(?: (?:AMD|COR|\d{4,6}Z)(?!\S))*/;
+
+/** The words between the header and the end of the report: its first `=`, or a remark. */
+function bodyWords(rawTaf: string): string[] {
+  const words = rawTaf.split('=', 1)[0].trim().split(/\s+/);
+  const remark = words.findIndex(word => /^\W*(?:RMK|REMARK)/i.test(word));
+  const report = (remark < 0 ? words : words.slice(0, remark)).join(' ');
+  return report.replace(HEADER, '').split(' ').filter(word => word !== '');
+}
+
+/** Read the body in full, or not at all: one word or time that is not understood gives `undefined`. */
+function readRawGroups(words: readonly string[], near: number): RawGroup[] | undefined {
+  const groups: RawGroup[] = [];
+  let next = 0;
+  const openPeriod = (change: string, chance?: number): boolean => {
+    const [from, to, ...more] = (words[next++] ?? '').split('/');
+    const [start, end] = [from, to].map(time => (time?.length === 4 ? instantOf(time, near) : undefined));
+    if (start === undefined || end === undefined || end <= start || more.length > 0) return false;
+    groups.push({ key: groupKey(change, chance, start, change === 'initial' ? undefined : end), weather: [] });
+    return true;
   };
-  let group: RawGroup = { change: 'initial', words: [] };
-  readPeriod(group);
-  const groups = [group];
-  let isFreeText = false;
-  while (i < words.length) {
-    const word = words[i].replace(/=+$/, '');
-    i += 1;
-    if (word === 'RMK') break;
-    const from = /^FM(\d{4}|\d{6})$/.exec(word);
-    const chance = /^PROB(\d{2})$/.exec(word);
-    if (from !== null || chance !== null || /^(?:TEMPO|BECMG|INTER)$/.test(word)) {
-      group = { change: word, words: [] };
-      if (from !== null) {
-        group.change = 'FM';
-        group.start = from[1];
-      } else {
-        if (chance !== null) {
-          group.change = 'PROB';
-          group.probability = Number(chance[1]);
-          if (/^(?:TEMPO|INTER)$/.test(words[i] ?? '')) {
-            group.change = words[i];
-            i += 1;
-          }
-        }
-        readPeriod(group);
-      }
-      groups.push(group);
-      isFreeText = false;
-    } else if (!isFreeText) {
-      isFreeText = /^[A-Z]{2,}$/.test(word) && !WEATHER_WORD.test(word) && !FORECAST_WORDS.has(word);
-      if (!isFreeText) group.words.push(word);
+  if (!openPeriod('initial')) return undefined;
+  while (next < words.length) {
+    const word = words[next++];
+    const chance = /^PROB(\d{2})$/.exec(word)?.[1];
+    if (chance !== undefined) {
+      const change = /^(?:TEMPO|INTER)$/.test(words[next] ?? '') ? words[next++] : 'PROB';
+      if (!openPeriod(change, Number(chance))) return undefined;
+    } else if (/^(?:TEMPO|BECMG|INTER)$/.test(word)) {
+      if (!openPeriod(word)) return undefined;
+    } else if (/^FM\d{6}$/.test(word)) {
+      const start = instantOf(word.slice(2), near);
+      if (start === undefined) return undefined;
+      groups.push({ key: groupKey('FM', undefined, start), weather: [] });
+    } else if (WEATHER_WORD.test(word)) {
+      groups[groups.length - 1].weather.push(word);
+    } else if (!OTHER_WORD.test(word)) {
+      return undefined;
     }
   }
   return groups;
 }
 
-/** Whether `DDHH` or `DDHHMM` names this instant. `0124` is 00 UTC of the 2nd. */
-function isAtRawTime(rawTime: string | undefined, seconds: unknown): boolean {
-  if (rawTime === undefined || !isFiniteNumber(seconds)) return false;
-  const [day, hour, minute] = [rawTime.slice(0, 2), rawTime.slice(2, 4), rawTime.slice(4, 6)].map(Number);
-  // The day is that of the hour before, so that hour 24 counts for its own day.
-  const before = new Date((seconds - hour * 3600 - minute * 60) * 1000);
-  return before.getTime() % 86_400_000 === 0 && before.getUTCDate() === day;
+function countOf(keys: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return counts;
 }
-
-/** Same change, same chance and same times. */
-function isSameGroup(raw: RawGroup, group: TafForecastGroup): boolean {
-  if (raw.change !== (group.fcstChange || 'initial') || raw.probability !== (group.probability ?? undefined)) return false;
-  if (!isAtRawTime(raw.start, group.timeFrom)) return false;
-  return raw.end === undefined || raw.change === 'initial' || isAtRawTime(raw.end, raw.change === 'BECMG' ? group.timeBec : group.timeTo);
-}
-
-const weatherParts = (group: TafForecastGroup): string[] =>
-  typeof group.wxString === 'string' ? group.wxString.trim().split(/\s+/, MAX_WEATHER_PARTS) : [];
 
 /**
- * The weather of each group, word for word from its own place in the raw text. AWC sends a mixed group in parts
+ * The weather of each row, word for word from its own group of the raw text. AWC sends a mixed group in parts
  * (`-SNRA` as `-SN -RA`) and can invent one (the GRID of a remark as `GR`), so its `wxString` is not printed there.
  *
- * Which place is a group's own must be certain: one raw group with its change, chance and times, no second group of AWC
- * that fits it, and no raw group that AWC left out (its weather could have been put into another). Else the parts of AWC are kept that stand as whole words in some forecast group of the raw text.
+ * That needs a raw text that is read in full and a row for each of its groups, because AWC can put the weather of a
+ * group that it left out into another. Else, and for a row that is not alone with its group, the words of `wxString`
+ * are kept that stand whole in the body of the report.
  */
-function weatherOfGroups(groups: readonly TafForecastGroup[], rawTaf: unknown): Array<string | undefined> {
-  const rawGroups = typeof rawTaf === 'string' ? rawGroupsOf(rawTaf) : [];
-  const anywhere = new Set(rawGroups.flatMap(raw => raw.words));
-  const places = groups.map(group => rawGroups.filter(raw => isSameGroup(raw, group)));
-  const claims = new Map<RawGroup, number>();
-  for (const raw of places.flat()) claims.set(raw, (claims.get(raw) ?? 0) + 1);
+function weatherOfRows(rows: readonly TafForecastGroup[], rawTaf: unknown): Array<string | undefined> {
+  const words = typeof rawTaf === 'string' ? bodyWords(rawTaf) : [];
+  const standing = new Set(words);
+  const rawGroups = readRawGroups(words, rows[0]?.timeFrom ?? NaN) ?? [];
+  const rawByKey = new Map(rawGroups.map(raw => [raw.key, raw]));
+  const rawCounts = countOf(rawGroups.map(raw => raw.key));
+  const rowCounts = countOf(rows.map(rowKey));
+  const isComplete = [...rawCounts].every(([key, count]) => count <= (rowCounts.get(key) ?? 0));
 
-  return groups.map((group, index) => {
-    const parts = weatherParts(group);
-    const [own, ...others] = places[index];
-    const isCertain = claims.size === rawGroups.length && own !== undefined && others.length === 0 && claims.get(own) === 1;
-    const weather = isCertain
-      ? own.words.filter(word => WEATHER_WORD.test(word) || parts.includes(word))
-      : parts.filter(part => anywhere.has(part));
+  return rows.map(row => {
+    const key = rowKey(row);
+    const own = isComplete && rowCounts.get(key) === 1 ? rawByKey.get(key) : undefined;
+    const weather = own?.weather ?? String(row.wxString ?? '').split(/\s+/).filter(word => standing.has(word));
     return weather.length > 0 ? weather.join(' ') : undefined;
   });
 }
@@ -410,7 +406,7 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
   const groups: TafGroup[] = [];
   let skipped = 0;
   const usable = source.filter(group => isFiniteNumber(group?.timeFrom) && isFiniteNumber(group?.timeTo));
-  const weathers = weatherOfGroups(usable, taf.rawTAF);
+  const weathers = weatherOfRows(usable, taf.rawTAF);
 
   for (const group of source) {
     if (!isFiniteNumber(group?.timeFrom) || !isFiniteNumber(group?.timeTo)) {
