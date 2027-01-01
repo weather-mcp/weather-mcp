@@ -1070,6 +1070,7 @@ Fires with a mapped outline come first, each with its size (mapped and reported,
 
 - Only small or unsized reports were found.
 - **The circle reaches or nearly reaches a place that NIFC does not cover**, such as Mexico, Canada or the Bahamas. The answer names it, also beside fires that were found. `source: "firms"` looks at the whole circle, and a smaller `radius` can keep it inside the US.
+- No country is known for the point, such as on the open sea.
 - A list was cut short, or the list of fires without an outline could not be read.
 - The point could not be confirmed as inside NIFC's coverage. The answer then names `source: "firms"`.
 - `source: "nifc"` was asked for a place outside the US and its territories, or in American Samoa or the Northern Marianas. That is no coverage: use `firms`.
