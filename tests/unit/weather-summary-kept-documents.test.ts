@@ -525,6 +525,32 @@ describe('the document of a warning fails at the second try', () => {
     expect(headings(text).sort()).toEqual(['🟠 **event A**', '🟡 **event B**', '🟡 **event C**']);
   });
 
+  it('New Zealand: so does a warning that the replaced answer only counts, over its display limit', async () => {
+    const severe: Doc[] = Array.from({ length: 10 }, (_, nth) => ({ id: `S${nth}`, ring: 'over', severity: 'Severe' }));
+    const [orange, yellow] = [nzCopy('A0', 'Orange'), nzCopy('A1', 'Yellow')];
+    const third: Doc = { id: 'C', ring: 'over' };
+    const phases = (last: Doc[]): Phase[] => [
+      [0, [...severe.map(doc => down(doc, 503)), down(orange, 503), third]],
+      [20_000, [...severe, orange, down(third, 503)]],
+      [40_000, last]
+    ];
+    const { text } = await run('nz', phases([...severe.slice(1), down(severe[0], 503), yellow, down(third, 503)]), { times: THREE });
+    expect(headings(text)).toHaveLength(12);
+    expect(headings(text)).toContain('🟠 **event A**');
+    // The answer that it replaces has no block for it
+    const chosen = await run('nz', phases([down(severe[0], 503), down(third, 503)]), { times: THREE, isToday: true });
+    expect(headings(chosen.text)).toEqual(severe.map(({ id }) => `🟠 **event ${id}**`));
+  });
+
+  it.each(['sender', 'sent'])('New Zealand: two warnings with equal words and no <%s> are not one, and each keeps its colour', async element => {
+    const without = (doc: Doc): Doc => ({ ...doc, edit: body => (doc.edit ?? String)(body).replace(new RegExp(`<${element}>[^<]*</${element}>`), '') });
+    const [orange, yellow] = [without(nzCopy('A0', 'Orange')), without(nzCopy('A1', 'Yellow', ['Hutt']))];
+    const other: Doc = { ...B, ring: 'over' };
+    const { text } = await run('nz', [[0, [down(orange, 503), yellow, other]], [5_000, [orange, yellow, down(other, 503)]]]);
+    const blocks = [...text.matchAll(/^(\S+) \*\*event (\w+)\*\*$[^]*?^\*\*Area:\*\* (.*)$/gm)].map(([, ...block]) => block.join(' '));
+    expect(blocks.sort()).toEqual(['🟠 A Wellington', '🟡 A Hutt', '🟡 B Land B'].sort());
+  });
+
   it('Argentina: the entry of two equal texts keeps the time, the sender and the link that it has today', async () => {
     const says = 'Tierra del Fuego';
     const first: Doc = { ...A, sentMs: ISSUED - 3_600_000 };

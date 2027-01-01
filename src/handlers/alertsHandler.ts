@@ -206,7 +206,7 @@ import type { LandslideList, LandslideWarning } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { capMessageSignature, highestCapColour, type CapWarningColour } from '../utils/capActiveFilter.js';
+import { capIdentityKey, capMessageSignature, highestCapColour, type CapWarningColour } from '../utils/capActiveFilter.js';
 import { alertNoteOf, warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
@@ -2795,6 +2795,8 @@ const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFee
 /**
  * `list` with the higher colour that the answer to be replaced has for the same warning. Its copy can be gone from the list
  * of the newest try, and without this the circle would sink, or that answer stay and a warning that was added be lost.
+ * A colour that the publisher lowered in the same message stays high for that one answer, because it looks like another copy.
+ * A warning without its whole identity is no copy of any other, so it keeps its own.
  */
 function withColoursOf(
   inPlaceOf: AlertNote | undefined,
@@ -2803,6 +2805,9 @@ function withColoursOf(
 ): readonly NationalCapWarning[] {
   const held = (inPlaceOf?.forPlace ?? []).filter(({ colour }) => colour !== undefined);
   return held.length === 0 ? list : list.map(warning => {
+    if (capIdentityKey(warning) === undefined) {
+      return warning;
+    }
     const text = notedWarnings([warning], feed).contents?.[0]?.text;
     const colour = highestCapColour([warning.colour, ...held.filter(entry => entry.text === text).map(entry => entry.colour)]);
     return colour === warning.colour ? warning : { ...warning, colour };
