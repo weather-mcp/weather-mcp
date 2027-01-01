@@ -11014,14 +11014,15 @@ It is not added (G370).
 
 **Rule:** find out when the history file is rewritten, and what the current-year file holds on 1 January. Read an archived copy from January or
 February, not only today's files. If the year before is in neither file for some weeks, say so in the docs, never ask for a file that cannot hold
-the range, and make the live test cut its range to this year and skip with a reason.
+the range (last year's days can still be in it: a try), and make the live test cut its range to this year and skip with a reason.
 
 **Why:** in any other month the two files join with no gap, so every test and live read passes.
 
 **Verify:** an archived copy of the current-year file from early in a year, beside the history file's last day and its `Last-Modified`.
 
 **Evidence:** MeteoSwiss, 2026-12-16 (`96e5420a`). `recent` starts at 1 January, and `historical` was rewritten on 18 February 2026, so 2025 was in neither
-from 1 January until then. 2026 will be missing from 1 January 2027 in the same way.
+from 1 January until then. On 1 January 2027, 11:32 UTC, `recent` still held all of 2026: the day on which it starts again is later than 1 January. The
+server reads it for last year's days since then; once it has started again they are missing until the rewrite.
 
 **Status:** active. Related: [G47], [G274].
 

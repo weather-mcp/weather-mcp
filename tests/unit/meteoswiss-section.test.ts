@@ -297,6 +297,155 @@ describe('startMeteoSwissSection: which files are read', () => {
   });
 });
 
+describe('startMeteoSwissSection: last year in January', () => {
+  // Captures of 2027-01-01: `historical` ends on 31 December 2025 and `recent` still holds 2026.
+  const YEAR_END = parseMeteoSwissFile(bytes('ber-recent-year-end.csv'), 'BER');
+  const LAST_DAYS = ['2026-12-29', '2026-12-31'] as const;
+  const BOTH_FILES = [...PREPARED, 'BER historical', 'BER recent'];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-01-01T13:12:00Z') });
+  });
+
+  it.each(['2027-01-01T13:12:00Z', '2027-01-02T13:12:00Z', '2027-01-20T13:00:00Z'])('Bern, 29 to 31 December 2026, read on %s: the recent file gives the days', async (now) => {
+    vi.setSystemTime(Date.parse(now));
+    const fake = fakeSwiss({ 'BER historical': BER_HISTORICAL, 'BER recent': YEAR_END });
+    const text = await build(fake, BERN, LAST_DAYS);
+    expect(fake.calls).toEqual(BOTH_FILES);
+    expect(text.split('\n').filter((l) => l.startsWith('| 2026'))).toEqual([
+      '| 2026-12-29 | 8°C | 3°C | 0.0 mm |',
+      '| 2026-12-30 | 8°C | -1°C | 2.2 mm |',
+      '| 2026-12-31 | 7°C | 2°C | 9.4 mm |'
+    ]);
+    expect(text).toContain('may not be checked yet');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('a file that has started again: no section, no warning and no January day', async () => {
+    vi.setSystemTime(Date.parse('2027-01-20T13:00:00Z'));
+    const january = (code: string): MeteoSwissFile => days(code, '2027-01-01', '2027-01-19', '4.0', '1.0', '0.5');
+    const old = (code: string): MeteoSwissFile => days(code, '2025-12-01', '2025-12-31', '9.0', '8.0', '7.0');
+    const answers: Record<string, Answer> = {};
+    for (const { code } of STATIONS) {
+      answers[`${code} historical`] = old(code);
+      answers[`${code} recent`] = january(code);
+    }
+    const fake = fakeSwiss(answers);
+    expect(await build(fake, BERN, LAST_DAYS)).toBe('');
+    expect(fake.calls).toEqual([...BOTH_FILES, 'MUB historical', 'MUB recent']);
+    // Across the year the missing days read "no value" and are counted.
+    const text = await build(fakeSwiss(answers), BERN, ['2026-12-30', '2027-01-19']);
+    expect(lineWith(text, '| 2026-12-31')).toBe('| 2026-12-31 | no value | no value | no value |');
+    expect(lineWith(text, '**Totals:**')).toContain('precipitation 9.5 mm over 19 of 21 days');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('a range that the history covers sends the same requests as before', async () => {
+    const fake = fakeSwiss({ 'BER historical': BER_HISTORICAL });
+    expect(rowCount(await build(fake, BERN, ['2025-12-20', '2025-12-31']))).toBe(12);
+    expect(fake.calls).toEqual([...PREPARED, 'BER historical']);
+  });
+
+  it('a failed recent file leaves the days of the history, as without it', async () => {
+    const fake = fakeSwiss({ 'BER historical': BER_HISTORICAL, 'BER recent': failingLogged });
+    const text = await build(fake, BERN, ['2025-12-20', '2026-01-02']);
+    expect(fake.calls).toEqual(BOTH_FILES);
+    expect(lineWith(text, '| 2025-12-31')).toBe('| 2025-12-31 | 0°C | -8°C | 0.0 mm |');
+    expect(lineWith(text, '| 2026-01-01')).toBe('| 2026-01-01 | no value | no value | no value |');
+    expect(lineWith(text, '**Totals:**')).toContain('over 12 of 14 days');
+  });
+
+  describe('a range that ends on 1 January 2027, read on 2 January', () => {
+    /** BER's three series end on this day; the other stations stay open. */
+    const closedOn = (date: string): typeof INVENTORY => {
+      const toDay = Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+      const entry = INVENTORY.get('BER');
+      if (entry?.high === undefined || entry.low === undefined || entry.precip === undefined) throw new Error('no BER');
+      const closed = { high: { ...entry.high, toDay }, low: { ...entry.low, toDay }, precip: { ...entry.precip, toDay } };
+      return new Map([...INVENTORY, ['BER', closed]]);
+    };
+
+    beforeEach(() => {
+      vi.setSystemTime(Date.parse('2027-01-02T08:12:00Z'));
+    });
+
+    it('a series that closed on 31 December: its failed recent file leaves the next station its turn', async () => {
+      const fake = fakeSwiss({
+        inventory: () => Promise.resolve(closedOn('2026-12-31')),
+        'BER historical': BER_HISTORICAL,
+        'BER recent': failingLogged,
+        'MUB historical': days('MUB', '2025-12-31', '2025-12-31', '1.0', '0.0', '1.0'),
+        'MUB recent': days('MUB', '2026-12-29', '2026-12-31', '8.0', '2.0', '1.0')
+      });
+      const text = await build(fake, BERN, ['2026-12-29', '2027-01-01']);
+      expect(fake.calls).toEqual([...BOTH_FILES, 'MUB historical', 'MUB recent']);
+      expect(lineWith(text, '**Totals:**')).toBe(
+        '**Totals:** precipitation 3.0 mm over 3 of 4 days · warmest high 8°C (Dec 29) over 3 of 4 days · coldest low 2°C (Dec 29) over 3 of 4 days'
+      );
+    });
+
+    it('an open series: a failed recent file ends the section, although the history has enough days', async () => {
+      const fake = fakeSwiss({
+        'BER historical': days('BER', '2026-12-01', '2026-12-31', '8.0', '2.0', '1.0'),
+        'BER recent': failingLogged
+      });
+      expect(await build(fake, BERN, ['2026-12-20', '2027-01-01'])).toBe('');
+      expect(fake.calls).toEqual(BOTH_FILES);
+    });
+  });
+
+  describe('a 429 on the recent file, with the real service', () => {
+    const fileOf = (url: string): string => url.slice(url.lastIndexOf('/') + 1).replace(/^ogd-smn_(\w+)_d_(\w+)\.csv$/, '$1 $2');
+    const csv = (code: string, rows: string[]): Buffer =>
+      Buffer.from(['station_abbr;reference_timestamp;tre200dx;tre200dn;rre150d0', ...rows.map((r) => `${code};${r}`)].join('\n'), 'latin1');
+    const bodies: Record<string, Buffer> = {
+      'ber historical': bytes('ber-historical.csv'),
+      'mub historical': csv('MUB', ['31.12.2025 00:00;1.0;0.0;1.0']),
+      'mub recent': csv('MUB', ['29.12.2026 00:00;8.0;2.0;1.0', '30.12.2026 00:00;8.0;2.0;1.0', '31.12.2026 00:00;8.0;2.0;1.0'])
+    };
+    const limited = (): { service: MeteoSwissService; files: string[] } => {
+      const service = new MeteoSwissService();
+      const files: string[] = [];
+      const client = (service as unknown as { client: { get: (url: string) => Promise<unknown> } }).client;
+      client.get = async (url) => {
+        if (url.endsWith('meta_stations.csv')) return { status: 200, data: bytes('stations.csv') };
+        if (url.endsWith('meta_datainventory.csv')) return { status: 200, data: bytes('inventory.csv') };
+        const file = fileOf(url);
+        files.push(file);
+        const data = bodies[file];
+        if (data === undefined) throw Object.assign(new Error('refused'), { response: { status: 429 } });
+        return { status: 200, data };
+      };
+      return { service, files };
+    };
+
+    it('asks for no further file, also for precipitation', async () => {
+      const { service, files } = limited();
+      expect(await build({ ...fakeSwiss(), service }, BERN, LAST_DAYS)).toBe('');
+      expect(files).toEqual(['ber historical', 'ber recent']);
+      // The refusal is logged once; the files that were not asked for log nothing.
+      expect(warnTexts()).toEqual(['MeteoSwiss request failed']);
+    });
+
+    it('still shows the next station from the cache', async () => {
+      const { service, files } = limited();
+      await service.getFile('MUB', 'historical');
+      await service.getFile('MUB', 'recent');
+      files.length = 0;
+      const text = await build({ ...fakeSwiss(), service }, BERN, LAST_DAYS);
+      expect(files).toEqual(['ber historical', 'ber recent']);
+      expect(lineWith(text, '**Totals:**')).toContain('precipitation 3.0 mm ·');
+    });
+
+    it('with the cache off gives no section and asks for no further file', async () => {
+      (CacheConfig as { enabled: boolean }).enabled = false;
+      const { service, files } = limited();
+      expect(await build({ ...fakeSwiss(), service }, BERN, LAST_DAYS)).toBe('');
+      expect(files).toEqual(['ber historical', 'ber recent']);
+    });
+  });
+});
+
 describe('startMeteoSwissSection: yesterday, before and after 12:00 UTC', () => {
   const twoDays = ['2026-12-14', '2026-12-15'] as const;
   const at = (time: string): void => {

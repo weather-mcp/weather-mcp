@@ -74,6 +74,12 @@ export const METEOSWISS_OWNER = 'MeteoSchweiz';
 /** The fixed text of every refused body. It names no station, place or URL. */
 export const METEOSWISS_UNUSABLE_MESSAGE = 'MeteoSwiss returned an unusable response';
 
+/** The fixed text of a 429, after which a section asks for no further file. */
+export const METEOSWISS_RATE_LIMITED_MESSAGE = 'MeteoSwiss rate limit exceeded';
+
+/** What `recent` is after `historical`: not read, read as a try for last year, or needed for this year. */
+export type MeteoSwissRecentNeed = 'none' | 'try' | 'needed';
+
 export type MeteoSwissProduct = 'temperature' | 'precip';
 export type MeteoSwissPeriod = 'historical' | 'recent';
 
@@ -602,11 +608,12 @@ export function parseMeteoSwissFile(body: unknown, station: string): MeteoSwissF
 // Which files
 // ---------------------------------------------------------------------------
 
-function yearStartDay(nowMs: number): number {
+/** 1 January of this year, UTC, or of the year that many years before it. */
+function yearStartDay(nowMs: number, yearsBack = 0): number {
   if (!Number.isFinite(nowMs)) {
     throw new Error('Invalid observed date range');
   }
-  return Date.UTC(new Date(nowMs).getUTCFullYear(), 0, 1) / DAY_MS;
+  return Date.UTC(new Date(nowMs).getUTCFullYear() - yearsBack, 0, 1) / DAY_MS;
 }
 
 function rangeDays(startDate: string, endDate: string): { startDay: number; endDay: number } {
@@ -646,29 +653,31 @@ export function meteoSwissFirstPeriod(
 }
 
 /**
- * Whether `recent` is needed after `historical`: it can exist, the range reaches this year, and the
- * history has no day at the range's end (it is null, has no kept day, or ends before it). `recent`
- * holds this calendar year only, so a range that ended last year never asks for it.
+ * What `recent` is after `historical`. One day decides: the range's end, or the series' closing day when
+ * that is earlier. The file is read when that day lies in this year or last year, UTC, and the history
+ * does not reach it (it is null, has no kept day, or ends before it). A day of this year makes it
+ * needed: when it fails, the product ends. A day of last year makes it a try. In January `recent` can still hold last year while `historical` ends
+ * with the year before; on another day it has started again and holds this year only (G280). So the
+ * file may lack the days of last year, or, for a closed series, not be there, and then the product goes on
+ * as if it had not been asked for.
  */
-export function meteoSwissRecentNeeded(
+export function meteoSwissRecentNeed(
   historical: MeteoSwissFile | null,
   span: MeteoSwissSpan,
   endDate: string,
   nowMs: number
-): boolean {
-  const yearStart = yearStartDay(nowMs);
+): MeteoSwissRecentNeed {
+  const lastYearStart = yearStartDay(nowMs, 1);
   const endDay = isoDayNumber(endDate);
   if (endDay === undefined) {
     throw new Error('Invalid observed date range');
   }
-  const recentExists = span.toDay === null || span.toDay >= yearStart;
-  if (!recentExists || endDay < yearStart) {
-    return false;
+  const lastDay = span.toDay === null ? endDay : Math.min(endDay, span.toDay);
+  const historyEnd = historical?.days.at(-1);
+  if (lastDay < lastYearStart || (historyEnd !== undefined && historyEnd >= lastDay)) {
+    return 'none';
   }
-  if (historical === null || historical.days.length === 0) {
-    return true;
-  }
-  return (historical.days[historical.days.length - 1] as number) < endDay;
+  return lastDay >= yearStartDay(nowMs) ? 'needed' : 'try';
 }
 
 // ---------------------------------------------------------------------------
