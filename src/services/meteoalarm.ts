@@ -477,9 +477,9 @@ export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
 const MAX_OUTLINES_COMPARED = 20;
 
 /**
- * The warnings of an answer with each content once: the one issued last, at the place of the first. Austria's `Update` can
- * name the old message with an identifier and a time one second off, and Bosnia sends the same warning again with no
- * reference (seen 2027-01-01), so each stays in force and they read alike. Only for what is listed and counted: the
+ * The warnings of an answer with each content once: the one issued last, at the place of the first. Austria can send two
+ * messages for one district in one version, and its next `Update` seems to name only one of them; Bosnia sends the same
+ * warning again with no reference (both seen 2027-01-01). So each stays in force and they read alike. Only for what is listed and counted: the
  * lifecycle, the matching by identifier and the choice between two tries need each message.
  *
  * Only the identifier, the time of issue, the fields of the lifecycle and `responseType` may differ. Every other field is

@@ -679,8 +679,9 @@ line. After a failed country lookup the answer says to ask again, because the po
   count, note or ✅.
 - *Circle*: that of the severity, or of a red or orange colour when that is the stronger one (`strongerSeverity`); Germany
   sends red as `Severe`. Never milder than the severity. Yellow does not raise it: `Minor` with yellow stays 🔵.
-- *Equal warnings are listed and counted once*, the one issued last (`newestOfEqual`; an Austrian `Update` can name the
-  old message with an identifier and a time one second off, and Bosnia sends one again with no reference, so each stays in
+- *Equal warnings are listed and counted once*, the one issued last (`newestOfEqual`; Austria can send two messages for one
+  district in one version, and its next `Update` seems to name only one of them; Bosnia
+  sends one again with no reference; so each stays in
   force). Equal is every field that an answer prints or that decides place, order, colour or count, and the `sender`; only
   the time of issue may differ. Anything else keeps them apart, and no identifier or reference is read for it. The
   lifecycle, the match with the lists of MET Norway and NVE, the choice between two tries and the block on what only

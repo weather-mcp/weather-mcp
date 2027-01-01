@@ -2,8 +2,8 @@
  * Messages of MeteoAlarm that read alike in everything but their time of issue are one warning in an answer, the newest
  * (`newestOfEqual`). Anything else that differs keeps them apart, and the service itself still gives every message.
  *
- * The first case is the form of Austria on 1 January 2027: an `Update` names the old message with an identifier and a time
- * one second off, so it does not end it.
+ * The first case is the form of Austria on 1 January 2027: an `Update` names another message than the old one that is
+ * in the list, a second apart, so it does not end it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('equal warnings in an answer', () => {
-  it('an Update that names the old message one second off: both stay in the service, one in the answer', async () => {
+  it('an Update that names another message, a second apart: both stay in the service, one in the answer', async () => {
     const message = (identifier: string, sent: string, references?: string): { alert: MeteoAlarmCapAlert } => ({
       alert: {
         identifier, sender: 'zamg', sent, status: 'Actual', msgType: references ? 'Update' : 'Alert', scope: 'Public',
