@@ -293,7 +293,7 @@ describe('the shipped entry', () => {
 
   it('is one of these feeds, the only ones whose empty answer speaks for the feed alone', () => {
     const scoped = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].scopeEmptyAnswerToFeed !== undefined);
-    expect(scoped).toEqual(['ph', 'sb', 'tc', 'bw', 'bz', 'mg', 'cr', 'pa', 'qa', 'bh', 'do', 'dz']);
+    expect(scoped).toEqual(['ph', 'sb', 'tc', 'bw', 'bz', 'mg', 'cr', 'pa', 'qa', 'bh', 'tz', 'do', 'dz']);
   });
 });
 

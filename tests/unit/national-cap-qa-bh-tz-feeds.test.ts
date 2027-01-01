@@ -329,6 +329,7 @@ const JOINED_NOTE = '*A warning and its translations count as one where their ti
 const SEPARATE_NOTE = "*Each language's message is counted on its own, so one warning can be counted more than once.*";
 /** Why no answer of a feed is an all-clear. */
 const WITHHELD: Record<string, string> = {
+  tz: 'Press reports name advisories of heavy rain for late December 2026 that were not in this feed, so a warning can be missing here (its own page: https://www.meteo.go.tz/pages/severe-weather-alerts).',
   qa: "Press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in this feed, so a warning can be missing here (the department's own site: https://www.qweather.gov.qa).",
   bh: 'The Bahrain Meteorological Directorate has sent messages with the text of a usual warning through this feed marked as tests, so a warning can be missing here (its own site: https://www.bahrainweather.gov.bh/).'
 };

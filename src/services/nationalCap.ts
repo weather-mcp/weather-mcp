@@ -948,7 +948,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     descriptionAtStandard: true,
     // 2 of the 580 documents of 2025 and 2026, one in each language, are new warnings that expired before
     // they were sent.
-    discloseImpossibleExpiry: true
+    discloseImpossibleExpiry: true,
+    // Likely, not proven. Press reports, seen as search results only, name advisories of heavy rain for the coast and
+    // the islands for 25 to 30 December 2026. The newest messages of the feeds were then of 12 December (English) and
+    // 16 November (Swahili).
+    withholdAllClear:
+      'Press reports name advisories of heavy rain for late December 2026 that were not in this feed, so a warning can be missing here (its own page: https://www.meteo.go.tz/pages/severe-weather-alerts).',
+    scopeEmptyAnswerToFeed: true
   },
   cm: {
     name: 'Cameroon',

@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Belize:** the weather service often renews a warning only after the earlier one has ended, 5 minutes to 2.5 hours later.
   - **Bahrain:** the weather service has sent messages with the text of a usual warning marked as tests, eight of them in the second half of 2026 with no other warning beside them.
   - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed.
+  - **Tanzania:** press reports name advisories of heavy rain for 25 to 30 December 2026 that were not in the feed.
 
 ### Changed
 

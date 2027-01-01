@@ -789,6 +789,7 @@ describe('handleCheckServiceStatus', () => {
       'nms.gov.bz': "the service's own site, printed in every answer for Belize",
       'www.bahrainweather.gov.bh': "the service's own site, printed in every answer for Bahrain",
       'www.qweather.gov.qa': "the department's own site, printed in every answer for Qatar",
+      'www.meteo.go.tz': "the service's own page, printed in every answer for Tanzania",
       'met.gov.sb': "the service's own site, printed in every answer for the Solomon Islands",
       'forms.smn.gob.ar': 'ar linkHostAliases key: rewritten to ssl.smn.gob.ar, never requested',
     };

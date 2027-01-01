@@ -201,7 +201,7 @@ In every country in this list except the Philippines, the Solomon Islands and Al
 
 Warnings are in Spanish for Costa Rica, Ecuador, Panama, Paraguay and the Dominican Republic and in Arabic for Libya, shown as published with no translation. The Algerian service sends each warning in French, English and Arabic, and its English text is shown.
 
-Six countries send each language through a feed of its own: the Turks and Caicos Islands (English, Haitian Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili) and Cameroon (French and English). The server reads every feed, a ✅ needs every feed, and a feed that could not be read is named. In Qatar, Tanzania, Cameroon and Egypt each message is listed on its own, so one warning can appear once in each language.
+Six countries send each language through a feed of its own: the Turks and Caicos Islands (English, Haitian Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili) and Cameroon (French and English). The server reads every feed, and a feed that could not be read is named. In Qatar, Tanzania, Cameroon and Egypt each message is listed on its own, so one warning can appear once in each language.
 
 The Philippines, the Solomon Islands, Cameroon, Egypt, the Dominican Republic and Algeria never get a ✅: only flood advisories and tropical cyclone warnings have been seen in PAGASA's list, the Solomon Islands service does not put every warning into its feed (its own site: https://met.gov.sb/), Cameroon ends some warnings hours before their own text does, Egypt sends few warnings through its feeds, INDOMET's list for the Dominican Republic holds only its recent messages, 50 at most, almost all about floods and heavy rain, and the Algerian list could not be compared with the weather office's own warning map (https://ametvigilance.meteo.dz). When more Dominican or Algerian warnings are in force than an answer shows, it names the areas of the rest.
 
@@ -219,6 +219,7 @@ These countries never get a ✅ either:
 
 National weather services mark some messages in their CAP feeds as a test. They are not listed as warnings. Some of them were real warnings (Panama, September 2026), so in every country with a national CAP feed, one that would be in force now is named in a line, and the answer is then no all-clear. India and Argentina were not looked at for such messages; the same rule holds there.
 - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in its feeds. The department's own site: https://www.qweather.gov.qa
+- **Tanzania:** press reports name advisories of heavy rain for late December 2026 that were not in its feeds. Its own page: https://www.meteo.go.tz/pages/severe-weather-alerts
 
 ### Warnings whose area cannot be loaded
 

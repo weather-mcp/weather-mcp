@@ -714,6 +714,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 | The same two rules | BZ | Renewals often come after the end: 88 gaps of 5 minutes to 2.5 hours in 2026. One message of such a run was marked `Test` (10 November) |
 | The same two rules | BH | 42 messages in each language since January 2025 have the status `Test` and the text of a usual warning. Proven from the feed; the service's own page of those days was not seen |
 | The same two rules | QA | Likely, not proven: headlines of 17 and 18 March, 6 May and 9 July 2026 name warnings of wind and sea; the feed had nothing in either language on those days. The articles were not read |
+| The same two rules | TZ | Likely, not proven: search results on press articles name advisories of heavy rain for 25 to 30 December 2026; the newest message in either feed was of 12 December |
 | The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, SB, DO, DZ | SB: "none nationwide" was false when a warning was missing |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |
@@ -727,7 +728,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
   coverage there is in doubt (`GOOGLE_UNCONFIRMED_COUNTRIES`). INDOMET's failure stays an error unless Google has an
   alert.
 - *One feed per language*: TC (English, Haitian Creole, Spanish); QA, BH and EG (English, Arabic); TZ (English,
-  Swahili); CM (French, English). A ✅ needs every feed. A failed one is named, and is not `isError` unless all fail.
+  Swahili); CM (French, English). None of them gives a ✅ (above). A failed one is named, and is not `isError` unless all fail.
   - In TC and BH, a translation is one headline line under its original when onset, expiry and severity agree, else an
     entry of its own.
   - In QA, TZ, CM and EG, every message is an entry of its own, because equal times there do not prove one warning.

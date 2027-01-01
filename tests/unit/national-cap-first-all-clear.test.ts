@@ -48,7 +48,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
-import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 
 type Code = 'ph' | 'th' | 'tz' | 'cm' | 'eg';
 
@@ -249,7 +249,7 @@ function expectOnlyCounted(text: string, code: Code = 'ph'): void {
   expect(text).not.toContain('Description');
 }
 
-usePlainPhilippineFeed();
+usePlainFeeds('ph', 'tz');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
