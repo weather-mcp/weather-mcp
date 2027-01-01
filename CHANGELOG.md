@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A damaged time from Google no longer costs the whole answer of `get_alerts`.** At `detail: "standard"` and `"full"` one time that was not text turned every warning into an error. It now reads `not clear`, and the warning stays listed. A date that does not exist, such as 30 February, is shown as published and no longer as 2 March.
 - **`get_current_conditions` shows a gust that a US station reports without a wind speed.** There was no wind line at all. It now reads, for example, `gusting to 56 mph from 230° (wind speed not reported)`.
+- **The river forecast of the flood model names its first day.** It said `starting today` also when the model gave no value for today. It now reads, for example, `starting Jan 3, the first day that has a value`.
 
 ### Changed
 

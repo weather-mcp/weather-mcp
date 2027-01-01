@@ -1268,7 +1268,8 @@ forced source.
 thresholds. A reading that cannot be read never fails the stations beside it, and never goes without a word.
 
 **Open-Meteo Flood / GloFAS (elsewhere)**: modelled discharge from the cell with the highest 31-day mean. Under 0.1 m³/s
-the highest value from today on decides. A sharp rise in another cell is one line, never a flood level.
+the highest value from today on decides. A sharp rise in another cell is one line, never a flood level. The
+forecast says `starting today` only when today has a median, else it names the first day that has one.
 
 **Measured sections below the complete model answer**: garnish sections, unbanded, 6 s wait. Each shows, within 25 km,
 readings at most 6 h old with their age, marked stale over 3 h. "3 (6)" means the nearest 3, or 6 at `detail: "full"`.
