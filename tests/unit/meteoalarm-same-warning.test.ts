@@ -99,4 +99,12 @@ describe('newestOfEqual', () => {
     expect(newestOfEqual([older, unclear])).toEqual([older]);
     expect(newestOfEqual([older, { ...newer, sent: OLD }])).toEqual([older]);
   });
+
+  it('compares an outline with the last 20 under one text: a copy of an earlier one stays apart, never lost', () => {
+    const drawn = (n: number, identifier = `w${n}`): MeteoAlarmWarning =>
+      ({ ...older, identifier, rings: [[[n, 10], [n, 11], [n + 1, 11], [n, 10]]] });
+    const list = Array.from({ length: 21 }, (_, n) => drawn(n));
+    expect(newestOfEqual([...list, drawn(1, 'copy')])).toHaveLength(21);
+    expect(newestOfEqual([...list, drawn(0, 'copy')]).at(-1)?.identifier).toBe('copy');
+  });
 });

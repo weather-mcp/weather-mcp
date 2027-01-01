@@ -473,6 +473,9 @@ export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
   ]);
 }
 
+/** Outlines under one equal text that a warning is compared with. The saved feeds of 37 countries stay far below. */
+const MAX_OUTLINES_COMPARED = 20;
+
 /**
  * The warnings of an answer with each content once: the one issued last, at the place of the first. Austria's `Update` can
  * name the old message with an identifier and a time one second off, and Bosnia sends the same warning again with no
@@ -481,7 +484,7 @@ export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
  *
  * Only the identifier, the time of issue, the fields of the lifecycle and `responseType` may differ. Every other field is
  * compared, a new one too. The outlines are large, so they are never written out (G424), and are compared only between
- * warnings that are equal in the rest.
+ * warnings that are equal in the rest, with the last `MAX_OUTLINES_COMPARED` of them: beyond that a warning stays apart.
  */
 export function newestOfEqual(warnings: readonly MeteoAlarmWarning[]): MeteoAlarmWarning[] {
   const newest: MeteoAlarmWarning[] = [];
@@ -495,7 +498,7 @@ export function newestOfEqual(warnings: readonly MeteoAlarmWarning[]): MeteoAlar
     });
     const places = placesByContent.get(content) ?? [];
     placesByContent.set(content, places);
-    const place = places.find(at => isDeepStrictEqual(newest[at].rings, warning.rings));
+    const place = places.slice(-MAX_OUTLINES_COMPARED).find(at => isDeepStrictEqual(newest[at].rings, warning.rings));
     if (place === undefined) {
       places.push(newest.push(warning) - 1);
     } else if (issuedMs(warning) > issuedMs(newest[place])) {
