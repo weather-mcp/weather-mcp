@@ -377,10 +377,10 @@ describe('MeteoAlarm duplicate collapse (handleGetAlerts)', () => {
   it('row 9: the headline counts three messages when one of them is listed twice', async () => {
     const text = await render(
       'standard',
-      makeAlert({ identifier: 'H-1' }),
+      withAreas({ identifier: 'H-1' }, ['Fyn'], {}),
       makeAlert({ identifier: 'H-2' }),
       makeAlert({ identifier: 'H-2' }),
-      makeAlert({ identifier: 'H-3' })
+      withAreas({ identifier: 'H-3' }, ['Bornholm'], {})
     );
     expect(text.split('\n')).toContain('⚠️ **3 active warnings for Denmark**');
   });

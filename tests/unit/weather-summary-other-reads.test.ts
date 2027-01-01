@@ -238,12 +238,11 @@ describe('a warning that only another try had', () => {
     expect([shown(text), named(text)]).toEqual([['A'], ['E']]);
   });
 
-  it('is named when the answer has the same message with another time of issue alone', async () => {
+  it('is not named when the answer has an equal one, and only the time of issue differs', async () => {
     const newer = capDocument('A').replace('08:16:10', '09:16:10');
     const text = await run([first, { list: ['B', { name: 'A2', identifier: 'NL.A' }], replies: { A2: newer } }]);
-    expect([shown(text), named(text)]).toEqual([['B', 'A'], ['A']]);
-    expect(BLOCK.exec(text)?.[0]).toContain('issued 2026-12-24 08:16 (+00:00)');
-    expect(text.replace(BLOCK, '')).toContain('**Issued:** 2026-12-24 09:16 (+00:00)');
+    expect([shown(text), named(text)]).toEqual([['B', 'A'], []]);
+    expect(text).toContain('**Issued:** 2026-12-24 09:16 (+00:00)');
   });
 
   it.each([['~~~ Wind', '~~~ Wind'], ['# Wind A', '# Wind A'], ['- Wind\n\n# A', '- Wind # A']])('has its event behind a fixed word: %j', async (event, line) => {
@@ -626,10 +625,24 @@ describe('withOtherReads', () => {
     for (const other of ['2026-12-25T08:00:01Z', '2026-12-25T08:00:00', '2026-12-25T08:00:00.0001Z']) {
       expect(names(until('2026-12-25T08:00:00Z'), until(other))).toEqual(['A']);
     }
-    expect(names(until('2026-12-25T08:00:00Z'), until('2026-12-25T08:00:00Z', { sent: 'bad' }))).toEqual(['A']);
+    // With another headline, or the two are equal but for the time of issue
+    const reworded = (more: Partial<MeteoAlarmWarning>): Note => until('2026-12-25T08:00:00Z', { headline: 'New words', ...more });
+    expect(names(until('2026-12-25T08:00:00Z'), reworded({}))).toEqual([]);
+    expect(names(until('2026-12-25T08:00:00Z'), reworded({ sent: 'bad' }))).toEqual(['A']);
     // An identifier that looks like a time is no time
-    const naming = (identifier: string): Note => until('2026-12-25T08:00:00Z', { referenceIdentities: [{ identifier, sender: 's', sent: SENT }] });
-    expect(names(naming('2026-12-24T08:16:10Z'), naming('2026-12-24T09:16:10+01:00'))).toEqual(['A']);
+    const naming = (identifier: string): Partial<MeteoAlarmWarning> => ({ referenceIdentities: [{ identifier, sender: 's', sent: SENT }] });
+    expect(names(until('2026-12-25T08:00:00Z', naming('2026-12-24T08:16:10Z')), reworded(naming('2026-12-24T09:16:10+01:00')))).toEqual(['A']);
+  });
+
+  it('names equal warnings once, and none that the answer has with another time of issue or notation of its end', () => {
+    const copy = (identifier: string, sent: string, more = {}): MeteoAlarmWarning =>
+      warning('A', { identifier, sent, expires: '2026-12-25T08:00:00Z', ...more });
+    const both = [copy('old', '2026-12-24T07:00:00Z'), copy('new', '2026-12-24T07:30:00Z')];
+    const text = block(note([]), note(both));
+    expect(text).toContain('also listed 1 warning ');
+    expect(text.match(/issued .*?,/g)).toEqual(['issued 2026-12-24 07:30 (UTC),']);
+    expect(names(note([copy('old', '2026-12-24T07:00:00Z', { expires: '2026-12-25T09:00:00+01:00' })]), note(both))).toEqual([]);
+    expect(names(note([copy('old', '2026-12-24T07:00:00Z', { colour: 'orange' })]), note(both))).toEqual(['A']);
   });
 
   it('leaves the text as it is with nothing to name', () => {

@@ -472,6 +472,38 @@ export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
   ]);
 }
 
+/**
+ * All of a warning but which message of its `sender` it is: the identifier, the time of issue, the fields of the lifecycle and
+ * `responseType`. An answer prints of these the time of issue alone. Every other field is compared, a new one too, so two
+ * warnings with equal content read the same and have the same place, order, colour and count.
+ */
+export function meteoAlarmContent(warning: MeteoAlarmWarning): string {
+  return JSON.stringify({
+    ...warning,
+    identifier: undefined, sent: undefined, status: undefined, msgType: undefined,
+    references: undefined, referenceIdentities: undefined, responseType: undefined
+  });
+}
+
+/**
+ * The warnings of an answer with each content once: the one issued last, at the place of the first. Austria's `Update` can
+ * name the old message with an identifier and a time one second off, and Bosnia sends the same warning again with no
+ * reference (seen 2027-01-01), so each stays in force and they read alike. Only for what is listed and counted: the
+ * lifecycle, the matching by identifier and the choice between two tries need each message.
+ */
+export function newestOfEqual(warnings: readonly MeteoAlarmWarning[]): MeteoAlarmWarning[] {
+  const newest = new Map<string, MeteoAlarmWarning>();
+  const issuedMs = ({ sent }: MeteoAlarmWarning): number => capInstantMs(sent) ?? -Infinity;
+  for (const warning of warnings) {
+    const content = meteoAlarmContent(warning);
+    const held = newest.get(content);
+    if (held === undefined || issuedMs(warning) > issuedMs(held)) {
+      newest.set(content, warning);
+    }
+  }
+  return [...newest.values()];
+}
+
 /** What a failed request means for one document of a short list (`MeteoAlarmDocumentOutcomes`). */
 type RequestFault = 'refused' | 'unusable' | 'unreachable';
 

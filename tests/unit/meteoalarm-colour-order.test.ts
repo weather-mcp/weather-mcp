@@ -239,7 +239,7 @@ describe("Israel's warnings of 13 January 2026", () => {
   });
 
   it('made up: one message for each area, 78 in all. full shows 25 orange ones and no yellow one', async () => {
-    const text = await render(storm.flatMap(one => one.areas.map(area => ({ ...one, areas: [area] }))), 'full', 'il');
+    const text = await render(storm.flatMap((one, i) => one.areas.map((area, j) => ({ ...one, event: `${one.event} ${i}.${j}`, areas: [area] }))), 'full', 'il');
     expect(text).toContain('⚠️ **78 active warnings for Israel**');
     expect(headings(text).filter(line => line.includes('Orange'))).toHaveLength(25);
     expect(headings(text)).toHaveLength(25);

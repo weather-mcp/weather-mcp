@@ -4,7 +4,8 @@
  * lost with no word: its document can fail at the later try, or a short list stands in for the full feed.
  *
  * It says nothing on whether a warning is in force, only that another read listed it. It is left out only when its own
- * certain end has passed, or when the chosen answer has it from MeteoAlarm or prints it by name from MET Norway or NVE. So
+ * certain end has passed, or when the chosen answer has it from MeteoAlarm, or one that is equal but for its time of issue
+ * (`newestOfEqual`), or prints it by name from MET Norway or NVE. So
  * one that was cancelled, removed or replaced between two reads is named: the text says that it may be, and to look for a
  * certain cancellation here had a fault in each of three reviews.
  *
@@ -12,7 +13,7 @@
  */
 
 import type { MeteoAlarmWarning } from '../types/meteoalarm.js';
-import { meteoAlarmCopySignature } from '../services/meteoalarm.js';
+import { meteoAlarmContent, meteoAlarmCopySignature, newestOfEqual } from '../services/meteoalarm.js';
 import { capSeverityRank, compareByColourThenSeverity } from '../utils/alertOrder.js';
 import type { CapReference } from '../utils/capActiveFilter.js';
 import { capInstantMs } from '../utils/capTime.js';
@@ -44,6 +45,9 @@ const keyOf = (warning: MeteoAlarmWarning): string => JSON.stringify([...message
   referenceIdentities: warning.referenceIdentities?.map(reference => ({ ...reference, sent: momentOf(reference.sent) }))
 })]);
 
+const contentOf = (warning: MeteoAlarmWarning): string =>
+  meteoAlarmContent({ ...warning, expires: momentOf(warning.expires), onset: momentOf(warning.onset) });
+
 /** The warnings of the other tries that the chosen one lacks, each with the areas that it lacks, the highest first. */
 function onlyInOthers(notes: Notes, chosenAt: number, nowMs: number): MeteoAlarmWarning[] {
   const chosen = notes[chosenAt];
@@ -51,6 +55,7 @@ function onlyInOthers(notes: Notes, chosenAt: number, nowMs: number): MeteoAlarm
   // MET Norway and NVE print an identifier alone: it means this warning when no try lists another message with it (G239)
   const isPrinted = ({ identifier }: MeteoAlarmWarning): boolean => named.has(identifier) &&
     new Set(notes.flatMap(warningsOf).filter(other => other.identifier === identifier).map(other => JSON.stringify(messageOf(other)))).size === 1;
+  const told = new Set(warningsOf(chosen).map(contentOf));
   const held = new Map<string, Set<string>>();
   for (const warning of warningsOf(chosen)) {
     held.set(keyOf(warning), new Set([...(held.get(keyOf(warning)) ?? []), ...warning.areaDesc]));
@@ -61,11 +66,11 @@ function onlyInOthers(notes: Notes, chosenAt: number, nowMs: number): MeteoAlarm
     const areas = warning.areaDesc.filter(area => !held.get(key)?.has(area));
     // A full millisecond over, because the clock here cuts off what is below one
     const isOver = (capInstantMs(warning.expires) ?? Infinity) < nowMs;
-    if (!isOver && !isPrinted(warning) && (areas.length > 0 || !(held.has(key) || found.has(key)))) {
+    if (!isOver && !isPrinted(warning) && !told.has(contentOf(warning)) && (areas.length > 0 || !(held.has(key) || found.has(key)))) {
       found.set(key, { ...warning, areaDesc: [...new Set([...(found.get(key)?.areaDesc ?? []), ...areas])] });
     }
   }
-  return [...found.values()].sort(compareByColourThenSeverity);
+  return newestOfEqual([...found.values()]).sort(compareByColourThenSeverity);
 }
 
 /** The event stands behind a fixed word: at the start of a list item it could open a heading or a fence (G203). */
