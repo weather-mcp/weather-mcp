@@ -13,7 +13,8 @@
  *   the working ones first. So the text says "gauge", never "nearest gauge".
  * - **A value that stays the same for half an hour is not a reading.** At Cancale the water fell below the sensor, which
  *   then sent 5.825 m for 95 minutes.
- * - The newest row decides. No older value stands in for an unusable, doubtful or future one.
+ * - The newest row decides. No older value stands in for an unusable, doubtful or future one. The row for the change
+ *   passes the same checks; when it is doubtful the level stays and the change is left out.
  * - Shom's tide predictions have another licence and are never read.
  * - Ages are judged against the caller's clock. Nothing here reads one.
  */
@@ -109,7 +110,7 @@ export interface NearShomGauge {
 export interface ShomLevel {
   timeMs: number;
   metres: number;
-  /** Newest height minus the one an hour before; absent without such a row. */
+  /** Newest height minus the one an hour before; absent without such a row, or when that row is doubtful. */
   changeMetres?: number;
 }
 
@@ -276,25 +277,43 @@ export function shomLevelNow(gauge: ShomGauge, readings: ShomReadings, nowMs: nu
   if (!readings.chartZero || readings.station !== gauge.name) return null;
   const { rows } = readings;
   const newest = rows[rows.length - 1];
-  if (newest?.metres === undefined) return null;
-  const { timeMs, metres } = newest;
+  if (newest === undefined) return null;
+  const { timeMs } = newest;
   if (timeMs > nowMs + SHOM_FUTURE_SKEW_MS || nowMs - timeMs > SHOM_MAX_AGE_MS) return null;
-  // Two heights for the newest minute: the order of the rows must not decide.
-  if (rows.some((row) => row.timeMs === timeMs && row.metres !== metres)) return null;
+  const sound = soundHeights(rows);
+  const metres = sound.get(timeMs);
+  if (metres === undefined) return null;
 
-  let sameSince = rows.length - 1;
-  while (sameSince > 0 && rows[sameSince - 1]?.metres === metres) sameSince--;
-  const sameRows = rows.slice(sameSince);
-  if (sameRows.length >= SHOM_STUCK_MIN_ROWS && timeMs - (sameRows[0]?.timeMs ?? timeMs) >= SHOM_STUCK_MS) return null;
-
+  // The row nearest to one hour before decides. When it is doubtful there is no change line, and no neighbour stands in.
   const hourBefore = timeMs - HOUR_MS;
-  let before: { timeMs: number; metres: number } | undefined;
-  for (const row of rows) {
-    const gap = Math.abs(row.timeMs - hourBefore);
-    if (row.metres === undefined || gap > CHANGE_TOLERANCE_MS) continue;
-    if (before === undefined || gap < Math.abs(before.timeMs - hourBefore)) before = { timeMs: row.timeMs, metres: row.metres };
+  const gapOf = (row: { timeMs: number }): number => Math.abs(row.timeMs - hourBefore);
+  const smallestGap = Math.min(...rows.map(gapOf));
+  const references = rows.filter((row) => gapOf(row) === smallestGap).map((row) => sound.get(row.timeMs));
+  const before = smallestGap <= CHANGE_TOLERANCE_MS && !references.includes(undefined) ? references[0] : undefined;
+  return { timeMs, metres, ...(before !== undefined ? { changeMetres: metres - before } : {}) };
+}
+
+/**
+ * The height of each instant that can be trusted, over the whole series: an instant with a row that has no height, or
+ * with two heights, is out, and so is every row of a sensor that stood still. The level and the change both read it.
+ */
+function soundHeights(rows: ShomReadings['rows']): Map<number, number> {
+  const sound = new Map<number, number>();
+  const doubtful = new Set<number>();
+  for (const { timeMs, metres } of rows) {
+    if (metres === undefined || (sound.get(timeMs) ?? metres) !== metres) doubtful.add(timeMs);
+    else sound.set(timeMs, metres);
   }
-  return { timeMs, metres, ...(before !== undefined ? { changeMetres: metres - before.metres } : {}) };
+  // A row without a height does not end a run: the sensor still repeats its value after it.
+  const heights = rows.filter((row) => row.metres !== undefined);
+  for (let start = 0, end = 0; start < heights.length; start = end) {
+    while (end < heights.length && heights[end]?.metres === heights[start]?.metres) end++;
+    const run = heights.slice(start, end);
+    const lasted = (run[run.length - 1]?.timeMs ?? 0) - (run[0]?.timeMs ?? 0);
+    if (run.length >= SHOM_STUCK_MIN_ROWS && lasted >= SHOM_STUCK_MS) run.forEach((row) => doubtful.add(row.timeMs));
+  }
+  doubtful.forEach((timeMs) => sound.delete(timeMs));
+  return sound;
 }
 
 // ---------------------------------------------------------------------------

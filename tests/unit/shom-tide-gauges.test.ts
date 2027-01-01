@@ -172,6 +172,23 @@ describe('the readings', () => {
     expect(shomLevelNow(BREST, answer([[75, '1.00'], [9, '1.20']]), NOW)).toEqual({ timeMs: NOW - 9 * MINUTE, metres: 1.2 });
   });
 
+  it.each<[string, Array<[number, string]>]>([
+    ['two heights, one order', [[63, '3.00'], [63, '6.00'], [3, '4.00']]],
+    ['two heights, the other order', [[63, '6.00'], [63, '3.00'], [3, '4.00']]],
+    ['two heights, and a good neighbour', [[64, '3.50'], [63, '3.00'], [63, '6.00'], [3, '4.00']]],
+    ['one of two rows at the same distance', [[64, '3.00'], [62, ''], [3, '4.00']]],
+    ['no height', [[64, '3.50'], [63, ''], [3, '4.00']]],
+    ['a sensor that stood still around it', [...Array.from({ length: 31 }, (_v, i): [number, string] => [75 - i, '2.00']), [3, '4.00']]],
+    ['a still sensor with one hole', [...Array.from({ length: 31 }, (_v, i): [number, string] => [75 - i, i === 15 ? '' : '2.00']), [3, '4.00']]],
+  ])('keeps the level and leaves out the change when the hour before has %s', (_name, rows) => {
+    expect(shomLevelNow(BREST, answer(rows), NOW)).toEqual({ timeMs: NOW - 3 * MINUTE, metres: 4 });
+  });
+
+  it('shows Cancale again at its first value after the dry hours, with no change', () => {
+    const readings = parseShomReadings(`${text('cancale-stuck')}\n01/01/2027 06:30:00;5.95;1`);
+    expect(shomLevelNow(gauge('6438'), readings, NOW)).toEqual({ timeMs: Date.parse('2027-01-01T06:30:00Z'), metres: 5.95 });
+  });
+
   it.each<[string, unknown]>([
     ['the error page', '<!DOCTYPE html>\n<html></html>'],
     ['an empty body', ''],
