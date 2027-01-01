@@ -910,6 +910,10 @@ Historical weather`.
   countries of the shared runner it uses up that station's try, and where one request serves several stations, the try
   of each of them; in Belgium, where one request serves the whole country, there is no section. See the row of
   `stationHistorySection.ts`.
+- MeteoSwiss early in a year: `historical` ends with the year before last until its rewrite (18 February in 2026). When
+  it does not reach the last asked day, `recent` is read too, for days of this year and last year (UTC), never for older
+  ones. `recent` starts again in the new year; the days are then missing and never filled. When `recent` fails for a
+  range that ended last year, the history decides alone, with no lost product.
 
 Each country's hours, marks, station tries, request limits and first year stand under `### Measured values in …` in
 COVERAGE.md, the short form in the table in TOOLS.md, and the detail in three places in ARCHITECTURE.md: the row of the shared

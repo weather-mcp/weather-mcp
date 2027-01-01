@@ -602,11 +602,12 @@ export function parseMeteoSwissFile(body: unknown, station: string): MeteoSwissF
 // Which files
 // ---------------------------------------------------------------------------
 
-function yearStartDay(nowMs: number): number {
+/** 1 January of this year, UTC, or of the year that many years before it. */
+function yearStartDay(nowMs: number, yearsBack = 0): number {
   if (!Number.isFinite(nowMs)) {
     throw new Error('Invalid observed date range');
   }
-  return Date.UTC(new Date(nowMs).getUTCFullYear(), 0, 1) / DAY_MS;
+  return Date.UTC(new Date(nowMs).getUTCFullYear() - yearsBack, 0, 1) / DAY_MS;
 }
 
 function rangeDays(startDate: string, endDate: string): { startDay: number; endDay: number } {
@@ -646,9 +647,11 @@ export function meteoSwissFirstPeriod(
 }
 
 /**
- * Whether `recent` is needed after `historical`: it can exist, the range reaches this year, and the
- * history has no day at the range's end (it is null, has no kept day, or ends before it). `recent`
- * holds this calendar year only, so a range that ended last year never asks for it.
+ * Whether `recent` is needed after `historical`: the range's end, or the series' closing day when that
+ * is earlier, lies in this year or last year, UTC, and the history does not reach it (it is null, has
+ * no kept day, or ends before it). In January `recent` can still hold last year while `historical` ends
+ * with the year before; on another day it has started again and holds this year only (G280). So a read
+ * for last year is a try: the file may lack the days, or, for a closed series, not be there.
  */
 export function meteoSwissRecentNeeded(
   historical: MeteoSwissFile | null,
@@ -656,19 +659,19 @@ export function meteoSwissRecentNeeded(
   endDate: string,
   nowMs: number
 ): boolean {
-  const yearStart = yearStartDay(nowMs);
+  const lastYearStart = yearStartDay(nowMs, 1);
   const endDay = isoDayNumber(endDate);
   if (endDay === undefined) {
     throw new Error('Invalid observed date range');
   }
-  const recentExists = span.toDay === null || span.toDay >= yearStart;
-  if (!recentExists || endDay < yearStart) {
+  const lastDay = span.toDay === null ? endDay : Math.min(endDay, span.toDay);
+  if (lastDay < lastYearStart) {
     return false;
   }
   if (historical === null || historical.days.length === 0) {
     return true;
   }
-  return (historical.days[historical.days.length - 1] as number) < endDay;
+  return (historical.days[historical.days.length - 1] as number) < lastDay;
 }
 
 // ---------------------------------------------------------------------------

@@ -25,7 +25,8 @@
  *
  * **One file holds the high, the low and the precipitation,** so a file is asked for at most once
  * in a section, whatever the service's cache does. A failed one is remembered too. A failed file
- * ends its product, with no second station. A station whose file lacks the days is one of the tries.
+ * ends its product, with no second station. One exception: a `recent` file read only for days of last
+ * year is a try, so when it fails the section goes on with the history alone. A station whose file lacks the days is one of the tries.
  *
  * **One request at a time.** Each `await` below is deliberate: no two requests of one section overlap.
  *
@@ -203,6 +204,7 @@ async function findProduct(
   readFile: FileReader
 ): Promise<MeteoSwissSectionProduct | undefined> {
   const { startDate, lastDate, nowMs } = context;
+  const thisYearStart = `${new Date(nowMs).getUTCFullYear()}-01-01`;
   for (const { station, distanceKm, span } of candidates) {
     const first = meteoSwissFirstPeriod(span, startDate, lastDate, nowMs);
     if (first === null) continue;
@@ -213,7 +215,8 @@ async function findProduct(
     let recent = first === 'recent' ? file : null;
     if (historical !== null && meteoSwissRecentNeeded(historical, span, lastDate, nowMs)) {
       recent = await readFile(station.code, 'recent');
-      if (recent === null) return undefined;
+      // For a range that ended last year the file is only a try: without it the history decides.
+      if (recent === null && lastDate >= thisYearStart) return undefined;
     }
 
     const days = selectMeteoSwissDays(historical, recent, startDate, lastDate);

@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Botswana:** the weather service has left warnings out of the feed before (floods of February 2025).
 - **`get_current_conditions` shows a gust that a US station reports without a wind speed.** There was no wind line at all. It now reads, for example, `gusting to 56 mph from 230° (wind speed not reported)`.
 - **The river forecast of the flood model names its first day.** It said `starting today` also when the model gave no value for today. It now reads, for example, `starting Jan 3, the first day that has a value`.
+- **`get_historical_weather` shows the last days of 2026 in Switzerland again.** MeteoSwiss adds a year to its history files only in February. Until then the server did not look for days of the year before, although the file of recent values still held them, so Bern had no Swiss section for 29 to 31 December. It now looks there too. When that file has started again with the new year, the days are missing as before: they read `no value`, or there is no section.
 
 ### Changed
 

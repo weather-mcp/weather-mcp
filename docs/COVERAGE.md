@@ -299,7 +299,7 @@ The measured Swiss values on historical weather also come from **stations, not t
 
 The days are not local calendar days: the high and low cover the 24 hours of the date in UTC, and precipitation covers the 24 hours from 06:00 UTC. Values from the last two months may not be checked yet.
 
-**From 1 January until MeteoSwiss rewrites its history files (18 February in 2026), it publishes no daily values for the year before, so a range in that year has no section.** `no value` is a day with no usable value, not zero.
+**Early in a year, days of the year before can be missing.** MeteoSwiss takes them into its history files only later (on 18 February in 2026). Until then the server looks for them in the file of recent values. On 1 January 2027 that file still held all of 2026, but it starts again in the new year. From then until the rewrite such days read `no value`, or the range has no section. `no value` is a day with no usable value, not zero.
 
 The section comes after all the hourly blocks, covers the whole range whatever `limit` is, and has daily rows for ranges up to 31 days. It is left out silently when no station qualifies, when MeteoSwiss is slow or cannot be reached, or when the server cannot confirm that the place is in Switzerland, so its absence says nothing about the weather.
 
