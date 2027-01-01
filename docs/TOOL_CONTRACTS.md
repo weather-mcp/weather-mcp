@@ -547,7 +547,8 @@ one of its warnings is orange or red; one with no colour is `Unknown`.
   orange warnings (`gravestOfOwnColour`): three lines at most, red first, then by severity, with the headline (the event when
   it has no letter or digit) and `not given` for a missing time, also when there is none at all. A severity above the
   colour is named: `Orange (Extreme)`. None of them stands again below. The list by severity never loses a warning to
-  it, and its count of the rest has those without such a colour. `…and N more Orange` leaves out what has a line below.
+  it, and its count of the rest has those without such a colour. `…and N more Orange` leaves out what has a line below; it has the words of the lines, so
+  `Orange (Extreme)` is counted apart.
 - Point: MeteoAlarm's and NVE's groups for the point (one beside it or of uncertain area says so), MET Norway's warnings
   for the point, the warnings matched to the location on the national feeds, Canada's alerts whose area holds the point, Google's.
   Never for a warning matched to the country alone, nor for MET Norway's group of uncertain area.
@@ -604,8 +605,9 @@ line. After a failed country lookup the answer says to ask again, because the po
   countries with `nearKm`.
 - *At `summary`*: one line on the red warnings of the list for the whole country, or on the orange ones when none is red
   (`gravestColourLine`). Where the warnings are grouped by the point (`pointGroups`) it speaks only of the group for the
-  point, those beside it and those of uncertain area included, and says `for your point`; with no red or orange one there,
-  no line. It has their number, their areas with the limits above (`boundedAreas`), and the first and last onset and expiry.
+  point, those beside it and those of uncertain area included. It says `for your point` only when all that it names are drawn
+  over it, else `listed for your point` with the number drawn over it, within 5 km and not over it, and with no usable
+  area, which may apply (by the same `areaNotes` as the blocks). With no red or orange one there, no line. It has their number, their areas with the limits above (`boundedAreas`), and the first and last onset and expiry.
   These times are for all of them together, not for one area. Only a time with a zone can be the first or the last. One
   without a zone, and one that is missing or cannot be read, is counted, never printed. By the colour alone, so none for a warning with no colour. It is never in the private note and changes no
   count, note or ✅.

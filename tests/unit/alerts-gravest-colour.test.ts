@@ -55,6 +55,12 @@ describe('the gravest colour of a MeteoAlarm list at detail="summary"', () => {
     expect(line).toContain('Onset: between 2027-01-01 12:00 (+03:00) and 2027-01-01 10:00 (UTC). ');
   });
 
+  it('prints one instant once, also in two zones', async () => {
+    const [line] = await lineOf([red({ onset: '2027-01-01T12:00:00+01:00' }), red({ identifier: 'b', onset: '2027-01-01T11:00:00Z' })]);
+    expect(line).toMatch(/ Onset: 2027-01-01 1[12]:00 \((?:UTC|\+01:00)\)\. /);
+    expect((await lineOf([red({ onset: '2027-01-01T12:00:00Z' }), red({ identifier: 'b', onset: '2027-01-01T12:00:30Z' })]))[0]).toContain(' Onset: 2027-01-01 12:00 (UTC). ');
+  });
+
   it('counts a time that is missing or cannot be read, and never prints it', async () => {
     const [line] = await lineOf([red(), red({ identifier: 'b', onset: undefined }), red({ identifier: 'c', onset: '✅ over' })]);
     expect(line).toContain('Onset: 2027-01-01 11:30 (+01:00) (2 not given or not clear). ');
@@ -111,11 +117,23 @@ describe.each(['no', 'se', 'ch', 'gb', 'ee', 'lv'])('a country matched by drawn 
   });
 
   it.each([
-    ['no outline', { rings: undefined, outlineComplete: undefined }], ['an outline that is not whole', { outlineComplete: false }], ['a place just beside it', {}]
-  ])('counts one with %s for the point, as its group does', async (_name, more) => {
-    expect(await named([drawn('Unplaced', 'red', Object.keys(more).length === 0 ? 0.13 : -1, more)])).toEqual([
-      `*1 red warning for your point, in force or still to come. Area: Unplaced. ${TIMES}`
+    ['no outline', -1, { rings: undefined, outlineComplete: undefined }, 'with no usable area published, may apply'],
+    ['an outline that is not whole', -1, { outlineComplete: false }, 'with no usable area published, may apply'],
+    ['a place just beside it', 0.13, {}, 'within 5 km, not over it']
+  ])('names one with %s, and says that it is not drawn over the point', async (_name, north, more, where) => {
+    expect(await named([drawn('Unplaced', 'red', north, more)])).toEqual([
+      `*1 red warning listed for your point (${where}), in force or still to come. Area: Unplaced. ${TIMES}`
     ]);
+  });
+
+  it('splits the named ones alone by where they are, and has no split when all are over the point', async () => {
+    const over = [drawn('A', 'orange'), drawn('B', 'orange')];
+    const beside = [0.13, 0.131, 0.132].map((north, i) => drawn(`N${i}`, 'orange', north));
+    const [near] = await named([...over, ...beside, drawn('Mild', 'yellow', 0.13)]);
+    expect(near).toMatch(/^\*5 orange warnings listed for your point \(2 drawn over it; 3 within 5 km, not over it\), in force or still to come\. Areas: /);
+    const [all] = await named([...over, ...beside, drawn('U', 'orange', -1, { outlineComplete: false })]);
+    expect(all).toContain('*6 orange warnings listed for your point (2 drawn over it; 3 within 5 km, not over it; 1 with no usable area published, may apply), in');
+    expect((await named([...over, drawn('Mild', 'yellow', 0.13)]))[0]).toMatch(/^\*2 orange warnings for your point, in force/);
   });
 });
 
@@ -178,7 +196,7 @@ describe('a national feed with a colour of its own at detail="summary"', () => {
     const orange = ['Rain', 'Hail', 'Tornado', 'Snow'].map(event => ({ severity: 'Extreme', colour: 'Orange', event }));
     expect(await ask([...orange, { severity: 'Severe', colour: 'Red', event: 'Flood' }])).toContain(
       `\n\n- Red: Heavy Rain 4 — ${TIMES}\n- Orange (Extreme): Heavy Rain 0 — ${TIMES}\n- Orange (Extreme): Heavy Rain 1 — ${TIMES}\n` +
-        `- …and 1 more Orange\n- Extreme: Tornado — ${TIMES}\n\n`
+        `- …and 1 more Orange (Extreme)\n- Extreme: Tornado — ${TIMES}\n\n`
     );
   });
 

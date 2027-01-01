@@ -1444,25 +1444,40 @@ function timeSpan(label: string, values: ReadonlyArray<string | undefined>): str
   if (times.length === 0 && noZone === 0) {
     return `${label}: not given or not clear`;
   }
-  const [first, last] = [times[0]?.text, times[times.length - 1]?.text];
-  const span = first === undefined ? 'not clear' : first === last ? first : `between ${first} and ${last}`;
+  const [first, last] = [times[0], times[times.length - 1]];
+  const span = first === undefined
+    ? 'not clear'
+    : first.ms === last.ms || first.text === last.text ? first.text : `between ${first.text} and ${last.text}`;
   const others = [...(noZone > 0 ? [`${noZone} without a time zone`] : []), ...(unclear > 0 ? [`${unclear} not given or not clear`] : [])];
   return `${label}: ${span}${others.length > 0 ? ` (${others.join(', ')})` : ''}`;
 }
 
 /**
  * At detail="summary", which shows no warning: the areas and the times of those of the highest colour among `warnings`,
- * as a paragraph. Only red or orange, '' otherwise. `forPoint`: they are the group for the point (`pointGroups`), and the
- * line says so; else they are the list of a whole country, and it makes no such claim. Like the line of hazards it is never in the private note.
+ * as a paragraph. Only red or orange, '' otherwise. With `point` they are the group for the
+ * point (`pointGroups`), and the line says so, and how many of them are not drawn over it, by the same `areaNotes` as the
+ * blocks; without it they are the list of a whole country, and the line makes no such claim. Like the line of hazards it is never in the private note.
  */
-function gravestColourLine(warnings: readonly MeteoAlarmWarning[], forPoint: boolean): string {
+function gravestColourLine(
+  warnings: readonly MeteoAlarmWarning[],
+  point?: { areaNotes: ReadonlyMap<MeteoAlarmWarning, string>; nearKm: number | undefined }
+): string {
   const top = ['red', 'orange'].find(level => warnings.some(({ colour }) => colour === level));
   if (top === undefined) {
     return '';
   }
   const gravest = warnings.filter(({ colour }) => colour === top);
+  const notes = gravest.map(warning => point?.areaNotes.get(warning));
+  const uncertain = notes.filter(note => note === UNCERTAIN_AREA_NOTE).length;
+  const over = notes.filter(note => note === undefined).length;
+  const places = [
+    [over, 'drawn over it'], [gravest.length - over - uncertain, `within ${point?.nearKm} km, not over it`],
+    [uncertain, 'with no usable area published, may apply']
+  ] as const;
+  const split = places.flatMap(([count, where]) => (count > 0 ? [gravest.length > 1 ? `${count} ${where}` : where] : [])).join('; ');
+  const forPoint = point === undefined ? '' : over === gravest.length ? ' for your point' : ` listed for your point (${split})`;
   return (
-    `*${gravest.length} ${top} warning${gravest.length > 1 ? 's' : ''}${forPoint ? ' for your point' : ''}, in force or still to come. ${boundedAreas(gravest)}. ` +
+    `*${gravest.length} ${top} warning${gravest.length > 1 ? 's' : ''}${forPoint}, in force or still to come. ${boundedAreas(gravest)}. ` +
     `${timeSpan('Onset', gravest.map(({ onset }) => onset))}. ${timeSpan('Expires', gravest.map(({ expires }) => expires))}.*\n\n`
   );
 }
@@ -1623,7 +1638,7 @@ function pointGroups(
       name: warning.event,
       note: areaNotes.get(warning),
       times: [lineTime('Onset', warning.onset), lineTime('Expires', warning.expires)]
-    })).lines) + gravestColourLine(forPoint, true)
+    })).lines) + gravestColourLine(forPoint, { areaNotes, nearKm })
     : '';
   return {
     forPoint: first + blocks(forPoint),
@@ -2302,7 +2317,7 @@ async function handleMeteoAlarmAlerts(
       }
       output += hazardCountLine(sorted.map(warning => singleLineText(warning.event)));
       output += issuedRangeLine(listed);
-      output += `\n${matched ?? gravestColourLine(sorted, false)}${COUNTS_ONLY_LINE}`;
+      output += `\n${matched ?? gravestColourLine(sorted)}${COUNTS_ONLY_LINE}`;
     } else {
       output += matched ?? meteoAlarmBlocks(sorted, detail, undefined, true);
       if (detail !== 'full') {
@@ -4339,50 +4354,23 @@ const gravestNational = (warnings: readonly NationalCapWarning[], named = false)
     times: nationalCapTimes(warning).map(time => ({ ...time, isTime: time.isTime || named }))
   }));
 
-/** How many lines the publisher's own orange and red have at detail="summary". */
-const OWN_COLOUR_CAP = 3;
-
 /**
- * At detail="summary": the warnings with the publisher's own red or orange, a line each with the headline and the times, red
- * first and then in the order of `matched` (by severity). Equal lines are one. The event stands in for a headline without a
- * letter or a digit, and a severity above the colour is named too. The count of the rest leaves out `below`, which have a
- * line in the list by severity. As in `gravestWarnings`, a fault here costs the answer only these lines.
+ * At detail="summary": the warnings with the publisher's own red or orange, by `gravestWarnings`: red first, then in the order
+ * of `matched` (by severity). Each has its headline, also where no time is given; the event stands in for one without a letter
+ * or a digit, and a severity above the colour is named too. The count of the rest leaves out `below`, which have a line in
+ * the list by severity: the second call has the same lines, and only those to count are fewer.
  */
-function gravestOfOwnColour(
-  matched: readonly NationalCapWarning[],
-  below: readonly NationalCapWarning[]
-): { lines: string; printed: NationalCapWarning[] } {
-  try {
-    const lines = new Map<string, NationalCapWarning[]>();
-    const own = matched.filter(isOrangeOrRed).sort((a, b) => colourRank(a.colour) - colourRank(b.colour));
-    for (const warning of own) {
-      const { colour, severity, headline, event } = warning;
-      const name = [headline, event].map(text => hazardName(singleLineText(text))).find(text => /[\p{L}\p{N}]/u.test(text ?? ''));
-      const level = capSeverityRank(severity) < colourRank(colour) ? `${colour} (${severity})` : colour;
-      const [start, end] = nationalCapTimes(warning);
-      const startLabel = start.text === undefined ? 'Onset' : start.label;
-      const key = `${level}: ${cutHazardName(name ?? 'not named')}\n` +
-        `**${startLabel}:** ${start.text ?? 'not given'} | **${end.label}:** ${end.text ?? 'not given'}`;
-      lines.set(key, [...(lines.get(key) ?? []), warning]);
-    }
-    const shown = [...lines].slice(0, OWN_COLOUR_CAP);
-    const printed = shown.flatMap(([, same]) => same);
-    const rest = own.filter(warning => !printed.includes(warning) && !below.includes(warning));
-    const counts = ['Red', 'Orange'].flatMap(word => {
-      const count = rest.filter(({ colour }) => colour === word).length;
-      return count > 0 ? [`${count} more ${word}`] : [];
-    });
-    return {
-      lines: shown.map(([key, { length: count }]) => {
-        const [title, times] = key.split('\n');
-        return `- ${title}${count > 1 ? ` (${count} warnings)` : ''} — ${times}\n`;
-      }).join('') + (counts.length > 0 ? `- …and ${counts.join(', ')}\n` : ''),
-      printed
-    };
-  } catch (error) {
-    logger.warn('The lines of the orange and red warnings could not be made', describeErrorForLogging(error));
-    return { lines: '', printed: [] };
-  }
+function gravestOfOwnColour(matched: readonly NationalCapWarning[], below: readonly NationalCapWarning[]): ReturnType<typeof gravestNational> {
+  const own = matched.filter(isOrangeOrRed).sort((a, b) => colourRank(a.colour) - colourRank(b.colour));
+  const linesOf = (warnings: readonly NationalCapWarning[]): ReturnType<typeof gravestNational> =>
+    gravestWarnings(warnings, () => ({ severity: 'Extreme' }), warning => ({
+      level: capSeverityRank(warning.severity) < colourRank(warning.colour) ? `${warning.colour} (${warning.severity})` : warning.colour,
+      name: [warning.headline, warning.event].find(text => /[\p{L}\p{N}]/u.test(hazardName(singleLineText(text)) ?? '')),
+      times: nationalCapTimes(warning).map(({ label, text }) =>
+        ({ label: text === undefined && label === 'Effective' ? 'Onset' : label, text: text ?? 'not given', isTime: true }))
+    }));
+  const { printed } = linesOf(own);
+  return linesOf(own.filter(warning => printed.includes(warning) || !below.includes(warning)));
 }
 
 /** What a feed with `languageFeeds` adds to a warning block. */
