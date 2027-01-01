@@ -3291,6 +3291,16 @@ async function handleNationalCapAlerts(
       // The near block stands last, so the top names it where the headline does not. "summary" has its count.
       output += `⚠️ *${near.length} more warning${near.length > 1 ? 's are' : ' is'} drawn within ${NEAR_OUTLINE_KM} km of this point, listed below.*\n\n`;
     }
+    // Only country-level warnings below: nothing else says that the feed holds others. Those that name this place are
+    // listed or counted below, and Mexico lists all others. One that could not be read has its own line above.
+    const notListed = matched.length + near.length === 0 && !listUndrawn
+      ? undrawn.filter(warning => !namingCandidates.has(warning)).length
+      : 0;
+    if (notListed > 0) {
+      const many = notListed > 1;
+      output += `⚠️ *${notListed} more active warning${many ? 's' : ''} in ${countryPhrase} ${many ? 'are' : 'is'} drawn elsewhere, not over your location, `;
+      output += `and ${many ? 'are' : 'is'} not listed here. This is not an all-clear.*\n\n`;
+    }
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);

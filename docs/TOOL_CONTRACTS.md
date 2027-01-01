@@ -676,6 +676,9 @@ not-an-all-clear line, not an error result. A MeteoAlarm failure still fails the
 Arabia, New Zealand)
 
 - A warning drawn within 5 km is listed in a block of its own and takes the ✅ away.
+- When only country-level warnings are listed (their drawing is missing or not whole), a line above them counts the other
+  warnings in force, which are drawn elsewhere, and says that this is not an all-clear. At every `detail`. Each is counted
+  once; those that could not be read keep their own line. Not in Mexico, which lists them.
 - *India*: the drawing is in a separate file for each alert. When that file fails, the warning is listed at country
   level. A drawing over 2 MB, up to 12 MB, is read last, 12 s at most, never while a listed document is missing, and
   only places a warning over the point: when it does not cover it, the warning stays listed at country level and a line
