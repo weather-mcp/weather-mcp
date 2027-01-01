@@ -695,3 +695,37 @@ describe('against today, with the same calls', () => {
     expect(gains).toBeGreaterThanOrEqual(atLeast);
   });
 });
+
+describe("Brazil: the read proves a message's issue time at some tries only", () => {
+  /** Issued at 09:30:40 UTC and labelled as local time, so the proof ends 40 s after the start of the call (`sentUtcStampedAs`). */
+  const sentAt = (clock: string) => (body: string): string => body.replace(/<sent>[^<]*/, `<sent>2026-12-28T${clock}-03:00`);
+  const phasesWith = (clock: string): Phase[] => {
+    const M: Doc = { id: 'M', edit: sentAt(clock) };
+    return [[0, [M, A, down(B, 503)]], [15_000, [M, down(A, 503), B]], [40_000, [M, down(A, 503), down(B, 503)]]];
+  };
+  const answer = async (clock: string, detail: string, isCorrected: boolean): Promise<{ text: string; times: number[] }> => {
+    vi.useRealTimers();
+    startClock();
+    const { indexTimes } = world('br', phasesWith(clock));
+    const { sentUtcStampedAs, ...plain } = NATIONAL_CAP_FEEDS.br;
+    expect(sentUtcStampedAs).toBe('-03:00');
+    const service = new NationalCapService({ feeds: { br: isCorrected ? NATIONAL_CAP_FEEDS.br : plain }, backoffJitter: () => 0.5 });
+    return { text: await finish(() => summary('br', service, THREE, detail)), times: indexTimes() };
+  };
+  const withoutIssue = (text: string): string[] =>
+    text.split('\n').filter(line => line !== '' && !/^(\*\*Issued:|\*INMET's feed labels|\*Data source: INMET)/.test(line));
+
+  // Proven at the first two tries, at the first alone, and at all three
+  it.each(['09:30:40', '09:30:10', '09:31:40'].flatMap(clock => ['standard', 'summary', 'full'].map(detail => [clock, detail])))(
+    'issued %s, detail %s: every warning that a try read is there, as without the correction', async (clock, detail) => {
+      const corrected = await answer(clock, detail, true);
+      const published = await answer(clock, detail, false);
+      expect(corrected.times).toEqual([0, 30_000, 47_000]);
+      expect(published.times).toEqual(corrected.times);
+      expect(withoutIssue(corrected.text)).toEqual(withoutIssue(published.text));
+      expect(corrected.text).not.toMatch(/could not be loaded|✅/);
+      if (detail === 'summary') expect(corrected.text).toContain('Moderate: 3');
+      else expect(shown(corrected.text)).toEqual(['A', 'B', 'M']);
+    }
+  );
+});

@@ -115,6 +115,11 @@ describe('correctMislabelledSent', () => {
     expect(correctMislabelledSent(published, LABEL, readAt)).toBe(published);
   });
 
+  it.each(['Update', 'Cancel', 'Ack', 'alert', undefined])('a message of type %s is not a first one: as published', msgType => {
+    const published = warning({ msgType });
+    expect(correctMislabelledSent(published, LABEL, new Date('2026-12-03T14:43:26Z'))).toBe(published);
+  });
+
   it('an onset three hours before `sent` proves nothing', () => {
     const published = warning({ sent: '2026-12-29T21:50:33-03:00', onset: '2026-12-29T18:52:00-03:00' });
     expect(correctMislabelledSent(published, LABEL, new Date('2026-12-30T12:00:00Z'))).toBe(published);
@@ -204,12 +209,42 @@ describe('the shipped Brazilian feed through get_alerts', () => {
     expect(text).toContain('alerts shown unmodified as issued, times as published.*');
   });
 
+  it('read back from the cache: the same issue time, also when a new read would prove nothing', async () => {
+    serve({ a: { sent: FIRST } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const cap = service();
+      // The list and the document from the cache at 12:31Z; at 18:00Z the list is read again, and the document is not.
+      for (const [at, requests] of [[SOON, 2], [SOON + 60_000, 2], [LATER, 3]]) {
+        // The clock of the cache and that of the service move together (G306).
+        clock = at;
+        vi.setSystemTime(at);
+        const text = await alerts(cap);
+        expect(text).toContain('**Issued:** 2026-12-29 08:56 (-03:00)\n');
+        expect(text).toContain(NOTE);
+        expect(mockGet).toHaveBeenCalledTimes(requests);
+      }
+      expect(await alerts(service())).toContain('**Issued:** 2026-12-29 11:56 (-03:00)\n');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('an update beside it has only a date: it stays, and the note counts one of two', async () => {
     serve({ a: { sent: FIRST }, b: { sent: '2026-12-29T00:00:00-03:00', msgType: 'Update' } });
     clock = SOON;
     const text = await alerts(service());
     expect(text).toContain('**Issued:** 2026-12-29 00:00 (-03:00)\n');
     expect(text).toContain('The issue times of 1 of the 2 warnings below are corrected to Brasília time; the others are shown as published.');
+  });
+
+  it('an update with a clock time is printed as published, and the note counts the first message alone', async () => {
+    serve({ a: { sent: FIRST }, b: { sent: FIRST, msgType: 'Update' } });
+    clock = SOON;
+    const text = await alerts(service());
+    expect(text).toContain('**Issued:** 2026-12-29 08:56 (-03:00)\n');
+    expect(text).toContain('**Issued:** 2026-12-29 11:56 (-03:00)\n');
+    expect(text).toContain('The issue times of 1 of the 2 warnings below are corrected');
   });
 
   it('a reference still names the message by its published `sent`: a cancelled warning is gone', async () => {

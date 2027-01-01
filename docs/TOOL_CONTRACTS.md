@@ -731,8 +731,8 @@ When the country is not known, or the point is in an overseas place that this se
 - **Brazil**: INMET labels the UTC issue time of its first messages as Brasília time, so it reads three hours late. The
   printed issue time is corrected only when the document is read while that time still lies more than 30 minutes ahead,
   that is in about the first two and a half hours, and the answer and footer say so. Read later, or in any other form
-  than a date, a clock time to the second and `-03:00`, it is printed as published. An update has only a date and is never
-  corrected. No other time changes, and nothing is chosen, counted or ordered by the corrected one.
+  than a date, a clock time to the second and `-03:00`, it is printed as published. An update is never corrected:
+  INMET gives it only a date. No other time changes, and nothing is chosen, counted or ordered by the corrected one.
 - **Several languages**: a translation joins its warning only on a safe match. Qatar, Tanzania, Cameroon and Egypt never
   join, because their times differ or are shared by several warnings; such an entry names its language. In Bahrain 8 of
   178 joined pairs gave another wind speed or wave height in Arabic, sometimes a stronger one.

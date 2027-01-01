@@ -2692,12 +2692,17 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
 /** The warnings of a list in another order. The blocks are sorted by severity and end after it, so it decides between equal ones. */
 type WarningOrder = (warnings: readonly NationalCapWarning[]) => NationalCapWarning[];
 
-/** What an answer from a national feed notes of `list`. */
-const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
+/**
+ * What an answer from a national feed notes of `list`. An `issued` that is printed and decides nothing
+ * (`sentUtcStampedAs`) is left out: its proof can end between two tries of a summary, and the warning is the same one.
+ */
+const notedWarnings = (list: readonly NationalCapWarning[], feed: NationalCapFeed | undefined): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
   contents: contentsOf(
     list, capMessageSignature,
-    ({ polygons, polygonUnavailable, senderName, web, issued }) => [polygons, polygonUnavailable, senderName, web, issued]
+    ({ polygons, polygonUnavailable, senderName, web, issued }) => [
+      polygons, polygonUnavailable, senderName, web, feed?.sentUtcStampedAs === undefined ? issued : undefined
+    ]
   )
 });
 
@@ -2814,7 +2819,7 @@ async function handleNationalCapAlerts(
   // One that is over is printed only where the answer that this one would replace prints it. Without it that answer would
   // stay (`printsAllOf`), and a warning in force that was added here would be lost
   const isPrintedNow = (warning: NationalCapWarning): boolean =>
-    notedWarnings([warning]).contents?.some(({ text }) => beside?.inPlaceOf?.listed?.some(entry => entry.text === text)) ?? false;
+    notedWarnings([warning], feed).contents?.some(({ text }) => beside?.inPlaceOf?.listed?.some(entry => entry.text === text)) ?? false;
   const earlierRead = earlierEditions
     .map(entry => {
       const over = (entry.over ?? []).filter(({ warning }) => isPrintedNow(warning));
@@ -3453,10 +3458,10 @@ async function handleNationalCapAlerts(
   const notedEarlier = (name: string): Partial<AlertPart> | undefined => {
     const earlier = earlierEditions.find(({ language }) => language === name);
     // One that is over is held here though it may not be printed, as one over the display limit is
-    return earlier && { ...notedWarnings([...earlier.warnings, ...(earlier.over ?? []).map(({ warning }) => warning)]), asStated: { shown: [], contents: [] }, isEarlier: true };
+    return earlier && { ...notedWarnings([...earlier.warnings, ...(earlier.over ?? []).map(({ warning }) => warning)], feed), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
   const listedOf = (list: readonly NationalCapWarning[]): ListedWarning[] =>
-    (notedWarnings(list).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
+    (notedWarnings(list, feed).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
   // An entry of the naming block stands for each message with its text, and prints the areas of all. Which of them is
   // the first one can change when a message is added, so each is noted, with what the entry prints.
   const messagesOf = (printed: NationalCapWarning): NationalCapWarning[] =>
@@ -3483,7 +3488,7 @@ async function handleNationalCapAlerts(
   };
   const withKept = complete && ((inPlaceOf?: AlertNote) => completedWith(inPlaceOf));
   const withSomeKept = complete && (async (inPlaceOf: AlertNote, printsAll: (answer: HandlerResult) => boolean): Promise<HandlerResult | undefined> => {
-    const textOf = (warning: NationalCapWarning): string => notedWarnings([warning]).contents?.[0]?.text ?? '';
+    const textOf = (warning: NationalCapWarning): string => notedWarnings([warning], feed).contents?.[0]?.text ?? '';
     const textsShown = new Set(inPlaceOf.parts.flatMap(({ contents = [] }) => contents.map(({ text }) => text)));
     const ended = new Set<string>();
     const isShown = (warning: NationalCapWarning): boolean => {
@@ -3545,9 +3550,9 @@ async function handleNationalCapAlerts(
           language !== undefined && unreadLanguages.includes(language)
             ? { ...unreadPart(`${countryCode} ${language}`), ...notedEarlier(language) }
             : readPart(`${countryCode} ${language ?? ''}`, {
-                ...notedWarnings(warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language)),
+                ...notedWarnings(warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language), feed),
                 ...(language !== undefined && {
-                  asStated: notedWarnings(warnings.filter(({ editionLanguage }) => editionLanguage === language))
+                  asStated: notedWarnings(warnings.filter(({ editionLanguage }) => editionLanguage === language), feed)
                 }),
                 missing: index === 0 ? notReached : 0,
                 refused: index === 0 ? refused : 0,

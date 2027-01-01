@@ -173,13 +173,15 @@ function withShiftedTimes(warning: NationalCapWarning, label: string, offsetMs: 
  * neither does any document after the publisher repairs the label. An `onset` some three hours before `sent`
  * is no proof: a forecaster can issue a warning for something that began earlier.
  *
- * Only a real date with a clock time to the second and this label is corrected (`clockAsUtcMs`). `T00:00:00` is
+ * Only a first message (`Alert`) is corrected: no update with a clock time was seen, so nothing is known of one.
+ * And only a real date with a clock time to the second and this label is corrected (`clockAsUtcMs`). `T00:00:00` is
  * not: INMET stamps its updates and nearly all cancellations with the date alone.
  *
  * @param label The label that the publisher puts on the UTC send time (`NationalCapFeed.sentUtcStampedAs`)
  * @param readAt When the document was read
  */
 export function correctMislabelledSent(warning: NationalCapWarning, label: string, readAt: Date): NationalCapWarning {
+  if (warning.msgType !== 'Alert') return warning;
   const offsetMs = labelOffsetMs(label);
   const sentClockMs = clockAsUtcMs(warning.sent, label);
   if (offsetMs === undefined || sentClockMs === undefined || clockText(sentClockMs).endsWith('T00:00:00')) return warning;
