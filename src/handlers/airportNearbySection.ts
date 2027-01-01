@@ -32,7 +32,7 @@ import type { AviationWeatherService } from '../services/aviationWeather.js';
 import { AIRPORT_WAIT_MS, formatAirportSection, selectAirportReport, type AirportRow } from '../utils/airportReport.js';
 import { runBoundedSection } from '../utils/boundedSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { wasLogged } from '../utils/loggedFailure.js';
+import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import { MEASURED_SECTION_WAIT_MS } from '../utils/measuredNearby.js';
 import { zoneNameFromCoords } from '../utils/timezone.js';
 
@@ -63,6 +63,8 @@ function warnOmitted(error: unknown): void {
     errorClass: described.name,
     ...(described.code !== undefined ? { code: described.code } : {})
   });
+  // Two answers can share one request and so one failure.
+  markLogged(error);
 }
 
 /** The one line after an expired wait: at the end of the request, because the service may have written it. */

@@ -357,6 +357,13 @@ describe('the request and the wait', () => {
     expect(from.getAirportReportsNear).not.toHaveBeenCalled();
   });
 
+  it('two answers with one failed request: one line', async () => {
+    const failed = new TypeError('x');
+    const from = source(() => { throw failed; });
+    await Promise.all([1, 2].map(() => startAirportNearby(from, SUVA.latitude, SUVA.longitude, no)(10, 25, no)));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('a failure that the service logged says nothing more; another gives one line with no place', async () => {
     const failWith = (error: Error): Promise<unknown> =>
       startAirportNearby(source(() => { throw error; }), SUVA.latitude, SUVA.longitude, no)(10, 25, no);
