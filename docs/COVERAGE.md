@@ -214,6 +214,7 @@ These countries never get a ✅ either:
 - **Turks and Caicos Islands:** a warning ended in the feed two days before its own text did (October 2026). The government's site: https://www.gov.tc/
 - **Belize:** the service often renews a warning in its feed only after the earlier one has ended. Its own site: https://nms.gov.bz/
 - **Bahrain:** the service has sent messages with the text of a usual warning through its feeds marked as tests. Its own site: https://www.bahrainweather.gov.bh/
+- **Thailand** (matched by area): only heavy rain warnings have been seen in TMD's list, so a warning of strong wind, high waves or storms can be missing. Its own site: https://www.tmd.go.th
 
 ### Messages marked as a test
 

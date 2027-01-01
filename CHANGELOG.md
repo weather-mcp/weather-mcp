@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Qatar:** press headlines of March, May and July 2026 name warnings of strong wind and high seas that were not in the feed.
   - **Tanzania:** press reports name advisories of heavy rain for 25 to 30 December 2026 that were not in the feed.
   - **Libya:** a message about strong wind and high waves (29 November 2026) stood in the feed only marked as a test.
+  - **Thailand:** only heavy rain warnings have been seen in the list, so a warning of strong wind, high waves or storms can be missing.
 
 ### Changed
 

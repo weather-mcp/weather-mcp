@@ -71,6 +71,7 @@ import type { GeoMetService } from '../../src/services/geomet.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 
 /** 30 seconds after the update of 29 July was sent, and 30 before it takes effect at 06:00. */
 const JULY_SENT = new Date('2026-07-29T05:59:30+07:00');
@@ -313,6 +314,9 @@ async function identifiers(now: Date, feed?: NationalCapFeed): Promise<string[]>
   expect(unavailableCount).toBe(0);
   return warnings.map(w => w.identifier);
 }
+
+// The rules below hold on any feed; what the shipped entry says itself is in `national-cap-thailand-feed.test.ts`.
+usePlainFeeds('th');
 
 beforeEach(() => {
   vi.useFakeTimers();

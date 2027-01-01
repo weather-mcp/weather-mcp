@@ -38,6 +38,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { usePlainFeeds } from '../helpers/plainNationalFeed.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
@@ -174,6 +175,9 @@ function count(text: string, needle: string): number {
 // ---------------------------------------------------------------------------
 // Routing
 // ---------------------------------------------------------------------------
+
+// The rules below hold on any feed; what the shipped entry says itself is in `national-cap-thailand-feed.test.ts`.
+usePlainFeeds('th');
 
 describe('Thailand routing', () => {
   it('routes Bangkok to TMD, never Google, even with a Google key', async () => {

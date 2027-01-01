@@ -406,6 +406,9 @@ function impossibleWarns(): unknown[] {
     .map(call => call[1]);
 }
 
+// The rules below hold on any feed; what the shipped entry says itself is in `national-cap-thailand-feed.test.ts`.
+usePlainFeeds('th');
+
 beforeEach(() => {
   vi.useFakeTimers();
   mockGet.mockReset();

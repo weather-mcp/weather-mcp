@@ -249,7 +249,7 @@ function expectOnlyCounted(text: string, code: Code = 'ph'): void {
   expect(text).not.toContain('Description');
 }
 
-usePlainFeeds('ph', 'tz');
+usePlainFeeds('ph', 'tz', 'th');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

@@ -179,6 +179,7 @@ It holds for Panama, whose service has sent a real warning marked as a test.
 It holds for the Turks and Caicos Islands, where a warning ended two days before its own text did.
 It holds for Belize, whose service often renews a warning only after the earlier one has ended.
 It holds for Bahrain, whose service has sent messages with the text of a usual warning marked as tests.
+It holds for Thailand, in whose list only heavy rain warnings have been seen.
 
 In any national feed, a message that the service marked as a test takes the ✅ away while it would be in force. It is not
 an error result. The line above the headline is, for example:

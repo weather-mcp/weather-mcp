@@ -537,7 +537,12 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // no `-en`: 6 of the 6 references in the 18 readable English documents of 2026 (read 2026-12-20). The
     // same reference in the Thai copy is correct. The old message is saved for three of the six, and its
     // sender and send time match the reference exactly.
-    referenceIdentifierSuffix: '-en'
+    referenceIdentifierSuffix: '-en',
+    // Likely, not proven. All 40 saved messages are about heavy rain. A press report (search text only) names a warning
+    // of TMD's southern centre for waves of 2 to 4 m, 26 to 29 December 2026; the list of those days was not saved.
+    withholdAllClear:
+      "Only heavy rain warnings have been seen in this list, so a warning of another kind (strong wind, high waves, storms) can be missing here (TMD's own site: https://www.tmd.go.th).",
+    scopeEmptyAnswerToFeed: true
   },
   sb: {
     name: 'Solomon Islands',

@@ -716,6 +716,7 @@ Tanzania TZ, Cameroon CM, Egypt EG, Dominican Republic DO, Algeria DZ)
 | The same two rules | QA | Likely, not proven: headlines of 17 and 18 March, 6 May and 9 July 2026 name warnings of wind and sea; the feed had nothing in either language on those days. The articles were not read |
 | The same two rules | TZ | Likely, not proven: search results on press articles name advisories of heavy rain for 25 to 30 December 2026; the newest message in either feed was of 12 December |
 | The same two rules | LY | Likely, not proven: a full text on wind and waves was sent twice on 29 November 2026 as `Test`, never as `Actual`. Nothing outside the feed confirms it |
+| The same two rules | Thailand (matched by the drawn area) | Likely, not proven: all 40 saved messages are about heavy rain. The press named a sea warning for 26 to 29 December 2026; the list of those days was not saved |
 | The empty answer speaks of the publisher's feed alone (`scopeEmptyAnswerToFeed`) | PH, SB, DO, DZ | SB: "none nationwide" was false when a warning was missing |
 | Warnings beyond the display limit are named by area (`nameAreasNotShown`) | DO, DZ | |
 | A block that ends later in another language counts as not loaded in between (`countLongerTranslation`) | DZ, India, Colombia | DZ shows the English block of a three-language document |
