@@ -45,11 +45,13 @@ import {
   gravestWarnings,
   hasText,
   leftOutColours,
+  lineTime,
   nearAreaNote,
   nearCountLine,
   remainderNote,
   uncertainCountLine,
-  type Detail
+  type Detail,
+  type LineTime
 } from './alertText.js';
 import { OPENS_A_BLOCK } from './avalancheSection.js';
 
@@ -151,15 +153,14 @@ function messageLines(messages: readonly LandslideMessage[], cap: number, hazard
   return `${lines}\n${more > 0 ? `*…and ${more} more, not listed here.*\n\n` : ''}`;
 }
 
-/** The end of a warning with its label; two when its two languages do not give the same one. */
-function expiryOf({ expires, otherExpires, norwegianOnly }: LandslideWarning): Array<readonly [label: string, text: string | undefined]> {
-  return [
-    ['Expires', formatPublishedTime(expires) ??
-      (otherExpires ? undefined : `not ${expires === undefined ? 'given' : 'clear'}, so this warning is still listed`)],
-    // Why a warning is still here after the end above it: one is dropped only when every language has ended.
-    [`Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`,
-      otherExpires && (formatPublishedTime(otherExpires.at) ?? 'not clear, so this warning is still listed')]
-  ];
+/** The end of a grave warning for its line, with the labels and words of `block`. Only a time that can be read counts as one. */
+function expiryTimes({ expires, otherExpires, norwegianOnly }: LandslideWarning): LineTime[] {
+  const explained = (time: LineTime, missing: string): LineTime =>
+    (time.isTime ? time : { ...time, text: `${time.text ?? missing}, so this warning is still listed` });
+  const main = lineTime('Expires', expires);
+  return otherExpires
+    ? [main, explained(lineTime(`Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`, otherExpires.at), 'not clear')]
+    : [explained(main, 'not given')];
 }
 
 function block(
@@ -191,7 +192,13 @@ function block(
   output += line('Area note', areaNote);
   output += line('Issued', formatPublishedTime(warning.sent));
   output += line('Onset', formatPublishedTime(warning.onset));
-  output += expiryOf(warning).map(([label, text]) => line(label, text)).join('');
+  output += line('Expires', formatPublishedTime(warning.expires) ??
+    (warning.otherExpires ? undefined : `not ${warning.expires === undefined ? 'given' : 'clear'}, so this warning is still listed`));
+  // Why a warning is still here after the end above it: one is dropped only when every language has ended.
+  output += line(
+    `Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`,
+    warning.otherExpires && (formatPublishedTime(warning.otherExpires.at) ?? 'not clear, so this warning is still listed')
+  );
   output += line("Also in MeteoAlarm's list", alsoListed ? 'yes, the same message' : undefined);
 
   // The title alone says little, so the prose prints at standard too.
@@ -282,13 +289,11 @@ export function landslideParts(
     const rest = forPoint.filter(warning => !shown.has(warning));
     section += rest.length > 0 ? remainderNote(rest, 'warning', detail, capSeverityRank, leftOutColours(rest)) : '';
   } else {
-    const { lines } = gravestWarnings(forPoint.map(warning => ({
-      colour: warning.colour,
-      severity: warning.severity,
+    const { lines } = gravestWarnings(forPoint, warning => warning, warning => ({
       name: singleLineText(warning.event) ?? `${name} warning`,
       note: areaNote(warning),
-      times: [['Onset', formatPublishedTime(warning.onset)], ...expiryOf(warning)]
-    })));
+      times: [lineTime('Onset', warning.onset), ...expiryTimes(warning)]
+    }));
     section += lines === '' ? '' : `${lines}\n`;
   }
 

@@ -2,11 +2,14 @@
  * The start and the end of the gravest warnings over the point, beside the counts of an alerts answer at detail="summary".
  * That all other text stays is proven by the older tests, which read their answers through `withoutGravestWarnings`.
  */
-import { describe, expect, it } from 'vitest';
-import { gravestWarnings, type GravestEntry } from '../../src/handlers/alertText.js';
+import { describe, expect, it, vi } from 'vitest';
+import { gravestWarnings, lineTime } from '../../src/handlers/alertText.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { landslideParts } from '../../src/handlers/landslideSection.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import type { LandslideWarning } from '../../src/types/landslide.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
+import { logger } from '../../src/utils/logger.js';
 import { readMetAlerts } from '../../src/utils/metAlertsMatch.js';
 import { alertNoteOf } from '../../src/utils/unreadParts.js';
 import { withoutGravestWarnings } from '../helpers/gravestWarnings.js';
@@ -67,9 +70,9 @@ describe('a MeteoAlarm country with drawn areas', () => {
   });
 });
 
-it.each([
+describe.each([
   ['Svalbard', { latitude: 78.22, longitude: 15.65 }], ['Oslo', meteoAlarmPoint('no')]
-])("MET Norway's list, %s: with the labels and the UTC of get_alerts", async (_name, place) => {
+])("MET Norway's list, %s", (_name, place) => {
   const entry = (event: string, type: string) => ({
     geometry: { type: 'Polygon', coordinates: [square(place).map(([y, x]) => [x, y])] },
     properties: {
@@ -78,14 +81,24 @@ it.each([
     },
     when: { interval: ['2026-12-26T06:00:00+00:00', '2099-12-26T22:00:00+00:00'] }
   });
-  const list = readMetAlerts({ features: [entry('Hurricane', 'Alert')], lastChange: new Date().toISOString() });
-  const result = await handleGetAlerts(
-    { ...place, detail: 'summary' }, none, noStore, none, { getWarnings: async () => warningList([]) } as never,
-    undefined, undefined, undefined, undefined, undefined, 'no', undefined, { getWarnings: async () => list } as never
-  );
-  expect(result.content[0].text).toContain(
-    '**By hazard:** Hurricane: 1\n\n- Red: Hurricane — **From:** 2026-12-26 06:00 (UTC) | **Until:** 2099-12-26 22:00 (UTC)\n\n*Counts only'
-  );
+  const ask = async (event: string, type: string): Promise<string> => {
+    const list = readMetAlerts({ features: [entry(event, type)], lastChange: new Date().toISOString() });
+    const result = await handleGetAlerts(
+      { ...place, detail: 'summary' }, none, noStore, none, { getWarnings: async () => warningList([]) } as never,
+      undefined, undefined, undefined, undefined, undefined, 'no', undefined, { getWarnings: async () => list } as never
+    );
+    return result.content[0].text;
+  };
+  const TIMES = '**From:** 2026-12-26 06:00 (UTC) | **Until:** 2099-12-26 22:00 (UTC)';
+
+  it('with the labels and the UTC of get_alerts', async () => {
+    expect(await ask('Hurricane', 'Alert')).toContain(`**By hazard:** Hurricane: 1\n\n- Red: Hurricane — ${TIMES}\n\n*Counts only`);
+  });
+
+  it.each([55, 56, 80, 100])('"sent as a cancellation" stands whole behind a name of %i characters', async length => {
+    const name = 'X'.repeat(Math.min(length, 80)) + (length > 80 ? '…' : '');
+    expect(gravest(await ask('X'.repeat(length), 'Cancel'))).toEqual([`- Red: ${name} (sent as a cancellation) — ${TIMES}`]);
+  });
 });
 
 describe('a national CAP feed', () => {
@@ -116,6 +129,23 @@ describe('a national CAP feed', () => {
   it('the time of effect stands in for a missing start, and a missing end is left out', async () => {
     expect(gravest(await ask('nz', [{ onset: undefined, effective: '2026-12-30T10:00:00Z', expires: undefined }]))).toEqual([
       '- Severe: Storm 0 — **Effective:** 2026-12-30 10:00 (UTC)'
+    ]);
+  });
+
+  it('a time that cannot be read is never printed as it came, so no ✅ gets into the answer', async () => {
+    const text = await ask('nz', [{ expires: '✅ All clear' }, { onset: '~~start', expires: '2026-02-30T00:00:00Z' }]);
+    expect(gravest(text)).toEqual([
+      '- Severe: Storm 0 — **Onset:** 2026-12-30 12:00 (-03:00) | **Expires:** not clear',
+      '- Severe: Storm 1 — **Onset:** not clear | **Expires:** not clear'
+    ]);
+    expect(text).not.toMatch(/✅|All clear|~~/);
+    expect(gravest(await ask('nz', [{ onset: undefined, expires: '✅ All clear' }]))).toEqual([]);
+  });
+
+  it('names that print the same share one line, so they push no other hazard out', async () => {
+    const long = 'X'.repeat(80);
+    expect(gravest(await ask('nz', [{ event: `${long}1` }, { event: `${long}2` }, { event: `${long}3` }, { event: 'Ice' }, { event: '*Ice*' }, { event: 'Flood' }]))).toEqual([
+      `- Severe: ${long}… (3 warnings) — ${TIMES}`, `- Severe: Ice (2 warnings) — ${TIMES}`, `- Severe: Flood — ${TIMES}`
     ]);
   });
 
@@ -155,47 +185,104 @@ it('Canada: a red alert whose area holds the point, not one beside it', async ()
   expect(text).toContain('snow: 1\n\n- Red: ice');
 });
 
-it("Google: the offset of the alert and the clock of the summary's call", async () => {
-  const google = {
-    isKeyAvailable: () => true,
-    getPublicAlerts: async () => ({
-      covered: true,
-      alerts: [{
-        alertId: 'a', alertTitle: { text: 'Typhoon' }, severity: 'EXTREME', timezoneOffset: '28800s',
-        startTime: '2026-12-31T04:00:00Z', expirationTime: '2099-01-01T10:00:00Z'
-      }]
-    })
+describe('Google', () => {
+  const TYPHOON = {
+    alertId: 'a', alertTitle: { text: 'Typhoon' }, severity: 'EXTREME', timezoneOffset: '28800s',
+    startTime: '2026-12-31T04:00:00Z', expirationTime: '2099-01-01T10:00:00Z'
   };
-  const at = async (time_format: string): Promise<string[]> => gravest((await handleGetWeatherSummary(
+  const ask = async (alerts: unknown[], time_format = '24h'): Promise<string> => (await handleGetWeatherSummary(
     { latitude: 23.7, longitude: 120.9, include: ['alerts'], time_format } as never, none, none, none, noStore, none, undefined, undefined,
-    { reverseCountry: async () => 'tw' } as never, google as never
-  )).content[0].text);
-  expect(await at('24h')).toEqual(['- Extreme: Typhoon — **Effective:** 2026-12-31 12:00 (+08:00) | **Expires:** 2099-01-01 18:00 (+08:00)']);
-  expect(await at('12h')).toEqual(['- Extreme: Typhoon — **Effective:** 2026-12-31 12:00 PM (+08:00) | **Expires:** 2099-01-01 6:00 PM (+08:00)']);
+    { reverseCountry: async () => 'tw' } as never,
+    { isKeyAvailable: () => true, getPublicAlerts: async () => ({ covered: true, alerts }) } as never
+  )).content[0].text;
+  const LINE_24H = '- Extreme: Typhoon — **Effective:** 2026-12-31 12:00 (+08:00) | **Expires:** 2099-01-01 18:00 (+08:00)';
+
+  it("the offset of the alert and the clock of the summary's call", async () => {
+    expect(gravest(await ask([TYPHOON]))).toEqual([LINE_24H]);
+    expect(gravest(await ask([TYPHOON], '12h'))).toEqual([
+      '- Extreme: Typhoon — **Effective:** 2026-12-31 12:00 PM (+08:00) | **Expires:** 2099-01-01 6:00 PM (+08:00)'
+    ]);
+  });
+
+  it('a damaged time of a minor alert costs nothing', async () => {
+    const text = await ask([TYPHOON, { ...TYPHOON, alertId: 'b', severity: 'MINOR', startTime: { toString: 1 } }]);
+    expect(text).toContain('**By severity:** Extreme: 1 | Minor: 1');
+    expect(gravest(text)).toEqual([LINE_24H]);
+  });
+
+  it.each([1, { toString: 1 }, '2026-02-30T00:00:00Z', '2026-12-31T04:00:00', '✅ All clear'])('a start of %j is not clear', async startTime => {
+    expect(gravest(await ask([{ ...TYPHOON, startTime }]))).toEqual([LINE_24H.replace('2026-12-31 12:00 (+08:00)', 'not clear')]);
+  });
+
+  it('with an offset that no clock has, the times stay as published', async () => {
+    for (const timezoneOffset of ['99999999999999999s', '360000s', '1s']) {
+      expect(gravest(await ask([{ ...TYPHOON, timezoneOffset }]))).toEqual([
+        '- Extreme: Typhoon — **Effective:** 2026-12-31 04:00 (UTC) | **Expires:** 2099-01-01 10:00 (UTC)'
+      ]);
+    }
+  });
+});
+
+describe.each(['landslide', 'flood'] as const)('an NVE %s warning', hazard => {
+  const red = (more: Partial<LandslideWarning>): LandslideWarning => ({
+    identifier: 'x', event: 'Slide', severity: 'Extreme', colour: 'red', norwegianOnly: false, allExpires: [undefined],
+    rings: [square(meteoAlarmPoint('no'))], outlineComplete: true, ...more
+  } as unknown as LandslideWarning);
+  const lines = (...warnings: LandslideWarning[]): string[] => gravest(landslideParts(
+    { ok: true, value: { warnings, unread: [], notCounted: [] } as never },
+    { ...meteoAlarmPoint('no'), detail: 'summary', hazard, alsoListed: new Set(), nowMs: Date.parse('2026-12-31T12:00:00Z') }
+  ).section);
+  const TIMED = { identifier: 'y', event: 'Mud', expires: '2099-01-01T06:00:00+01:00', allExpires: ['2099-01-01T06:00:00+01:00'] };
+
+  it('an explanation is no time: alone there is no line, beside a real time it stands', () => {
+    expect(lines(red({}))).toEqual([]);
+    expect(lines(red({ expires: '✅ All clear', allExpires: ['✅ All clear'] }))).toEqual([]);
+    expect(lines(red({}), red(TIMED)).sort()).toEqual([
+      '- Red: Mud — **Expires:** 2099-01-01 06:00 (+01:00)',
+      '- Red: Slide — **Expires:** not given, so this warning is still listed'
+    ]);
+  });
+
+  it('the end in the other language has its label', () => {
+    expect(lines(red({ ...TIMED, otherExpires: {} }))).toEqual([
+      '- Red: Mud — **Expires:** 2099-01-01 06:00 (+01:00) | **Expires (Norwegian text):** not clear, so this warning is still listed'
+    ]);
+  });
 });
 
 describe('gravestWarnings', () => {
-  const red = (name: string | undefined, until?: string): GravestEntry => ({ colour: 'red', name, times: [['Until', until]] });
+  interface Made { colour?: string; severity?: string; name?: string; until?: string }
+  const red = (name: string | undefined, until?: string): Made => ({ colour: 'red', name, until: until && `2099-01-0${until}T00:00:00Z` });
+  const made = (...list: Made[]) => gravestWarnings(list, one => one, ({ name, until }) => ({ name, times: [lineTime('Until', until)] }));
+  const day = (n: number): string => `**Until:** 2099-01-0${n} 00:00 (UTC)`;
 
   it('warnings whose lines are the same share one, and the rest counts each of them', () => {
-    const { lines, printed } = gravestWarnings([red('A', '1'), red('A', '1'), red('A', '2'), red('B', '1'), red('C', '1'), red('C', '1')]);
-    expect(lines).toBe('- Red: A (2 warnings) — **Until:** 1\n- Red: A — **Until:** 2\n- Red: B — **Until:** 1\n- …and 2 more Red\n');
+    const { lines, printed } = made(red('A', '1'), red('A', '1'), red('A', '2'), red('B', '1'), red('C', '1'), red('C', '1'));
+    expect(lines).toBe(`- Red: A (2 warnings) — ${day(1)}\n- Red: A — ${day(2)}\n- Red: B — ${day(1)}\n- …and 2 more Red\n`);
     expect(printed).toHaveLength(4);
   });
 
   it('with no time at all there is no line; beside one with a time, a missing one is said', () => {
-    expect(gravestWarnings([red('A')]).lines).toBe('');
-    expect(gravestWarnings([red('A'), red('B', '1')]).lines).toBe('- Red: A — start and end not given\n- Red: B — **Until:** 1\n');
+    expect(made(red('A')).lines).toBe('');
+    expect(made(red('A'), red('B', '1')).lines).toBe(`- Red: A — start and end not given\n- Red: B — ${day(1)}\n`);
   });
 
   it('a name cannot format anything or look like an all-clear', () => {
-    expect(gravestWarnings([red('✅ **Calm** | `x`', '1'), red(undefined, '1')]).lines)
-      .toBe("- Red: Calm / 'x' — **Until:** 1\n- Red: not named — **Until:** 1\n");
+    expect(made(red('✅ **Calm** | `x`', '1'), red(undefined, '1')).lines).toBe(`- Red: Calm / 'x' — ${day(1)}\n- Red: not named — ${day(1)}\n`);
   });
 
   it('a colour that is not known here leaves the severity to decide', () => {
-    expect(gravestWarnings([{ ...red('A', '1'), colour: 'purple', severity: 'Severe' }]).lines).toBe('- Severe: A — **Until:** 1\n');
-    expect(gravestWarnings([{ ...red('A', '1'), colour: 'purple' }]).lines).toBe('');
+    expect(made({ ...red('A', '1'), colour: 'purple', severity: 'Severe' }).lines).toBe(`- Severe: A — ${day(1)}\n`);
+    expect(made({ ...red('A', '1'), colour: 'purple' }).lines).toBe('');
+  });
+
+  it('a fault in making them means no line and never an error, and a warning of a lower level is not even looked at', () => {
+    const view = ({ name }: Made): never => { throw new Error(name); };
+    expect(gravestWarnings([red('A', '1')], one => one, view)).toEqual({ lines: '', printed: [] });
+    const warn = vi.spyOn(logger, 'warn');
+    expect(gravestWarnings([{ colour: 'yellow' }], one => one, view).lines).toBe('');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

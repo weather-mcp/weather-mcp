@@ -177,6 +177,7 @@ import {
   hasText,
   hazardName,
   leftOutColours,
+  lineTime,
   nearAreaNote,
   nearCountLine,
   remainderNote,
@@ -1523,13 +1524,11 @@ function pointGroups(
   first += nearCountLine(near, nearKm);
   first += uncertainCountLine(uncertain);
   first += detail === 'summary'
-    ? paragraph(gravestWarnings(forPoint.map(warning => ({
-      colour: warning.colour,
-      severity: warning.severity,
+    ? paragraph(gravestWarnings(forPoint, warning => warning, warning => ({
       name: warning.event,
       note: areaNotes.get(warning),
-      times: [['Onset', formatPublishedTime(warning.onset)], ['Expires', formatPublishedTime(warning.expires)]]
-    }))).lines)
+      times: [lineTime('Onset', warning.onset), lineTime('Expires', warning.expires)]
+    })).lines)
     : '';
   return {
     forPoint: first + blocks(forPoint),
@@ -3260,20 +3259,16 @@ async function handleNationalCapAlerts(
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
-      const gravest = gravestWarnings(matched.map(warning => ({
-        severity: warning.severity,
-        name: singleLineText(warning.event) ?? warning.headline,
-        isCorrected: warning.issued !== undefined,
-        times: [
-          ...(formatPublishedTime(warning.onset) === undefined
-            ? [['Effective', formatPublishedTime(warning.effective)] as const]
-            : [['Onset', formatPublishedTime(warning.onset)] as const]),
-          ['Expires', formatPublishedTime(warning.expires)] as const
-        ]
-      })));
+      const gravest = gravestWarnings(matched, ({ severity }) => ({ severity }), warning => {
+        const onset = lineTime('Onset', warning.onset);
+        return {
+          name: singleLineText(warning.event) ?? warning.headline,
+          times: [onset.text === undefined ? lineTime('Effective', warning.effective) : onset, lineTime('Expires', warning.expires)]
+        };
+      });
       if (gravest.lines !== '') {
         // Where only the issue time is corrected (Brazil), no corrected time stands here.
-        const corrected = feed?.sentUtcStampedAs === undefined ? gravest.printed.filter(({ isCorrected }) => isCorrected).length : 0;
+        const corrected = feed?.sentUtcStampedAs === undefined ? gravest.printed.filter(({ issued }) => issued !== undefined).length : 0;
         output += `\n${corrected > 0 ? correctedTimesLine(corrected, gravest.printed.length, feed) : ''}${gravest.lines}`;
         output += countryLevel.length > 0 ? '\n' : '';
         saysTimesCorrected ||= corrected > 0;
@@ -4094,13 +4089,12 @@ const metAlertsHazards = (entries: readonly MetAlertsEntry[]): string =>
 
 /** The gravest of the warnings of MET Norway's list for the point, as a paragraph below their hazards. */
 const metAlertsGravest = (entries: readonly MetAlertsEntry[], areaNotes?: ReadonlyMap<MetAlertsEntry, string>): string =>
-  paragraph(gravestWarnings(entries.map(entry => ({
-    colour: entry.colour,
-    severity: entry.severity,
-    name: `${singleLineText(entry.event) ?? 'Weather warning'}${entry.sentAsCancel ? ' (sent as a cancellation)' : ''}`,
+  paragraph(gravestWarnings(entries, entry => entry, entry => ({
+    name: singleLineText(entry.event) ?? 'Weather warning',
+    mark: entry.sentAsCancel ? 'sent as a cancellation' : undefined,
     note: areaNotes?.get(entry),
-    times: [['From', metAlertsTime(entry.from)], ['Until', metAlertsTime(entry.expires)]]
-  }))).lines);
+    times: [lineTime('From', entry.from, metAlertsTime), lineTime('Until', entry.expires, metAlertsTime)]
+  })).lines);
 
 /** How many hazards a line of counts names. */
 const HAZARD_NAMES_CAP = 10;
@@ -4464,14 +4458,15 @@ async function handleGeoMetAlerts(
       );
       output += hazards === '' ? '' : `\n${hazards}`;
       const { lines } = gravestWarnings(
-        geoMetByColourThenType(sorted)
-          // The list is for a box around the point.
-          .filter(alert => isForPointZone(alert, resolved.latitude, resolved.longitude))
-          .map(({ properties }) => ({
-            colour: singleLineText(properties.risk_colour_en)?.toLowerCase(),
-            name: singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en),
-            times: [['Issued', formatPublishedTime(properties.publication_datetime)], ['Ends', formatPublishedTime(properties.event_end_datetime)]]
-          }))
+        geoMetByColourThenType(sorted),
+        // The list is for a box around the point.
+        alert => isForPointZone(alert, resolved.latitude, resolved.longitude)
+          ? { colour: singleLineText(alert.properties.risk_colour_en)?.toLowerCase() }
+          : undefined,
+        ({ properties }) => ({
+          name: singleLineText(properties.alert_name_en) ?? singleLineText(properties.alert_short_name_en),
+          times: [lineTime('Issued', properties.publication_datetime), lineTime('Ends', properties.event_end_datetime)]
+        })
       );
       output += lines === '' ? '' : `\n${lines}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
@@ -4926,14 +4921,14 @@ function renderGoogleAlerts(
           .map(([event, count]) => `${event}: ${count}`)
           .join(' | ')}\n`;
       }
-      const { lines } = gravestWarnings(sorted.map(alert => ({
-        severity: capEnumValue(alert.severity),
-        name: googleAlertTitle(alert),
-        times: [
-          ['Effective', formatGoogleAlertTime(alert.startTime, alert.timezoneOffset, timeFormat)],
-          ['Expires', formatGoogleAlertTime(alert.expirationTime, alert.timezoneOffset, timeFormat)]
-        ]
-      })));
+      const { lines } = gravestWarnings(sorted, alert => ({ severity: capEnumValue(alert.severity) }), alert => {
+        // With an offset that no clock has, the moment stays as published.
+        const minutes = parseTimezoneOffsetMinutes(alert.timezoneOffset);
+        const offset = Number.isInteger(minutes) && Math.abs(minutes ?? 0) <= 18 * 60 ? alert.timezoneOffset : undefined;
+        const clock = (iso: string): string | undefined =>
+          capInstantMs(iso) === undefined ? undefined : formatGoogleAlertTime(iso, offset, timeFormat);
+        return { name: googleAlertTitle(alert), times: [lineTime('Effective', alert.startTime, clock), lineTime('Expires', alert.expirationTime, clock)] };
+      });
       output += lines === '' ? '' : `\n${lines}`;
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {

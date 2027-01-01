@@ -1,11 +1,13 @@
 /**
  * The texts that the warning lists of `get_alerts` share: published times, level marks, counts, the line on what a
  * limit left out, and the notes on a warning that is drawn beside the point or whose area is not wholly known.
- * Pure. A section in a file of its own (`landslideSection.ts`) cannot import them from `alertsHandler.ts`, which
+ * No I/O but one log line. A section in a file of its own (`landslideSection.ts`) cannot import them from `alertsHandler.ts`, which
  * imports the section.
  */
 
 import { isHighestLevel } from '../utils/alertOrder.js';
+import { capInstantMs } from '../utils/capTime.js';
+import { describeErrorForLogging, logger } from '../utils/logger.js';
 import { decodeDoubledAmpersand, singleLineText } from '../utils/upstreamText.js';
 
 export type Detail = 'summary' | 'standard' | 'full';
@@ -185,55 +187,100 @@ export function cutHazardName(name: string): string {
 /** How many of the gravest warnings have a line of their own at detail="summary". */
 const GRAVEST_CAP = 3;
 
-/** One warning for the lines of the gravest ones. `times` has the labels and the texts that `get_alerts` prints for it. */
+/** A time on one of those lines. `isTime` is false for words that stand in its place, such as `not clear`. */
+export interface LineTime {
+  label: string;
+  /** Absent when the source gives none. */
+  text?: string;
+  isTime: boolean;
+}
+
+/** One warning for the lines of the gravest ones. */
 export interface GravestEntry {
-  colour?: string;
-  severity?: string;
   name?: string;
+  /** A word of the server on the warning itself, never cut with the name. */
+  mark?: string;
   /** Why it is for the point although it is not known to be drawn over it. */
   note?: string;
-  times: ReadonlyArray<readonly [label: string, text: string | undefined]>;
+  times: readonly LineTime[];
+}
+
+/**
+ * A published time for a line of the gravest warnings. One that cannot be read is `not clear` there and never stands as it
+ * came: it is free text, and could read like an all-clear. `format` gives `undefined` for a time that it cannot use.
+ */
+export function lineTime(label: string, value: unknown, format: (iso: string) => string | undefined = formatPublishedTime): LineTime {
+  if (value === undefined || value === null || (typeof value === 'string' && !hasText(value))) {
+    return { label, isTime: false };
+  }
+  // A clock time without a zone can be read too, and its text says that the zone is not given.
+  const isReadable = typeof value === 'string' && (capInstantMs(value) ?? capInstantMs(`${value}Z`)) !== undefined;
+  const text = isReadable ? format(value) : undefined;
+  return text === undefined ? { label, text: 'not clear', isTime: false } : { label, text, isTime: true };
 }
 
 /**
  * At detail="summary", where the warnings are only counted: a line with the start and the end for each of the gravest
- * ones for the point, three at most, then the count of the others of these levels. Only the highest levels have a line
- * (`isHighestLevel`), those drawn over the point first. Warnings whose lines are the same share one. '' when none has a time.
- * Like the line of hazards it is never in the private note, so it has no say in the summary's choice between tries.
+ * ones for the point, three at most for each source, then the count of the others of these levels. Only the highest levels
+ * have a line (`isHighestLevel`), those drawn over the point first. Warnings whose printed lines are the same share one. ''
+ * when none has a real time. Like the line of hazards it is never in the private note, so it has no say in the summary's
+ * choice between tries.
  *
- * `entries` has the most severe first. `printed` are those that a line stands for.
+ * **It never costs the answer anything**: a fault while the lines are made means no lines, and the counts stand. So the
+ * callers hand over the warnings as they are. `levelOf` chooses first (`undefined` for one that is not for the point), and
+ * `view` reads only what was chosen.
+ *
+ * `warnings` has the most severe first. `printed` are those that a line stands for.
  */
-export function gravestWarnings<T extends GravestEntry>(entries: readonly T[]): { lines: string; printed: T[] } {
-  const grave = entries.filter(isHighestLevel);
-  if (!grave.some(({ times }) => times.some(([, text]) => text !== undefined))) {
+export function gravestWarnings<T>(
+  warnings: readonly T[],
+  levelOf: (warning: T) => { colour?: string; severity?: string } | undefined,
+  view: (warning: T) => GravestEntry
+): { lines: string; printed: T[] } {
+  try {
+    return gravestLines(warnings, levelOf, view);
+  } catch (error) {
+    logger.warn('The lines of the gravest warnings could not be made', describeErrorForLogging(error));
     return { lines: '', printed: [] };
   }
-  grave.sort((a, b) => Number(a.note !== undefined) - Number(b.note !== undefined));
-  const levelOf = ({ colour, severity }: T): string => (colour === 'red' ? 'Red' : severity ?? 'Unknown');
-  const byText = new Map<string, { entry: T; times: string; same: T[] }>();
-  for (const entry of grave) {
-    const times = entry.times.flatMap(([label, text]) => (text === undefined ? [] : [`**${label}:** ${text}`])).join(' | ');
-    const key = JSON.stringify([levelOf(entry), entry.name, entry.note, times]);
-    const known = byText.get(key);
-    if (known) {
-      known.same.push(entry);
-    } else {
-      byText.set(key, { entry, times, same: [entry] });
-    }
+}
+
+function gravestLines<T>(
+  warnings: readonly T[],
+  levelOf: (warning: T) => { colour?: string; severity?: string } | undefined,
+  view: (warning: T) => GravestEntry
+): { lines: string; printed: T[] } {
+  const grave = warnings
+    .flatMap(warning => {
+      const level = levelOf(warning);
+      return level !== undefined && isHighestLevel(level)
+        ? [{ warning, level: level.colour === 'red' ? 'Red' : level.severity ?? 'Unknown', ...view(warning) }]
+        : [];
+    })
+    .sort((a, b) => Number(a.note !== undefined) - Number(b.note !== undefined));
+  if (!grave.some(({ times }) => times.some(({ isTime }) => isTime))) {
+    return { lines: '', printed: [] };
   }
-  const groups = [...byText.values()];
-  const shown = groups.slice(0, GRAVEST_CAP);
-  const lines = shown.map(({ entry, times, same }) => {
-    const notes = [...(same.length > 1 ? [`${same.length} warnings`] : []), ...(entry.note === undefined ? [] : [entry.note])];
-    return `- ${levelOf(entry)}: ${cutHazardName(hazardName(entry.name) ?? 'not named')}` +
-      `${notes.length > 0 ? ` (${notes.join('; ')})` : ''} — ${times === '' ? 'start and end not given' : times}\n`;
+  // By what a reader sees: two names can differ only in a mark that is taken out, or after the cut.
+  const groups = new Map<string, typeof grave>();
+  for (const entry of grave) {
+    const name = cutHazardName(hazardName(singleLineText(entry.name)) ?? 'not named') + (entry.mark === undefined ? '' : ` (${entry.mark})`);
+    const times = entry.times.flatMap(({ label, text }) => (text === undefined ? [] : [`**${label}:** ${text}`])).join(' | ');
+    const key = JSON.stringify([`${entry.level}: ${name}`, entry.note, times === '' ? 'start and end not given' : times]);
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+  const shown = [...groups].slice(0, GRAVEST_CAP);
+  const lines = shown.map(([key, { length: count }]) => {
+    const [title, note, times] = JSON.parse(key) as [string, string | null, string];
+    const notes = [...(count > 1 ? [`${count} warnings`] : []), ...(note === null ? [] : [note])];
+    return `- ${title}${notes.length > 0 ? ` (${notes.join('; ')})` : ''} — ${times}\n`;
   });
   const rest = new Map<string, number>();
-  for (const { same } of groups.slice(GRAVEST_CAP)) {
-    rest.set(levelOf(same[0]), (rest.get(levelOf(same[0])) ?? 0) + same.length);
+  for (const { level } of [...groups.values()].slice(GRAVEST_CAP).flat()) {
+    rest.set(level, (rest.get(level) ?? 0) + 1);
   }
   if (rest.size > 0) {
     lines.push(`- …and ${[...rest].map(([level, count]) => `${count} more ${level}`).join(', ')}\n`);
   }
-  return { lines: lines.join(''), printed: shown.flatMap(({ same }) => same) };
+  return { lines: lines.join(''), printed: shown.flatMap(([, same]) => same.map(({ warning }) => warning)) };
 }
