@@ -350,12 +350,16 @@ function endsAfterMessage({ expires, ends }: { expires?: unknown; ends?: unknown
 
 /**
  * How many of the warnings that a headline counts begin after now, as a clause behind the count; '' when none does.
- * `starts` has the start of each, `undefined` where nothing certain is known: that one is not counted here, and the
- * count itself never changes. It is used only where the source gives each warning a start that this answer can trust
- * (NWS, MeteoAlarm, MET Norway's list).
+ * `spans` has the start and the end of each. One without a certain start is not counted here, nor one whose own end is
+ * not after its start (so also one whose end is over): its two times contradict each other. The count itself never
+ * changes. It is used only where the source gives each warning a start that this answer can trust (NWS, MeteoAlarm,
+ * MET Norway's list).
  */
-function beginLaterClause(starts: readonly unknown[], total: number, nowMs: number): string {
-  const later = starts.filter(start => (capInstantMs(start) ?? -Infinity) > nowMs).length;
+function beginLaterClause(spans: readonly { start?: unknown; end?: unknown }[], total: number, nowMs: number): string {
+  const later = spans.filter(({ start, end }) => {
+    const startMs = capInstantMs(start);
+    return startMs !== undefined && startMs > nowMs && (capInstantMs(end) ?? Infinity) > startMs;
+  }).length;
   if (later === 0) return '';
   if (later === total) return total === 1 ? ' (it begins later)' : ' (all of them begin later)';
   return ` (${later} of them begin${later === 1 ? 's' : ''} later)`;
@@ -815,10 +819,11 @@ async function handleNoaaAlerts(
       // Only marked messages: not "0 alerts", and never the ✅ of the empty answer.
       output += `${nwsOnlyTestsLine(markedStatuses, unreadable > 0)}\n\n`;
     } else if (active_only) {
-      const starts = alerts
+      // The end of the hazard, never `expires`: a message can end before its hazard begins.
+      const spans = alerts
         .filter((_alert, index) => testStatuses[index] === undefined && labels[index] !== 'cancel')
-        .map(({ properties }) => properties.onset);
-      output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${beginLaterClause(starts, realCount, Date.now())}${testClause}\n\n`;
+        .map(({ properties }) => ({ start: properties.onset, end: properties.ends }));
+      output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${beginLaterClause(spans, realCount, Date.now())}${testClause}\n\n`;
     } else {
       output += `⚠️ **${realCount} alert${realCount > 1 ? 's' : ''} found**`;
       output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : '';
@@ -2150,9 +2155,9 @@ async function handleMeteoAlarmAlerts(
   } else {
     const warningPlural = listed.length > 1 ? 's' : '';
     // A message with a second part can have begun with that part, so its own start is not certain.
-    const starts = listed.map(({ onset, otherBlocks }) => (otherBlocks === undefined ? onset : undefined));
+    const spans = listed.map(({ onset, expires, otherBlocks }) => ({ start: otherBlocks === undefined ? onset : undefined, end: expires }));
     output += `⚠️ **${listed.length} active ${floods !== undefined ? 'MeteoAlarm ' : ''}warning${warningPlural} for ${countryName}**`;
-    output += `${beginLaterClause(starts, listed.length, nowMs)}\n\n`;
+    output += `${beginLaterClause(spans, listed.length, nowMs)}\n\n`;
     output += nonWarningLine;
 
     // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
@@ -2530,7 +2535,7 @@ function renderMetAlerts(
   const named = [...nveNamed];
 
   output += over.length > 0
-    ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point${nve.flood ? " in MET Norway's list" : ''}**${beginLaterClause(over.map(({ from }) => from), over.length, Date.now())}\n\n`
+    ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point${nve.flood ? " in MET Norway's list" : ''}**${beginLaterClause(over.map(({ from, expires }) => ({ start: from, end: expires })), over.length, Date.now())}\n\n`
     : list.trimmed
       // The entries that were not read could be the ones for this point, so the cut never says "none found" (G8).
       ? `⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n`

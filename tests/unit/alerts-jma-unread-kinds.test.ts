@@ -78,13 +78,16 @@ const CLEAR_HEDGED =
   `${CLEAR_LINE}\n\n` +
   `*Checked against the current bulletin from ${OFFICE} at ${ISSUED_SHOWN} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`;
 
+/** The runtime chooses the space before AM and PM. */
+const plain = (text: string): string => text.replace(/[\u202F\u00A0]/g, ' ');
+
 /** The text between the JMA header's location line and the attribution footer; throws when the shape is not there (G96). */
 function block(text: string): string {
   const match = /# Weather Alerts — Japan\n\n\*\*Location:\*\* [^\n]*\n\n([\s\S]*?)---\n\*出典/.exec(text);
   if (!match) {
     throw new Error(`no JMA block in:\n${text}`);
   }
-  return match[1];
+  return plain(match[1]);
 }
 
 // ---------------------------------------------------------------------------
@@ -152,7 +155,7 @@ async function callAlerts(jma: JmaService, args: Record<string, unknown> = {}): 
     nationalFake,
     jma
   );
-  return result.content[0].text;
+  return plain(result.content[0].text);
 }
 
 const QUIET_MARKER: JmaWarningKind = { status: '発表警報・注意報はなし' };
@@ -358,10 +361,10 @@ describe('the time of the bulletin', () => {
   const quiet = (reportDateTime: string): JmaService =>
     makeJmaFake({ publishingOffice: OFFICE, reportDateTime, areas: [areaFixture(TOKYO_CODE, { kinds: [{ ...QUIET_MARKER }] })] });
   const summaryText = async (jma: JmaService, time_format: string): Promise<string> =>
-    (await handleGetWeatherSummary(
+    plain((await handleGetWeatherSummary(
       { ...TOKYO, include: ['alerts'], time_format }, {} as unknown as NOAAService, {} as unknown as OpenMeteoService,
       {} as unknown as NCEIService, emptyStore, emptyGeocoding, undefined, undefined, nominatimJp(), googleNoKey, undefined, jma
-    )).content[0].text;
+    )).content[0].text);
 
   it('stands beside the stamp on the clock of Japan, in the clock form of the call', async () => {
     expect(await summaryText(quiet(ISSUED), '12h')).toContain(` at ${ISSUED} (Sep 3, 2026, 1:28 PM GMT+9) — `);

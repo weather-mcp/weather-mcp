@@ -682,8 +682,8 @@ export async function handleGetHistoricalWeather(
               shownForHour.precipitation = true;
             }
 
-            const snowfall = weatherData.hourly.snowfall?.[i];
-            if (snowfall != null && snowfall > 0) {
+            const snowfall = finiteSampleAt(weatherData.hourly.snowfall, i);
+            if (snowfall !== undefined && snowfall > 0) {
               output += `- **Snowfall:** ${formatSnowfallDepth(snowfall, prefs)}\n`;
               shownForHour.snowfall = true;
             }
@@ -795,8 +795,8 @@ export async function handleGetHistoricalWeather(
               output += `- **Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
             }
 
-            const snowfallSum = weatherData.daily.snowfall_sum?.[i];
-            if (snowfallSum != null && snowfallSum > 0) {
+            const snowfallSum = finiteSampleAt(weatherData.daily.snowfall_sum, i);
+            if (snowfallSum !== undefined && snowfallSum > 0) {
               output += `- **Snowfall:** ${formatSnowfallDepth(snowfallSum, prefs)}\n`;
             }
             output += pastSnowDepthRow(

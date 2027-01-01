@@ -292,6 +292,13 @@ describe('warnings', () => {
     expect(text.indexOf('🟡 **Possiblity of very strong wind gusts** — Yellow (Severe)\n')).toBeGreaterThan(text.indexOf('🟠'));
   });
 
+  it('one that ends before it begins is counted, and not named as later', async () => {
+    const turned = { ...made('Turned', {}, OVER_LAND), when: { interval: ['2026-12-26T22:00:00+00:00', '2026-12-26T06:00:00+00:00'] } };
+    expect(await ask(LONGYEARBYEN, fakes([turned, made('Wind', {}, OVER_LAND)]))).toContain(
+      '⚠️ **2 active warnings for this point** (1 of them begins later)\n\n'
+    );
+  });
+
   it('no level: in force, marked by severity', async () => {
     const text = await ask(LONGYEARBYEN, fakes([made('Storm', { awareness_level: null, severity: 'Severe', event: 'storm' }, OVER_LAND), made('Near', { awareness_level: null })]));
     expect(text).toContain('⚠️ **1 active warning for this point** (it begins later)\n\n🟠 **storm**\n');

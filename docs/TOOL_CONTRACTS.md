@@ -295,7 +295,7 @@ has `Sea-Level Pressure`.
   2 s cap, garnish; absence is never dry.
 - *A station that is silent on rain and snow.* When the report has no weather text, no weather code, no amount and an
   empty raw text, `**Rain or snow:** not in the report of this station …` stands in the place of the conditions
-  (`isSilentOnPrecipitation`). Road, snow and citizen stations are so. An airport that saw no rain leaves the same
+  (`isSilentOnPrecipitation`), with a blank line around it. Road, snow and citizen stations are so. An airport that saw no rain leaves the same
   fields empty, but sends a raw text, so it gets no such line. No other line may read the silence as dry.
 - *Values from the raw text.* When `latest` and the last three reports have no decoded temperature, dew point, wind or
   pressure, and the 25 km search finds no decoded reading, the values are read from the raw text of the newest report
@@ -472,8 +472,8 @@ decision reads the formatted text. NWS's own prose stays as published.
 **Warnings that begin later**: behind the count of the headline, `(N of them begin later)` (`beginLaterClause`). The count,
 the order, the blocks and every ✅ stay as they are, and only the line of the server has it. Only for sources whose start is
 certain: NWS `onset` (not on a cancellation or a test), MeteoAlarm `onset` (not on a message with a second part), and the
-interval of MET Norway's own list. A start that is missing or has no offset is not counted, so the number can be too low,
-never too high by it. Not for the national CAP feeds (some label their times wrongly, which could make a warning in force
+interval of MET Norway's own list. A start that is missing or has no offset is not counted, and neither is
+one whose own end (NWS `ends`, never `expires`) is not after it, so the number can be too low, never too high by it. Not for the national CAP feeds (some label their times wrongly, which could make a warning in force
 look like a later one), Canada, Japan, Malaysia and Google, whose lists give no certain start.
 
 **Other times that the server formats** follow the same setting, through `clockText`: Google's (moved to the offset of the

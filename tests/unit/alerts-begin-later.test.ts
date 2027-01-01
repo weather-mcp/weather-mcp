@@ -64,6 +64,10 @@ describe('NWS', () => {
     ['two of three', [alert(LATER), alert(BEGUN), alert(LATER)], '⚠️ **3 active alerts found** (2 of them begin later)'],
     ['all', [alert(LATER), alert(LATER)], '⚠️ **2 active alerts found** (all of them begin later)'],
     ['no start, one without an offset, and no date', [alert(undefined), alert('2027-01-01T12:00:00'), alert('soon')], '⚠️ **3 active alerts found**'],
+    ['a hazard that ends before it begins, and one that ends at its start', [alert(LATER, { ends: BEGUN }), alert(LATER, { ends: LATER })],
+      '⚠️ **2 active alerts found**'],
+    ['a message that ends before the hazard begins', [alert(LATER, { expires: '2026-12-31T13:00:00.500-07:00' })], '⚠️ **1 active alert found** (it begins later)'],
+    ['no end, and an end that is no date', [alert(LATER, { ends: null }), alert(LATER, { ends: 'soon' })], '⚠️ **2 active alerts found** (all of them begin later)'],
     ['a later cancellation and a later test are not named, and the count is as before',
       [alert(BEGUN), alert(LATER, { messageType: 'Cancel' }), alert(LATER, { status: 'Test' })],
       '⚠️ **2 active alerts found**, and 1 message marked Test that is not a real alert'],
@@ -98,5 +102,11 @@ describe('MeteoAlarm', () => {
     const line = '⚠️ **3 active warnings for Germany**';
     expect(headlineOf(await feed([warning(BEGUN), warning(LATER), warning(LATER)]))).toEqual([`${line} (2 of them begin later)`]);
     expect(headlineOf(await feed([warning(BEGUN), warning(undefined), warning(LATER, { otherBlocks: [] })]))).toEqual([line]);
+  });
+
+  it('does not count one that ends before it begins', async () => {
+    expect(headlineOf(await feed([warning(LATER, { expires: NOW }), warning(LATER)]))).toEqual([
+      '⚠️ **2 active warnings for Germany** (1 of them begins later)'
+    ]);
   });
 });

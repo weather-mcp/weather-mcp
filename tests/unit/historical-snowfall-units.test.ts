@@ -130,6 +130,21 @@ describe('handleGetHistoricalWeather — snowfall unit conversion', () => {
     });
   });
 
+  it.each(['0.5', null, {}, Number.NaN])('leaves out an amount that is no number (%j) and keeps the other rows', async bad => {
+    const args = { ...COORDS, start_date: '2020-01-01', units: 'metric' };
+    const hourly = buildHourlyResponse(0.5);
+    hourly.hourly = { time: ['2020-01-01T00:00', '2020-01-01T01:00'], temperature_2m: [2, 3], snowfall: [bad, 0.7] as number[] };
+    const hours = textOf(await callHistorical({ ...args, end_date: '2020-01-02' }, buildOpenMeteoFake(hourly)));
+    expect(hours.match(/Snowfall:.*/g)).toEqual(['Snowfall:** 0.7 cm']);
+    expect(hours.match(/Temperature:\*\* [23]°C/g)).toHaveLength(2);
+
+    const daily = buildDailyResponse(1.2);
+    daily.daily = { time: ['2020-01-01', '2020-01-02'], temperature_2m_max: [2, 3], temperature_2m_min: [-1, 0], snowfall_sum: [bad, 1.4] as number[] };
+    const days = textOf(await callHistorical({ ...args, end_date: '2020-03-01' }, buildOpenMeteoFake(daily)));
+    expect(days.match(/Snowfall:.*/g)).toEqual(['Snowfall:** 1.4 cm']);
+    expect(days.match(/High.*[23]°C/g)).toHaveLength(2);
+  });
+
   describe('daily summaries', () => {
     it('prints metric snowfall_sum in cm, as it is sent', async () => {
       const openMeteo = buildOpenMeteoFake(buildDailyResponse(1.2));
