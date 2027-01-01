@@ -1102,10 +1102,11 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
   the whole response and from European to US only; a US point with an empty US series has no forecast. A note says when
   block and forecast are on different scales.
 - **Averaging time**: the PM2.5 part of the US AQI is a 24-hour mean (Open-Meteo), the European index follows the hour.
-  One line says so under a US AQI shown as the main index with a PM2.5 part, and not beside the US AQI on the second line.
+  One line says so under each US AQI with a PM2.5 part, as the main index and on the second line.
 - **No index at all** is stated, with the words that this says nothing about the air.
 - **Peak of a day** in the forecast: `or higher (data incomplete)` when an hour of the day from the first one shown has no
-  AQI value. When the heading says that of its UV, the words on the AQI stand in a line below it.
+  AQI value. When the heading says that of its UV, the words on the AQI stand in a line below it. A last date
+  whose last hours have no row at all (a part hour, a clock change, a short list) has a line of its own (`endsWithItsDate`).
 - **Main pollutant**: ties are all named. No line when a sub-index is missing, or when none equals the index shown.
 - **Bands** go by the figures as shown: the rounded AQI, and the UV index with one decimal.
 - **Hours of the forecast in a zone with a part hour**: as in the hourly list of `get_forecast`. It starts with the row
@@ -1117,7 +1118,7 @@ In TOOLS.md: `### 8. get_air_quality`. AQI and pollutants from Open-Meteo, globa
 - **UV hours**: `hours not known` when the day has a gap, or when the data stops before the UV has fallen to 0. A peak
   under 3 of an incomplete day is not shown. When hours of the forecast are missing, a line at the top says that a peak
   can be too low.
-- **AQHI below 1** as shown is no value: that part is `not available`, and the answer is not cached.
+- **AQHI below 1**, before rounding, is no value: that part is `not available`, and the answer is not cached.
 - **AQHI**: with no community in range there is no country lookup (Banff, about 107 km away).
 - **Singapore**: the positions in NEA's files are places for a map label, so the nearest is not always the right region.
 
@@ -1474,7 +1475,8 @@ elsewhere. The `source` override never falls back.
   product as no-data, named without a date. A regional file can be honestly empty (Alaska in December), so only `Global`
   decides. A failed check fails open, with the same line.
 - The FIRMS Area API counts calendar UTC days, while the flat files hold 25 to 45 h. Both are cut to the window that the
-  answer names. The API gives 5 days at most, so `day_range: 5` begins at 00:00 UTC four days ago, and a note says so.
+  answer names. The API gives 5 days at most, so `day_range: 5` can cover up to a day less, and a note says so. It gives
+  no date: the rows can come from the cache, and the UTC day can change between the clock and the request.
 - Detections inside the radius that the cut removes are named in one line (`olderDetections`): their number, the age of
   the newest, and that the next pass may not be in the data yet. It stands beside an empty answer too. They are never
   counted and set no level, and the line never says that a fire is over.
@@ -1489,8 +1491,9 @@ elsewhere. The `source` override never falls back.
 ### Details of the get_wildfire_info answer
 
 - **Territories without NIFC**: American Samoa with Swains, and the Marianas north of Guam. The place decides
-  (`isInTerritoryWithoutNifc`), because OSM answers `us` there. `auto` asks FIRMS, a forced `nifc` gets the text of no
-  coverage, never a ✅.
+  (`isInTerritoryWithoutNifc`) and the country is not looked up, because OSM answers `us` there. `auto` asks FIRMS, a
+  forced `nifc` gets the text of no coverage, never a ✅. Fires that NIFC lists on Guam stay, beside one line that the
+  place is not covered.
 - **Routing**: like `get_alerts`. After a failed country lookup a point in the US boxes goes to NIFC, and an empty
   answer is not confirmed as covered. Alaska's islands west of 180° count as inside for `source: "nifc"` only.
 - **NIFC lists**: a cut list (ArcGIS transfer limit) is stated at every `detail` and has no ✅. A failed list of
@@ -1501,7 +1504,8 @@ elsewhere. The `source` override never falls back.
   names both.
 - **Numbers**: miles come from the kilometres as shown. The containment bar shows full tenths. The size is decided at
   one decimal, so 9.9 acres is under the limit of 10. Mapped and reported size are both printed when the larger is more
-  than 1.1 times the other. A size above zero never prints as 0, and a discovery ahead of the clock has no day count. The level goes by the distance at 0.1 km.
+  than 1.1 times the other, with a decimal when whole acres are the same. The reported one is the larger of the
+  outline row and its incident entry. A size above zero never prints as 0, and a discovery ahead of the clock has no day count. The level goes by the distance at 0.1 km.
 - **Old fires** need all four: no containment figure, `Days Active` of 31 or more, the largest published size under
   1,000 acres, and a usable date. An incident entry with a figure, a larger size or a newer date keeps the fire in the
   assessment.
