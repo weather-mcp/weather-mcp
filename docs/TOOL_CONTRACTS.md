@@ -1634,7 +1634,8 @@ In TOOLS.md: `### 20. get_agricultural_weather`. `full` and `all` presets (alias
 - `crop`: corn and soybean base 10 °C capped at 30 °C (modified method); wheat 0 °C; cotton 15.6 °C; none 10 °C.
   Disclosed as project heuristics. `base_temperature` replaces the crop, with no cap, −20 to 40 °C.
 - `start_date` (UTC today − 366 to + 1, checked before any request) adds a season-to-date GDD total from the Open-Meteo
-  archive through the day before the forecast's first date, or the forecast days only when it is not before that date. A
+  archive through the day before the forecast's first date, or the forecast days only when it is not before that date. The
+  projection names the last day used and counts the days before it with no value. A
   failed season part is one fixed line, never `isError`.
 - A grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables.
 - It takes `units`, `temperature_unit` and `precipitation_unit` only. Another unit option is ignored.

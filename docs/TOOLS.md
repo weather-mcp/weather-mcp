@@ -1284,7 +1284,7 @@ GDD of a day is the mean of its high and low minus the base, and never below 0. 
 **The answer:**
 
 - **`## Daily`**: GDD, ET0 and precipitation for each day, with a total.
-- **`## Growing Degree Days`**: the base used and the total. With `start_date` also `**Since Sep 8 (through Dec 6, Open-Meteo archive):**` and the total projected through the 7 days. When the archive fails, a line says so and the rest stands.
+- **`## Growing Degree Days`**: the base used and the total. With `start_date` also `**Since Sep 8 (through Dec 6, Open-Meteo archive):**` and the total projected through the last forecast day that has a value. When the archive fails, a line says so and the rest stands.
 - **`## Soil Temperature (daily mean)`** at 0, 6, 18 and 54 cm.
 - **`## Soil Moisture (daily mean, % water by volume)`** in five layers down to 81 cm.
 
