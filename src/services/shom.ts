@@ -9,7 +9,8 @@
  * **Three-layer split.** `src/utils/shomTideGauges.ts` builds the parameters, parses the bodies and owns the
  * constants. The parse runs before the cache write, so an unusable answer is never cached.
  *
- * **Cache.** The list 24 hours (10 minutes when it is short): metadata only. The readings 5 minutes by gauge number, an
+ * **Cache.** The list 24 hours (10 minutes when it is short or has a damaged row, so that a gauge
+ * missing from it is not missed for a day): metadata only. The readings 5 minutes by gauge number, an
  * answer with no rows too. A failure is never cached. Age and choice are worked out by the caller.
  *
  * **The readings are read as text, not JSON**: only the text form names the zero of the heights beside them. Shom
@@ -21,6 +22,7 @@
 
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
+import { logger } from '../utils/logger.js';
 import { createGarnishJsonReader, type GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
 import {
@@ -32,6 +34,7 @@ import {
   parseShomReadings,
   shomReadingParams,
   type ShomGauge,
+  type ShomGaugeList,
   type ShomReadings
 } from '../utils/shomTideGauges.js';
 
@@ -53,9 +56,9 @@ export interface ShomServiceConfig {
 }
 
 export class ShomService {
-  private listCache: Cache<ShomGauge[]>;
+  private listCache: Cache<ShomGaugeList>;
   private readingCache: Cache<ShomReadings>;
-  private listReader: GarnishJsonReader<ShomGauge[]>;
+  private listReader: GarnishJsonReader<ShomGaugeList>;
   private readingReader: GarnishJsonReader<ShomReadings>;
   private spacer: RequestSpacer;
 
@@ -94,7 +97,7 @@ export class ShomService {
       },
       unusableMessage: SHOM_UNUSABLE_MESSAGE
     };
-    this.listReader = createGarnishJsonReader<ShomGauge[]>({
+    this.listReader = createGarnishJsonReader<ShomGaugeList>({
       ...shared,
       maxBytes: SHOM_LIST_MAX_RESPONSE_BYTES,
       parse: parseShomGauges,
@@ -111,15 +114,28 @@ export class ShomService {
 
   /** Every usable gauge of the national list. Tells Shom nothing about the place. */
   async getGauges(): Promise<ShomGauge[]> {
-    return this.listReader.pull(
+    const { gauges } = await this.listReader.pull(
       'getGauges',
       Cache.generateKey('shom', 'gauges'),
-      (gauges) => (gauges.length < SHOM_SHORT_LIST ? CacheConfig.ttl.shomShortList : CacheConfig.ttl.shomGauges),
+      (list) =>
+        list.damagedRows > 0 || list.gauges.length < SHOM_SHORT_LIST
+          ? CacheConfig.ttl.shomShortList
+          : CacheConfig.ttl.shomGauges,
       async () => {
         await this.spacer.reserve();
-        return this.listReader.read('getGauges', LIST_PATH, {});
+        const list = await this.listReader.read('getGauges', LIST_PATH, {});
+        if (list.damagedRows > 0) {
+          logger.warn('Shom tide gauge list has damaged rows; held for a short time', {
+            service: 'Shom',
+            operation: 'getGauges',
+            damagedRows: list.damagedRows,
+            securityEvent: false
+          });
+        }
+        return list;
       }
     );
+    return gauges;
   }
 
   /** The last 4 hours of one gauge. `id` comes from `getGauges`, which keeps digits only. */

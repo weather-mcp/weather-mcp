@@ -38,7 +38,7 @@ const NOW = Date.parse('2027-01-01T07:33:00Z');
 const MINUTE = 60_000;
 const text = (name: string): string => readFileSync(new URL(`../fixtures/shom/${name}.txt`, import.meta.url), 'utf8');
 const LIST = JSON.parse(readFileSync(new URL('../fixtures/shom/tidegauges.json', import.meta.url), 'utf8')) as unknown[];
-const GAUGES = parseShomGauges(LIST);
+const GAUGES = parseShomGauges(LIST).gauges;
 const gauge = (id: string): ShomGauge => {
   const found = GAUGES.find((g) => g.id === id);
   if (found === undefined) throw new Error(`no gauge ${id}`);
@@ -78,7 +78,21 @@ describe('the gauge list', () => {
 
   it('never lets anything but digits into a request path', () => {
     const row = LIST[0] as Record<string, unknown>;
-    expect(parseShomGauges([row, { ...row, shom_id: '3/../4' }, { ...row, shom_id: 4 }])).toHaveLength(1);
+    expect(parseShomGauges([row, { ...row, shom_id: '3/../4' }, { ...row, shom_id: 4 }]).gauges).toHaveLength(1);
+  });
+
+  it('counts damaged rows apart from gauges that are left out on purpose', () => {
+    expect(parseShomGauges(LIST).damagedRows).toBe(0);
+    const [good] = LIST as Array<Record<string, unknown>>;
+    const without = (key: string): Record<string, unknown> => ({ ...good, [key]: undefined });
+    for (const row of [{ ...good, latitude: null }, { ...good, longitude: 181 }, without('shom_id'), without('name'), without('reseau'), null, 'x']) {
+      expect(parseShomGauges([good, row])).toMatchObject({ damagedRows: 1, gauges: [{ id: '300' }] });
+    }
+    // Still used: its state is only an order of trying.
+    expect(parseShomGauges([without('state')])).toMatchObject({ damagedRows: 1, gauges: [{ id: '300', working: false }] });
+    for (const row of [{ ...good, state: 'OLD', latitude: null }, { ...good, state: 'HIDDEN' }, { ...good, reseau: null }, { ...good, reseau: 'OTHER' }]) {
+      expect(parseShomGauges([good, row]).damagedRows).toBe(0);
+    }
   });
 });
 
@@ -290,6 +304,20 @@ describe('ShomService', () => {
     mockGet.mockImplementation(() => ok(LIST.slice(0, 40)));
     await service().getGauges();
     expect(set.mock.calls[0]?.[2]).toBe(CacheConfig.ttl.shomShortList);
+  });
+
+  it('holds a list with a damaged row for minutes only, uses its good rows, and then reads the whole one', async () => {
+    const damaged = (LIST as Array<Record<string, unknown>>).map((row) => (row.shom_id === '3' ? { ...row, latitude: null } : row));
+    mockGet.mockImplementationOnce(() => ok(damaged)).mockImplementation(() => ok(LIST));
+    const shom = service();
+    expect(await shom.getGauges()).toHaveLength(155);
+    expect(set.mock.calls[0]?.[2]).toBe(600_000);
+    expect(warn.mock.calls).toEqual([
+      ['Shom tide gauge list has damaged rows; held for a short time', { service: 'Shom', operation: 'getGauges', damagedRows: 1, securityEvent: false }],
+    ]);
+    vi.setSystemTime(NOW + 600_001);
+    expect((await shom.getGauges()).some((g) => g.id === '3')).toBe(true);
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('starts its requests a second apart', async () => {

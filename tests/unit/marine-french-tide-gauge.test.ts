@@ -37,7 +37,7 @@ import { parseShomGauges, parseShomReadings } from '../../src/utils/shomTideGaug
 
 const NOW = Date.parse('2027-01-01T07:33:00Z');
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/shom/${name}`, import.meta.url), 'utf8');
-const GAUGES = parseShomGauges(JSON.parse(fixture('tidegauges.json')));
+const GAUGES = parseShomGauges(JSON.parse(fixture('tidegauges.json'))).gauges;
 const BREST_READINGS = parseShomReadings(fixture('brest.txt'));
 const SILENT = { ...parseShomReadings(fixture('no-rows.txt')) };
 

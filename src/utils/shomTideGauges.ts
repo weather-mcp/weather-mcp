@@ -171,24 +171,41 @@ function unusable(): never {
 /** Gauge numbers go into a request path, so nothing but digits is kept. */
 const GAUGE_ID = /^\d{1,8}$/;
 
+/** The usable gauges, and how many rows were damaged: each of them could be a gauge that is now missing. */
+export interface ShomGaugeList {
+  gauges: ShomGauge[];
+  damagedRows: number;
+}
+
 /**
- * Left out: a row that cannot be read, a gauge that Shom hides or calls old, and one in neither network, because no
- * licence record covers it. Throws on a body that is no list, is over the cap or has no usable gauge.
+ * Left out on purpose, and no damage: a gauge that Shom hides or calls old, and one in neither network (null or another
+ * name), because no licence record covers it. Every other row that cannot be used is damaged, and so are a number that
+ * comes twice and a row with no state, whose gauge is still used. Throws on a body that is no list, is over the cap or
+ * has no usable gauge.
  */
-export function parseShomGauges(body: unknown): ShomGauge[] {
+export function parseShomGauges(body: unknown): ShomGaugeList {
   if (!Array.isArray(body) || body.length > SHOM_MAX_GAUGES) return unusable();
   const gauges = new Map<string, ShomGauge>();
+  let damagedRows = 0;
   for (const raw of body as unknown[]) {
-    if (typeof raw !== 'object' || raw === null) continue;
-    const { shom_id: id, name, latitude, longitude, state, reseau } = raw as ShomTideGaugeRow;
-    if (typeof id !== 'string' || !GAUGE_ID.test(id) || typeof name !== 'string' || name.trim() === '') continue;
-    if (typeof latitude !== 'number' || !(Math.abs(latitude) <= 90)) continue;
-    if (typeof longitude !== 'number' || !(Math.abs(longitude) <= 180)) continue;
+    const row: ShomTideGaugeRow = typeof raw === 'object' && raw !== null ? raw : {};
+    const { shom_id: id, name, latitude, longitude, state, reseau } = row;
     if (state === 'HIDDEN' || state === 'OLD') continue;
-    if (reseau !== 'RONIM' && reseau !== 'REFMAR') continue;
+    if (reseau === null || (typeof reseau === 'string' && reseau !== 'RONIM' && reseau !== 'REFMAR')) continue;
+    if (
+      (reseau !== 'RONIM' && reseau !== 'REFMAR') ||
+      typeof id !== 'string' || !GAUGE_ID.test(id) ||
+      typeof name !== 'string' || name.trim() === '' ||
+      typeof latitude !== 'number' || !(Math.abs(latitude) <= 90) ||
+      typeof longitude !== 'number' || !(Math.abs(longitude) <= 180)
+    ) {
+      damagedRows++;
+      continue;
+    }
+    if (typeof state !== 'string' || gauges.has(id)) damagedRows++;
     gauges.set(id, { id, name: name.trim(), latitude, longitude, network: reseau, working: state === 'OK' });
   }
-  return gauges.size === 0 ? unusable() : [...gauges.values()];
+  return gauges.size === 0 ? unusable() : { gauges: [...gauges.values()], damagedRows };
 }
 
 /** Lower case, no accents, one `_` for each gap: `Zéro hydrographique` and `zero_hydrographique` are one word. */

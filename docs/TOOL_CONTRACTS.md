@@ -1123,6 +1123,8 @@ forecast.
     still and is not shown. The change is against the row nearest to one hour before (5 minutes at most).
   - 12 s wait, 10 s for each request, starts 1 s apart, no retry. A failed reading is one stated line. A failed list, no
     gauge in reach and no gauge with a level are silent.
+  - The list is kept a day, but only 10 minutes when it is short or has a damaged row: a gauge missing from it must not be
+    missed for a day. Its good rows are used meanwhile.
   - Shom's tide predictions have another licence and are never read.
 - **Modelled section** (worldwide, below the observed one): garnish, 12 s wait. Sea surface temperature, and the next 48
   hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation). The
